@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import shutil
 import subprocess
 from datetime import datetime, timedelta, timezone
@@ -46,6 +47,8 @@ class CrushAdapter(ToolchainAdapter):
 
     def __init__(self, config: dict | None = None) -> None:
         self.config = config or {}
+        self.executable = str(self.config.get("path") or "crush")
+        self.env = dict(self.config.get("env") or {})
         self.default_model = self.config.get("model", "claude-sonnet-4-20250514")
         self.provider = self.config.get("provider", "anthropic")
         self.auto_approve = self.config.get("auto_approve", True)
@@ -55,7 +58,10 @@ class CrushAdapter(ToolchainAdapter):
     def available(self) -> bool:
         """Check if crush CLI is available."""
         if self._available is None:
-            self._available = shutil.which("crush") is not None
+            if "/" in self.executable:
+                self._available = Path(self.executable).exists()
+            else:
+                self._available = shutil.which(self.executable) is not None
         return self._available
 
     def execute_sync(
@@ -84,7 +90,7 @@ class CrushAdapter(ToolchainAdapter):
         model = manifest.get("toolchain_config", {}).get("model", self.default_model)
 
         # Build command
-        cmd = self._build_command(prompt_file, model)
+        cmd = self._build_command()
 
         logger.info(
             "Executing Crush",
@@ -98,8 +104,10 @@ class CrushAdapter(ToolchainAdapter):
             result = subprocess.run(
                 cmd,
                 cwd=workcell_path,
+                input=prompt,
                 capture_output=True,
                 text=True,
+                env={**os.environ, **self.env} if self.env else None,
                 timeout=timeout_seconds,
             )
 
@@ -173,7 +181,7 @@ class CrushAdapter(ToolchainAdapter):
         model = manifest.get("toolchain_config", {}).get("model", self.default_model)
 
         # Build command
-        cmd = self._build_command(prompt_file, model)
+        cmd = self._build_command()
 
         logger.info(
             "Executing Crush (async)",
@@ -185,12 +193,14 @@ class CrushAdapter(ToolchainAdapter):
             process = await asyncio.create_subprocess_exec(
                 *cmd,
                 cwd=workcell_path,
+                stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
+                env={**os.environ, **self.env} if self.env else None,
             )
 
             stdout, stderr = await asyncio.wait_for(
-                process.communicate(),
+                process.communicate(input=prompt.encode()),
                 timeout=timeout.total_seconds(),
             )
 
@@ -232,7 +242,7 @@ class CrushAdapter(ToolchainAdapter):
 
         try:
             process = await asyncio.create_subprocess_exec(
-                "crush",
+                self.executable,
                 "--version",
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
@@ -249,7 +259,7 @@ class CrushAdapter(ToolchainAdapter):
 
         try:
             result = subprocess.run(
-                ["crush", "--version"],
+                [self.executable, "--version"],
                 capture_output=True,
                 timeout=10,
             )
@@ -289,26 +299,20 @@ class CrushAdapter(ToolchainAdapter):
             model=model,
         )
 
-    def _build_command(self, prompt_file: Path, model: str) -> list[str]:
+    def _build_command(self) -> list[str]:
         """Build the crush command."""
-        cmd = ["crush"]
+        cmd = [self.executable]
 
-        # Read prompt from file and pass via --prompt
-        # Crush uses --prompt for non-interactive mode
-        prompt_content = prompt_file.read_text()
-        cmd.extend(["--prompt", prompt_content])
-
-        # Add model if specified
-        if model:
-            cmd.extend(["--model", model])
-
-        # Auto-approve for autonomous mode
+        # Auto-approve for autonomous mode (Crush calls this "yolo" mode).
         if self.auto_approve:
-            cmd.append("--dangerously-skip-permissions")
+            cmd.append("-y")
 
-        # Print mode (non-interactive)
-        cmd.append("--print")
+        # Non-interactive single prompt.
+        cmd.extend(["run", "--quiet"])
 
+        extra_args = self.config.get("extra_args")
+        if isinstance(extra_args, list):
+            cmd.extend([str(a) for a in extra_args])
         return cmd
 
     def _save_logs(self, logs_dir: Path, stdout: str, stderr: str) -> None:
@@ -583,4 +587,3 @@ class CrushAdapter(ToolchainAdapter):
             confidence=0,
             risk_classification="high",
         )
-
