@@ -12,7 +12,7 @@ inputs:
     type: string
     description: Directory containing schemas
     required: false
-    default: "cyntra-kernel/schemas/cyntra"
+    default: "kernel/schemas/cyntra"
 
 outputs:
   - name: all_passed

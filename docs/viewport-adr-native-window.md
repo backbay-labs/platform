@@ -2,11 +2,12 @@
 
 **Status:** Proposed (target: accept after spikes)
 **Date:** 2025-12-25
-**Scope:** `apps/glia-fab-desktop` viewport window + render loop
+**Scope:** `apps/desktop` viewport window + render loop
 
 ## Context
 
 We want a dual-window desktop app:
+
 - **Window A**: Web UI (WebView) control plane
 - **Window B**: High-performance 3D viewport (wgpu) data plane
 
@@ -56,7 +57,7 @@ We proceed with the in-process design only if these are true in spikes:
 
 - We **do not** attempt to run a second `winit` event loop inside the Tauri process.
 - We must design frame pacing as **interactive (continuous) when needed** and **event/dirty-driven when idle** to avoid CPU burn.
-- IPC stays **in-process** and should be treated as a *bounded* producer/consumer system (explicit coalescing before `emit`), not “Tauri events are backpressured”.
+- IPC stays **in-process** and should be treated as a _bounded_ producer/consumer system (explicit coalescing before `emit`), not “Tauri events are backpressured”.
 
 ## Contingency (If Linux Fails)
 
@@ -69,4 +70,4 @@ This is heavier operationally but provides a real “not GTK” escape hatch.
 
 ## Notes
 
-- The repository is currently Tauri v1; this ADR assumes we first migrate `apps/glia-fab-desktop` to Tauri v2 (tracked separately).
+- The repository is currently Tauri v1; this ADR assumes we first migrate `apps/desktop` to Tauri v2 (tracked separately).

@@ -39,6 +39,7 @@ The telemetry system provides real-time visibility into what LLM adapters (Claud
 ## Telemetry Events
 
 Events are written as JSONL (JSON Lines) with one event per line. Each event has:
+
 - `type`: Event type identifier
 - `timestamp`: ISO 8601 timestamp in UTC
 - Additional fields specific to event type
@@ -46,6 +47,7 @@ Events are written as JSONL (JSON Lines) with one event per line. Each event has
 ### Event Types
 
 #### `started`
+
 Emitted when adapter execution begins.
 
 ```json
@@ -60,6 +62,7 @@ Emitted when adapter execution begins.
 ```
 
 #### `prompt_sent`
+
 Emitted when initial prompt is sent to LLM.
 
 ```json
@@ -72,6 +75,7 @@ Emitted when initial prompt is sent to LLM.
 ```
 
 #### `response_chunk`
+
 Emitted for each chunk of LLM response (real-time streaming).
 
 ```json
@@ -84,6 +88,7 @@ Emitted for each chunk of LLM response (real-time streaming).
 ```
 
 #### `response_complete`
+
 Emitted when full response is received.
 
 ```json
@@ -97,6 +102,7 @@ Emitted when full response is received.
 ```
 
 #### `tool_call`
+
 Emitted when LLM requests a tool execution.
 
 ```json
@@ -111,6 +117,7 @@ Emitted when LLM requests a tool execution.
 ```
 
 #### `tool_result`
+
 Emitted when tool execution completes.
 
 ```json
@@ -124,6 +131,7 @@ Emitted when tool execution completes.
 ```
 
 #### `completed`
+
 Emitted when adapter execution finishes.
 
 ```json
@@ -137,6 +145,7 @@ Emitted when adapter execution finishes.
 ```
 
 #### `error`
+
 Emitted when errors occur.
 
 ```json
@@ -244,15 +253,16 @@ def read_telemetry_events(
 Get workcell metadata.
 
 ```typescript
-invoke<WorkcellInfo>('workcell_get_info', {
+invoke<WorkcellInfo>("workcell_get_info", {
   params: {
     projectRoot: string,
-    workcellId: string
-  }
-})
+    workcellId: string,
+  },
+});
 ```
 
 Returns:
+
 ```typescript
 {
   id: string,
@@ -282,28 +292,29 @@ invoke<TelemetryEvent[]>('workcell_get_telemetry', {
 ```
 
 Returns:
+
 ```typescript
 Array<{
-  eventType: string,
-  timestamp: string,
-  data: Record<string, any>
-}>
+  eventType: string;
+  timestamp: string;
+  data: Record<string, any>;
+}>;
 ```
 
 ## File Locations
 
 - **Telemetry files**: `.workcells/<workcell-id>/telemetry.jsonl`
-- **Python implementation**: `cyntra-kernel/src/cyntra/adapters/telemetry.py`
-- **Tauri commands**: `apps/glia-fab-desktop/src-tauri/src/main.rs`
-- **UI component**: `apps/glia-fab-desktop/src/WorkcellDetail.tsx`
-- **Tests**: `cyntra-kernel/tests/test_telemetry.py`
+- **Python implementation**: `kernel/src/cyntra/adapters/telemetry.py`
+- **Tauri commands**: `apps/desktop/src-tauri/src/main.rs`
+- **UI component**: `apps/desktop/src/WorkcellDetail.tsx`
+- **Tests**: `kernel/tests/test_telemetry.py`
 
 ## Testing
 
 Run telemetry tests:
 
 ```bash
-cd cyntra-kernel
+cd kernel
 pytest tests/test_telemetry.py -v
 pytest tests/integration/test_telemetry_integration.py -v
 ```
@@ -311,7 +322,7 @@ pytest tests/integration/test_telemetry_integration.py -v
 Create demo telemetry for UI testing:
 
 ```bash
-cd cyntra-kernel
+cd kernel
 python scripts/create_demo_telemetry.py
 ```
 

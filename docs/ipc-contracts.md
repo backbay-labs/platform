@@ -23,14 +23,14 @@ All messages share a common envelope structure regardless of direction or payloa
 
 ```typescript
 interface MessageEnvelope<T> {
-  schema_version: "1.0.0";           // Semver for protocol evolution
-  message_id: string;                 // UUID for tracing/debugging
-  request_id?: string;                // Optional correlation ID for request/response pairs
-  timestamp: number;                  // Unix timestamp (ms) when message was created
+  schema_version: "1.0.0"; // Semver for protocol evolution
+  message_id: string; // UUID for tracing/debugging
+  request_id?: string; // Optional correlation ID for request/response pairs
+  timestamp: number; // Unix timestamp (ms) when message was created
   source_window: "webui" | "viewport";
   target_window: "webui" | "viewport";
-  message_type: string;               // Discriminator (e.g., "SetCamera", "SelectionChanged")
-  payload: T;                         // Strongly-typed payload
+  message_type: string; // Discriminator (e.g., "SetCamera", "SelectionChanged")
+  payload: T; // Strongly-typed payload
 }
 ```
 
@@ -94,9 +94,9 @@ Move the viewport camera to a specific position/orientation.
 
 ```typescript
 interface SetCameraPayload {
-  position: [number, number, number];   // [x, y, z] in world space
-  target: [number, number, number];     // Look-at point
-  fov?: number;                          // Field of view (degrees)
+  position: [number, number, number]; // [x, y, z] in world space
+  target: [number, number, number]; // Look-at point
+  fov?: number; // Field of view (degrees)
   transition?: {
     duration_ms: number;
     easing: "linear" | "ease_in_out" | "cubic_bezier";
@@ -110,9 +110,9 @@ Programmatically select entities in the scene.
 
 ```typescript
 interface SelectEntityPayload {
-  entity_ids: string[];                 // Empty array = clear selection
+  entity_ids: string[]; // Empty array = clear selection
   mode: "replace" | "add" | "remove" | "toggle";
-  focus?: boolean;                      // If true, camera frames selection
+  focus?: boolean; // If true, camera frames selection
 }
 ```
 
@@ -122,9 +122,9 @@ Load a new scene from a file path or asset ID.
 
 ```typescript
 interface LoadScenePayload {
-  source: string;                       // File path or asset:// URI
+  source: string; // File path or asset:// URI
   options?: {
-    clear_existing?: boolean;           // Default: true
+    clear_existing?: boolean; // Default: true
     spawn_point?: [number, number, number];
     background?: "skybox" | "solid" | "transparent";
     background_color?: [number, number, number, number]; // RGBA [0..1]
@@ -143,7 +143,7 @@ interface SetRenderOptionsPayload {
   ssao?: boolean;
   bloom?: boolean;
   tonemap?: "none" | "aces" | "reinhard";
-  exposure?: number;                    // Default: 1.0
+  exposure?: number; // Default: 1.0
   debug_mode?: "none" | "wireframe" | "normals" | "uvs" | "overdraw";
 }
 ```
@@ -157,7 +157,7 @@ interface CaptureScreenshotPayload {
   width?: number;
   height?: number;
   format: "png" | "jpeg";
-  quality?: number;                     // JPEG quality 0..100
+  quality?: number; // JPEG quality 0..100
   transparent_background?: boolean;
 }
 ```
@@ -187,7 +187,7 @@ Emitted exactly once per successful viewport startup (or re-init after device lo
 
 ```typescript
 interface ViewportReadyPayload {
-  window_label: string;                 // e.g. "viewport"
+  window_label: string; // e.g. "viewport"
   backend?: "vulkan" | "metal" | "dx12" | "dx11" | "gl";
   adapter_name?: string;
 }
@@ -213,7 +213,7 @@ interface SelectionChangedPayload {
     id: string;
     name?: string;
     type?: string;
-    bounds?: { min: [number, number, number], max: [number, number, number] };
+    bounds?: { min: [number, number, number]; max: [number, number, number] };
   }>;
 }
 ```
@@ -238,7 +238,7 @@ interface CameraChangedPayload {
   target: [number, number, number];
   fov: number;
   up: [number, number, number];
-  projection_matrix?: number[];         // Flattened 4x4 matrix
+  projection_matrix?: number[]; // Flattened 4x4 matrix
 }
 ```
 
@@ -251,7 +251,7 @@ interface SceneLoadedPayload {
   request_id: string;
   source: string;
   entity_count: number;
-  bounds: { min: [number, number, number], max: [number, number, number] };
+  bounds: { min: [number, number, number]; max: [number, number, number] };
   metadata?: {
     format?: string;
     file_size_bytes?: number;
@@ -316,6 +316,7 @@ interface ShutdownAckPayload {
 ### Choice: JSON
 
 **Rationale:**
+
 - Human-readable, easy to debug
 - Native TypeScript/Rust support (`serde_json`)
 - Tauri's `emit`/`listen` APIs expect JSON-serializable payloads
@@ -336,22 +337,22 @@ Tauri window events are not a bounded channel; receivers provide no end-to-end q
 
 ### Event Coalescing (Viewport Side)
 
-| Event Type | Coalesce Interval |
-|------------|-------------------|
-| HoverChanged | 16ms (60 FPS) |
-| CameraChanged | 33ms (30 FPS) |
-| PerfStats | 1000ms (1 Hz) |
+| Event Type    | Coalesce Interval |
+| ------------- | ----------------- |
+| HoverChanged  | 16ms (60 FPS)     |
+| CameraChanged | 33ms (30 FPS)     |
+| PerfStats     | 1000ms (1 Hz)     |
 
 ### Dropping Policy
 
-| Event Type | Priority | Drop Policy |
-|------------|----------|-------------|
-| Error | Critical | Never drop |
-| SelectionChanged | High | Never drop |
-| SceneLoaded | High | Never drop |
-| CameraChanged | Medium | Drop if >10 pending |
-| HoverChanged | Low | Drop if >5 pending |
-| PerfStats | Low | Always drop oldest |
+| Event Type       | Priority | Drop Policy         |
+| ---------------- | -------- | ------------------- |
+| Error            | Critical | Never drop          |
+| SelectionChanged | High     | Never drop          |
+| SceneLoaded      | High     | Never drop          |
+| CameraChanged    | Medium   | Drop if >10 pending |
+| HoverChanged     | Low      | Drop if >5 pending  |
+| PerfStats        | Low      | Always drop oldest  |
 
 ---
 
@@ -372,6 +373,7 @@ Timeouts are enforced by the WebUI; the viewport should still emit an `Error` ev
 ### Load New Scene
 
 **UI → Viewport:**
+
 ```json
 {
   "schema_version": "1.0.0",
@@ -391,6 +393,7 @@ Timeouts are enforced by the WebUI; the viewport should still emit an `Error` ev
 ```
 
 **Viewport → UI (Success):**
+
 ```json
 {
   "schema_version": "1.0.0",
@@ -450,7 +453,7 @@ struct MessageEnvelope<T> {
 }
 ```
 
-Export to `apps/glia-fab-desktop/src/types/ipc.ts`.
+Export to `apps/desktop/src/types/ipc.ts`.
 
 ---
 
