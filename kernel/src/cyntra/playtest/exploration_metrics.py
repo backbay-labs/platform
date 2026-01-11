@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import json
 import math
-from collections import Counter, defaultdict
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -58,11 +58,7 @@ class SpatialCoverage:
         for i in range(1, len(self.position_history)):
             p1 = self.position_history[i - 1]
             p2 = self.position_history[i]
-            total += math.sqrt(
-                (p2[0] - p1[0]) ** 2 +
-                (p2[1] - p1[1]) ** 2 +
-                (p2[2] - p1[2]) ** 2
-            )
+            total += math.sqrt((p2[0] - p1[0]) ** 2 + (p2[1] - p1[1]) ** 2 + (p2[2] - p1[2]) ** 2)
         return total
 
     @property
@@ -88,11 +84,7 @@ class SpatialCoverage:
         vy = [v[1] for v in self.visited_voxels]
         vz = [v[2] for v in self.visited_voxels]
 
-        bbox_voxels = (
-            (max(vx) - min(vx) + 1) *
-            (max(vy) - min(vy) + 1) *
-            (max(vz) - min(vz) + 1)
-        )
+        bbox_voxels = (max(vx) - min(vx) + 1) * (max(vy) - min(vy) + 1) * (max(vz) - min(vz) + 1)
 
         return len(self.visited_voxels) / max(1, bbox_voxels)
 
@@ -126,10 +118,24 @@ class ActionDiversity:
     def add_action(self, action: dict) -> None:
         """Record an action."""
         # Track continuous actions (movement, look)
-        move_x = action.get("move_x", 0.0)
-        move_y = action.get("move_y", 0.0)
-        look_x = action.get("look_x", 0.0)
-        look_y = action.get("look_y", 0.0)
+        # Support both flat keys (move_x, move_y) and move_vector format [x, 0, z]
+        if "move_vector" in action:
+            mv = action["move_vector"]
+            move_x = mv[0] if len(mv) > 0 else 0.0
+            move_y = mv[2] if len(mv) > 2 else 0.0  # z component is forward/back
+        else:
+            move_x = action.get("move_x", 0.0)
+            move_y = action.get("move_y", 0.0)
+
+        # Support both flat keys and look_delta format
+        if "look_delta" in action:
+            ld = action["look_delta"]
+            look_x = ld[0] if len(ld) > 0 else 0.0
+            look_y = ld[1] if len(ld) > 1 else 0.0
+        else:
+            look_x = action.get("look_x", 0.0)
+            look_y = action.get("look_y", 0.0)
+
         self.continuous_actions.append((move_x, move_y, look_x, look_y))
 
         # Discretize movement direction for counting
@@ -393,7 +399,7 @@ class EpisodeQualityScore:
 
         # Weighted average
         weights = [0.2, 0.15, 0.2, 0.2, 0.15, 0.1]
-        weighted_sum = sum(s * w for s, w in zip(scores, weights))
+        weighted_sum = sum(s * w for s, w in zip(scores, weights, strict=True))
         total_weight = sum(weights)
 
         return weighted_sum / total_weight
@@ -406,9 +412,7 @@ class EpisodeQualityScore:
             return False
         if self.trajectory.stuck_ratio > self.max_stuck_ratio:
             return False
-        if self.diversity.idle_ratio > self.max_idle_ratio:
-            return False
-        return True
+        return self.diversity.idle_ratio <= self.max_idle_ratio
 
     def get_rejection_reasons(self) -> list[str]:
         """Get list of reasons why episode would be rejected."""
@@ -417,9 +421,13 @@ class EpisodeQualityScore:
         if len(self.trajectory.velocities) < self.min_frames:
             reasons.append(f"Too few frames: {len(self.trajectory.velocities)} < {self.min_frames}")
         if self.coverage.total_distance < self.min_distance:
-            reasons.append(f"Too short distance: {self.coverage.total_distance:.1f} < {self.min_distance}")
+            reasons.append(
+                f"Too short distance: {self.coverage.total_distance:.1f} < {self.min_distance}"
+            )
         if self.trajectory.stuck_ratio > self.max_stuck_ratio:
-            reasons.append(f"Too stuck: {self.trajectory.stuck_ratio:.1%} > {self.max_stuck_ratio:.1%}")
+            reasons.append(
+                f"Too stuck: {self.trajectory.stuck_ratio:.1%} > {self.max_stuck_ratio:.1%}"
+            )
         if self.diversity.idle_ratio > self.max_idle_ratio:
             reasons.append(f"Too idle: {self.diversity.idle_ratio:.1%} > {self.max_idle_ratio:.1%}")
 
