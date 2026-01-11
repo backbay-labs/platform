@@ -192,6 +192,17 @@ class KernelRunner:
 
                 if self.config.watch_mode:
                     console.print("[dim]Waiting for Beads changes...[/dim]")
+                    # Sleeptime idle consolidation: in watch mode the kernel can sit
+                    # idle indefinitely, so we proactively check triggers here to
+                    # keep PSN canary/backlog generation running on schedule.
+                    try:
+                        if self.sleeptime.should_trigger():
+                            consolidation_result = self.sleeptime.consolidate()
+                            if consolidation_result and consolidation_result.success:
+                                # Reload controller's dynamics report after consolidation
+                                self.controller._report = self.controller._load_report()
+                    except Exception:
+                        logger.exception("Sleeptime idle consolidation failed")
                     await asyncio.sleep(5)
 
         except KeyboardInterrupt:

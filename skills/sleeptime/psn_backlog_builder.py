@@ -191,6 +191,7 @@ def execute(
                 "since_created_at": since_created_at,
                 "failures_processed": 0,
                 "issues_created": [],
+                "issues_planned": [],
                 "issues_skipped": 0,
             }
 
@@ -244,6 +245,7 @@ def execute(
         today = datetime.now(timezone.utc).strftime("%Y%m%d")
         created_issue_ids: list[str] = []
         created_by_skill: dict[str, int] = {}
+        planned_issues: list[dict[str, Any]] = []
         skipped = 0
 
         def cluster_sort_key(item: tuple[tuple[str, str], list[FailureItem]]) -> tuple[int, str, str]:
@@ -335,6 +337,16 @@ def execute(
                 tags.append("psn:allow-mature-skill-edit")
 
             if dry_run:
+                planned_issues.append(
+                    {
+                        "title": title,
+                        "skill_id": skill_id,
+                        "fingerprint": fingerprint,
+                        "error_signature": sig_preview,
+                        "failures_seen": len(items),
+                        "tags": tags,
+                    }
+                )
                 created_issue_ids.append("dry_run")
                 created_by_skill[skill_id] += 1
                 continue
@@ -371,6 +383,7 @@ def execute(
             "since_created_at": since_created_at,
             "failures_processed": len(failures),
             "issues_created": created_issue_ids if not dry_run else [],
+            "issues_planned": planned_issues if dry_run else [],
             "issues_skipped": skipped,
         }
     finally:

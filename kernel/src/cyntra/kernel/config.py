@@ -215,6 +215,8 @@ class KernelConfig:
     post_execution_hooks: PostExecutionHooksConfig = field(default_factory=PostExecutionHooksConfig)
     planner: PlannerConfig = field(default_factory=PlannerConfig)
     strategy: StrategyConfig = field(default_factory=StrategyConfig)
+    # Raw sleeptime config dict (parsed by SleeptimeConfig.from_dict in runner).
+    sleeptime: dict[str, Any] | None = None
 
     # Runtime overrides
     force_speculate: bool = False
@@ -252,6 +254,7 @@ class KernelConfig:
         control_data = data.get("control") or {}
         planner_data = data.get("planner") or {}
         strategy_data = data.get("strategy") or {}
+        sleeptime_data = data.get("sleeptime")
 
         # Back-compat: allow flat keys at top-level (tests + older configs).
         max_concurrent_workcells = scheduling_data.get(
@@ -470,6 +473,10 @@ class KernelConfig:
             else:
                 planner_kwargs["bundle_dir"] = Path(str(bundle_dir))
 
+        sleeptime_cfg: dict[str, Any] | None = None
+        if isinstance(sleeptime_data, dict):
+            sleeptime_cfg = dict(sleeptime_data)
+
         # Build main config
         config = cls(
             max_concurrent_workcells=int(max_concurrent_workcells),
@@ -494,6 +501,7 @@ class KernelConfig:
             )
             if strategy_kwargs or strategy_routing_kwargs
             else StrategyConfig(),
+            sleeptime=sleeptime_cfg,
         )
 
         if config_path:
@@ -629,4 +637,5 @@ class KernelConfig:
                 else None,
                 "confidence_threshold": self.planner.confidence_threshold,
             },
+            "sleeptime": self.sleeptime,
         }

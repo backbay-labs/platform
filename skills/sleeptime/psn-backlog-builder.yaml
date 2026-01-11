@@ -54,6 +54,9 @@ outputs:
   - name: issues_created
     type: array
     description: Issue IDs created
+  - name: issues_planned
+    type: array
+    description: Planned issue payloads (dry-run only)
   - name: issues_skipped
     type: integer
     description: Clusters skipped due to existing issues/errors
