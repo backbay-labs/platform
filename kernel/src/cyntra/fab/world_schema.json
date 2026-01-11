@@ -227,7 +227,16 @@
           "type": {
             "type": "string",
             "description": "Stage type",
-            "enum": ["blender", "gate", "godot", "comfyui", "comfyui_batch", "custom", "python"]
+            "enum": [
+              "blender",
+              "gate",
+              "godot",
+              "comfyui",
+              "comfyui_batch",
+              "custom",
+              "python",
+              "audio"
+            ]
           },
           "script": {
             "type": "string",

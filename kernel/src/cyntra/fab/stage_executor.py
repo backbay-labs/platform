@@ -1471,6 +1471,7 @@ def execute_audio_stage(
         try:
             from cyntra.universe.loudness_master import (
                 LoudnessStandard,
+                MasterConfig,
                 create_loudness_master,
             )
 
@@ -1520,10 +1521,11 @@ def execute_audio_stage(
         np.random.seed(seed)
 
         # Create loudness master
-        master = create_loudness_master(
+        master_config = MasterConfig(
             sample_rate=sample_rate,
-            target_standard=LoudnessStandard.GAME,
+            standard=LoudnessStandard.GAME,
         )
+        master = create_loudness_master(master_config)
 
         # Generate ambient soundscape
         print("Generating ambient soundscape...")
@@ -1570,8 +1572,8 @@ def execute_audio_stage(
 
         # Apply loudness mastering
         print("Applying loudness mastering...")
-        master_result = master.process(mixed_audio)
-        final_audio = master_result.audio
+        final_audio = master.process(mixed_audio)
+        loudness_result = master.measure(final_audio)
 
         # Write output files
         mix_path = audio_dir / f"world_audio.{output_format}"
@@ -1614,9 +1616,9 @@ def execute_audio_stage(
             "seed": seed,
             "config": merged_config,
             "loudness": {
-                "integrated_lufs": float(master_result.integrated_lufs),
-                "loudness_range_lu": float(master_result.loudness_range_lu),
-                "true_peak_dbtp": float(master_result.true_peak_dbtp),
+                "integrated_lufs": float(loudness_result.integrated_lufs),
+                "loudness_range_lu": float(loudness_result.loudness_range),
+                "true_peak_dbtp": float(loudness_result.true_peak_dbtp),
             },
             "outputs": {
                 "mix": str(mix_path),
