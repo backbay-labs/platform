@@ -297,7 +297,7 @@ export function SwimlaneTopology({
   issues,
   workcells,
   selectedIssueId,
-  selectedWorkcellId,
+  selectedWorkcellId: _selectedWorkcellId,
   hoveredNodeId,
   onSelectIssue,
   onSelectWorkcell,
@@ -326,17 +326,6 @@ export function SwimlaneTopology({
     });
   }, [issues, workcells]);
 
-  // Stats
-  const stats = useMemo(() => {
-    return {
-      total: issues.length,
-      ready: columns.find((c) => c.id === "ready")?.issues.length ?? 0,
-      running: columns.find((c) => c.id === "running")?.issues.length ?? 0,
-      done: columns.find((c) => c.id === "done")?.issues.length ?? 0,
-      failed: columns.find((c) => c.id === "failed")?.issues.length ?? 0,
-    };
-  }, [issues, columns]);
-
   const handleBackgroundClick = useCallback(() => {
     onSelectIssue(null);
     onSelectWorkcell(null);
@@ -344,33 +333,7 @@ export function SwimlaneTopology({
 
   return (
     <div className={`swimlane-topology ${className}`} onClick={handleBackgroundClick}>
-      {/* Stats bar */}
-      <div className="swimlane-stats">
-        <span className="swimlane-stat">
-          <span className="swimlane-stat-value">{stats.total}</span>
-          <span className="swimlane-stat-label">Total</span>
-        </span>
-        <span className="swimlane-stat ready">
-          <span className="swimlane-stat-value">{stats.ready}</span>
-          <span className="swimlane-stat-label">Ready</span>
-        </span>
-        <span className="swimlane-stat running">
-          <span className="swimlane-stat-value">{stats.running}</span>
-          <span className="swimlane-stat-label">Running</span>
-        </span>
-        <span className="swimlane-stat done">
-          <span className="swimlane-stat-value">{stats.done}</span>
-          <span className="swimlane-stat-label">Done</span>
-        </span>
-        {stats.failed > 0 && (
-          <span className="swimlane-stat failed">
-            <span className="swimlane-stat-value">{stats.failed}</span>
-            <span className="swimlane-stat-label">Failed</span>
-          </span>
-        )}
-      </div>
-
-      {/* Columns */}
+      {/* Columns - main content */}
       <div className="swimlane-columns" onClick={(e) => e.stopPropagation()}>
         {columns.map((column) => (
           <SwimlaneColumnComponent
@@ -384,14 +347,6 @@ export function SwimlaneTopology({
             onCancelIssue={onCancelIssue}
           />
         ))}
-      </div>
-
-      {/* Flow indicators */}
-      <div className="swimlane-flow-arrows">
-        <span className="flow-arrow">→</span>
-        <span className="flow-arrow">→</span>
-        <span className="flow-arrow">→</span>
-        <span className="flow-arrow">→</span>
       </div>
     </div>
   );

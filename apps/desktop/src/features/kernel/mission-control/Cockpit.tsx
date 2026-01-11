@@ -3,23 +3,42 @@
  *
  * The "joystick" for steering kernel operations:
  * - Run/Pause/Stop controls
- * - Parallelism throttle
+ * - Parallelism throttle (1-5x concurrent workcells)
  * - Quality vs Speed dial
- * - Focus filters
- * - Mode toggles
+ * - Focus filters (Ready/Running/Failed)
+ * - Toolchain routing override
+ * - Mode toggles (Speculate, Auto-retry, Aggressive)
+ *
+ * Keyboard shortcuts:
+ * - Space: Toggle run/stop
+ * - W: Toggle watch mode
+ * - S: Toggle speculate
+ * - 1-5: Set parallelism level
  */
 
-import React, { useCallback } from "react";
+import React, { useCallback, useEffect } from "react";
 import type { CockpitState, CockpitActions, Parallelism } from "./types";
 
 interface CockpitProps {
   state: CockpitState;
   actions: CockpitActions;
   disabled?: boolean;
+  showStats?: {
+    ready: number;
+    running: number;
+    failed: number;
+    done: number;
+  };
   className?: string;
 }
 
-export function Cockpit({ state, actions, disabled = false, className = "" }: CockpitProps) {
+export function Cockpit({
+  state,
+  actions,
+  disabled = false,
+  showStats,
+  className = "",
+}: CockpitProps) {
   const {
     runMode,
     isRunning,
@@ -45,6 +64,62 @@ export function Cockpit({ state, actions, disabled = false, className = "" }: Co
     },
     [actions, disabled]
   );
+
+  // Keyboard shortcuts
+  useEffect(() => {
+    if (disabled) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Don't trigger in input fields
+      if (
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement ||
+        e.target instanceof HTMLSelectElement
+      ) {
+        return;
+      }
+
+      switch (e.key) {
+        case " ": // Space: toggle run/stop
+          e.preventDefault();
+          if (isRunning) {
+            actions.stop();
+          } else {
+            actions.runOnce();
+          }
+          break;
+        case "w":
+        case "W": // W: toggle watch mode
+          e.preventDefault();
+          if (runMode === "watch") {
+            actions.stop();
+          } else {
+            actions.runWatch();
+          }
+          break;
+        case "s":
+        case "S": // S: toggle speculate
+          if (!e.ctrlKey && !e.metaKey) {
+            e.preventDefault();
+            actions.toggleSpeculate();
+          }
+          break;
+        case "1":
+        case "2":
+        case "3":
+        case "4":
+        case "5": // 1-5: parallelism
+          if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+            e.preventDefault();
+            actions.setParallelism(parseInt(e.key) as Parallelism);
+          }
+          break;
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [disabled, isRunning, runMode, actions]);
 
   return (
     <div className={`cockpit ${className}`} data-disabled={disabled}>
@@ -184,6 +259,30 @@ export function Cockpit({ state, actions, disabled = false, className = "" }: Co
           <span className="cockpit-toggle-label">Aggressive</span>
         </button>
       </div>
+
+      {/* Status Indicators (optional) */}
+      {showStats && (
+        <div className="cockpit-section cockpit-status">
+          <div className="cockpit-status-item ready" title="Ready issues">
+            <span className="cockpit-status-value">{showStats.ready}</span>
+            <span className="cockpit-status-label">Ready</span>
+          </div>
+          <div className="cockpit-status-item running" title="Running issues">
+            <span className="cockpit-status-value">{showStats.running}</span>
+            <span className="cockpit-status-label">Running</span>
+          </div>
+          {showStats.failed > 0 && (
+            <div className="cockpit-status-item failed" title="Failed issues">
+              <span className="cockpit-status-value">{showStats.failed}</span>
+              <span className="cockpit-status-label">Failed</span>
+            </div>
+          )}
+          <div className="cockpit-status-item done" title="Completed issues">
+            <span className="cockpit-status-value">{showStats.done}</span>
+            <span className="cockpit-status-label">Done</span>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -8,7 +8,7 @@
  * - Adaptation: Context-aware UI rules
  */
 
-import type { BeadsIssue, KernelWorkcell, KernelEvent } from "@/types";
+import type { BeadsIssue, KernelWorkcell } from "@/types";
 
 // =============================================================================
 // Lens Types (Topology)
@@ -80,25 +80,24 @@ export interface CockpitActions {
 // =============================================================================
 
 export type WidgetId =
-  // Data displays
-  | "issue-list"
+  // Core widgets (implemented)
+  | "stats"
+  | "runningJobs"
+  | "eventStream"
+  | "issueList"
+  | "activitySparkline"
+  // Extended widgets (planned)
   | "workcell-grid"
-  | "event-stream"
   | "artifact-browser"
-  | "stats-panel"
   | "mini-constellation"
   | "progress-ring"
-  | "activity-sparkline"
-  | "running-jobs"
   | "failure-summary"
   | "speculation-grid"
   | "render-queue"
   | "critic-scores"
   | "test-status"
-  // Controls
   | "run-suggestions"
   | "quick-actions"
-  // Inspector variants
   | "issue-inspector"
   | "workcell-inspector"
   | "output-stream";
@@ -130,35 +129,38 @@ export interface WidgetInstance extends WidgetConfig {
 // Adaptation Types
 // =============================================================================
 
+/**
+ * Rule for determining when to show a widget
+ */
 export interface AdaptationRule {
   id: string;
-  name: string;
-  condition: (state: AdaptationContext) => boolean;
-  widgets: WidgetConfig[];
+  condition: (context: AdaptationContext) => boolean;
+  widgetId: WidgetId;
   priority: number;
+  position: "sidebar" | "banner" | "inspector" | "floating";
 }
 
+/**
+ * Context passed to adaptation rules for evaluation
+ */
 export interface AdaptationContext {
-  // Kernel state
-  issues: BeadsIssue[];
-  workcells: KernelWorkcell[];
-  events: KernelEvent[];
+  // Current lens
+  currentLens: LensId;
 
-  // Counts
+  // Issue counts
+  issueCount: number;
   readyCount: number;
   runningCount: number;
   failedCount: number;
   doneCount: number;
 
-  // Project info
-  projectType: string | null;
-  projectTags: string[];
+  // Workcell state
+  workcellCount: number;
+  activeWorkcellCount: number;
+  idleWorkcellCount: number;
 
-  // Cockpit state
-  cockpit: CockpitState;
-
-  // Current lens
-  currentLens: LensId;
+  // Activity
+  recentEventCount: number;
 }
 
 // =============================================================================

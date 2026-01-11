@@ -7,38 +7,51 @@
  * - Graph (Network)
  * - Project (Hierarchy)
  * - Resource (Grid)
+ *
+ * Uses Cyntra sigils for consistent visual language.
  */
 
 import React from "react";
+import { SigilIcon } from "@/components/shared/SigilIcon";
+import type { SigilName } from "@/components/shared/sigils";
 import type { LensId, LensConfig } from "./types";
 
 // =============================================================================
 // Lens Configurations
 // =============================================================================
 
+// Map lenses to Cyntra sigils for visual consistency
+const LENS_SIGILS: Record<LensId, SigilName> = {
+  operations: "flow",
+  monitor: "aperture",
+  graph: "neuron",
+  project: "cog",
+  resource: "hexcore",
+};
+
 export const LENS_CONFIGS: LensConfig[] = [
   {
     id: "operations",
     name: "Ops",
-    icon: "⚡",
+    icon: "flow",
     description: "Swimlane view for day-to-day operations",
     topology: "swimlane",
-    defaultWidgets: ["running-jobs", "stats-panel"],
+    defaultWidgets: ["runningJobs", "stats"],
     shortcuts: ["1"],
   },
   {
     id: "monitor",
     name: "Monitor",
-    icon: "👁",
+    icon: "aperture",
     description: "Timeline view for passive monitoring",
     topology: "timeline",
-    defaultWidgets: ["activity-sparkline", "event-stream"],
+    defaultWidgets: ["activitySparkline", "eventStream"],
     shortcuts: ["2"],
   },
   {
     id: "graph",
     name: "Graph",
-    icon: "🌐",
+    icon: "neuron",
     description: "Network view for exploring relationships",
     topology: "graph",
     defaultWidgets: ["mini-constellation"],
@@ -47,16 +60,16 @@ export const LENS_CONFIGS: LensConfig[] = [
   {
     id: "project",
     name: "Project",
-    icon: "📁",
+    icon: "cog",
     description: "Hierarchy view grouped by project/tag",
     topology: "hierarchy",
-    defaultWidgets: ["stats-panel"],
+    defaultWidgets: ["stats", "issueList"],
     shortcuts: ["4"],
   },
   {
     id: "resource",
     name: "Resource",
-    icon: "📊",
+    icon: "hexcore",
     description: "Grid view for capacity planning",
     topology: "grid",
     defaultWidgets: ["workcell-grid"],
@@ -83,18 +96,26 @@ export function LensSelector({
 }: LensSelectorProps) {
   return (
     <div className={`lens-selector ${className}`}>
-      {LENS_CONFIGS.map((lens) => (
-        <button
-          key={lens.id}
-          className={`lens-btn ${currentLens === lens.id ? "active" : ""}`}
-          onClick={() => onSelectLens(lens.id)}
-          disabled={disabled}
-          title={`${lens.description} (${lens.shortcuts.join(", ")})`}
-        >
-          <span className="lens-btn-icon">{lens.icon}</span>
-          <span className="lens-btn-label">{lens.name}</span>
-        </button>
-      ))}
+      {LENS_CONFIGS.map((lens) => {
+        const sigil = LENS_SIGILS[lens.id];
+        const isActive = currentLens === lens.id;
+
+        return (
+          <button
+            key={lens.id}
+            className={`lens-btn ${isActive ? "active" : ""}`}
+            onClick={() => onSelectLens(lens.id)}
+            disabled={disabled}
+            title={`${lens.description} (${lens.shortcuts.join(", ")})`}
+            aria-current={isActive ? "true" : undefined}
+          >
+            <span className="lens-btn-icon">
+              <SigilIcon name={sigil} size={20} />
+            </span>
+            <span className="lens-btn-label">{lens.name}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -110,18 +131,26 @@ export function LensTabs({
 }: LensSelectorProps) {
   return (
     <div className={`lens-tabs ${className}`}>
-      {LENS_CONFIGS.map((lens) => (
-        <button
-          key={lens.id}
-          className={`lens-tab ${currentLens === lens.id ? "active" : ""}`}
-          onClick={() => onSelectLens(lens.id)}
-          disabled={disabled}
-          title={lens.description}
-        >
-          <span className="lens-tab-icon">{lens.icon}</span>
-          <span className="lens-tab-label">{lens.name}</span>
-        </button>
-      ))}
+      {LENS_CONFIGS.map((lens) => {
+        const sigil = LENS_SIGILS[lens.id];
+        const isActive = currentLens === lens.id;
+
+        return (
+          <button
+            key={lens.id}
+            className={`lens-tab ${isActive ? "active" : ""}`}
+            onClick={() => onSelectLens(lens.id)}
+            disabled={disabled}
+            title={lens.description}
+            aria-current={isActive ? "true" : undefined}
+          >
+            <span className="lens-tab-icon">
+              <SigilIcon name={sigil} size={16} />
+            </span>
+            <span className="lens-tab-label">{lens.name}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }

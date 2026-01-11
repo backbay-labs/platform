@@ -1,20 +1,32 @@
 /**
  * MissionControl - Kernel Mission Control View
  *
- * Phase 1: Swimlane Topology + Cockpit
- * - Semantic swimlane layout (Ready → Running → Verifying → Done/Failed)
- * - Cockpit control bar for swarm steering
- * - Integrated inspector for issue/workcell details
+ * Multi-topology platform for kernel visualization and control:
+ * - Swimlane: Status-based columns (Ready → Running → Done/Failed)
+ * - Graph: 3D constellation of workcells
+ * - Project: Hierarchical tree by file/project
+ *
+ * Features:
+ * - Cockpit: Direct control for swarm operations
+ * - Widgets: Contextual UI (stats, events, running jobs)
+ * - Inspector: Detail panel for selected items
  */
 
-import React, { useMemo, useCallback } from "react";
+import React, { useMemo, useCallback, Suspense } from "react";
 import type { BeadsIssue, KernelWorkcell, KernelSnapshot, KernelEvent } from "@/types";
 import { Cockpit } from "./Cockpit";
 import { SwimlaneTopology } from "./SwimlaneTopology";
-import { LensSelector } from "./LensSelector";
-import { RunningJobsWidget } from "./widgets/RunningJobsWidget";
+import { GraphTopology } from "./GraphTopology";
+import { ProjectTopology } from "./ProjectTopology";
+import { LensTabs } from "./LensSelector";
+import {
+  RunningJobsWidget,
+  StatsWidget,
+  EventStreamWidget,
+  ActivitySparklineWidget,
+} from "./widgets";
 import { useMissionControl } from "./useMissionControl";
-import type { LensId } from "./types";
+import type { LensId as _LensId } from "./types";
 
 // =============================================================================
 // Types
@@ -77,6 +89,7 @@ export function MissionControl({
     currentLens,
     cockpit,
     selectedIssueId: internalSelectedIssueId,
+    selectedWorkcellId: internalSelectedWorkcellId,
     hoveredNodeId,
     inspectorOpen,
     setLens,
@@ -84,7 +97,7 @@ export function MissionControl({
     selectIssue: internalSelectIssue,
     selectWorkcell: internalSelectWorkcell,
     hoverNode,
-    toggleInspector,
+    toggleInspector: _toggleInspector,
   } = useMissionControl({
     onRunOnce,
     onRunWatch,
@@ -94,6 +107,7 @@ export function MissionControl({
 
   // Use controlled or internal selection
   const selectedIssueId = controlledSelectedIssueId ?? internalSelectedIssueId;
+  const selectedWorkcellId = controlledSelectedWorkcellId ?? internalSelectedWorkcellId;
 
   const handleSelectIssue = useCallback(
     (issueId: string | null) => {
@@ -146,7 +160,7 @@ export function MissionControl({
             issues={issues}
             workcells={workcells}
             selectedIssueId={selectedIssueId}
-            selectedWorkcellId={controlledSelectedWorkcellId ?? null}
+            selectedWorkcellId={selectedWorkcellId}
             hoveredNodeId={hoveredNodeId}
             onSelectIssue={handleSelectIssue}
             onSelectWorkcell={handleSelectWorkcell}
@@ -156,20 +170,47 @@ export function MissionControl({
           />
         );
 
-      // Other topologies will be added in Phase 2
       case "graph":
         return (
-          <div className="topology-placeholder">
-            <span className="topology-placeholder-icon">🌐</span>
-            <span className="topology-placeholder-text">Graph topology coming in Phase 2</span>
-          </div>
+          <Suspense
+            fallback={
+              <div className="topology-loading">
+                <span>Loading constellation...</span>
+              </div>
+            }
+          >
+            <GraphTopology
+              snapshot={snapshot}
+              issues={issues}
+              workcells={workcells}
+              selectedIssueId={selectedIssueId}
+              selectedWorkcellId={selectedWorkcellId}
+              onSelectIssue={handleSelectIssue}
+              onSelectWorkcell={handleSelectWorkcell}
+              onHoverNode={hoverNode}
+            />
+          </Suspense>
         );
 
       case "project":
         return (
+          <ProjectTopology
+            issues={issues}
+            workcells={workcells}
+            selectedIssueId={selectedIssueId}
+            onSelectIssue={handleSelectIssue}
+            onRunIssue={onRunIssue}
+          />
+        );
+
+      case "resource":
+        return (
           <div className="topology-placeholder">
-            <span className="topology-placeholder-icon">📁</span>
-            <span className="topology-placeholder-text">Project topology coming in Phase 2</span>
+            <span className="topology-placeholder-icon">⚡</span>
+            <span className="topology-placeholder-text">Resource topology coming soon</span>
+            <span className="topology-placeholder-hint">
+              Will show workcell utilization and toolchain distribution
+            </span>
           </div>
         );
     }
@@ -177,33 +218,54 @@ export function MissionControl({
 
   return (
     <div className={`mission-control ${className}`}>
-      {/* Header with Cockpit */}
+      {/* Header with Cockpit + Lens Tabs */}
       <div className="mission-control-header">
-        <Cockpit state={effectiveCockpit} actions={cockpitActions} disabled={disabled} />
+        <div className="mission-control-header-top">
+          <Cockpit state={effectiveCockpit} actions={cockpitActions} disabled={disabled} />
+        </div>
+        <div className="mission-control-header-tabs">
+          <LensTabs currentLens={currentLens} onSelectLens={setLens} />
+        </div>
       </div>
 
-      {/* Body */}
+      {/* Body - no sidebar, just main content */}
       <div className="mission-control-body">
-        {/* Lens Selector Sidebar */}
-        <div className="mission-control-sidebar">
-          <LensSelector currentLens={currentLens} onSelectLens={setLens} />
-        </div>
-
         {/* Main Canvas */}
         <div className="mission-control-main">
-          {/* Running Jobs Widget (when jobs are active) */}
-          {runningIssues.length > 0 && (
-            <div className="mission-control-widgets">
+          {/* Widget Panel (left side) */}
+          <div className="mission-control-widgets">
+            {/* Stats Widget - always visible */}
+            <StatsWidget issues={issues} workcells={workcells} />
+
+            {/* Running Jobs Widget (when jobs are active) */}
+            {runningIssues.length > 0 && (
               <RunningJobsWidget
                 issues={runningIssues}
                 workcells={runningWorkcells}
                 onSelectIssue={handleSelectIssue}
+                onCancelIssue={onCancelIssue}
               />
-            </div>
-          )}
+            )}
+
+            {/* Activity Sparkline */}
+            <ActivitySparklineWidget events={events} windowMinutes={15} />
+
+            {/* Event Stream (monitor lens) */}
+            {currentLens === "monitor" && (
+              <EventStreamWidget
+                events={events}
+                maxEvents={8}
+                onSelectIssue={handleSelectIssue}
+              />
+            )}
+          </div>
 
           {/* Topology Canvas */}
-          <div className="mission-control-canvas">{renderTopology()}</div>
+          <div
+            className={`mission-control-canvas ${currentLens === "graph" ? "mission-control-canvas--graph" : ""}`}
+          >
+            {renderTopology()}
+          </div>
         </div>
 
         {/* Inspector Panel */}

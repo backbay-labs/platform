@@ -38,7 +38,7 @@ export function KernelView3() {
   } = useKernel();
 
   // Check if kernel is running
-  const isKernelRunning = kernelState === "running" || kernelState === "watching";
+  const isKernelRunning = kernelState === "running";
 
   // Handle issue selection
   const handleSelectIssue = useCallback(

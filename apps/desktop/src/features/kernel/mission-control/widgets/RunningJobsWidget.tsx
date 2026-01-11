@@ -64,7 +64,7 @@ function formatEta(progress: number): string {
   return `~${minutes}m`;
 }
 
-function truncateTitle(title: string, maxLength: number = 28): string {
+function truncateTitle(title: string, maxLength: number = 40): string {
   if (title.length <= maxLength) return title;
   return title.slice(0, maxLength - 1) + "…";
 }
