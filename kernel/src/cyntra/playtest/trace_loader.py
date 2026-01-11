@@ -306,7 +306,8 @@ class TraceLoader:
                     continue
                 try:
                     entry = json.loads(line)
-                    frame_id = entry.get("frame", 0)
+                    # Support both "frame" and "timestep" keys (FabPlaytest uses "timestep")
+                    frame_id = entry.get("frame", entry.get("timestep", 0))
                     actions_by_frame[frame_id] = entry
                 except json.JSONDecodeError:
                     continue
@@ -320,7 +321,8 @@ class TraceLoader:
                     continue
                 try:
                     entry = json.loads(line)
-                    frame_id = entry.get("frame", 0)
+                    # Support both "frame" and "timestep" keys (FabPlaytest uses "timestep")
+                    frame_id = entry.get("frame", entry.get("timestep", 0))
                     states_by_frame[frame_id] = entry
                 except json.JSONDecodeError:
                     continue

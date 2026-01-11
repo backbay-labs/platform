@@ -74,10 +74,13 @@ export function ActivitySparklineWidget({
     successRate === null
       ? "var(--mc-text-tertiary)"
       : successRate >= 0.9
-        ? "#22c55e"
+        ? "var(--signal-success)"
         : successRate >= 0.7
-          ? "#f5c542"
-          : "#ef4444";
+          ? "var(--signal-warning)"
+          : "var(--signal-error)";
+
+  const sparklineActiveFill = "var(--accent-primary)";
+  const sparklineInactiveFill = "oklch(from var(--slate) l c h / 0.2)";
 
   return (
     <div className={`widget activity-sparkline-widget ${className}`}>
@@ -102,7 +105,7 @@ export function ActivitySparklineWidget({
                   y={22 - height}
                   width={3}
                   height={height}
-                  fill={count > 0 ? "#f5c542" : "rgba(255,255,255,0.1)"}
+                  fill={count > 0 ? sparklineActiveFill : sparklineInactiveFill}
                   rx={1}
                 />
               );

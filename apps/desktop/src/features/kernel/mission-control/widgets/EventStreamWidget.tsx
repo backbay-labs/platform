@@ -20,14 +20,14 @@ interface EventStreamWidgetProps {
 
 // Event type icons and colors
 const EVENT_CONFIG: Record<string, { icon: string; color: string }> = {
-  dispatch: { icon: "▸", color: "#22d3ee" },
-  start: { icon: "●", color: "#22c55e" },
-  progress: { icon: "◐", color: "#f5c542" },
-  complete: { icon: "✓", color: "#22c55e" },
-  fail: { icon: "✗", color: "#ef4444" },
-  verify: { icon: "◈", color: "#a855f7" },
-  retry: { icon: "↻", color: "#f97316" },
-  default: { icon: "○", color: "#6b7280" },
+  dispatch: { icon: "▸", color: "var(--signal-info)" },
+  start: { icon: "●", color: "var(--signal-success)" },
+  progress: { icon: "◐", color: "var(--signal-warning)" },
+  complete: { icon: "✓", color: "var(--signal-success)" },
+  fail: { icon: "✗", color: "var(--signal-error)" },
+  verify: { icon: "◈", color: "var(--signal-info)" },
+  retry: { icon: "↻", color: "var(--accent-primary)" },
+  default: { icon: "○", color: "var(--text-tertiary)" },
 };
 
 function getEventConfig(eventType: string) {

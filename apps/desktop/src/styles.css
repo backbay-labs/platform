@@ -19,7 +19,13 @@
 @import "./styles/shell.css";
 @import "./styles/dock.css";
 @import "./styles/ripple.css";
+@import "./styles/theme-switcher.css";
+@import "./styles/command-palette.css";
+@import "./styles/toast.css";
 @import "./styles/workflows.css";
+@import "./styles/playtest.css";
+@import "./styles/mission-control.css";
+@import "./styles/integrations.css";
 
 /* Legacy styles for gradual migration */
 @import "./app.css" layer(legacy);

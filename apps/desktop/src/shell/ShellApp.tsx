@@ -23,6 +23,7 @@ import { ProjectProvider } from "@/context/ProjectContext";
 import { TerminalProvider } from "@/context/TerminalContext";
 import { KernelProvider } from "@/context/KernelContext";
 import { ActivityProvider } from "@/context/ActivityContext";
+import { IntegrationsProvider } from "@/features/integrations";
 
 export function ShellApp() {
   const plugins = getPlugins();
@@ -33,6 +34,7 @@ export function ShellApp() {
         <TerminalProvider>
           <KernelProvider>
             <ActivityProvider>
+              <IntegrationsProvider>
               <HashRouter>
             <Routes>
               <Route path="/" element={<ShellLayout />}>
@@ -73,6 +75,7 @@ export function ShellApp() {
               </Route>
             </Routes>
               </HashRouter>
+              </IntegrationsProvider>
             </ActivityProvider>
           </KernelProvider>
         </TerminalProvider>

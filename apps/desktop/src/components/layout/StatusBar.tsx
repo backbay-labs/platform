@@ -1,5 +1,6 @@
 import React from "react";
 import type { ServerInfo, KernelSnapshot } from "@/types";
+import { IntegrationsStatusIndicator } from "@/features/integrations";
 
 interface StatusBarProps {
   /** Server connection info */
@@ -106,8 +107,13 @@ export function StatusBar({
         </div>
       )}
 
-      {/* Spacer to push server info to right */}
+      {/* Spacer to push right items */}
       <div style={{ flex: 1 }} />
+
+      {/* Integrations status */}
+      <IntegrationsStatusIndicator />
+
+      <span className="status-bar-separator" />
 
       {/* Server URL (truncated) */}
       {serverInfo?.base_url && (

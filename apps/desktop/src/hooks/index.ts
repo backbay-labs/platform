@@ -15,3 +15,4 @@ export * from "./useCrossViewLinks";
 export * from "./useSelectionPersistence";
 export * from "./useSearch";
 export * from "./useKeyboardNav";
+export * from "./usePlaytestMetrics";

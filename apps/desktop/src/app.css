@@ -422,9 +422,4 @@ body {
   --bg-elevated: rgba(255, 255, 255, 0.02);
 }
 
-/* Import feature styles */
-@import "./styles/dock.css";
-@import "./styles/theme-switcher.css";
-@import "./styles/command-palette.css";
-@import "./styles/toast.css";
-@import "./styles/ripple.css";
+/* Feature styles now live in `src/styles.css` (valid @import placement). */

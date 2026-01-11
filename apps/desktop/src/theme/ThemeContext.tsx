@@ -68,7 +68,12 @@ const ThemeContext = createContext<ThemeContextValue | null>(null);
 // CSS Variable Injection
 // =============================================================================
 
-function applyThemeCssVariables(theme: Theme, modifiers: ModeModifiers): void {
+function applyThemeCssVariables(
+  theme: Theme,
+  modifiers: ModeModifiers,
+  mode: ThemeMode,
+  prefersReducedMotion: boolean
+): void {
   const root = document.documentElement;
   const { colors, motion, ambient } = theme;
 
@@ -104,7 +109,7 @@ function applyThemeCssVariables(theme: Theme, modifiers: ModeModifiers): void {
   root.style.setProperty("--theme-signal-info", applySat(colors.signalInfo));
 
   // Motion
-  const motionMultiplier = modifiers.reducedMotion ? 0 : 1;
+  const motionMultiplier = modifiers.reducedMotion || prefersReducedMotion ? 0 : 1;
   root.style.setProperty("--theme-motion-fast", motionMultiplier ? motion.fast : "0ms");
   root.style.setProperty("--theme-motion-normal", motionMultiplier ? motion.normal : "0ms");
   root.style.setProperty("--theme-motion-slow", motionMultiplier ? motion.slow : "0ms");
@@ -120,7 +125,7 @@ function applyThemeCssVariables(theme: Theme, modifiers: ModeModifiers): void {
 
   // Set data attribute for CSS selectors
   root.setAttribute("data-theme", theme.id);
-  root.setAttribute("data-theme-mode", modifiers.reducedMotion ? "calm" : "default");
+  root.setAttribute("data-theme-mode", mode);
 
   // Apply saturation filter if reduced
   if (sat < 1) {
@@ -176,8 +181,8 @@ export function ThemeProvider({
 
   // Apply CSS variables when theme or mode changes
   useEffect(() => {
-    applyThemeCssVariables(theme, modifiers);
-  }, [theme, modifiers]);
+    applyThemeCssVariables(theme, modifiers, mode, prefersReducedMotion);
+  }, [theme, modifiers, mode, prefersReducedMotion]);
 
   // Persist to localStorage
   useEffect(() => {

@@ -1474,41 +1474,81 @@ func _get_last_action() -> Dictionary:
 	return _last_action
 
 
-var _exploration_direction: Vector2 = Vector2.ZERO
+var _exploration_direction: Vector2 = Vector2(0.0, -1.0)  # Start moving forward
 var _exploration_change_timer: float = 0.0
 var _exploration_jump_cooldown: float = 0.0
+var _exploration_turn_rate: float = 0.0
+var _scripted_action_index: int = 0
 
 func _get_fallback_action() -> Dictionary:
-	# Improved exploration heuristic with more variety
-	# Uses a combination of smooth curves and random direction changes
-	var t := _total_time * 0.3
+	# Active exploration with guaranteed movement diversity
+	# Uses scripted patterns + randomness to ensure high action diversity
+	var delta := get_physics_process_delta_time()
+	var t := _total_time
+	_scripted_action_index += 1
 
-	# Change direction periodically (every 2-5 seconds)
-	_exploration_change_timer -= get_physics_process_delta_time()
+	# Change direction more frequently (every 0.5-2 seconds) for better diversity
+	_exploration_change_timer -= delta
 	if _exploration_change_timer <= 0:
-		_exploration_change_timer = randf_range(2.0, 5.0)
-		_exploration_direction = Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)).normalized()
+		_exploration_change_timer = randf_range(0.5, 2.0)
+		# Random direction with bias toward forward movement
+		var angle := randf_range(-PI, PI)
+		_exploration_direction = Vector2(sin(angle), -cos(angle))  # -cos for forward bias
+		_exploration_turn_rate = randf_range(-0.3, 0.3)
 
-	# Base movement from exploration direction with sinusoidal variation
-	var move_x: float = _exploration_direction.x * 0.7 + sin(t) * 0.3
-	var move_y: float = _exploration_direction.y * 0.7 + cos(t * 0.7) * 0.3
+	# Always have meaningful movement - never zero
+	# Combine direction with time-based variation
+	var base_move_x: float = _exploration_direction.x
+	var base_move_y: float = _exploration_direction.y
 
-	# Look around more actively
-	var look_x: float = sin(t * 0.4) * 0.15 + randf_range(-0.05, 0.05)
-	var look_y: float = sin(t * 0.2) * 0.05
+	# Add sinusoidal weaving for more natural movement
+	var weave := sin(t * 2.0) * 0.3
+	var move_x: float = base_move_x + weave
+	var move_y: float = base_move_y  # Maintain forward momentum
 
-	# Jump occasionally (every 3-8 seconds)
+	# Ensure minimum movement magnitude (never noop)
+	var move_mag := sqrt(move_x * move_x + move_y * move_y)
+	if move_mag < 0.5:
+		# Boost to minimum speed
+		move_x = move_x / max(move_mag, 0.01) * 0.6
+		move_y = move_y / max(move_mag, 0.01) * 0.6
+
+	# Active camera movement - look around while exploring
+	var look_x: float = _exploration_turn_rate + sin(t * 0.8) * 0.1 + randf_range(-0.05, 0.05)
+	var look_y: float = sin(t * 0.3) * 0.03  # Subtle vertical scanning
+
+	# Jump more frequently for better action diversity (every 2-4 seconds)
 	var do_jump := false
-	_exploration_jump_cooldown -= get_physics_process_delta_time()
-	if _exploration_jump_cooldown <= 0 and randf() < 0.02:  # 2% chance per frame when cooldown expired
+	_exploration_jump_cooldown -= delta
+	if _exploration_jump_cooldown <= 0:
 		do_jump = true
-		_exploration_jump_cooldown = randf_range(3.0, 8.0)
+		_exploration_jump_cooldown = randf_range(2.0, 4.0)
 
-	# Sprint sometimes for more coverage
-	var do_sprint := randf() < 0.3  # 30% chance to sprint
+	# Sprint for faster coverage (alternating pattern)
+	var do_sprint := (_scripted_action_index % 3) != 0  # Sprint 2/3 of the time
 
-	# Occasionally interact
-	var do_interact := randf() < 0.01  # 1% chance per frame
+	# Occasional interactions
+	var do_interact := randf() < 0.02  # 2% chance per frame
+
+	# Cycle through different action patterns for diversity
+	var pattern := _scripted_action_index % 60
+	if pattern < 20:
+		# Forward exploration phase
+		move_y = -0.9  # Strong forward
+		move_x = sin(t * 1.5) * 0.4
+	elif pattern < 35:
+		# Strafe exploration phase
+		move_x = 0.7 if (pattern % 2 == 0) else -0.7
+		move_y = -0.5
+	elif pattern < 50:
+		# Circle exploration phase
+		var circle_angle := t * 1.2
+		move_x = sin(circle_angle) * 0.6
+		move_y = -cos(circle_angle) * 0.6
+	else:
+		# Random walk phase
+		move_x = _exploration_direction.x * 0.8
+		move_y = _exploration_direction.y * 0.8
 
 	return {
 		"move_x": clampf(move_x, -1.0, 1.0),
@@ -1518,7 +1558,7 @@ func _get_fallback_action() -> Dictionary:
 		"jump": do_jump,
 		"interact": do_interact,
 		"sprint": do_sprint,
-		"confidence": 0.1  # Low confidence for fallback
+		"confidence": 0.5  # Medium confidence for scripted exploration
 	}
 
 

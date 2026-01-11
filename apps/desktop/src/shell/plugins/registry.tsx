@@ -57,11 +57,14 @@ const MemoryVaultView2 = React.lazy(() =>
 const SearchView2 = React.lazy(() =>
   import("@/features/search/SearchView2").then((m) => ({ default: m.SearchView2 }))
 );
-const KernelView2 = React.lazy(() =>
-  import("@/features/kernel/KernelView2").then((m) => ({ default: m.KernelView2 }))
+const KernelView3 = React.lazy(() =>
+  import("@/features/kernel/KernelView3").then((m) => ({ default: m.KernelView3 }))
 );
 const PlaytestDashboard = React.lazy(() =>
   import("@/features/playtest/PlaytestDashboard").then((m) => ({ default: m.PlaytestDashboard }))
+);
+const IntegrationsView = React.lazy(() =>
+  import("@/features/integrations").then((m) => ({ default: m.IntegrationsView }))
 );
 
 // =============================================================================
@@ -262,8 +265,8 @@ const kernelPlugin: AppPlugin = {
   sigil: "hexcore",
   order: 90,
   routes: [
-    { path: "", element: <KernelView2 />, index: true },
-    { path: ":sessionId", element: <KernelView2 /> },
+    { path: "", element: <KernelView3 />, index: true },
+    { path: ":sessionId", element: <KernelView3 /> },
   ],
 };
 
@@ -275,6 +278,17 @@ const playtestPlugin: AppPlugin = {
   routes: [
     { path: "", element: <PlaytestDashboard />, index: true },
     { path: ":sessionId", element: <PlaytestDashboard /> },
+  ],
+};
+
+const integrationsPlugin: AppPlugin = {
+  id: "integrations",
+  name: "Integrations",
+  sigil: "cog",
+  order: 100,
+  routes: [
+    { path: "", element: <IntegrationsView />, index: true },
+    { path: ":sessionId", element: <IntegrationsView /> },
   ],
 };
 
@@ -298,6 +312,7 @@ const plugins: AppPlugin[] = [
   terminalsPlugin,
   kernelPlugin,
   playtestPlugin,
+  integrationsPlugin,
 ];
 
 export function getPlugins(): AppPlugin[] {
