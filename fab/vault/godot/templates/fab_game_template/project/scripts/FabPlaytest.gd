@@ -1320,26 +1320,30 @@ func _process_frame() -> void:
 		# Sync geometry to depth viewport for accurate depth rendering
 		_sync_depth_world()
 
-	# Get viewport texture
-	var img: Image = _viewport.get_texture().get_image()
-	if img == null:
-		return
+	# Get viewport texture (may be null in headless mode with dummy renderer)
+	var tex = _viewport.get_texture()
+	var img: Image = null
+	if tex:
+		img = tex.get_image()
 
-	# Resize if needed (should already be correct size)
-	if img.get_width() != capture_width or img.get_height() != capture_height:
+	# Resize if needed
+	if img and (img.get_width() != capture_width or img.get_height() != capture_height):
 		img.resize(capture_width, capture_height, Image.INTERPOLATE_BILINEAR)
 
-	# Get depth image if enabled
+	# Get depth image if enabled (also may be null in headless)
 	var depth_img: Image = null
 	if capture_depth and _depth_viewport:
-		depth_img = _depth_viewport.get_texture().get_image()
-		if depth_img and (depth_img.get_width() != capture_width or depth_img.get_height() != capture_height):
-			depth_img.resize(capture_width, capture_height, Image.INTERPOLATE_BILINEAR)
+		var depth_tex = _depth_viewport.get_texture()
+		if depth_tex:
+			depth_img = depth_tex.get_image()
+			if depth_img and (depth_img.get_width() != capture_width or depth_img.get_height() != capture_height):
+				depth_img.resize(capture_width, capture_height, Image.INTERPOLATE_BILINEAR)
 
-	# Record state
+	# Record state (always record, even without images - important for trajectory data)
 	if record_episode:
 		_write_state()
-		_save_frame(img, depth_img)
+		if img:
+			_save_frame(img, depth_img)
 
 	# Get action (from buffer or request new)
 	var action: Dictionary
