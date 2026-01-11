@@ -18,6 +18,7 @@ var tiles: Array = []
 var cities: Dictionary = {}
 var units: Dictionary = {}
 var my_player_id := 0
+var _palette: RulesPalette = RulesPalette.new()
 
 # Viewport indicator (the rectangle showing current view)
 var viewport_hex_bounds: Rect2 = Rect2()
@@ -127,6 +128,15 @@ func set_my_player_id(pid: int) -> void:
 	my_player_id = pid
 
 
+func set_rules_catalog(catalog: Dictionary) -> void:
+	_palette.apply_rules_catalog(catalog)
+	needs_regenerate = true
+	if map_width > 0 and map_height > 0:
+		_regenerate_texture()
+		needs_regenerate = false
+	queue_redraw()
+
+
 func set_viewport_bounds(bounds: Rect2) -> void:
 	viewport_hex_bounds = bounds
 	queue_redraw()
@@ -144,7 +154,7 @@ func _regenerate_texture() -> void:
 		for q in range(map_width):
 			var idx := r * map_width + q
 			var terrain_id := _get_terrain_id(idx)
-			var color := TerrainColors.get_terrain_color(terrain_id)
+			var color := _palette.terrain_color(terrain_id)
 			img.set_pixel(q, r, color)
 
 	# Create texture
@@ -152,7 +162,10 @@ func _regenerate_texture() -> void:
 	minimap_texture.texture = cached_texture
 
 	# Scale texture to fit minimap
-	minimap_texture.custom_minimum_size = size
+	var target_size := size
+	if target_size.x <= 0.0 or target_size.y <= 0.0:
+		target_size = MINIMAP_SIZE
+	minimap_texture.custom_minimum_size = target_size
 	minimap_texture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 
 
@@ -166,7 +179,11 @@ func _get_terrain_id(tile_idx: int) -> int:
 
 	var terrain_data = tile.get("terrain", {})
 	if typeof(terrain_data) == TYPE_DICTIONARY:
-		return int(terrain_data.get("raw", 0))
+		if terrain_data.has("raw"):
+			return int(terrain_data.get("raw", 0))
+		if terrain_data.has("0"):
+			return int(terrain_data.get("0", 0))
+		return 0
 	elif typeof(terrain_data) == TYPE_INT or typeof(terrain_data) == TYPE_FLOAT:
 		return int(terrain_data)
 	return 0

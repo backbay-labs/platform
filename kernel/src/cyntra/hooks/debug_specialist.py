@@ -23,7 +23,9 @@ from cyntra.hooks.types import (
 logger = structlog.get_logger()
 
 # Path to skills (relative to repo root)
-SKILLS_PATH = Path(__file__).parents[4] / "skills" / "development"
+REPO_ROOT = Path(__file__).parents[4]
+SKILLS_ROOT = REPO_ROOT / "skills"
+_SKILL_RUNNER = None
 
 
 def read_gate_logs(workcell_path: Path, gate_name: str) -> str:
@@ -52,35 +54,35 @@ def read_gate_logs(workcell_path: Path, gate_name: str) -> str:
     return "\n\n".join(content_parts)
 
 
+def _get_skill_runner():
+    global _SKILL_RUNNER
+    if _SKILL_RUNNER is None:
+        from cyntra.skills.registry import SkillRegistry
+        from cyntra.skills.runner import SkillRunner
+
+        registry = SkillRegistry(skills_root=SKILLS_ROOT)
+        registry.load(strict=True)
+        _SKILL_RUNNER = SkillRunner(registry=registry)
+
+    return _SKILL_RUNNER
+
+
 def invoke_explain_failure(
     gate_name: str,
     error_output: str,
     files_modified: list[str] | None = None,
+    *,
+    recorder: Any | None = None,
+    workcell_id: str | None = None,
+    issue_id: str | None = None,
 ) -> dict[str, Any]:
     """
     Invoke the explain-failure skill.
 
     Falls back to basic analysis if skill not available.
     """
-    try:
-        import importlib.util
-        import sys
-
-        if str(SKILLS_PATH) not in sys.path:
-            sys.path.insert(0, str(SKILLS_PATH))
-
-        spec = importlib.util.spec_from_file_location(
-            "explain_failure", SKILLS_PATH / "explain-failure.py"
-        )
-        if spec and spec.loader:
-            module = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(module)
-            return module.execute(gate_name, error_output, files_modified)
-    except Exception as e:
-        logger.warning("skill_import_failed", skill="explain-failure", error=str(e))
-
     # Fallback: basic analysis
-    return {
+    fallback = {
         "success": True,
         "root_cause": f"Gate '{gate_name}' failed",
         "suggestions": [
@@ -91,6 +93,27 @@ def invoke_explain_failure(
         "severity": "medium",
         "category": "unknown",
     }
+
+    try:
+        runner = _get_skill_runner()
+        run = runner.run(
+            "development:explain-failure",
+            inputs={
+                "gate_name": gate_name,
+                "error_output": error_output,
+                "files_modified": files_modified,
+            },
+            recorder=recorder,
+            workcell_id=workcell_id,
+            issue_id=issue_id,
+            raise_on_error=False,
+        )
+        if run.success and isinstance(run.output, dict):
+            return run.output
+    except Exception as e:
+        logger.warning("skill_run_failed", skill="development:explain-failure", error=str(e))
+
+    return fallback
 
 
 def debug_specialist_handler(context: HookContext) -> HookResult:
@@ -146,10 +169,16 @@ def debug_specialist_handler(context: HookContext) -> HookResult:
             continue
 
         # Invoke explain-failure skill
+        from cyntra.skills.trace import TraceRecorder
+
+        trace_recorder = TraceRecorder(workcell_path / "logs" / "psn")
         diagnosis = invoke_explain_failure(
             gate_name=gate_name,
             error_output=error_content[:5000],  # Limit context size
             files_modified=files_modified,
+            recorder=trace_recorder,
+            workcell_id=context.workcell_id,
+            issue_id=context.issue_id,
         )
 
         diagnostic = {

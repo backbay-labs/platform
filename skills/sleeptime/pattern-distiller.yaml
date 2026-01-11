@@ -54,10 +54,24 @@ outputs:
     description: Tool sequences not seen before (exploration signal)
 
 examples:
-  - description: Extract patterns from 20 run summaries
+  - description: Extract patterns from a small run set
     inputs:
-      run_summaries: [...]
+      run_summaries:
+        - run_id: "run_a"
+          outcome: success
+          tool_sequence: ["Read", "Grep", "Edit", "Bash(pytest)"]
+          gate_results: {test: true}
+        - run_id: "run_b"
+          outcome: success
+          tool_sequence: ["Read", "Grep", "Edit", "Bash(pytest)"]
+          gate_results: {test: true}
+        - run_id: "run_c"
+          outcome: failure
+          tool_sequence: ["Read", "Edit", "Bash(pytest)"]
+          error_signature: "pytest:AssertionError"
+          gate_results: {test: false}
       pattern_types: ["tool_chains", "error_signatures"]
+      min_frequency: 2
     outputs:
       patterns:
         - pattern_id: "tc_001"
@@ -69,4 +83,4 @@ examples:
 
 implementation:
   type: python
-  path: pattern-distiller.py
+  path: pattern_distiller.py

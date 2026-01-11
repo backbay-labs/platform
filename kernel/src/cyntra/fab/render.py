@@ -16,6 +16,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -24,6 +25,12 @@ from typing import Any
 import yaml
 
 from .config import GateConfig, find_gate_config, load_gate_config
+
+# Optional cloud imports - gracefully handle if not available
+try:
+    from cyntra.cloud import CloudManager
+except ImportError:
+    CloudManager = None  # type: ignore
 
 logger = logging.getLogger(__name__)
 
@@ -43,10 +50,18 @@ class RenderResult:
     beauty_renders: list[str] = field(default_factory=list)
     clay_renders: list[str] = field(default_factory=list)
     passes: dict[str, list[str]] = field(default_factory=dict)
+    temporal_frames: list[str] = field(default_factory=list)
+    temporal_depth_frames: list[str] = field(default_factory=list)
+    temporal_normal_frames: list[str] = field(default_factory=list)
+    temporal_video: str | None = None
+    temporal_poses: str | None = None
+    temporal_intrinsics: str | None = None
+    temporal_metadata: str | None = None
     errors: list[str] = field(default_factory=list)
     blender_version: str | None = None
     duration_ms: int = 0
     exposure: float = 0.0  # EV offset used for this render
+    cloud_urls: dict[str, str] = field(default_factory=dict)  # Local path -> cloud URL
 
 
 @dataclass
@@ -155,6 +170,64 @@ def get_blender_version(blender_path: Path) -> str | None:
         return None
 
 
+def encode_video_from_frames(
+    frames_dir: Path,
+    output_path: Path,
+    fps: int,
+    codec: str = "libx264",
+    crf: int = 18,
+    preset: str = "medium",
+    frame_ext: str = "png",
+    log_path: Path | None = None,
+) -> tuple[bool, str | None]:
+    """Encode a video from sequential frame images using ffmpeg."""
+    ffmpeg_path = shutil.which("ffmpeg")
+    if not ffmpeg_path:
+        return False, "FFMPEG_NOT_FOUND"
+
+    frame_paths = sorted(frames_dir.glob(f"*.{frame_ext}"))
+    if not frame_paths:
+        return False, "TEMPORAL_FRAMES_MISSING"
+
+    list_path = frames_dir / "frames.txt"
+    with open(list_path, "w") as f:
+        for frame_path in frame_paths:
+            f.write(f"file '{frame_path.resolve()}'\n")
+
+    cmd = [
+        ffmpeg_path,
+        "-y",
+        "-f",
+        "concat",
+        "-safe",
+        "0",
+        "-i",
+        str(list_path),
+        "-r",
+        str(fps),
+        "-c:v",
+        codec,
+        "-pix_fmt",
+        "yuv420p",
+        "-preset",
+        preset,
+        "-crf",
+        str(crf),
+        "-vf",
+        "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+        str(output_path),
+    ]
+
+    result = subprocess.run(cmd, capture_output=True, text=True)
+    if log_path:
+        log_path.write_text(result.stdout + "\n" + result.stderr)
+
+    if result.returncode != 0:
+        return False, result.stderr[:500] if result.stderr else "FFMPEG_FAILED"
+
+    return True, None
+
+
 def prepare_render_config(
     gate_config: GateConfig,
     asset_path: Path,
@@ -166,6 +239,7 @@ def prepare_render_config(
     """Prepare configuration for Blender script."""
     render = gate_config.render
     lighting = render.lighting
+    temporal = render.temporal
 
     # Load lighting preset if specified
     preset_data = None
@@ -177,6 +251,42 @@ def prepare_render_config(
 
     # Determine exposure value
     exposure = exposure_override if exposure_override is not None else render.exposure
+
+    temporal_config = {
+        "enabled": temporal.enabled,
+        "mode": temporal.mode,
+        "fps": temporal.fps,
+        "frame_start": temporal.frame_start,
+        "frame_end": temporal.frame_end,
+        "frame_step": temporal.frame_step,
+        "frame_padding": temporal.frame_padding,
+        "output_subdir": temporal.output_subdir,
+        "camera_name": temporal.camera_name,
+        "trajectory_path": (
+            str(Path(temporal.trajectory_path).expanduser().resolve())
+            if temporal.trajectory_path
+            else None
+        ),
+        "render_static": temporal.render_static,
+        "depth": temporal.depth,
+        "normal": temporal.normal,
+        "write_poses": temporal.write_poses,
+        "write_intrinsics": temporal.write_intrinsics,
+        "turntable": {
+            "distance": temporal.turntable_distance,
+            "elevation_deg": temporal.turntable_elevation_deg,
+            "azimuth_start_deg": temporal.turntable_azimuth_start_deg,
+            "azimuth_end_deg": temporal.turntable_azimuth_end_deg,
+        },
+        "video": {
+            "enabled": temporal.encode_video,
+            "format": temporal.video_format,
+            "codec": temporal.video_codec,
+            "crf": temporal.video_crf,
+            "preset": temporal.video_preset,
+            "fps": temporal.video_fps,
+        },
+    }
 
     return {
         "asset_path": str(asset_path.absolute()),
@@ -206,6 +316,7 @@ def prepare_render_config(
             "hdri_rotation_deg": lighting.hdri_rotation_deg,
             "ambient_strength": lighting.ambient_strength,
         },
+        "temporal": temporal_config,
         "views": (gate_config.critics.get("category", {}).params if gate_config.critics else {}),
         "gate_config_id": gate_config.gate_config_id,
     }
@@ -242,6 +353,16 @@ def run_blender_render(
     (output_dir / "clay").mkdir(exist_ok=True)
     (output_dir / "passes").mkdir(exist_ok=True)
     (output_dir / "logs").mkdir(exist_ok=True)
+
+    temporal_config = render_config.get("temporal", {})
+    temporal_enabled = bool(temporal_config.get("enabled"))
+    temporal_subdir = temporal_config.get("output_subdir", "temporal")
+    temporal_dir = output_dir / temporal_subdir
+    if temporal_enabled:
+        (temporal_dir / "frames").mkdir(parents=True, exist_ok=True)
+        (temporal_dir / "depth").mkdir(parents=True, exist_ok=True)
+        (temporal_dir / "normal").mkdir(parents=True, exist_ok=True)
+        (temporal_dir / "metadata").mkdir(parents=True, exist_ok=True)
 
     # Write config to temp file for Blender script
     config_file = output_dir / "render_config.json"
@@ -324,19 +445,95 @@ def run_blender_render(
         )
 
     # Collect rendered files
-    beauty_renders = sorted([str(p) for p in (output_dir / "beauty").glob("*.png")])
-    clay_renders = sorted([str(p) for p in (output_dir / "clay").glob("*.png")])
+    output_format = render_config.get("render", {}).get("output_format", "PNG")
+    output_ext = output_format.lower()
+    if output_ext == "jpeg":
+        output_ext = "jpg"
+    beauty_renders = sorted([str(p) for p in (output_dir / "beauty").glob(f"*.{output_ext}")])
+    clay_renders = sorted([str(p) for p in (output_dir / "clay").glob(f"*.{output_ext}")])
+
+    temporal_frames: list[str] = []
+    temporal_depth_frames: list[str] = []
+    temporal_normal_frames: list[str] = []
+    temporal_video: str | None = None
+    temporal_poses: str | None = None
+    temporal_intrinsics: str | None = None
+    temporal_metadata: str | None = None
+
+    errors: list[str] = [] if success else [f"Exit code: {result.returncode}"]
+
+    if temporal_enabled:
+        temporal_frames = sorted(
+            [str(p) for p in (temporal_dir / "frames").glob(f"*.{output_ext}")]
+        )
+        temporal_depth_frames = sorted([str(p) for p in (temporal_dir / "depth").glob("*.exr")])
+        temporal_normal_frames = sorted([str(p) for p in (temporal_dir / "normal").glob("*.exr")])
+
+        poses_path = temporal_dir / "metadata" / "poses.jsonl"
+        intrinsics_path = temporal_dir / "metadata" / "intrinsics.json"
+        metadata_path = temporal_dir / "metadata" / "temporal_manifest.json"
+
+        if poses_path.exists():
+            temporal_poses = str(poses_path)
+        if intrinsics_path.exists():
+            temporal_intrinsics = str(intrinsics_path)
+        if metadata_path.exists():
+            temporal_metadata = str(metadata_path)
+
+        video_cfg = temporal_config.get("video", {})
+        video_enabled = video_cfg.get("enabled", True)
+        if output_ext not in ("png", "jpg"):
+            if video_enabled:
+                errors.append("VIDEO_UNSUPPORTED_FORMAT")
+                success = False
+            video_enabled = False
+        if video_enabled and temporal_frames:
+            video_format = video_cfg.get("format", "mp4")
+            video_path = temporal_dir / f"video.{video_format}"
+            fps = int(video_cfg.get("fps") or temporal_config.get("fps", 24))
+            log_path = output_dir / "logs" / "ffmpeg.log"
+            ok, err = encode_video_from_frames(
+                frames_dir=temporal_dir / "frames",
+                output_path=video_path,
+                fps=fps,
+                codec=video_cfg.get("codec", "libx264"),
+                crf=int(video_cfg.get("crf", 18)),
+                preset=video_cfg.get("preset", "medium"),
+                frame_ext=output_ext,
+                log_path=log_path,
+            )
+            if ok:
+                temporal_video = str(video_path)
+            else:
+                errors.append(err or "FFMPEG_FAILED")
+                success = False
+        elif video_enabled and not temporal_frames:
+            errors.append("TEMPORAL_FRAMES_MISSING")
+            success = False
 
     end_time = datetime.now(UTC)
     duration_ms = int((end_time - start_time).total_seconds() * 1000)
 
+    render_static = temporal_config.get("render_static", False)
+    if temporal_enabled:
+        success = success and len(temporal_frames) > 0
+    if not temporal_enabled or render_static:
+        success = success and len(beauty_renders) > 0
+
     return RenderResult(
-        success=success and len(beauty_renders) > 0,
+        success=success,
         output_dir=output_dir,
         beauty_renders=beauty_renders,
         clay_renders=clay_renders,
         passes={},
-        errors=[] if success else [f"Exit code: {result.returncode}"],
+        temporal_frames=temporal_frames,
+        temporal_depth_frames=temporal_depth_frames,
+        temporal_normal_frames=temporal_normal_frames,
+        temporal_video=temporal_video,
+        temporal_poses=temporal_poses,
+        temporal_intrinsics=temporal_intrinsics,
+        temporal_metadata=temporal_metadata,
+        errors=errors,
         blender_version=get_blender_version(blender_path),
         duration_ms=duration_ms,
     )
@@ -807,6 +1004,62 @@ def run_render_harness(
     return result
 
 
+async def run_render_harness_with_cloud(
+    asset_path: Path,
+    config: GateConfig,
+    output_dir: Path,
+    run_id: str,
+    cloud: "CloudManager | None" = None,
+    project_id: str | None = None,
+    lookdev_scene: Path | None = None,
+    camera_rig: Path | None = None,
+    blender_path: Path | None = None,
+) -> RenderResult:
+    """
+    Run render harness and optionally upload results to cloud storage.
+
+    Args:
+        asset_path: Path to asset file (.glb)
+        config: Gate configuration
+        output_dir: Output directory for renders
+        run_id: Run identifier for cloud storage namespacing
+        cloud: Optional CloudManager for uploading results
+        project_id: Optional project ID for cloud storage
+        lookdev_scene: Optional lookdev scene file
+        camera_rig: Optional camera rig JSON
+        blender_path: Optional Blender executable path
+
+    Returns:
+        RenderResult with render outputs and cloud URLs if uploaded
+    """
+    # Run the local render
+    result = run_render_harness(
+        asset_path=asset_path,
+        config=config,
+        output_dir=output_dir,
+        lookdev_scene=lookdev_scene,
+        camera_rig=camera_rig,
+        blender_path=blender_path,
+    )
+
+    # Upload to cloud if available and render succeeded
+    if cloud is not None and result.success and cloud.is_enabled:
+        try:
+            cloud_urls = await cloud.upload_render_output(
+                run_id=run_id,
+                output_dir=output_dir,
+                project_id=project_id,
+            )
+            result.cloud_urls = cloud_urls
+            logger.info(f"Uploaded {len(cloud_urls)} render outputs to cloud")
+        except Exception as e:
+            logger.warning(f"Failed to upload render outputs to cloud: {e}")
+            # Don't fail the render if cloud upload fails
+            result.errors.append(f"CLOUD_UPLOAD_FAILED: {e}")
+
+    return result
+
+
 def render_with_brackets(
     asset_path: Path,
     config: GateConfig,
@@ -995,6 +1248,60 @@ def main(args: list[str] = None) -> int:
     )
 
     parser.add_argument(
+        "--temporal",
+        action="store_true",
+        help="Enable temporal rendering for PointWorld sequences",
+    )
+
+    parser.add_argument(
+        "--temporal-mode",
+        choices=["turntable", "scene", "trajectory"],
+        help="Temporal rendering mode",
+    )
+
+    parser.add_argument(
+        "--temporal-fps",
+        type=int,
+        help="Frames per second for temporal render",
+    )
+
+    parser.add_argument(
+        "--temporal-start",
+        type=int,
+        help="Start frame for temporal render",
+    )
+
+    parser.add_argument(
+        "--temporal-end",
+        type=int,
+        help="End frame for temporal render",
+    )
+
+    parser.add_argument(
+        "--temporal-step",
+        type=int,
+        help="Frame step for temporal render",
+    )
+
+    parser.add_argument(
+        "--temporal-trajectory",
+        type=Path,
+        help="Path to trajectory JSON/JSONL for temporal camera poses",
+    )
+
+    parser.add_argument(
+        "--temporal-render-static",
+        action="store_true",
+        help="Render static beauty/clay views alongside temporal frames",
+    )
+
+    parser.add_argument(
+        "--temporal-no-video",
+        action="store_true",
+        help="Disable video encoding for temporal frames",
+    )
+
+    parser.add_argument(
         "-v",
         "--verbose",
         action="store_true",
@@ -1005,6 +1312,18 @@ def main(args: list[str] = None) -> int:
         "--json",
         action="store_true",
         help="Output result as JSON",
+    )
+
+    parser.add_argument(
+        "--cloud",
+        action="store_true",
+        help="Upload render outputs to cloud storage after completion",
+    )
+
+    parser.add_argument(
+        "--project-id",
+        type=str,
+        help="Project ID for cloud sync (used with --cloud)",
     )
 
     parsed = parser.parse_args(args)
@@ -1035,6 +1354,39 @@ def main(args: list[str] = None) -> int:
     if parsed.bracket:
         gate_config.render.exposure_bracket.enabled = True
 
+    temporal = gate_config.render.temporal
+    temporal_requested = any(
+        [
+            parsed.temporal,
+            parsed.temporal_mode,
+            parsed.temporal_fps is not None,
+            parsed.temporal_start is not None,
+            parsed.temporal_end is not None,
+            parsed.temporal_step is not None,
+            parsed.temporal_trajectory is not None,
+            parsed.temporal_render_static,
+            parsed.temporal_no_video,
+        ]
+    )
+    if temporal_requested:
+        temporal.enabled = True
+    if parsed.temporal_mode:
+        temporal.mode = parsed.temporal_mode
+    if parsed.temporal_fps is not None:
+        temporal.fps = parsed.temporal_fps
+    if parsed.temporal_start is not None:
+        temporal.frame_start = parsed.temporal_start
+    if parsed.temporal_end is not None:
+        temporal.frame_end = parsed.temporal_end
+    if parsed.temporal_step is not None:
+        temporal.frame_step = parsed.temporal_step
+    if parsed.temporal_trajectory is not None:
+        temporal.trajectory_path = str(parsed.temporal_trajectory)
+    if parsed.temporal_render_static:
+        temporal.render_static = True
+    if parsed.temporal_no_video:
+        temporal.encode_video = False
+
     # Run render harness (with bracketing if enabled)
     if gate_config.render.exposure_bracket.enabled:
         bracket_result = render_with_brackets(
@@ -1059,6 +1411,37 @@ def main(args: list[str] = None) -> int:
             blender_path=parsed.blender,
         )
 
+    # Cloud upload if requested
+    cloud_urls: dict[str, str] = {}
+    if parsed.cloud and result.success:
+        import asyncio
+
+        from cyntra.cloud import CloudManager
+        from cyntra.cloud.config import load_cloud_config
+
+        cloud_config = load_cloud_config()
+        if not cloud_config.is_configured:
+            logger.error(
+                "Cloud not configured. Set SUPABASE_URL and SUPABASE_SERVICE_KEY"
+            )
+        else:
+            cloud_manager = CloudManager(cloud_config)
+
+            async def _upload_renders():
+                async with cloud_manager:
+                    run_id = f"render_{parsed.asset.stem}_{int(time.time())}"
+                    return await cloud_manager.upload_render_output(
+                        run_id=run_id,
+                        output_dir=result.output_dir,
+                        project_id=parsed.project_id,
+                    )
+
+            try:
+                cloud_urls = asyncio.run(_upload_renders())
+                logger.info(f"Uploaded {len(cloud_urls)} files to cloud")
+            except Exception as e:
+                logger.error(f"Cloud upload failed: {e}")
+
     # Output result
     if parsed.json:
         output = {
@@ -1066,10 +1449,18 @@ def main(args: list[str] = None) -> int:
             "output_dir": str(result.output_dir),
             "beauty_renders": result.beauty_renders,
             "clay_renders": result.clay_renders,
+            "temporal_frames": result.temporal_frames,
+            "temporal_depth_frames": result.temporal_depth_frames,
+            "temporal_normal_frames": result.temporal_normal_frames,
+            "temporal_video": result.temporal_video,
+            "temporal_poses": result.temporal_poses,
+            "temporal_intrinsics": result.temporal_intrinsics,
+            "temporal_metadata": result.temporal_metadata,
             "errors": result.errors,
             "blender_version": result.blender_version,
             "duration_ms": result.duration_ms,
             "exposure": result.exposure,
+            "cloud_urls": cloud_urls,
         }
         print(json.dumps(output, indent=2))
     else:
@@ -1092,6 +1483,12 @@ def main(args: list[str] = None) -> int:
             print("\nErrors:")
             for e in result.errors:
                 print(f"  - {e}")
+        if result.temporal_frames:
+            print(f"\nTemporal frames: {len(result.temporal_frames)}")
+            if result.temporal_video:
+                print(f"Temporal video: {Path(result.temporal_video).name}")
+        if cloud_urls:
+            print(f"\nCloud uploads: {len(cloud_urls)}")
         print(f"{'=' * 60}\n")
 
     return 0 if result.success else 1

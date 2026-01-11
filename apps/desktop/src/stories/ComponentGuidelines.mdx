@@ -1,0 +1,212 @@
+{/* Component Development Guidelines */}
+import { Meta } from '@storybook/blocks';
+
+<Meta title="Getting Started/Component Guidelines" />
+
+# Component Development Guidelines
+
+This guide covers best practices for creating components that meet our quality standards.
+
+## File Structure
+
+```
+src/components/ui/MyComponent/
+├── MyComponent.tsx          # Main component
+├── MyComponent.test.tsx     # Unit + A11y tests
+├── MyComponent.stories.tsx  # Storybook stories
+├── MyComponent.visual.test.ts  # Visual regression (optional)
+└── index.ts                 # Barrel export
+```
+
+## Component Template
+
+```tsx
+import { cn } from "@/lib/utils";
+
+interface MyComponentProps {
+  /** Primary content */
+  children: React.ReactNode;
+  /** Visual variant */
+  variant?: "default" | "primary";
+  /** Additional CSS classes */
+  className?: string;
+}
+
+/**
+ * MyComponent - Brief description
+ *
+ * @example
+ * <MyComponent variant="primary">Content</MyComponent>
+ */
+export function MyComponent({
+  children,
+  variant = "default",
+  className,
+}: MyComponentProps) {
+  return (
+    <div
+      className={cn(
+        // Base styles using tokens
+        "rounded-md p-4",
+        "bg-obsidian border border-slate",
+        "text-text-primary font-sans",
+        // Variant styles
+        variant === "primary" && "border-accent-primary",
+        className
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+```
+
+## Testing Requirements
+
+### Unit Tests
+
+```tsx
+import { describe, it, expect } from "vitest";
+import { render, screen } from "@testing-library/react";
+import { testA11y } from "@/test/a11y";
+import { MyComponent } from "./MyComponent";
+
+describe("MyComponent", () => {
+  it("renders children", () => {
+    render(<MyComponent>Hello</MyComponent>);
+    expect(screen.getByText("Hello")).toBeInTheDocument();
+  });
+
+  it("applies variant class", () => {
+    const { container } = render(
+      <MyComponent variant="primary">Test</MyComponent>
+    );
+    expect(container.firstChild).toHaveClass("border-accent-primary");
+  });
+
+  describe("Accessibility", () => {
+    it("has no a11y violations", async () => {
+      const result = render(<MyComponent>Accessible</MyComponent>);
+      await testA11y(result);
+    });
+  });
+});
+```
+
+### Story Template
+
+```tsx
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { MyComponent } from "./MyComponent";
+
+const meta = {
+  title: "UI/MyComponent",
+  component: MyComponent,
+  parameters: {
+    layout: "centered",
+  },
+  tags: ["autodocs"],
+  argTypes: {
+    variant: {
+      control: "select",
+      options: ["default", "primary"],
+    },
+  },
+} satisfies Meta<typeof MyComponent>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+export const Default: Story = {
+  args: {
+    children: "Default content",
+  },
+};
+
+export const Primary: Story = {
+  args: {
+    variant: "primary",
+    children: "Primary variant",
+  },
+};
+```
+
+## Design Token Usage
+
+### Colors
+
+```tsx
+// ❌ Don't use raw colors
+<div style={{ color: "#ff0000" }}>Bad</div>
+<div className="text-[#ff0000]">Bad</div>
+
+// ✅ Use token classes or CSS variables
+<div className="text-error">Good</div>
+<div style={{ color: "var(--signal-error)" }}>Good</div>
+```
+
+### Spacing
+
+```tsx
+// ❌ Don't use arbitrary values
+<div style={{ padding: "17px" }}>Bad</div>
+<div className="p-[17px]">Bad</div>
+
+// ✅ Use token-based spacing
+<div className="p-4">Good (16px)</div>
+<div style={{ padding: "var(--space-4)" }}>Good</div>
+```
+
+### Typography
+
+```tsx
+// ❌ Don't use arbitrary sizes
+<span style={{ fontSize: "14px" }}>Bad</span>
+
+// ✅ Use token classes
+<span className="text-sm">Good</span>
+<span style={{ fontSize: "var(--text-sm)" }}>Good</span>
+```
+
+## Accessibility Checklist
+
+- [ ] Interactive elements are focusable
+- [ ] Focus states are visible
+- [ ] Color contrast meets WCAG AA (4.5:1 for text)
+- [ ] ARIA attributes are correct
+- [ ] Keyboard navigation works
+- [ ] Screen reader announces correctly
+- [ ] Animations respect `prefers-reduced-motion`
+
+## Animation Guidelines
+
+```tsx
+// Always check for reduced motion preference
+const prefersReducedMotion = window.matchMedia(
+  "(prefers-reduced-motion: reduce)"
+).matches;
+
+// Use CSS for simple animations
+<div className="transition-colors duration-200">
+  Hover effect
+</div>
+
+// Use framer-motion for complex animations
+import { motion } from "framer-motion";
+
+<motion.div
+  initial={{ opacity: 0 }}
+  animate={{ opacity: 1 }}
+  transition={{ duration: prefersReducedMotion ? 0 : 0.2 }}
+>
+  Animated content
+</motion.div>
+```
+
+## Performance Guidelines
+
+1. **Memoize expensive computations** with `useMemo`
+2. **Avoid inline object/array props** that cause re-renders
+3. **Use `React.memo`** for pure presentational components
+4. **Lazy load** heavy components with `React.lazy`
+5. **Virtualize** long lists with `@tanstack/react-virtual`

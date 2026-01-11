@@ -18,6 +18,10 @@
       "@quantum-field/*": ["../../packages/ag-ui-ext/src/components/three/QuantumField/*"]
     }
   },
-  "include": ["src"]
+  "include": ["src"],
+  "exclude": [
+    "src/stories/WorkspaceRenderer.stories.tsx",
+    "src/features/workspace/**"
+  ]
 }
 

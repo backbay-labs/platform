@@ -11,3 +11,4 @@ export * from "./kernel";
 export * from "./ui";
 export * from "./gameplay";
 export * from "./viewport";
+export * from "./sync";

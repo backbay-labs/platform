@@ -137,6 +137,18 @@ stages:
     requires: [lighting]
     outputs: ["render/beauty/*.png", "render/depth/*.png"]
 
+  - id: render_temporal
+    type: blender
+    script: ../_shared/blender/stages/render_temporal.py
+    requires: [export]
+    optional: true
+    outputs:
+      - render/temporal/frames/*.png
+      - render/temporal/depth/*.exr
+      - render/temporal/normal/*.exr
+      - render/temporal/metadata/*.json
+      - render/temporal/metadata/*.jsonl
+      - render/temporal/video.mp4
   - id: validate
     type: gate
     requires: [export]

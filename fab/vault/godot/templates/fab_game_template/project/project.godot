@@ -21,5 +21,6 @@ window/size/mode=2
 
 [rendering]
 
-; Web exports require the Compatibility renderer (WebGL); Forward+/Mobile rely on Vulkan.
-renderer/rendering_method="gl_compatibility"
+; Forward+ required for depth buffer post-processing (used by GameWorld training)
+; Web exports need "gl_compatibility" (WebGL), but depth capture requires Forward+
+renderer/rendering_method="forward_plus"

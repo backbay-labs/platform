@@ -1,0 +1,11 @@
+$schema: "https://moonrepo.dev/schemas/workspace.json"
+
+projects:
+  - "apps/*"
+  - "packages/*"
+
+runner:
+  logRunningCommand: true
+
+vcs:
+  manager: "git"

@@ -111,7 +111,7 @@ export function ViewportDevPanel() {
         borderRadius: 12,
         background: "rgba(8,10,14,0.92)",
         backdropFilter: "blur(8px)",
-        color: "rgba(255,255,255,0.9)",
+        color: "var(--text-primary)",
         fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
         zIndex: 9999,
       }}
@@ -257,11 +257,11 @@ export function ViewportDevPanel() {
             placeholder="LoadScene path (e.g. /abs/path/to/model.glb)"
             style={{
               flex: 1,
-              padding: "8px 10px",
+              padding: "var(--space-2) var(--space-3)",
               borderRadius: 8,
               border: "1px solid rgba(255,255,255,0.12)",
               background: "rgba(0,0,0,0.25)",
-              color: "rgba(255,255,255,0.9)",
+              color: "var(--text-primary)",
               outline: "none",
               fontSize: 12,
             }}
@@ -285,7 +285,7 @@ export function ViewportDevPanel() {
         {(error || lastRequestId) && (
           <div style={{ marginTop: 8, fontSize: 11, opacity: 0.9 }}>
             {lastRequestId && <div>last request_id: {lastRequestId}</div>}
-            {error && <div style={{ color: "rgba(255,120,120,0.95)" }}>{error}</div>}
+            {error && <div style={{ color: "var(--signal-error)" }}>{error}</div>}
           </div>
         )}
       </div>
@@ -301,7 +301,7 @@ export function ViewportDevPanel() {
                 <li
                   key={`${evt.message_id}-${idx}`}
                   style={{
-                    padding: "6px 8px",
+                    padding: "var(--space-1) var(--space-2)",
                     borderRadius: 8,
                     marginBottom: 6,
                     background: isMatch ? "rgba(100,180,255,0.15)" : "rgba(255,255,255,0.04)",
@@ -316,7 +316,7 @@ export function ViewportDevPanel() {
                     <summary style={{ cursor: "pointer", opacity: 0.75 }}>payload</summary>
                     <pre
                       style={{
-                        margin: "8px 0 0 0",
+                        margin: "var(--space-2) 0 0 0",
                         whiteSpace: "pre-wrap",
                         wordBreak: "break-word",
                         fontSize: 11,
@@ -341,9 +341,9 @@ export function ViewportDevPanel() {
               <li
                 key={pong.nonce}
                 style={{
-                  padding: "6px 8px",
+                  padding: "var(--space-1) var(--space-2)",
                   borderRadius: 8,
-                  marginBottom: 6,
+                  marginBottom: "var(--space-1)",
                   background: "rgba(255,255,255,0.04)",
                   border: "1px solid rgba(255,255,255,0.06)",
                 }}

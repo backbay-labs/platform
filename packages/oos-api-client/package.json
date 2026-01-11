@@ -1,0 +1,22 @@
+{
+  "name": "@oos/api-client",
+  "version": "0.1.0",
+  "private": true,
+  "main": "dist/packages/oos-api-client/src/index.js",
+  "types": "dist/packages/oos-api-client/src/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@elysiajs/eden": "^1.0.30",
+    "@oos/contract": "workspace:*"
+  },
+  "devDependencies": {
+    "@oos/bff": "workspace:*",
+    "@types/bun": "^1.2.16",
+    "@types/node": "^24.3.0",
+    "typescript": "^5.9.3"
+  }
+}

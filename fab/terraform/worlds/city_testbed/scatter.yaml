@@ -1,0 +1,69 @@
+schema_version: "1.0"
+display_name: "City Testbed Scatter"
+description: "Urban scatter with trees, bushes, and decorative elements"
+
+scatter:
+  enabled: true
+  seed: 42
+  method: poisson
+  global_density_multiplier: 1.0
+  max_instances_total: 10000
+
+  rules:
+    - prefab_id: tree_deciduous_01
+      display_name: "Street Tree"
+      density: 0.008
+      min_spacing_m: 8.0
+      height_min_m: -5
+      height_max_m: 50
+      slope_max_deg: 15
+      allowed_layers:
+        - grass
+      layer_weight_threshold: 0.5
+      scale_min: 0.8
+      scale_max: 1.2
+      rotation_y_random: true
+      rotation_align_slope: false
+      priority: 10
+
+    - prefab_id: bush_ornamental_01
+      display_name: "Ornamental Bush"
+      density: 0.02
+      min_spacing_m: 2.5
+      height_min_m: -5
+      height_max_m: 30
+      slope_max_deg: 20
+      allowed_layers:
+        - grass
+      scale_min: 0.6
+      scale_max: 1.1
+      priority: 8
+
+    - prefab_id: rock_decorative_01
+      display_name: "Decorative Rock"
+      density: 0.005
+      min_spacing_m: 5.0
+      height_min_m: 0
+      height_max_m: 100
+      slope_min_deg: 5
+      slope_max_deg: 45
+      allowed_layers:
+        - rock
+        - grass
+      layer_weight_threshold: 0.3
+      cluster_enabled: true
+      cluster_count_min: 2
+      cluster_count_max: 4
+      cluster_radius_m: 3.0
+      priority: 5
+
+    - prefab_id: grass_clump_01
+      display_name: "Grass Clump"
+      density: 0.05
+      min_spacing_m: 1.0
+      slope_max_deg: 30
+      allowed_layers:
+        - grass
+      scale_min: 0.5
+      scale_max: 1.5
+      priority: 2

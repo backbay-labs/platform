@@ -12,9 +12,9 @@ export function Panel({ children, className, style, ...props }: PanelProps) {
   return (
     <div
       {...props}
-      style={style}
+      style={{ backgroundColor: "var(--card-bg)", ...style }}
       className={cn(
-        "border border-border bg-card/60 backdrop-blur-sm rounded-2xl overflow-hidden",
+        "border border-border rounded-2xl overflow-hidden",
         className
       )}
     >

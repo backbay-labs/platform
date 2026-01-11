@@ -39,7 +39,7 @@
 
   .gameplay-dirty-badge {
     font-size: 11px;
-    padding: 2px 8px;
+    padding: 4px 8px;
     border-radius: 10px;
     background: var(--signal-warning, #f0a000);
     color: #000;
@@ -52,8 +52,8 @@
   }
 
   .gameplay-action-btn {
-    padding: 6px 14px;
-    border-radius: 6px;
+    padding: 8px 16px;
+    border-radius: 8px;
     border: none;
     font-size: 13px;
     font-weight: 500;
@@ -168,7 +168,7 @@
   .gameplay-empty-actions {
     display: flex;
     gap: 10px;
-    margin-top: 6px;
+    margin-top: 8px;
   }
 
   .gameplay-content {
@@ -190,7 +190,7 @@
   .gameplay-tab {
     padding: 8px 14px;
     border: none;
-    border-radius: 6px;
+    border-radius: 8px;
     background: transparent;
     color: var(--text-secondary, #888);
     font-size: 13px;
@@ -199,7 +199,7 @@
     transition: all 0.15s ease;
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     white-space: nowrap;
   }
 
@@ -215,7 +215,7 @@
 
   .gameplay-tab-count {
     font-size: 11px;
-    padding: 1px 6px;
+    padding: 4px 8px;
     border-radius: 10px;
     background: var(--surface-tertiary, rgba(255, 255, 255, 0.08));
   }
@@ -353,7 +353,7 @@
 
   .gameplay-list-empty {
     padding: 12px;
-    border-radius: 6px;
+    border-radius: 8px;
     background: var(--surface-tertiary, rgba(255, 255, 255, 0.02));
     color: var(--text-tertiary, #666);
     font-size: 12px;
@@ -365,7 +365,7 @@
     align-items: center;
     justify-content: space-between;
     padding: 8px 12px;
-    border-radius: 6px;
+    border-radius: 8px;
     border: 1px solid transparent;
     width: 100%;
     text-align: left;
@@ -448,21 +448,21 @@
     text-transform: uppercase;
     letter-spacing: 0.5px;
     color: var(--text-tertiary, #666);
-    margin-bottom: 6px;
+    margin-bottom: 8px;
   }
 
   .gameplay-inspector-value {
     font-size: 13px;
     color: var(--text-primary, #fff);
     padding: 8px 12px;
-    border-radius: 6px;
+    border-radius: 8px;
     background: var(--surface-tertiary, rgba(255, 255, 255, 0.04));
   }
 
   .gameplay-inspector-input {
     width: 100%;
     padding: 8px 12px;
-    border-radius: 6px;
+    border-radius: 8px;
     border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.1));
     background: var(--surface-tertiary, rgba(255, 255, 255, 0.04));
     color: var(--text-primary, #fff);
@@ -535,7 +535,7 @@
 
   .gameplay-validation-item {
     padding: 10px 12px;
-    border-radius: 6px;
+    border-radius: 8px;
     font-size: 13px;
     display: flex;
     align-items: flex-start;
@@ -615,7 +615,7 @@
 
   .runtime-monitor-status {
     font-size: 10px;
-    padding: 2px 6px;
+    padding: 4px 8px;
     border-radius: 4px;
   }
 
@@ -672,7 +672,7 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 6px 10px;
+    padding: 8px 12px;
     border-bottom: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.04));
   }
 
@@ -713,8 +713,8 @@
   .runtime-objective {
     display: flex;
     align-items: center;
-    gap: 6px;
-    padding: 4px 6px;
+    gap: 8px;
+    padding: 4px 8px;
     border-radius: 4px;
     font-size: 11px;
   }
@@ -767,7 +767,7 @@
   .runtime-objective-type {
     font-size: 9px;
     padding: 1px 4px;
-    border-radius: 3px;
+    border-radius: 4px;
     text-transform: uppercase;
     letter-spacing: 0.3px;
   }
@@ -796,16 +796,16 @@
   .runtime-triggers-list {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 4px;
   }
 
   .runtime-trigger-event {
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 3px 6px;
+    padding: 4px 8px;
     font-size: 10px;
-    border-radius: 3px;
+    border-radius: 4px;
     background: var(--surface-tertiary, rgba(255, 255, 255, 0.02));
   }
 
@@ -837,7 +837,7 @@
     display: flex;
     align-items: center;
     gap: 4px;
-    padding: 3px 6px;
+    padding: 4px 8px;
     border-radius: 4px;
     font-size: 10px;
   }
@@ -917,8 +917,8 @@
   }
 
   .objectives-toolbar-btn {
-    padding: 6px 12px;
-    border-radius: 6px;
+    padding: 8px 12px;
+    border-radius: 8px;
     border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.1));
     background: var(--surface-tertiary, rgba(255, 255, 255, 0.04));
     color: var(--text-primary, #fff);

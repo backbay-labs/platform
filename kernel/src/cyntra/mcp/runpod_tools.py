@@ -152,10 +152,10 @@ Use this to find the best GPU for your budget and requirements.""",
 
     tools["runpod_create_pod"] = {
         "name": "runpod_create_pod",
-        "description": """Create a new RunPod GPU pod for ComfyUI.
+        "description": """Create a new RunPod GPU pod.
 
-Creates a new pod with the specified GPU and starts it. The pod comes
-with PyTorch pre-installed. You'll need to set up ComfyUI after creation.
+Creates a new pod with the specified GPU and starts it. Use image_target to
+select pre-defined images (e.g., 'comfyui' or 'blender_lts').
 
 Default GPU: RTX 4090 (~$0.50/hr)
 Default storage: 100GB volume""",
@@ -174,6 +174,10 @@ Default storage: 100GB volume""",
                     "type": "integer",
                     "description": "Volume size in GB (default: 100)",
                     "default": 100,
+                },
+                "image_target": {
+                    "type": "string",
+                    "description": "Named image target (e.g., 'comfyui' or 'blender_lts')",
                 },
             },
             "required": ["name"],
@@ -369,6 +373,7 @@ def _create_create_handler(config: RunPodConfig) -> Callable[..., Any]:
         name: str,
         gpu_type: str | None = None,
         volume_gb: int = 100,
+        image_target: str | None = None,
         **kwargs: Any,
     ) -> dict[str, Any]:
         try:
@@ -377,10 +382,12 @@ def _create_create_handler(config: RunPodConfig) -> Callable[..., Any]:
                     name=name,
                     gpu_type=gpu_type,
                     volume_gb=volume_gb,
+                    image_target=image_target,
                 )
                 return {
                     "success": True,
                     "message": f"Pod '{name}' created and running",
+                    "image_target": image_target,
                     "pod": {
                         "id": pod.id,
                         "name": pod.name,

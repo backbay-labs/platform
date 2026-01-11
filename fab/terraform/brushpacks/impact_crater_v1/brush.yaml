@@ -1,0 +1,33 @@
+schema_version: "1.0"
+brush_id: impact_crater_v1
+version: "1.0.0"
+display_name: "Impact Crater"
+description: "Creates meteor impact craters with raised rims and central peaks"
+brush_type: erosive
+tags:
+  - crater
+  - impact
+  - dramatic
+  - scifi
+
+stamp:
+  file: stamps/impact_crater_512.r16
+  size_m: [80.0, 80.0]
+  height_range_m: [-20.0, 10.0]
+  blend_mode: add
+  blend_strength: 1.0
+  rotation_enabled: true
+  rotation_snap_deg: 0
+
+mask:
+  file: null
+  invert: false
+
+biome_rules:
+  slope_preference: [0.0, 20.0]
+  height_preference: [-50.0, 500.0]
+  avoid_water: false
+  min_spacing_m: 150.0
+
+scatter_rules:
+  enabled: false

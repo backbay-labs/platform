@@ -42,7 +42,7 @@ func _ready() -> void:
 
 
 ## Check if we have an active session
-func is_connected() -> bool:
+func has_session() -> bool:
 	if _session_id.is_empty():
 		return false
 	if Time.get_unix_time_from_system() >= _session_expires:
@@ -129,11 +129,12 @@ func connect_wallet(custom_policies: Dictionary = {}) -> void:
 
 	var callback_url := "http://localhost:8765/controller/callback"
 
+	var preset_value = config.get("controller_preset") if config.get("controller_preset") else ""
 	var request_body := {
 		"policies": _policies,
 		"chainId": config.chain_id,
 		"redirectUrl": callback_url,
-		"preset": config.get("controller_preset", "")
+		"preset": preset_value
 	}
 
 	var body := JSON.stringify(request_body)
@@ -204,7 +205,7 @@ func disconnect_wallet() -> void:
 ## @param calls Array of contract calls to execute
 ## @param callback Optional callback with result
 func execute(calls: Array, callback: Callable = Callable()) -> void:
-	if not is_connected():
+	if not has_session():
 		if callback.is_valid():
 			callback.call({"error": "No active session"})
 		transaction_failed.emit("No active session")
@@ -445,7 +446,7 @@ func _restore_session() -> void:
 	_policies = data.get("policies", {})
 	file.close()
 
-	if is_connected():
+	if has_session():
 		# Validate session with server
 		_validate_session()
 	else:

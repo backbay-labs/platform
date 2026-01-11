@@ -1,0 +1,35 @@
+type: library
+language: python
+
+tasks:
+  dev:
+    command: uv run python -m segrada_agents
+    description: Run development example
+
+  lint:
+    command: uv run ruff check src test
+    description: Run linter
+
+  fmt:
+    command: uv run ruff format src test
+    description: Format code
+
+  typecheck:
+    command: uv run mypy src
+    description: Run type checker
+
+  test:
+    command: uv run pytest test
+    description: Run tests
+
+  test-cov:
+    command: uv run pytest test --cov-report=term-missing
+    description: Run tests with coverage report
+
+  install:
+    command: uv sync --extra dev
+    description: Install dependencies
+
+  install-all:
+    command: uv sync --all-extras
+    description: Install all dependencies including optional extras

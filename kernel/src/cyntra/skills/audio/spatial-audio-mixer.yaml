@@ -1,0 +1,121 @@
+name: spatial-audio-mixer
+version: 1.0.0
+description: |
+  Wraps SpatialAudioMix for 3D audio positioning.
+  Provides HRTF spatialization, distance attenuation,
+  room acoustics simulation, and ambisonics support.
+category: audio
+priority: high
+phase: 2
+
+inputs:
+  - name: action
+    type: string
+    description: "Action: add_source, update_source, remove_source, set_listener, set_room, process_audio, get_status"
+    required: true
+    enum: [add_source, update_source, remove_source, set_listener, set_room, process_audio, get_status]
+  - name: source_id
+    type: string
+    description: Unique identifier for the audio source
+    required: false
+  - name: position
+    type: array
+    description: "[x, y, z] position in meters"
+    required: false
+  - name: forward
+    type: array
+    description: "[x, y, z] forward direction vector for listener"
+    required: false
+  - name: up
+    type: array
+    description: "[x, y, z] up direction vector for listener"
+    required: false
+  - name: volume
+    type: number
+    description: Volume level (0.0-1.0)
+    required: false
+    default: 1.0
+  - name: occlusion
+    type: number
+    description: Occlusion amount (0.0=none, 1.0=fully occluded)
+    required: false
+    default: 0.0
+  - name: spatialization_mode
+    type: string
+    description: "Spatialization mode: hrtf, stereo_pan, ambisonics_foa"
+    required: false
+    default: hrtf
+    enum: [hrtf, stereo_pan, ambisonics_foa]
+  - name: distance_model
+    type: string
+    description: "Distance attenuation model: inverse, inverse_clamped, linear, exponential, none"
+    required: false
+    default: inverse_clamped
+    enum: [inverse, inverse_clamped, linear, exponential, none]
+  - name: min_distance
+    type: number
+    description: Distance where attenuation starts (meters)
+    required: false
+    default: 1.0
+  - name: max_distance
+    type: number
+    description: Distance where attenuation reaches maximum (meters)
+    required: false
+    default: 100.0
+  - name: room_config
+    type: object
+    description: Room configuration (id, shape, width, height, depth, reverb_time, wall_material)
+    required: false
+  - name: buffer_name
+    type: string
+    description: Name of audio buffer for process_audio action
+    required: false
+
+outputs:
+  - name: success
+    type: boolean
+    description: Whether the operation succeeded
+  - name: sources
+    type: array
+    description: List of active audio sources
+  - name: listener
+    type: object
+    description: Listener position and orientation
+  - name: room
+    type: object
+    description: Current room configuration
+  - name: status
+    type: object
+    description: Full spatial mix status
+  - name: error
+    type: string
+    description: Error message if operation failed
+
+examples:
+  - description: Add a 3D audio source
+    inputs:
+      action: add_source
+      source_id: "enemy_footsteps"
+      position: [10.0, 0.0, 5.0]
+      spatialization_mode: hrtf
+      distance_model: inverse_clamped
+    outputs:
+      success: true
+      sources:
+        - id: "enemy_footsteps"
+          position: [10.0, 0.0, 5.0]
+
+  - description: Set listener position
+    inputs:
+      action: set_listener
+      position: [0.0, 1.7, 0.0]
+      forward: [0.0, 0.0, 1.0]
+      up: [0.0, 1.0, 0.0]
+    outputs:
+      success: true
+      listener:
+        position: [0.0, 1.7, 0.0]
+
+implementation:
+  type: python
+  path: spatial-audio-mixer.py

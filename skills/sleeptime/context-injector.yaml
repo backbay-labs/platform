@@ -38,4 +38,4 @@ outputs:
 
 implementation:
   type: python
-  path: context-injector.py
+  path: context_injector.py

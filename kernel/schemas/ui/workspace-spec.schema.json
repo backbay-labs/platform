@@ -1,0 +1,258 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cyntra.dev/schemas/ui/workspace-spec.json",
+  "title": "WorkspaceSpec",
+  "description": "Declarative specification for agent-composed UI workspaces",
+  "type": "object",
+  "required": ["id", "name", "layout"],
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Unique workspace identifier",
+      "pattern": "^[a-z][a-z0-9-]*$"
+    },
+    "name": {
+      "type": "string",
+      "description": "Human-readable name",
+      "minLength": 1
+    },
+    "description": {
+      "type": "string",
+      "description": "Workspace description for agent context"
+    },
+    "version": {
+      "type": "string",
+      "description": "Semantic version",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "layout": {
+      "$ref": "#/$defs/LayoutNode"
+    },
+    "theme": {
+      "$ref": "#/$defs/ThemeOverrides"
+    },
+    "bindings": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/EventBinding"
+      }
+    },
+    "state": {
+      "$ref": "#/$defs/WorkspaceState"
+    },
+    "meta": {
+      "type": "object",
+      "properties": {
+        "purpose": { "type": "string" },
+        "surface": { "type": "string", "enum": ["desktop", "mobile", "tablet", "web"] },
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "context": { "type": "object" }
+      }
+    }
+  },
+  "$defs": {
+    "LayoutNode": {
+      "oneOf": [
+        { "$ref": "#/$defs/SplitLayout" },
+        { "$ref": "#/$defs/StackLayout" },
+        { "$ref": "#/$defs/TabsLayout" },
+        { "$ref": "#/$defs/GridLayout" },
+        { "$ref": "#/$defs/PanelNode" },
+        { "$ref": "#/$defs/SlotNode" }
+      ]
+    },
+    "SplitLayout": {
+      "type": "object",
+      "required": ["type", "direction", "children"],
+      "properties": {
+        "type": { "const": "split" },
+        "id": { "type": "string" },
+        "direction": { "type": "string", "enum": ["horizontal", "vertical"] },
+        "sizes": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/SizeSpec" }
+        },
+        "children": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/LayoutNode" },
+          "minItems": 2
+        },
+        "minSize": { "$ref": "#/$defs/SizeSpec" },
+        "maxSize": { "$ref": "#/$defs/SizeSpec" }
+      }
+    },
+    "StackLayout": {
+      "type": "object",
+      "required": ["type", "children"],
+      "properties": {
+        "type": { "const": "stack" },
+        "id": { "type": "string" },
+        "direction": { "type": "string", "enum": ["horizontal", "vertical"], "default": "vertical" },
+        "gap": { "type": "number", "minimum": 0 },
+        "align": { "type": "string", "enum": ["start", "center", "end", "stretch"] },
+        "justify": { "type": "string", "enum": ["start", "center", "end", "between", "around"] },
+        "wrap": { "type": "boolean" },
+        "children": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/LayoutNode" }
+        }
+      }
+    },
+    "TabsLayout": {
+      "type": "object",
+      "required": ["type", "children"],
+      "properties": {
+        "type": { "const": "tabs" },
+        "id": { "type": "string" },
+        "orientation": { "type": "string", "enum": ["horizontal", "vertical"] },
+        "defaultTab": { "type": "string" },
+        "children": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/TabDefinition" },
+          "minItems": 1
+        }
+      }
+    },
+    "TabDefinition": {
+      "type": "object",
+      "required": ["id", "label", "content"],
+      "properties": {
+        "id": { "type": "string" },
+        "label": { "type": "string" },
+        "icon": { "type": "string" },
+        "disabled": { "type": "boolean" },
+        "content": { "$ref": "#/$defs/LayoutNode" }
+      }
+    },
+    "GridLayout": {
+      "type": "object",
+      "required": ["type", "children"],
+      "properties": {
+        "type": { "const": "grid" },
+        "id": { "type": "string" },
+        "columns": {
+          "oneOf": [
+            { "type": "number", "minimum": 1 },
+            { "type": "string" }
+          ]
+        },
+        "rows": {
+          "oneOf": [
+            { "type": "number", "minimum": 1 },
+            { "type": "string" }
+          ]
+        },
+        "gap": {
+          "oneOf": [
+            { "type": "number", "minimum": 0 },
+            { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 }
+          ]
+        },
+        "children": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/GridItem" }
+        }
+      }
+    },
+    "GridItem": {
+      "type": "object",
+      "required": ["content"],
+      "properties": {
+        "id": { "type": "string" },
+        "column": { "oneOf": [{ "type": "number" }, { "type": "string" }] },
+        "row": { "oneOf": [{ "type": "number" }, { "type": "string" }] },
+        "colSpan": { "type": "number", "minimum": 1 },
+        "rowSpan": { "type": "number", "minimum": 1 },
+        "content": { "$ref": "#/$defs/LayoutNode" }
+      }
+    },
+    "PanelNode": {
+      "type": "object",
+      "required": ["type", "component"],
+      "properties": {
+        "type": { "const": "panel" },
+        "id": { "type": "string" },
+        "component": {
+          "type": "string",
+          "description": "Component ID from the registry"
+        },
+        "props": {
+          "type": "object",
+          "description": "Component props"
+        },
+        "children": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/PanelNode" }
+        }
+      }
+    },
+    "SlotNode": {
+      "type": "object",
+      "required": ["type", "name"],
+      "properties": {
+        "type": { "const": "slot" },
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "fallback": { "$ref": "#/$defs/LayoutNode" }
+      }
+    },
+    "SizeSpec": {
+      "oneOf": [
+        { "type": "number" },
+        { "type": "string", "pattern": "^\\d+(%|fr)$" },
+        { "type": "string", "enum": ["auto", "fill"] }
+      ]
+    },
+    "ThemeOverrides": {
+      "type": "object",
+      "properties": {
+        "background": { "type": "string" },
+        "foreground": { "type": "string" },
+        "accent": { "type": "string" },
+        "muted": { "type": "string" },
+        "fontFamily": { "type": "string" },
+        "fontSize": { "type": "number" },
+        "spacing": { "type": "number" },
+        "borderRadius": { "type": "number" },
+        "borderColor": { "type": "string" },
+        "glowColor": { "type": "string" },
+        "glowIntensity": { "type": "number", "minimum": 0, "maximum": 2 },
+        "variables": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        }
+      }
+    },
+    "EventBinding": {
+      "type": "object",
+      "required": ["source", "event", "action"],
+      "properties": {
+        "source": { "type": "string" },
+        "event": { "type": "string", "enum": ["click", "submit", "change", "focus", "blur", "keydown", "hover", "custom"] },
+        "action": { "type": "string", "enum": ["navigate", "emit", "update", "invoke", "dismiss", "custom"] },
+        "payload": { "type": "object" },
+        "preventDefault": { "type": "boolean" },
+        "stopPropagation": { "type": "boolean" }
+      }
+    },
+    "WorkspaceState": {
+      "type": "object",
+      "required": ["initial"],
+      "properties": {
+        "initial": { "type": "object" },
+        "computed": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        },
+        "persist": {
+          "type": "object",
+          "required": ["key"],
+          "properties": {
+            "key": { "type": "string" },
+            "storage": { "type": "string", "enum": ["local", "session", "none"] }
+          }
+        }
+      }
+    }
+  }
+}

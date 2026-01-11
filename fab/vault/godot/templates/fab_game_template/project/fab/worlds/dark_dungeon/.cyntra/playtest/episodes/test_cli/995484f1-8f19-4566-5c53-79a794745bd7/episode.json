@@ -1,0 +1,56 @@
+{
+  "build_hash": "",
+  "camera": {
+    "far_clip": 4000.0,
+    "fov_degrees": 75.0,
+    "intrinsics": {
+      "cx": 112.0,
+      "cy": 112.0,
+      "fx": 145.961241758215,
+      "fy": 145.961241758215,
+      "height": 224,
+      "width": 224
+    },
+    "near_clip": 0.0500000007450581,
+    "resolution": [
+      224,
+      224
+    ]
+  },
+  "created_at": "2026-01-11T07:01:57",
+  "depth": {
+    "directory": "depth/",
+    "enabled": false,
+    "encoding": "24bit_rgb",
+    "far_clip": 4000.0,
+    "format": "png",
+    "near_clip": 0.0500000007450581
+  },
+  "episode_id": "995484f1-8f19-4566-5c53-79a794745bd7",
+  "frames": {
+    "directory": "frames/",
+    "format": "png",
+    "resolution": [
+      224,
+      224
+    ]
+  },
+  "goal": {
+    "description": "Explore the environment freely",
+    "timeout_seconds": 10.0,
+    "type": "free_exploration"
+  },
+  "godot_version": "4.5.1-stable (official)",
+  "poses": {
+    "file": "poses.jsonl",
+    "format": "jsonl",
+    "schema": "cyntra.schema.pointworld_trajectory_frame.v1"
+  },
+  "schema_version": "1.0.0",
+  "seed": 42,
+  "vla_server": {
+    "host": "localhost",
+    "port": 8765
+  },
+  "world_hash": "ca9b3e451c0668db"
+}

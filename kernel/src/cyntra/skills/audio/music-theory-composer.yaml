@@ -1,0 +1,146 @@
+name: music-theory-composer
+version: 1.0.0
+description: |
+  Music theory engine for generating chords, progressions, leitmotifs, and tension curves.
+  Creates MIDI data and symbolic music representations based on harmonic rules.
+  Supports modal interchange, voice leading, and emotional mapping.
+category: audio
+priority: medium
+phase: composition
+
+inputs:
+  - name: action
+    type: string
+    description: Action to perform
+    required: true
+    enum: [create_chord, create_progression, create_leitmotif, create_tension_curve, harmonize_melody, analyze_harmony]
+  - name: root_note
+    type: string
+    description: Root note (C, C#, D, etc.)
+    required: false
+    default: C
+  - name: scale
+    type: string
+    description: Scale/mode to use
+    required: false
+    enum: [major, minor, dorian, phrygian, lydian, mixolydian, aeolian, locrian, harmonic_minor, melodic_minor, pentatonic, blues]
+    default: major
+  - name: chord_type
+    type: string
+    description: Chord quality (for create_chord)
+    required: false
+    enum: [major, minor, dim, aug, maj7, min7, dom7, dim7, sus2, sus4, add9, min9, maj9]
+  - name: progression_style
+    type: string
+    description: Progression archetype (for create_progression)
+    required: false
+    enum: [pop, jazz, classical, cinematic, epic, melancholic, triumphant, mysterious, tense]
+  - name: progression_length
+    type: integer
+    description: Number of chords in progression
+    required: false
+    default: 4
+  - name: tension_start
+    type: number
+    description: Starting tension level 0.0-1.0
+    required: false
+    default: 0.3
+  - name: tension_end
+    type: number
+    description: Ending tension level 0.0-1.0
+    required: false
+    default: 0.7
+  - name: duration_bars
+    type: integer
+    description: Duration in bars
+    required: false
+    default: 8
+  - name: tempo_bpm
+    type: integer
+    description: Tempo in beats per minute
+    required: false
+    default: 120
+  - name: time_signature
+    type: array
+    description: "[numerator, denominator]"
+    required: false
+    default: [4, 4]
+  - name: melody_midi
+    type: string
+    description: Path to melody MIDI file (for harmonize_melody)
+    required: false
+  - name: leitmotif_character
+    type: string
+    description: Character/theme name for leitmotif
+    required: false
+  - name: leitmotif_emotion
+    type: string
+    description: Primary emotion for leitmotif
+    required: false
+    enum: [heroic, menacing, tragic, hopeful, mysterious, playful, romantic, aggressive]
+  - name: output_format
+    type: string
+    description: Output format
+    required: false
+    enum: [midi, musicxml, json, lilypond]
+    default: midi
+
+outputs:
+  - name: output_path
+    type: string
+    description: Path to generated music file
+  - name: chord_symbols
+    type: array
+    description: Array of chord symbol strings
+  - name: midi_data
+    type: object
+    description: Parsed MIDI note data
+  - name: tension_curve
+    type: array
+    description: Array of tension values over time
+  - name: harmonic_analysis
+    type: object
+    description: Analysis of harmonic content (for analyze_harmony)
+  - name: voice_leading_score
+    type: number
+    description: Voice leading quality metric
+
+preconditions:
+  - condition: valid_musical_parameters
+    description: Root note and scale must form valid combination
+
+postconditions:
+  - condition: valid_output_format
+    description: Generated file is valid for specified format
+  - condition: harmonic_consistency
+    description: Generated content follows specified harmonic rules
+
+examples:
+  - name: Create epic progression
+    inputs:
+      action: create_progression
+      root_note: D
+      scale: minor
+      progression_style: epic
+      progression_length: 8
+      tempo_bpm: 140
+  - name: Generate villain leitmotif
+    inputs:
+      action: create_leitmotif
+      leitmotif_character: dark_lord
+      leitmotif_emotion: menacing
+      root_note: E
+      scale: phrygian
+      duration_bars: 4
+  - name: Build tension curve
+    inputs:
+      action: create_tension_curve
+      tension_start: 0.2
+      tension_end: 0.95
+      duration_bars: 16
+      root_note: C
+      scale: harmonic_minor
+
+implementation:
+  type: python
+  path: music-theory-composer.py

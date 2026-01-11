@@ -39,20 +39,47 @@ Full-featured pattern analysis from raw run summaries (output of history-ingeste
 ## Usage
 
 ```bash
-python scripts/pattern-distiller.py [arguments]
+python scripts/pattern_distiller.py [arguments]
 ```
 
 ## Examples
 
-### Extract patterns from 20 run summaries
+### Extract patterns from a small run set
 
 **Inputs:**
 ```yaml
+min_frequency: 2
 pattern_types:
 - tool_chains
 - error_signatures
 run_summaries:
-- '...'
+- gate_results:
+    test: true
+  outcome: success
+  run_id: run_a
+  tool_sequence:
+  - Read
+  - Grep
+  - Edit
+  - Bash(pytest)
+- gate_results:
+    test: true
+  outcome: success
+  run_id: run_b
+  tool_sequence:
+  - Read
+  - Grep
+  - Edit
+  - Bash(pytest)
+- error_signature: pytest:AssertionError
+  gate_results:
+    test: false
+  outcome: failure
+  run_id: run_c
+  tool_sequence:
+  - Read
+  - Edit
+  - Bash(pytest)
 ```
 
 **Outputs:**

@@ -11,6 +11,7 @@ Bridges MemoryHooks with the kernel lifecycle:
 from __future__ import annotations
 
 import json
+import sqlite3
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -51,10 +52,17 @@ class KernelMemoryBridge:
         bridge.on_workcell_end(workcell_id, status)
     """
 
-    def __init__(self, db_path: Path | str | None = None):
+    def __init__(
+        self,
+        db_path: Path | str | None = None,
+        *,
+        maturity_path: Path | str | None = None,
+    ):
         self.db_path = Path(db_path) if db_path else DEFAULT_MEMORY_DB_PATH
         self.hooks = MemoryHooks(db_path=self.db_path)
         self._active_sessions: dict[str, str] = {}  # workcell_id -> session_id
+        self._active_workcell_paths: dict[str, Path] = {}  # workcell_id -> workcell_path
+        self._maturity_path = Path(maturity_path) if maturity_path else None
 
     def on_workcell_start(
         self,
@@ -84,6 +92,45 @@ class KernelMemoryBridge:
             job_type=job_type,
             toolchain=toolchain,
         )
+
+        # Membox (Phase 1 scaffolding): attach recent topic-continuous memory
+        try:
+            from cyntra.memory.membox.membox_store import MemboxStore, MemboxStoreConfig
+            from cyntra.memory.membox.retrieval import (
+                MemboxRetrieval,
+                RetrievalConfig,
+                build_membox_query_text,
+            )
+
+            store = MemboxStore(config=MemboxStoreConfig(db_path=self.db_path))
+            try:
+                query = build_membox_query_text(issue=issue, manifest=manifest)
+                retriever = MemboxRetrieval(
+                    store,
+                    config=RetrievalConfig(
+                        max_results=6,
+                        max_candidates=250,
+                        min_score=0.1,
+                        max_events_per_item=3,
+                        max_tokens=200,
+                        primary_weight=0.7,
+                        secondary_weight=0.2,
+                        coverage_weight=0.1,
+                    ),
+                )
+                membox_context = retriever.build_context(query=query)
+                stats = membox_context.get("stats") if isinstance(membox_context, dict) else None
+                if isinstance(stats, dict):
+                    stats["db_totals"] = {
+                        "memboxes": store.count_memboxes(),
+                        "traces": store.count_traces(),
+                    }
+                context["membox"] = membox_context
+            finally:
+                store.close()
+        except Exception:
+            # Membox is optional; never block workcell dispatch on memory add-ons.
+            pass
 
         # Track session
         if self.hooks._session_id:
@@ -120,6 +167,8 @@ class KernelMemoryBridge:
                 workcell_id=workcell_id,
             )
             return
+
+        self._active_workcell_paths[workcell_id] = workcell_path
 
         # Parse telemetry.jsonl for tool observations
         telemetry_path = workcell_path / "telemetry.jsonl"
@@ -178,10 +227,133 @@ class KernelMemoryBridge:
                 "on_workcell_end called without active session",
                 workcell_id=workcell_id,
             )
+            self._active_workcell_paths.pop(workcell_id, None)
             return {"success": False, "error": "No active session"}
 
+        # Ingest any late-bound artifacts before the memory session closes
+        # (e.g. post-execution hooks, PSN traces).
+        workcell_path = self._active_workcell_paths.get(workcell_id)
+        if workcell_path is not None:
+            self._ingest_invocation_traces(workcell_id=workcell_id, workcell_path=workcell_path)
+
         result = self.hooks.workcell_end(status=status)
+        workcell_path = self._active_workcell_paths.pop(workcell_id, None)
         self._active_sessions.pop(workcell_id, None)
+
+        # Membox (Phase 1): ingest workcell telemetry + summary to reduce swarm amnesia.
+        try:
+            from cyntra.memory.membox.integration import MemboxKernelBridge
+            from cyntra.memory.membox.membox_store import MemboxStore, MemboxStoreConfig
+            from cyntra.memory.membox.models import MemboxMessage
+
+            source = f"workcell:{workcell_id}"
+            messages: list[MemboxMessage] = []
+
+            summary = result.get("summary") if isinstance(result, dict) else None
+            if isinstance(summary, dict):
+                content = summary.get("content")
+                if isinstance(content, str) and content.strip():
+                    messages.append(
+                        MemboxMessage(
+                            role="workcell_summary",
+                            content=f"[{status}] {content}",
+                            source=source,
+                        )
+                    )
+
+                for decision in summary.get("key_decisions") or []:
+                    if isinstance(decision, str) and decision.strip():
+                        messages.append(MemboxMessage(role="decision", content=decision, source=source))
+                for pattern in summary.get("patterns") or []:
+                    if isinstance(pattern, str) and pattern.strip():
+                        messages.append(MemboxMessage(role="pattern", content=pattern, source=source))
+                for anti in summary.get("anti_patterns") or []:
+                    if isinstance(anti, str) and anti.strip():
+                        messages.append(MemboxMessage(role="anti_pattern", content=anti, source=source))
+
+            session_id = result.get("session_id") if isinstance(result, dict) else None
+            if isinstance(session_id, str) and session_id:
+                try:
+                    obs_rows = self.hooks.db.get_observations(session_id=session_id, limit=200)
+                except Exception:
+                    obs_rows = []
+                for row in reversed(obs_rows):
+                    obs_type = str(row.get("type") or "")
+                    content = str(row.get("content") or "").strip()
+                    if not content:
+                        continue
+
+                    tool_name = str(row.get("tool_name") or "")
+                    tool_args_raw = row.get("tool_args")
+                    file_refs_raw = row.get("file_refs")
+                    try:
+                        tool_args = json.loads(tool_args_raw) if isinstance(tool_args_raw, str) else {}
+                    except Exception:
+                        tool_args = {}
+                    try:
+                        file_refs = json.loads(file_refs_raw) if isinstance(file_refs_raw, str) else []
+                    except Exception:
+                        file_refs = []
+
+                    if obs_type == "gate_result":
+                        messages.append(MemboxMessage(role="gate_result", content=content, source=source))
+                        continue
+
+                    if obs_type == "decision":
+                        messages.append(MemboxMessage(role="decision", content=content, source=source))
+                        continue
+
+                    if obs_type == "change" and tool_name in {"Write", "Edit", "Bash"}:
+                        suffix = ""
+                        if file_refs:
+                            suffix = f" (files: {', '.join([str(x) for x in file_refs[:4]])})"
+                        elif tool_args:
+                            suffix = f" (args: {json.dumps(tool_args)[:200]})"
+                        messages.append(
+                            MemboxMessage(
+                                role="tool_use",
+                                content=f"{content}{suffix}",
+                                source=source,
+                            )
+                        )
+
+            if workcell_path is not None:
+                logs_dir = workcell_path / "logs"
+                if logs_dir.exists():
+                    for log_name in (
+                        "codex-stderr.log",
+                        "claude-stderr.log",
+                        "codex-stdout.log",
+                        "claude-stdout.log",
+                    ):
+                        log_path = logs_dir / log_name
+                        if not log_path.exists():
+                            continue
+                        try:
+                            raw = log_path.read_text(errors="ignore")
+                        except Exception:
+                            continue
+                        tail = raw[-4000:] if len(raw) > 4000 else raw
+                        tail = tail.strip()
+                        if tail:
+                            messages.append(
+                                MemboxMessage(
+                                    role="workcell_log_tail",
+                                    content=f"{log_name} tail:\n{tail}",
+                                    source=source,
+                                )
+                            )
+
+            if messages:
+                store = MemboxStore(config=MemboxStoreConfig(db_path=self.db_path))
+                try:
+                    bridge = MemboxKernelBridge(store=store)
+                    bridge.ingest_messages_sync(messages, timeout_s=30.0)
+                finally:
+                    store.close()
+        except Exception:
+            # Best-effort; never block kernel lifecycle on Membox ingestion.
+            pass
 
         logger.info(
             "Memory session ended",
@@ -191,6 +363,60 @@ class KernelMemoryBridge:
         )
 
         return result
+
+    def _ingest_invocation_traces(self, *, workcell_id: str, workcell_path: Path) -> None:
+        """
+        Ingest PSN InvocationTrace artifacts into the MemoryDB (best-effort).
+
+        The canonical file is `logs/psn/invocation_traces.jsonl` under the workcell.
+        """
+        session_id = self._active_sessions.get(workcell_id)
+        if not session_id:
+            return
+
+        candidates = [
+            workcell_path / "logs" / "psn" / "invocation_traces.jsonl",
+            workcell_path / "invocation_traces.jsonl",
+            workcell_path / "logs" / "invocation_traces.jsonl",
+        ]
+
+        trace_path = next((p for p in candidates if p.exists()), None)
+        if trace_path is None:
+            return
+
+        try:
+            from cyntra.skills.trace import ingest_invocation_traces_jsonl
+        except Exception as exc:
+            logger.debug(
+                "Failed to import InvocationTrace helpers; skipping PSN ingestion",
+                error=str(exc),
+            )
+            return
+
+        try:
+            counts = ingest_invocation_traces_jsonl(
+                trace_path,
+                db=self.hooks.db,
+                session_id=session_id,
+            )
+            ingested = int(counts.get("ingested", 0))
+            skipped = int(counts.get("skipped", 0))
+        except OSError as exc:
+            logger.debug(
+                "Failed to read invocation trace file",
+                path=str(trace_path),
+                error=str(exc),
+            )
+            return
+
+        if ingested or skipped:
+            logger.debug(
+                "PSN invocation traces ingested",
+                workcell_id=workcell_id,
+                ingested=ingested,
+                skipped=skipped,
+                path=str(trace_path),
+            )
 
     def _ingest_telemetry(self, telemetry_path: Path) -> None:
         """Parse telemetry.jsonl and create tool_use observations."""

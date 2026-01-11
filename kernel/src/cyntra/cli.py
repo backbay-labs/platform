@@ -34,7 +34,20 @@ console = Console()
 def main(ctx: click.Context, config: Path | None) -> None:
     """Cyntra - Local-first autonomous kernel + fab system."""
     ctx.ensure_object(dict)
-    ctx.obj["config_path"] = config or Path(".cyntra/config.yaml")
+    config_path = config or Path(".cyntra/config.yaml")
+    if config is None and not config_path.exists() and not config_path.is_absolute():
+        # Allow running the CLI from subdirectories (including workcells) by discovering repo root.
+        try:
+            from cyntra.indexing.path_rules import discover_repo_root
+
+            repo_root = discover_repo_root(Path.cwd())
+            candidate = (repo_root / config_path).resolve()
+            if candidate.exists():
+                config_path = candidate
+        except Exception:
+            pass
+
+    ctx.obj["config_path"] = config_path
 
 
 @main.command()
@@ -148,6 +161,561 @@ def stats(ctx: click.Context, cost: bool, success_rate: bool, timing: bool) -> N
     )
 
 
+@main.command()
+@click.option("--json", "as_json", is_flag=True, help="JSON output")
+@click.option("--modules", is_flag=True, help="Show only kernel modules")
+@click.option("--skills", is_flag=True, help="Show only skills")
+@click.option("--subsystems", is_flag=True, help="Show only subsystems")
+@click.pass_context
+def inspect(
+    ctx: click.Context,
+    as_json: bool,
+    modules: bool,
+    skills: bool,
+    subsystems: bool,
+) -> None:
+    """Inspect kernel modules, skills, gates, and subsystems.
+
+    Reality verification for integration work. Shows the current state
+    of Cyntra components including scheduler, dispatcher, verifier,
+    quality gates, skill library, and subsystems (playtest, memory,
+    dynamics, evolution).
+
+    Use --json for machine-readable output.
+    """
+    from cyntra.indexing.path_rules import discover_repo_root
+    from cyntra.kernel.inspector import run_inspection
+
+    # Discover repo root
+    config_path = Path(ctx.obj["config_path"])
+    if config_path.exists():
+        repo_root = config_path.parent.parent  # .cyntra/config.yaml -> repo root
+    else:
+        repo_root = discover_repo_root(Path.cwd())
+
+    run_inspection(repo_root, json_output=as_json)
+
+
+@main.group()
+def skills() -> None:
+    """Skill registry utilities (PSN foundation)."""
+    pass
+
+
+@skills.command(name="ls")
+@click.option("--json", "as_json", is_flag=True, help="JSON output")
+def skills_ls(as_json: bool) -> None:
+    """List skills discovered from YAML specs."""
+    from cyntra.skills.registry import SkillRegistry
+
+    registry = SkillRegistry()
+    registry.load()
+
+    items = [
+        {
+            "skill_id": spec.skill_id,
+            "version": spec.version,
+            "priority": spec.priority,
+            "phase": spec.phase,
+            "yaml_path": str(registry.yaml_path_for(spec.skill_id) or ""),
+        }
+        for spec in sorted(registry.all(), key=lambda s: s.skill_id)
+    ]
+
+    if as_json:
+        console.print(json.dumps({"count": len(items), "skills": items}, indent=2))
+        return
+
+    table = Table(title="Skills (YAML registry)")
+    table.add_column("skill_id", style="cyan")
+    table.add_column("version")
+    table.add_column("priority")
+    table.add_column("phase", style="dim")
+    table.add_column("yaml_path", style="dim")
+
+    for item in items:
+        table.add_row(
+            item["skill_id"],
+            item["version"],
+            item["priority"],
+            item["phase"] or "-",
+            item["yaml_path"],
+        )
+
+    console.print(table)
+
+
+@skills.command(name="validate")
+@click.option("--json", "as_json", is_flag=True, help="JSON output")
+def skills_validate(as_json: bool) -> None:
+    """Validate all skill YAML specs."""
+    from cyntra.skills.registry import SkillLoadError, SkillRegistry
+
+    registry = SkillRegistry()
+    try:
+        registry.load(strict=True)
+    except SkillLoadError as e:
+        if as_json:
+            console.print(
+                json.dumps(
+                    {"valid": False, "yaml_path": str(e.yaml_path), "error": str(e.error)},
+                    indent=2,
+                )
+            )
+        raise click.ClickException(str(e)) from e
+
+    if as_json:
+        console.print(json.dumps({"valid": True, "count": len(registry.all_skill_ids())}, indent=2))
+        return
+
+    console.print(f"[green]✓[/green] Validated {len(registry.all_skill_ids())} skill specs")
+
+
+@skills.command(name="run")
+@click.argument("skill_id", type=str)
+@click.option("--inputs-json", type=str, default=None, help="Skill inputs as JSON object")
+@click.option("--inputs-file", type=Path, default=None, help="Path to JSON file with inputs")
+@click.option("--trace-dir", type=Path, default=None, help="Write invocation traces to this directory")
+@click.option("--no-trace", is_flag=True, help="Disable invocation trace recording")
+@click.option("--workcell-id", type=str, default=None, help="Attach workcell_id to trace")
+@click.option("--issue-id", type=str, default=None, help="Attach issue_id to trace")
+@click.option("--json", "as_json", is_flag=True, help="JSON output (default)")
+@click.pass_context
+def skills_run(
+    ctx: click.Context,
+    skill_id: str,
+    inputs_json: str | None,
+    inputs_file: Path | None,
+    trace_dir: Path | None,
+    no_trace: bool,
+    workcell_id: str | None,
+    issue_id: str | None,
+    as_json: bool,
+) -> None:
+    """Run a skill by skill_id (loads YAML + Python implementation)."""
+    from cyntra.indexing.path_rules import discover_repo_root
+    from cyntra.skills.runner import SkillRunner, SkillRunnerError
+    from cyntra.skills.trace import TraceRecorder
+
+    config_path = Path(ctx.obj["config_path"])
+    if config_path.exists():
+        repo_root = config_path.parent.parent
+    else:
+        repo_root = discover_repo_root(Path.cwd())
+
+    if inputs_json and inputs_file:
+        raise click.ClickException("Use only one of --inputs-json or --inputs-file")
+
+    inputs: dict[str, Any] | None = None
+    if inputs_file:
+        try:
+            loaded = json.loads(inputs_file.read_text(encoding="utf-8"))
+        except Exception as e:
+            raise click.ClickException(f"Failed to read inputs file: {e}") from e
+        if not isinstance(loaded, dict):
+            raise click.ClickException("--inputs-file must contain a JSON object")
+        inputs = loaded
+    elif inputs_json:
+        try:
+            loaded = json.loads(inputs_json)
+        except Exception as e:
+            raise click.ClickException(f"Failed to parse --inputs-json: {e}") from e
+        if not isinstance(loaded, dict):
+            raise click.ClickException("--inputs-json must be a JSON object")
+        inputs = loaded
+
+    if trace_dir is None and not no_trace:
+        trace_dir = repo_root / ".cyntra" / "logs" / "psn"
+
+    recorder = None if no_trace else TraceRecorder(trace_dir) if trace_dir else None
+
+    runner = SkillRunner()
+    try:
+        run_result = runner.run(
+            skill_id,
+            inputs=inputs,
+            recorder=recorder,
+            workcell_id=workcell_id,
+            issue_id=issue_id,
+            raise_on_error=True,
+        )
+    except SkillRunnerError as e:
+        raise click.ClickException(str(e)) from e
+    except Exception as e:
+        raise click.ClickException(f"Skill execution failed: {e}") from e
+
+    payload = {
+        "skill_id": run_result.skill_id,
+        "success": run_result.success,
+        "trace_id": run_result.trace_id,
+        "output": run_result.output,
+    }
+
+    console.print(json.dumps(payload, indent=2, default=str))
+    if not run_result.success:
+        raise click.ClickException("Skill returned success=false")
+
+@skills.command(name="test")
+@click.argument("skill_id", type=str, required=False)
+@click.option("--json", "as_json", is_flag=True, help="JSON output")
+@click.option("--trace-dir", type=Path, default=None, help="Write invocation traces to this directory")
+@click.option("--strict", is_flag=True, help="Fail if no runnable examples")
+@click.pass_context
+def skills_test(
+    ctx: click.Context,
+    skill_id: str | None,
+    as_json: bool,
+    trace_dir: Path | None,
+    strict: bool,
+) -> None:
+    """Run runnable YAML examples as smoke tests."""
+    from cyntra.indexing.path_rules import discover_repo_root
+    from cyntra.skills.registry import SkillRegistry
+    from cyntra.skills.runner import SkillRunner
+    from cyntra.skills.testing import run_skill_tests
+    from cyntra.skills.trace import TraceRecorder
+
+    config_path = Path(ctx.obj["config_path"])
+    if config_path.exists():
+        repo_root = config_path.parent.parent
+    else:
+        repo_root = discover_repo_root(Path.cwd())
+
+    if trace_dir is None:
+        recorder = None
+    else:
+        recorder = TraceRecorder(trace_dir)
+
+    registry = SkillRegistry(skills_root=repo_root / "skills")
+    runner = SkillRunner(registry=registry)
+
+    skill_ids = [skill_id] if skill_id else registry.all_skill_ids()
+    results, total_failures = run_skill_tests(
+        skill_ids,
+        registry=registry,
+        runner=runner,
+        recorder=recorder,
+        strict=strict,
+        workcell_id="cli:skills-test",
+        issue_id=None,
+    )
+    payload_rows = [r.__dict__ for r in results]
+
+    if as_json:
+        console.print(
+            json.dumps(
+                {"count": len(payload_rows), "failures": total_failures, "results": payload_rows},
+                indent=2,
+            )
+        )
+        if total_failures:
+            raise click.ClickException(f"{total_failures} skill example(s) failed")
+        return
+
+    table = Table(title="Skill Tests (examples)")
+    table.add_column("skill_id", style="cyan")
+    table.add_column("runnable", justify="right")
+    table.add_column("passed", justify="right")
+    table.add_column("failed", justify="right")
+    table.add_column("skipped", justify="right", style="dim")
+
+    for row in payload_rows:
+        table.add_row(
+            row["skill_id"],
+            str(row["runnable"]),
+            str(row["passed"]),
+            str(row["failed"]),
+            str(row["skipped"]),
+        )
+
+    console.print(table)
+    if total_failures:
+        raise click.ClickException(f"{total_failures} skill example(s) failed")
+
+
+@skills.group()
+def traces() -> None:
+    """Inspect stored InvocationTraces (from MemoryDB)."""
+    pass
+
+
+@traces.command(name="ls")
+@click.option("--json", "as_json", is_flag=True, help="JSON output")
+@click.option("--limit", type=int, default=50, show_default=True)
+@click.option("--skill-id", type=str, default=None, help="Filter by skill_id")
+@click.option(
+    "--outcome",
+    type=click.Choice(["pass", "fail", "unknown"], case_sensitive=False),
+    default=None,
+    help="Filter by outcome",
+)
+@click.pass_context
+def traces_ls(
+    ctx: click.Context,
+    as_json: bool,
+    limit: int,
+    skill_id: str | None,
+    outcome: str | None,
+) -> None:
+    """List recent InvocationTrace observations."""
+    import sqlite3
+
+    from cyntra.indexing.path_rules import discover_repo_root
+
+    config_path = Path(ctx.obj["config_path"])
+    if config_path.exists():
+        repo_root = config_path.parent.parent
+    else:
+        repo_root = discover_repo_root(Path.cwd())
+
+    db_path = repo_root / ".cyntra" / "memory" / "cyntra-mem.db"
+    if not db_path.exists():
+        raise click.ClickException(f"Memory DB not found: {db_path}")
+
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    try:
+        query = (
+            "SELECT id, concept, outcome, created_at, tool_args "
+            "FROM observations WHERE type = ?"
+        )
+        params: list[Any] = ["skill.invocation_trace"]
+        if skill_id:
+            query += " AND concept = ?"
+            params.append(skill_id)
+        if outcome:
+            if outcome == "unknown":
+                query += " AND (outcome IS NULL OR outcome = '')"
+            else:
+                query += " AND outcome = ?"
+                params.append(outcome)
+        query += " ORDER BY created_at DESC LIMIT ?"
+        params.append(limit)
+
+        rows = conn.execute(query, params).fetchall()
+    finally:
+        conn.close()
+
+    items: list[dict[str, Any]] = []
+    for row in rows:
+        tool_args_raw = row["tool_args"]
+        trace: dict[str, Any] = {}
+        if isinstance(tool_args_raw, str) and tool_args_raw.strip():
+            try:
+                trace = json.loads(tool_args_raw)
+            except Exception:
+                trace = {}
+
+        snapshot = (
+            trace.get("post_state", {}).get("snapshot")
+            if isinstance(trace.get("post_state"), dict)
+            else {}
+        )
+        err_sig = snapshot.get("error_signature") if isinstance(snapshot, dict) else None
+
+        items.append(
+            {
+                "trace_id": row["id"],
+                "skill_id": row["concept"],
+                "outcome": row["outcome"] or "unknown",
+                "created_at": row["created_at"],
+                "workcell_id": trace.get("workcell_id"),
+                "issue_id": trace.get("issue_id"),
+                "error_signature": err_sig,
+            }
+        )
+
+    if as_json:
+        console.print(json.dumps({"db_path": str(db_path), "count": len(items), "traces": items}, indent=2))
+        return
+
+    table = Table(title="Invocation Traces")
+    table.add_column("created_at", style="dim")
+    table.add_column("trace_id", style="cyan")
+    table.add_column("skill_id")
+    table.add_column("outcome", justify="right")
+    table.add_column("workcell", style="dim")
+    table.add_column("issue", style="dim")
+    table.add_column("error", style="dim")
+
+    for item in items:
+        table.add_row(
+            str(item["created_at"])[:19],
+            item["trace_id"],
+            item["skill_id"] or "-",
+            item["outcome"] or "unknown",
+            item["workcell_id"] or "-",
+            item["issue_id"] or "-",
+            (str(item["error_signature"])[:60] if item["error_signature"] else "-"),
+        )
+
+    console.print(table)
+
+
+@traces.command(name="show")
+@click.argument("trace_id", type=str)
+@click.option("--json", "as_json", is_flag=True, help="JSON output")
+@click.pass_context
+def traces_show(ctx: click.Context, trace_id: str, as_json: bool) -> None:
+    """Show a stored InvocationTrace by trace_id."""
+    import sqlite3
+
+    from cyntra.indexing.path_rules import discover_repo_root
+
+    config_path = Path(ctx.obj["config_path"])
+    if config_path.exists():
+        repo_root = config_path.parent.parent
+    else:
+        repo_root = discover_repo_root(Path.cwd())
+
+    db_path = repo_root / ".cyntra" / "memory" / "cyntra-mem.db"
+    if not db_path.exists():
+        raise click.ClickException(f"Memory DB not found: {db_path}")
+
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    try:
+        row = conn.execute(
+            "SELECT id, type, concept, outcome, created_at, tool_args, content "
+            "FROM observations WHERE id = ?",
+            (trace_id,),
+        ).fetchone()
+    finally:
+        conn.close()
+
+    if row is None:
+        raise click.ClickException(f"Trace not found: {trace_id}")
+
+    tool_args_raw = row["tool_args"]
+    trace_payload: Any = tool_args_raw
+    if isinstance(tool_args_raw, str) and tool_args_raw.strip():
+        try:
+            trace_payload = json.loads(tool_args_raw)
+        except Exception:
+            trace_payload = tool_args_raw
+
+    payload = {
+        "trace_id": row["id"],
+        "type": row["type"],
+        "skill_id": row["concept"],
+        "outcome": row["outcome"] or "unknown",
+        "created_at": row["created_at"],
+        "content": row["content"],
+        "trace": trace_payload,
+    }
+
+    console.print(json.dumps(payload, indent=2, default=str))
+
+
+@skills.group()
+def maturity() -> None:
+    """Skill maturity utilities (PSN)."""
+    pass
+
+
+@maturity.command(name="ls")
+@click.option("--json", "as_json", is_flag=True, help="JSON output")
+@click.option("--min-trials", type=int, default=20, show_default=True)
+@click.option("--min-score", type=float, default=0.80, show_default=True)
+@click.option("--lambda", "lambda_", type=float, default=1.0, show_default=True)
+@click.pass_context
+def maturity_ls(
+    ctx: click.Context,
+    as_json: bool,
+    min_trials: int,
+    min_score: float,
+    lambda_: float,
+) -> None:
+    """List skill maturity scores (from MemoryDB)."""
+    from cyntra.indexing.path_rules import discover_repo_root
+    from cyntra.memory.database import MemoryDB
+    from cyntra.skills.maturity import SkillMaturity, SkillMaturityStore
+
+    config_path = Path(ctx.obj["config_path"])
+    if config_path.exists():
+        repo_root = config_path.parent.parent
+    else:
+        repo_root = discover_repo_root(Path.cwd())
+
+    db_path = repo_root / ".cyntra" / "memory" / "cyntra-mem.db"
+    db = MemoryDB(db_path)
+
+    rows_db = db.get_skill_maturity(limit=10000)
+    if not rows_db:
+        # One-time best-effort migration from legacy JSON store.
+        legacy_path = repo_root / ".cyntra" / "skills" / "maturity.json"
+        if legacy_path.exists():
+            store = SkillMaturityStore(path=legacy_path)
+            legacy = store.load()
+            for skill_id, entry in legacy.items():
+                db.set_skill_maturity(
+                    skill_id,
+                    successes=entry.successes,
+                    failures=entry.failures,
+                )
+            rows_db = db.get_skill_maturity(limit=10000)
+
+    rows = []
+    for row_db in rows_db:
+        skill_id = str(row_db.get("skill_id") or "")
+        entry = SkillMaturity(
+            successes=int(row_db.get("successes") or 0),
+            failures=int(row_db.get("failures") or 0),
+        )
+        rows.append(
+            {
+                "skill_id": skill_id,
+                "successes": entry.successes,
+                "failures": entry.failures,
+                "trials": entry.trials,
+                "p_hat": entry.p_hat(),
+                "uncertainty": entry.uncertainty(),
+                "score": entry.score(lambda_=lambda_),
+                "is_mature": entry.is_mature(
+                    min_trials=min_trials,
+                    min_score=min_score,
+                    lambda_=lambda_,
+                ),
+            }
+        )
+
+    rows.sort(key=lambda r: (not r["is_mature"], -r["score"], -r["trials"], r["skill_id"]))
+
+    if as_json:
+        console.print(
+            json.dumps(
+                {
+                    "db_path": str(db_path),
+                    "count": len(rows),
+                    "min_trials": min_trials,
+                    "min_score": min_score,
+                    "lambda": lambda_,
+                    "skills": rows,
+                },
+                indent=2,
+            )
+        )
+        return
+
+    table = Table(title="Skill Maturity (MemoryDB)")
+    table.add_column("skill_id", style="cyan")
+    table.add_column("trials", justify="right")
+    table.add_column("s/f", justify="right")
+    table.add_column("score", justify="right")
+    table.add_column("mature", justify="right")
+
+    for row in rows:
+        table.add_row(
+            row["skill_id"],
+            str(row["trials"]),
+            f'{row["successes"]}/{row["failures"]}',
+            f'{row["score"]:.3f}',
+            "yes" if row["is_mature"] else "no",
+        )
+
+    console.print(table)
+
+
 @main.group()
 def strategy() -> None:
     """Strategy telemetry (profiles, distributions, optimal patterns)."""
@@ -217,7 +785,14 @@ def strategy_optimal(
 
     from cyntra.kernel.config import KernelConfig
 
-    config = KernelConfig.load(ctx.obj["config_path"])
+    config_path = Path(ctx.obj["config_path"])
+    if config_path.exists():
+        config = KernelConfig.load(config_path)
+    else:
+        from cyntra.indexing.path_rules import discover_repo_root
+
+        repo_root = discover_repo_root(Path.cwd())
+        config = KernelConfig.load(repo_root / ".cyntra" / "config.yaml")
     db_path = config.repo_root / ".cyntra" / "dynamics" / "cyntra.db"
     if not db_path.exists():
         console.print("[dim]No dynamics DB found; run the kernel to collect profiles.[/dim]")
@@ -654,6 +1229,1287 @@ def world() -> None:
     pass
 
 
+@main.group()
+def playtest() -> None:
+    """Playtest tooling (EpisodeTrace + datasets)."""
+    pass
+
+
+@playtest.command(name="run")
+@click.option(
+    "--world",
+    "world_dir",
+    type=Path,
+    required=True,
+    help="Path to world directory (containing world.yaml)",
+)
+@click.option(
+    "--project",
+    "project_dir",
+    type=Path,
+    required=True,
+    help="Path to Godot project directory",
+)
+@click.option(
+    "--scene",
+    "scene_path",
+    type=str,
+    default="res://scenes/playtest.tscn",
+    help="Godot scene path to load",
+)
+@click.option(
+    "--duration",
+    type=float,
+    default=60.0,
+    help="Episode duration in seconds",
+)
+@click.option(
+    "--fps",
+    "capture_fps",
+    type=float,
+    default=10.0,
+    help="Frame capture rate",
+)
+@click.option(
+    "--headless/--no-headless",
+    default=True,
+    help="Run Godot in headless mode",
+)
+@click.option(
+    "--seed",
+    type=int,
+    default=42,
+    help="Random seed for reproducibility",
+)
+@click.option(
+    "--output",
+    "output_dir",
+    type=Path,
+    default=None,
+    help="Output directory for episode traces",
+)
+@click.option("--json", "as_json", is_flag=True, help="JSON output")
+def playtest_run(
+    world_dir: Path,
+    project_dir: Path,
+    scene_path: str,
+    duration: float,
+    capture_fps: float,
+    headless: bool,
+    seed: int,
+    output_dir: Path | None,
+    as_json: bool,
+) -> None:
+    """Run a single playtest episode and capture an EpisodeTrace."""
+    from cyntra.playtest.runner import PlaytestConfig, PlaytestRunner
+
+    config = PlaytestConfig(
+        world_dir=world_dir,
+        project_dir=project_dir,
+        scene_path=scene_path,
+        duration_s=duration,
+        capture_fps=capture_fps,
+        headless=headless,
+        seed=seed,
+        output_dir=output_dir,
+    )
+
+    runner = PlaytestRunner(config)
+    result = runner.run()
+
+    if as_json:
+        output = {
+            "success": result.success,
+            "episode_id": result.episode_id,
+            "output_dir": str(result.output_dir),
+            "trace_path": str(result.trace_path) if result.trace_path else None,
+            "duration_s": result.duration_s,
+            "frame_count": result.frame_count,
+            "gate_results": result.gate_results,
+            "errors": result.errors,
+            "warnings": result.warnings,
+        }
+        console.print_json(data=output)
+    else:
+        status = "[green]PASS[/green]" if result.success else "[red]FAIL[/red]"
+        console.print(f"\n[bold]Episode:[/bold] {result.episode_id}")
+        console.print(f"[bold]Status:[/bold] {status}")
+        console.print(f"[bold]Duration:[/bold] {result.duration_s:.1f}s")
+        console.print(f"[bold]Frames:[/bold] {result.frame_count}")
+        console.print(f"[bold]Output:[/bold] {result.output_dir}")
+
+        if result.gate_results:
+            console.print("\n[bold]Gates:[/bold]")
+            for gate in result.gate_results:
+                gate_status = "[green]pass[/green]" if gate["result"] == "pass" else "[red]fail[/red]"
+                console.print(f"  {gate['gate_id']}: {gate_status} (score: {gate.get('score', 0):.2f})")
+
+        if result.errors:
+            console.print("\n[bold red]Errors:[/bold red]")
+            for err in result.errors:
+                console.print(f"  - {err}")
+
+        if result.warnings:
+            console.print("\n[bold yellow]Warnings:[/bold yellow]")
+            for warn in result.warnings:
+                console.print(f"  - {warn}")
+
+
+@playtest.command(name="batch")
+@click.option(
+    "--world",
+    "world_dir",
+    type=Path,
+    required=True,
+    help="Path to world directory (containing world.yaml)",
+)
+@click.option(
+    "--project",
+    "project_dir",
+    type=Path,
+    required=True,
+    help="Path to Godot project directory",
+)
+@click.option(
+    "--scene",
+    "scene_path",
+    type=str,
+    default="res://scenes/playtest.tscn",
+    help="Godot scene path to load",
+)
+@click.option(
+    "--episodes",
+    "num_episodes",
+    type=int,
+    default=10,
+    help="Number of episodes to run",
+)
+@click.option(
+    "--duration",
+    type=float,
+    default=60.0,
+    help="Episode duration in seconds",
+)
+@click.option("--json", "as_json", is_flag=True, help="JSON output")
+def playtest_batch(
+    world_dir: Path,
+    project_dir: Path,
+    scene_path: str,
+    num_episodes: int,
+    duration: float,
+    as_json: bool,
+) -> None:
+    """Run a batch of playtest episodes for statistical analysis."""
+    from cyntra.playtest.runner import BatchPlaytestRunner
+
+    runner = BatchPlaytestRunner(
+        world_dir=world_dir,
+        project_dir=project_dir,
+        scene_path=scene_path,
+        num_episodes=num_episodes,
+        duration_s=duration,
+    )
+
+    results = runner.run()
+    summary = runner.summarize(results)
+
+    if as_json:
+        console.print_json(data=summary)
+    else:
+        console.print(f"\n[bold]Batch Playtest Summary[/bold]")
+        console.print(f"Episodes: {summary['total_episodes']}")
+        console.print(f"Passed: [green]{summary['passed']}[/green] / Failed: [red]{summary['failed']}[/red]")
+        console.print(f"Pass Rate: {summary['pass_rate']:.1%}")
+        console.print(f"Total Frames: {summary['total_frames']}")
+        console.print(f"Mean Duration: {summary['mean_duration_s']:.1f}s")
+
+        if summary.get("gate_stats"):
+            console.print("\n[bold]Gate Statistics:[/bold]")
+            for gate_id, stats in summary["gate_stats"].items():
+                console.print(f"  {gate_id}: pass={stats['pass']} fail={stats['fail']} skip={stats['skip']}")
+
+
+@playtest.command(name="evaluate")
+@click.option(
+    "--trace",
+    "trace_path",
+    type=Path,
+    required=True,
+    help="Path to episode trace.json",
+)
+@click.option(
+    "--critics",
+    type=str,
+    default="all",
+    help="Comma-separated list of critics to run (traversability,physics_sanity,training_readiness,coverage) or 'all'",
+)
+@click.option("--json", "as_json", is_flag=True, help="JSON output")
+def playtest_evaluate(
+    trace_path: Path,
+    critics: str,
+    as_json: bool,
+) -> None:
+    """Evaluate an episode trace with quality critics."""
+    from cyntra.critics.episode import (
+        CoverageCritic,
+        EpisodeCriticRunner,
+        PhysicsSanityCritic,
+        TrainingReadinessCritic,
+        TraversabilityCritic,
+    )
+
+    if not trace_path.exists():
+        console.print(f"[red]Error:[/red] Trace file not found: {trace_path}")
+        raise SystemExit(1)
+
+    if critics == "all":
+        runner = EpisodeCriticRunner()
+        results = runner.run_all(trace_path)
+    else:
+        critic_map = {
+            "traversability": TraversabilityCritic(),
+            "physics_sanity": PhysicsSanityCritic(),
+            "training_readiness": TrainingReadinessCritic(),
+            "coverage": CoverageCritic(),
+        }
+        selected = [c.strip() for c in critics.split(",")]
+        results = {"critics": {}}
+        all_passed = True
+        total_score = 0.0
+
+        for name in selected:
+            if name in critic_map:
+                result = critic_map[name].evaluate(trace_path)
+                results["critics"][name] = result.to_dict()
+                total_score += result.score
+                if not result.passed:
+                    all_passed = False
+
+        results["overall_passed"] = all_passed
+        results["overall_score"] = total_score / len(selected) if selected else 0
+
+    if as_json:
+        console.print_json(data=results)
+    else:
+        status = "[green]PASS[/green]" if results["overall_passed"] else "[red]FAIL[/red]"
+        console.print(f"\n[bold]Episode Evaluation:[/bold] {status}")
+        console.print(f"[bold]Overall Score:[/bold] {results['overall_score']:.2f}")
+
+        for critic_name, critic_result in results["critics"].items():
+            critic_status = "[green]pass[/green]" if critic_result["passed"] else "[red]fail[/red]"
+            console.print(f"\n[bold]{critic_name}:[/bold] {critic_status} (score: {critic_result['score']:.2f})")
+
+            if critic_result["issues"]:
+                for issue in critic_result["issues"]:
+                    console.print(f"  [red]✗[/red] {issue}")
+
+            if critic_result["warnings"]:
+                for warn in critic_result["warnings"]:
+                    console.print(f"  [yellow]⚠[/yellow] {warn}")
+
+            # Show key metrics
+            metrics = critic_result.get("metrics", {})
+            if metrics:
+                console.print("  [dim]Metrics:[/dim]")
+                for key, value in list(metrics.items())[:5]:
+                    if isinstance(value, float):
+                        console.print(f"    {key}: {value:.2f}")
+                    else:
+                        console.print(f"    {key}: {value}")
+
+
+@playtest.command(name="ingest")
+@click.option(
+    "--episode-dir",
+    type=Path,
+    default=None,
+    help="EpisodeTrace directory (e.g. .cyntra/playtest/episodes/<episode_id>).",
+)
+@click.option(
+    "--trace",
+    "trace_path",
+    type=Path,
+    default=None,
+    help="Deprecated: legacy playtest trace path (use --episode-dir or episode.json).",
+)
+@click.option(
+    "--db-path",
+    type=Path,
+    default=Path(".cyntra/memory/cyntra-mem.db"),
+    show_default=True,
+    help="SQLite memory DB path (Membox tables are created inside this DB).",
+)
+@click.option(
+    "--memory-dir",
+    type=Path,
+    default=None,
+    help="Deprecated: use --db-path; maps to <memory-dir>/cyntra-mem.db.",
+)
+@click.option("--json", "as_json", is_flag=True, help="JSON output")
+def playtest_ingest(
+    episode_dir: Path | None,
+    trace_path: Path | None,
+    db_path: Path,
+    memory_dir: Path | None,
+    as_json: bool,
+) -> None:
+    """Ingest an EpisodeTrace directory into the Membox memory system."""
+    from cyntra.indexing.path_rules import discover_repo_root
+    from cyntra.memory.membox.integration import MemboxKernelBridge
+    from cyntra.memory.membox.membox_store import MemboxStore, MemboxStoreConfig
+
+    if episode_dir is None and trace_path is None:
+        raise click.ClickException("Provide --episode-dir (preferred) or --trace")
+
+    if memory_dir is not None:
+        console.print("[yellow]Warning:[/yellow] --memory-dir is deprecated; use --db-path instead.")
+        db_path = memory_dir / "cyntra-mem.db"
+
+    try:
+        repo_root = discover_repo_root(Path.cwd())
+    except Exception:
+        repo_root = Path.cwd()
+
+    resolved_db = db_path if db_path.is_absolute() else (repo_root / db_path).resolve()
+
+    resolved_episode_dir: Path | None = None
+    if episode_dir is not None:
+        resolved_episode_dir = episode_dir
+    elif trace_path is not None:
+        console.print("[yellow]Warning:[/yellow] --trace is deprecated; use --episode-dir instead.")
+        if trace_path.is_dir():
+            resolved_episode_dir = trace_path
+        elif trace_path.is_file():
+            if trace_path.name in {"episode.json", "episode_v1.json", "playtest_results.json"}:
+                resolved_episode_dir = trace_path.parent
+            else:
+                raise click.ClickException(
+                    "Legacy trace.json ingestion is deprecated; provide an EpisodeTrace directory instead."
+                )
+
+    if resolved_episode_dir is None:
+        raise click.ClickException("Unable to resolve EpisodeTrace directory.")
+
+    if not resolved_episode_dir.is_absolute():
+        resolved_episode_dir = (repo_root / resolved_episode_dir).resolve()
+
+    if not resolved_episode_dir.exists():
+        raise click.ClickException(f"EpisodeTrace directory not found: {resolved_episode_dir}")
+
+    events_path = resolved_episode_dir / "events.jsonl"
+    episode_v1 = resolved_episode_dir / "episode_v1.json"
+    if not events_path.exists() and not episode_v1.exists():
+        raise click.ClickException(
+            "EpisodeTrace is missing events.jsonl or episode_v1.json; nothing to ingest."
+        )
+
+    store = MemboxStore(config=MemboxStoreConfig(db_path=resolved_db))
+    try:
+        bridge = MemboxKernelBridge(store=store)
+        result = bridge.ingest_episode_dir_sync(resolved_episode_dir, timeout_s=60.0)
+    finally:
+        store.close()
+
+    result_payload = {"episode_dir": str(resolved_episode_dir), "db_path": str(resolved_db), **result}
+    if as_json:
+        console.print(json.dumps(result_payload, indent=2, sort_keys=True))
+        return
+
+    console.print(f"[green]✓[/green] Ingested EpisodeTrace: {resolved_episode_dir}")
+    console.print(f"[dim]DB:[/dim] {resolved_db}")
+    console.print(json.dumps(result, indent=2, sort_keys=True))
+
+
+@playtest.command(name="convert-monet-logs")
+@click.option("--log-file", type=Path, default=None, help="Path to a Monet-NitroGen JSONL log file.")
+@click.option(
+    "--log-dir",
+    type=Path,
+    default=None,
+    help="Directory containing Monet-NitroGen JSONL logs (session_*.jsonl).",
+)
+@click.option(
+    "--output-root",
+    type=Path,
+    default=Path(".cyntra/playtest/episodes"),
+    show_default=True,
+    help="EpisodeTrace output root (episode directories will be created here).",
+)
+@click.option("--episode-id", type=str, default=None, help="Force episode_id (single log only).")
+@click.option(
+    "--goal",
+    type=str,
+    default="Monet-NitroGen offline session",
+    show_default=True,
+    help="Goal description to embed in EpisodeTrace.",
+)
+@click.option("--seed", type=int, default=0, show_default=True, help="Seed value for EpisodeTrace.")
+@click.option("--world-id", type=str, default=None, help="World id to embed in EpisodeTrace.")
+@click.option("--run-id", type=str, default=None, help="Run id to embed in EpisodeTrace.")
+@click.option(
+    "--policy-provider",
+    type=str,
+    default="monet-nitrogen",
+    show_default=True,
+    help="Policy provider name to record in EpisodeTrace.",
+)
+@click.option(
+    "--policy-kind",
+    type=str,
+    default="unknown",
+    show_default=True,
+    help="Policy kind to record in EpisodeTrace.",
+)
+@click.option("--json", "as_json", is_flag=True, help="JSON output")
+def playtest_convert_monet_logs(
+    log_file: Path | None,
+    log_dir: Path | None,
+    output_root: Path,
+    episode_id: str | None,
+    goal: str,
+    seed: int,
+    world_id: str | None,
+    run_id: str | None,
+    policy_provider: str,
+    policy_kind: str,
+    as_json: bool,
+) -> None:
+    """Convert Monet-NitroGen JSONL logs into EpisodeTrace directories."""
+    from cyntra.indexing.path_rules import discover_repo_root
+    from cyntra.playtest.monet_log_converter import (
+        MonetLogConversionError,
+        convert_monet_logs,
+    )
+
+    if not log_file and not log_dir:
+        raise click.ClickException("Provide --log-file or --log-dir")
+
+    if log_file and log_dir:
+        raise click.ClickException("Use only one of --log-file or --log-dir")
+
+    log_paths: list[Path] = []
+    if log_file:
+        if not log_file.exists():
+            raise click.ClickException(f"Log file not found: {log_file}")
+        log_paths = [log_file]
+    else:
+        if not log_dir.exists():
+            raise click.ClickException(f"Log directory not found: {log_dir}")
+        log_paths = sorted(log_dir.glob("*.jsonl"))
+        if not log_paths:
+            raise click.ClickException(f"No .jsonl logs found in {log_dir}")
+
+    try:
+        repo_root = discover_repo_root(Path.cwd())
+    except Exception:
+        repo_root = Path.cwd()
+
+    resolved_output_root = (
+        output_root if output_root.is_absolute() else (repo_root / output_root).resolve()
+    )
+    resolved_output_root.mkdir(parents=True, exist_ok=True)
+
+    try:
+        results = convert_monet_logs(
+            log_paths=log_paths,
+            output_root=resolved_output_root,
+            goal=goal,
+            seed=seed,
+            policy_provider=policy_provider,
+            policy_kind=policy_kind,
+            world_id=world_id,
+            run_id=run_id,
+            episode_id=episode_id,
+        )
+    except MonetLogConversionError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    payload = {
+        "output_root": str(resolved_output_root),
+        "count": len(results),
+        "episodes": [
+            {
+                "log_path": str(r.log_path),
+                "episode_id": r.episode_id,
+                "episode_dir": str(r.episode_dir),
+                "events_written": r.events_written,
+                "frames_processed": r.frames_processed,
+                "total_playtime_seconds": r.total_playtime_seconds,
+            }
+            for r in results
+        ],
+    }
+
+    if as_json:
+        console.print(json.dumps(payload, indent=2, sort_keys=True))
+        return
+
+    console.print(f"[green]✓[/green] Wrote {len(results)} EpisodeTrace entry(s)")
+    for episode in payload["episodes"]:
+        console.print(
+            f"  - {episode['episode_id']} -> {episode['episode_dir']} "
+            f"(events: {episode['events_written']})"
+        )
+
+@playtest.command(name="curriculum")
+@click.option(
+    "--world",
+    "world_dir",
+    type=Path,
+    required=True,
+    help="Path to world directory (containing world.yaml)",
+)
+@click.option(
+    "--max-iterations",
+    type=int,
+    default=10,
+    help="Maximum curriculum iterations",
+)
+@click.option(
+    "--target-pass-rate",
+    type=float,
+    default=0.8,
+    help="Target gate pass rate (0.0-1.0)",
+)
+@click.option(
+    "--mutation-strength",
+    type=float,
+    default=0.2,
+    help="Mutation strength (0.0-1.0)",
+)
+@click.option(
+    "--seed",
+    type=int,
+    default=42,
+    help="Random seed for reproducibility",
+)
+@click.option("--json", "as_json", is_flag=True, help="JSON output")
+def playtest_curriculum(
+    world_dir: Path,
+    max_iterations: int,
+    target_pass_rate: float,
+    mutation_strength: float,
+    seed: int,
+    as_json: bool,
+) -> None:
+    """Run curriculum optimization loop to tune world parameters.
+
+    The "Digital Red Queen" - iteratively adjusts world parameters
+    based on playtest failures until target pass rate is achieved.
+    """
+    from cyntra.playtest.curriculum import CurriculumConfig, CurriculumLoop
+
+    if not world_dir.exists():
+        console.print(f"[red]Error:[/red] World directory not found: {world_dir}")
+        raise SystemExit(1)
+
+    config = CurriculumConfig(
+        max_iterations=max_iterations,
+        target_pass_rate=target_pass_rate,
+        mutation_strength=mutation_strength,
+        seed=seed,
+    )
+
+    loop = CurriculumLoop(world_dir, config)
+
+    if not as_json:
+        console.print(f"\n[bold]Curriculum Loop[/bold]")
+        console.print(f"World: {world_dir}")
+        console.print(f"Max iterations: {max_iterations}")
+        console.print(f"Target pass rate: {target_pass_rate:.0%}")
+        console.print(f"Mutation strength: {mutation_strength}")
+
+    try:
+        loop.run()
+    except Exception as e:
+        console.print(f"[red]Error running curriculum:[/red] {e}")
+        raise SystemExit(1)
+
+    summary = loop.summarize()
+    report_path = loop.save_report()
+
+    if as_json:
+        summary["report_path"] = str(report_path)
+        console.print_json(data=summary)
+    else:
+        console.print(f"\n[bold]Results:[/bold]")
+        console.print(f"  Iterations: {summary['iterations']}")
+        console.print(f"  Success: {'[green]Yes[/green]' if summary['success'] else '[yellow]No[/yellow]'}")
+        console.print(f"  Final score: {summary['final_score']:.1%}")
+        console.print(f"  Total mutations: {summary['total_mutations']}")
+
+        if summary.get('score_progression'):
+            scores = summary['score_progression']
+            console.print(f"\n[bold]Score Progression:[/bold]")
+            for i, score in enumerate(scores):
+                bar = '█' * int(score * 20) + '░' * (20 - int(score * 20))
+                console.print(f"  {i+1}: [{bar}] {score:.1%}")
+
+        console.print(f"\n[bold]Report:[/bold] {report_path}")
+
+
+@playtest.command(name="loop")
+@click.option(
+    "--world",
+    "world_dir",
+    type=Path,
+    required=True,
+    help="World directory with world.yaml config",
+)
+@click.option(
+    "--project",
+    "project_dir",
+    type=Path,
+    required=True,
+    help="Godot project directory",
+)
+@click.option(
+    "--scene",
+    "scene_path",
+    type=str,
+    required=True,
+    help="Scene path (res://scenes/Main.tscn)",
+)
+@click.option(
+    "--episodes-per-batch",
+    type=int,
+    default=10,
+    help="Episodes to collect per batch",
+)
+@click.option(
+    "--train-after",
+    "train_after_episodes",
+    type=int,
+    default=50,
+    help="Train model after N episodes",
+)
+@click.option(
+    "--duration",
+    "episode_duration_s",
+    type=float,
+    default=60.0,
+    help="Episode duration in seconds",
+)
+@click.option(
+    "--max-cycles",
+    type=int,
+    default=0,
+    help="Max cycles (0=unlimited)",
+)
+@click.option(
+    "--policy-server",
+    type=str,
+    default=None,
+    help="Policy server endpoint for hot-reload (host:port)",
+)
+@click.option("--json", "as_json", is_flag=True, help="JSON output")
+def playtest_loop(
+    world_dir: Path,
+    project_dir: Path,
+    scene_path: str,
+    episodes_per_batch: int,
+    train_after_episodes: int,
+    episode_duration_s: float,
+    max_cycles: int,
+    policy_server: str | None,
+    as_json: bool,
+) -> None:
+    """Run autonomous playtest loop (collect → train → deploy).
+
+    Closes the loop between data collection and model training:
+    - Collects episodes in batches via headless Godot
+    - Packages episodes into temporal datasets
+    - Trains world model on collected data
+    - Detects loss plateaus to trigger more data collection
+    - Hot-reloads policy to inference server
+    """
+    import asyncio
+    from cyntra.playtest.autonomous_loop import AutonomousPlaytestLoop, LoopConfig
+
+    if not world_dir.exists():
+        console.print(f"[red]Error:[/red] World directory not found: {world_dir}")
+        raise SystemExit(1)
+
+    if not project_dir.exists():
+        console.print(f"[red]Error:[/red] Project directory not found: {project_dir}")
+        raise SystemExit(1)
+
+    config = LoopConfig(
+        world_dir=world_dir,
+        project_dir=project_dir,
+        scene_path=scene_path,
+        episodes_per_batch=episodes_per_batch,
+        train_after_episodes=train_after_episodes,
+        episode_duration_s=episode_duration_s,
+        max_cycles=max_cycles,
+        policy_server_endpoint=policy_server,
+    )
+
+    def on_metrics(metrics):
+        if not as_json:
+            console.print(
+                f"  Frames: {metrics.total_frames:,} "
+                f"({metrics.frames_per_hour:.0f}/hr) | "
+                f"Loss: {metrics.current_loss:.4f} "
+                f"(best: {metrics.best_loss:.4f})"
+            )
+
+    loop = AutonomousPlaytestLoop(config, on_metrics=on_metrics)
+
+    if not as_json:
+        console.print(f"\n[bold]Autonomous Playtest Loop[/bold]")
+        console.print(f"World: {world_dir}")
+        console.print(f"Episodes per batch: {episodes_per_batch}")
+        console.print(f"Train after: {train_after_episodes} episodes")
+        if max_cycles > 0:
+            console.print(f"Max cycles: {max_cycles}")
+        console.print()
+
+    try:
+        asyncio.run(loop.run())
+    except KeyboardInterrupt:
+        console.print("\n[yellow]Loop interrupted[/yellow]")
+        loop.stop()
+
+    status = loop.get_status()
+
+    if as_json:
+        console.print_json(data=status)
+    else:
+        console.print(f"\n[bold]Final Status:[/bold]")
+        console.print(f"  Cycles: {status['cycle']}")
+        console.print(f"  Episodes: {status['metrics']['total_episodes']}")
+        console.print(f"  Frames: {status['metrics']['total_frames']:,}")
+        console.print(f"  Transitions: {status['metrics']['total_transitions']:,}")
+        console.print(f"  Best loss: {status['metrics']['best_loss']:.4f}")
+        console.print(f"  Policy updates: {status['metrics']['policy_updates']}")
+
+
+@playtest.command(name="render-temporal")
+@click.option(
+    "--run",
+    "source_run_dir",
+    type=Path,
+    required=True,
+    help="World build run dir (expects manifest.json and world/*.glb)",
+)
+@click.option(
+    "--world",
+    "world_ref",
+    type=str,
+    default=None,
+    help="World id or path to world directory/world.yaml (default: inferred from run manifest)",
+)
+@click.option(
+    "--episode-id",
+    type=str,
+    default=None,
+    help="Episode id under .cyntra/playtest/episodes/<episode_id>/",
+)
+@click.option(
+    "--episode-dir",
+    type=Path,
+    default=None,
+    help="Path to episode directory containing poses.jsonl",
+)
+@click.option(
+    "--poses",
+    "poses_path",
+    type=Path,
+    default=None,
+    help="Override: path to PointWorld poses JSONL (default: <episode_dir>/poses.jsonl)",
+)
+@click.option(
+    "--trajectory-space",
+    type=click.Choice(["godot", "blender"]),
+    default=None,
+    help="Coordinate space of poses.jsonl (default: godot for EpisodeTrace, else blender)",
+)
+@click.option(
+    "--intrinsics",
+    "intrinsics_path",
+    type=Path,
+    default=None,
+    help="Camera intrinsics JSON path (episode.json or intrinsics.json); used to match the playtest camera",
+)
+@click.option(
+    "--out",
+    "output_dir",
+    type=Path,
+    default=None,
+    help="Output directory (default: .cyntra/datasets/pointworld_temporal/<world>/<episode>/<ts>)",
+)
+@click.option(
+    "--lighting-preset",
+    type=str,
+    default=None,
+    help="Lighting preset name from fab/lookdev/presets (e.g. material_preview)",
+)
+@click.option(
+    "--include-video",
+    is_flag=True,
+    help="Encode video.mp4 (requires ffmpeg) and include it in the dataset zip",
+)
+@click.option(
+    "--hashes",
+    "include_file_hashes",
+    is_flag=True,
+    help="Include per-file sha256 in the dataset manifest",
+)
+@click.option(
+    "--validate-poses/--no-validate-poses",
+    default=True,
+    show_default=True,
+    help="Validate poses.jsonl against the PointWorld trajectory schema",
+)
+@click.option("--json", "as_json", is_flag=True, help="JSON output")
+@click.pass_context
+def playtest_render_temporal(
+    ctx: click.Context,
+    source_run_dir: Path,
+    world_ref: str | None,
+    episode_id: str | None,
+    episode_dir: Path | None,
+    poses_path: Path | None,
+    trajectory_space: str | None,
+    intrinsics_path: Path | None,
+    output_dir: Path | None,
+    lighting_preset: str | None,
+    include_video: bool,
+    include_file_hashes: bool,
+    validate_poses: bool,
+    as_json: bool,
+) -> None:
+    """Render a PointWorld temporal dataset from a playtest episode trajectory."""
+    import contextlib
+    import shutil
+
+    import jsonschema
+
+    from cyntra.fab.render import load_lighting_preset
+    from cyntra.fab.stage_executor import StageExecutor
+    from cyntra.fab.world_config import load_world_config
+    from cyntra.kernel.config import KernelConfig
+
+    config = KernelConfig.load(ctx.obj["config_path"])
+    repo_root = config.repo_root
+
+    resolved_source_run_dir = (
+        source_run_dir.resolve()
+        if source_run_dir.is_absolute()
+        else (repo_root / source_run_dir).resolve()
+    )
+
+    source_manifest_path = resolved_source_run_dir / "manifest.json"
+    if not source_manifest_path.exists():
+        raise click.ClickException(f"Run manifest not found: {source_manifest_path}")
+
+    try:
+        source_manifest = json.loads(source_manifest_path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        raise click.ClickException(f"Failed to parse run manifest: {source_manifest_path} ({exc})")
+
+    world_id = str(source_manifest.get("world_id") or "").strip()
+    if not world_id:
+        raise click.ClickException(f"Run manifest missing world_id: {source_manifest_path}")
+
+    resolved_world_path: Path
+    if world_ref:
+        candidate = Path(world_ref)
+        if not candidate.is_absolute():
+            candidate = (repo_root / candidate).resolve()
+        if candidate.exists():
+            resolved_world_path = candidate
+        else:
+            resolved_world_path = (repo_root / "fab" / "worlds" / world_ref / "world.yaml").resolve()
+    else:
+        resolved_world_path = (repo_root / "fab" / "worlds" / world_id / "world.yaml").resolve()
+
+    world_yaml = resolved_world_path
+    if world_yaml.is_dir():
+        world_yaml = world_yaml / "world.yaml"
+    if not world_yaml.exists():
+        raise click.ClickException(f"World config not found: {world_yaml}")
+
+    world_config = load_world_config(world_yaml)
+    stage = world_config.get_stage("render_temporal")
+    if not stage:
+        raise click.ClickException(f"World has no render_temporal stage: {world_yaml}")
+
+    resolved_episode_dir: Path | None = None
+    if episode_dir is not None:
+        resolved_episode_dir = (
+            episode_dir.resolve() if episode_dir.is_absolute() else (repo_root / episode_dir).resolve()
+        )
+    elif episode_id:
+        resolved_episode_dir = (config.kernel_dir / "playtest" / "episodes" / episode_id).resolve()
+
+    resolved_poses_path = poses_path
+    if resolved_poses_path is not None:
+        resolved_poses_path = (
+            resolved_poses_path.resolve()
+            if resolved_poses_path.is_absolute()
+            else (repo_root / resolved_poses_path).resolve()
+        )
+    elif resolved_episode_dir is not None:
+        resolved_poses_path = resolved_episode_dir / "poses.jsonl"
+
+    if not resolved_poses_path or not resolved_poses_path.exists():
+        raise click.ClickException(f"poses.jsonl not found: {resolved_poses_path}")
+
+    inferred_episode_id = episode_id
+    if inferred_episode_id is None and resolved_episode_dir is not None:
+        inferred_episode_id = resolved_episode_dir.name
+
+    resolved_intrinsics_path: Path | None = None
+    if intrinsics_path is not None:
+        resolved_intrinsics_path = (
+            intrinsics_path.resolve()
+            if intrinsics_path.is_absolute()
+            else (repo_root / intrinsics_path).resolve()
+        )
+
+    episode_metadata: dict[str, Any] | None = None
+    episode_camera: dict[str, Any] = {}
+    if resolved_episode_dir is not None:
+        episode_json = resolved_episode_dir / "episode.json"
+        if episode_json.exists() and resolved_intrinsics_path is None:
+            resolved_intrinsics_path = episode_json
+        if episode_json.exists():
+            with contextlib.suppress(Exception):
+                episode_metadata = json.loads(episode_json.read_text(encoding="utf-8"))
+                episode_camera = episode_metadata.get("camera") or {}
+
+    pointworld_intrinsics: dict[str, Any] | None = None
+    render_resolution: list[int] | None = None
+    if resolved_intrinsics_path is not None and resolved_intrinsics_path.exists():
+        try:
+            intrinsics_payload = json.loads(resolved_intrinsics_path.read_text(encoding="utf-8"))
+        except Exception as exc:
+            raise click.ClickException(
+                f"Failed to parse intrinsics JSON: {resolved_intrinsics_path} ({exc})"
+            )
+
+        if isinstance(intrinsics_payload, dict) and isinstance(intrinsics_payload.get("camera"), dict):
+            intrinsics_payload = intrinsics_payload["camera"]
+        if isinstance(intrinsics_payload, dict) and isinstance(intrinsics_payload.get("intrinsics"), dict):
+            intrinsics_payload = intrinsics_payload["intrinsics"]
+
+        if isinstance(intrinsics_payload, dict):
+            pointworld_intrinsics = intrinsics_payload
+            if isinstance(intrinsics_payload.get("width"), int) and isinstance(intrinsics_payload.get("height"), int):
+                render_resolution = [intrinsics_payload["width"], intrinsics_payload["height"]]
+
+    if render_resolution is None:
+        resolution = episode_camera.get("resolution")
+        if isinstance(resolution, list) and len(resolution) == 2:
+            with contextlib.suppress(Exception):
+                render_resolution = [int(resolution[0]), int(resolution[1])]
+
+    if pointworld_intrinsics is not None:
+        intrinsics_schema_path = (
+            repo_root / "kernel" / "schemas" / "playtest" / "pointworld-camera-intrinsics.schema.json"
+        )
+        if intrinsics_schema_path.exists():
+            schema = json.loads(intrinsics_schema_path.read_text(encoding="utf-8"))
+            validator = jsonschema.Draft7Validator(schema)
+            errors = [err.message for err in validator.iter_errors(pointworld_intrinsics)]
+            if errors:
+                detail = "\n".join(f"- {e}" for e in errors[:10])
+                raise click.ClickException(
+                    f"Camera intrinsics schema validation failed ({resolved_intrinsics_path}):\n{detail}"
+                )
+
+    if trajectory_space is None:
+        trajectory_space = "godot" if resolved_episode_dir is not None else "blender"
+
+    schema_path = repo_root / "kernel" / "schemas" / "playtest" / "pointworld-trajectory-frame.schema.json"
+    if validate_poses:
+        if not schema_path.exists():
+            raise click.ClickException(f"Pose schema not found: {schema_path}")
+        schema = json.loads(schema_path.read_text(encoding="utf-8"))
+        validator = jsonschema.Draft7Validator(schema)
+
+        errors: list[str] = []
+        with resolved_poses_path.open("r", encoding="utf-8") as handle:
+            for line_no, line in enumerate(handle, start=1):
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    record = json.loads(line)
+                except Exception as exc:
+                    errors.append(f"line {line_no}: invalid json ({exc})")
+                    if len(errors) >= 10:
+                        break
+                    continue
+                for err in validator.iter_errors(record):
+                    errors.append(f"line {line_no}: {err.message}")
+                    if len(errors) >= 10:
+                        break
+                if len(errors) >= 10:
+                    break
+
+        if errors:
+            detail = "\n".join(f"- {e}" for e in errors)
+            raise click.ClickException(f"poses.jsonl schema validation failed:\n{detail}")
+
+    timestamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    resolved_output_dir = output_dir
+    if resolved_output_dir is None:
+        resolved_output_dir = (
+            config.kernel_dir
+            / "datasets"
+            / "pointworld_temporal"
+            / world_id
+            / (inferred_episode_id or "episode_unknown")
+            / timestamp
+        )
+    elif not resolved_output_dir.is_absolute():
+        resolved_output_dir = (repo_root / resolved_output_dir).resolve()
+    else:
+        resolved_output_dir = resolved_output_dir.resolve()
+
+    resolved_output_dir.mkdir(parents=True, exist_ok=True)
+
+    if resolved_episode_dir is not None:
+        temporal_metadata_dir = resolved_output_dir / "render" / "temporal" / "metadata"
+        temporal_metadata_dir.mkdir(parents=True, exist_ok=True)
+
+        for name in ("actions.jsonl", "states.jsonl"):
+            src = resolved_episode_dir / name
+            if not src.exists():
+                continue
+            dst = temporal_metadata_dir / name
+            with contextlib.suppress(Exception):
+                if dst.exists():
+                    dst.unlink()
+            shutil.copy2(src, dst)
+
+    source_world_dir = resolved_source_run_dir / "world"
+    if not source_world_dir.exists():
+        raise click.ClickException(f"Run missing world/ dir: {source_world_dir}")
+
+    source_glb = source_world_dir / f"{world_id}.glb"
+    if not source_glb.exists():
+        glbs = sorted(source_world_dir.glob("*.glb"))
+        source_glb = glbs[0] if glbs else source_glb
+
+    if not source_glb.exists():
+        raise click.ClickException(f"No GLB found under: {source_world_dir}")
+
+    dest_world_dir = resolved_output_dir / "world"
+    dest_world_dir.mkdir(parents=True, exist_ok=True)
+    dest_glb = dest_world_dir / f"{world_id}.glb"
+    if dest_glb.exists():
+        dest_glb.unlink()
+    try:
+        rel_target = source_glb
+        with contextlib.suppress(Exception):
+            rel_target = source_glb.relative_to(resolved_output_dir)
+        dest_glb.symlink_to(rel_target)
+    except Exception:
+        shutil.copy2(source_glb, dest_glb)
+
+    determinism = source_manifest.get("determinism")
+    if not isinstance(determinism, dict):
+        determinism = {}
+    determinism = dict(determinism)
+    determinism.setdefault("seed", int(determinism.get("seed") or 42))
+    determinism.setdefault("cycles_seed", int(determinism.get("cycles_seed") or determinism["seed"]))
+
+    dataset_run_id = f"playtest_temporal_{world_id}_{timestamp}"
+
+    class _ManifestStub:
+        def __init__(self, data: dict[str, Any]):
+            self.data = data
+
+        def get_run_id(self) -> str:
+            return str(self.data.get("run_id") or "unknown")
+
+        def to_dict(self) -> dict[str, Any]:
+            return self.data
+
+    manifest_stub = _ManifestStub(
+        {
+            "schema_version": "cyntra.playtest.temporal_dataset_run.v1",
+            "created_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+            "world_id": world_id,
+            "run_id": dataset_run_id,
+            "determinism": determinism,
+            "parameters": {
+                "source_run_dir": str(resolved_source_run_dir),
+                "episode_id": inferred_episode_id,
+                "poses_path": str(resolved_poses_path),
+                "world_glb": str(source_glb),
+                "lighting_preset": lighting_preset,
+            },
+        }
+    )
+
+    lighting_cfg: dict[str, Any] = {}
+    if lighting_preset:
+        preset_data = load_lighting_preset(lighting_preset)
+        lighting_cfg = {
+            "preset": lighting_preset,
+            "preset_data": preset_data,
+        }
+
+        hdri_cfg = preset_data.get("hdri")
+        if isinstance(hdri_cfg, dict):
+            name = hdri_cfg.get("name")
+            if isinstance(name, str) and name.strip():
+                lighting_cfg["hdri"] = name.strip()
+            strength = hdri_cfg.get("strength")
+            if isinstance(strength, (int, float)):
+                lighting_cfg["hdri_strength"] = float(strength)
+            rotation = hdri_cfg.get("rotation_deg")
+            if isinstance(rotation, (int, float)):
+                lighting_cfg["hdri_rotation_deg"] = float(rotation)
+        elif isinstance(hdri_cfg, str) and hdri_cfg.strip():
+            lighting_cfg["hdri"] = hdri_cfg.strip()
+
+    stage_params = {
+        "render_temporal": {
+            "mode": "trajectory",
+            "trajectory_path": str(resolved_poses_path),
+            "trajectory_space": trajectory_space,
+            **({"intrinsics": pointworld_intrinsics} if pointworld_intrinsics is not None else {}),
+            **({"render": {"resolution": render_resolution}} if render_resolution else {}),
+            "video": {"enabled": bool(include_video)},
+            "package": {
+                "enabled": True,
+                "dataset_name": f"{world_id}_{inferred_episode_id}" if inferred_episode_id else world_id,
+                "include_file_hashes": bool(include_file_hashes),
+                "include_video": bool(include_video),
+            },
+            **({"lighting": lighting_cfg} if lighting_cfg else {}),
+        }
+    }
+
+    stage_dir = resolved_output_dir / "stages" / "render_temporal"
+    stage_dir.mkdir(parents=True, exist_ok=True)
+
+    executor = StageExecutor(world_config, manifest_stub)
+    result = executor.execute_blender_stage(
+        stage=stage,
+        run_dir=resolved_output_dir,
+        stage_dir=stage_dir,
+        inputs={},
+        params=stage_params,
+    )
+
+    dataset_package = (result.get("metadata") or {}).get("dataset_package") or {}
+    zip_path = str(dataset_package.get("zip_path") or "")
+    manifest_path = str(dataset_package.get("manifest_path") or "")
+    log_path = resolved_output_dir / "logs" / "render_temporal.log"
+
+    # Convenience: link/copy artifacts to the run root.
+    for src_str, dest_name in [
+        (zip_path, "temporal_dataset.zip"),
+        (manifest_path, "temporal_dataset_manifest.json"),
+    ]:
+        if not src_str:
+            continue
+        src = Path(src_str)
+        if not src.exists():
+            continue
+        dest = resolved_output_dir / dest_name
+        with contextlib.suppress(Exception):
+            if dest.exists() or dest.is_symlink():
+                dest.unlink()
+        try:
+            dest.symlink_to(src.relative_to(resolved_output_dir))
+        except Exception:
+            with contextlib.suppress(Exception):
+                shutil.copy2(src, dest)
+
+    payload = {
+        "success": bool(result.get("success")),
+        "world_id": world_id,
+        "episode_id": inferred_episode_id,
+        "poses_path": str(resolved_poses_path),
+        "output_dir": str(resolved_output_dir),
+        "temporal_dir": (result.get("metadata") or {}).get("temporal_dir"),
+        "dataset_zip": zip_path or None,
+        "dataset_manifest": manifest_path or None,
+        "log_path": str(log_path) if log_path.exists() else None,
+        "errors": result.get("errors") or [],
+    }
+
+    if as_json:
+        console.print(json.dumps(payload, indent=2))
+        ctx.exit(0 if payload["success"] else 1)
+
+    if payload["success"]:
+        console.print(f"[green]✓[/green] Temporal dataset ready: {payload['dataset_zip']}")
+        return
+
+    console.print(f"[red]✗[/red] Temporal render failed (see {log_path})")
+    for err in payload["errors"]:
+        console.print(f"  - {err}")
+    ctx.exit(1)
+
+
+@playtest.command(name="index-temporal")
+@click.option(
+    "--root",
+    "dataset_root",
+    type=Path,
+    default=None,
+    help="Dataset root dir (default: .cyntra/datasets/pointworld_temporal)",
+)
+@click.option(
+    "--out",
+    "output_path",
+    type=Path,
+    default=None,
+    help="Output index path (default: <root>/temporal_dataset_index.jsonl)",
+)
+@click.option("--json", "as_json", is_flag=True, help="JSON output")
+@click.pass_context
+def playtest_index_temporal(
+    ctx: click.Context,
+    dataset_root: Path | None,
+    output_path: Path | None,
+    as_json: bool,
+) -> None:
+    """Index temporal_dataset.zip artifacts under a root directory."""
+    from cyntra.kernel.config import KernelConfig
+    from cyntra.playtest.temporal_dataset import build_temporal_dataset_index
+
+    config = KernelConfig.load(ctx.obj["config_path"])
+    repo_root = config.repo_root
+
+    resolved_root = dataset_root
+    if resolved_root is None:
+        resolved_root = (config.kernel_dir / "datasets" / "pointworld_temporal").resolve()
+    elif not resolved_root.is_absolute():
+        resolved_root = (repo_root / resolved_root).resolve()
+    else:
+        resolved_root = resolved_root.resolve()
+
+    resolved_out = output_path
+    if resolved_out is not None:
+        resolved_out = resolved_out.resolve() if resolved_out.is_absolute() else (repo_root / resolved_out).resolve()
+
+    index_path = build_temporal_dataset_index(resolved_root, output_path=resolved_out)
+    count = sum(1 for _ in index_path.open("r", encoding="utf-8"))
+
+    payload = {
+        "success": True,
+        "dataset_root": str(resolved_root),
+        "index_path": str(index_path),
+        "entry_count": count,
+    }
+
+    if as_json:
+        console.print(json.dumps(payload, indent=2))
+        return
+
+    console.print(f"[green]✓[/green] Indexed {count} dataset(s): {index_path}")
+
+
 # =============================================================================
 # Strategy Analytics
 # =============================================================================
@@ -906,9 +2762,20 @@ def _parse_param_overrides(raw: tuple[str, ...]) -> dict[str, object]:
     "--output", type=Path, help="Run output dir (default: .cyntra/runs/world_<id>_seed<seed>_<ts>)"
 )
 @click.option("--param", multiple=True, help="Parameter override (key=value, supports JSON values)")
+@click.option(
+    "--temporal-trajectory",
+    type=Path,
+    help="Path to PointWorld camera poses JSONL (sets render_temporal.trajectory_path)",
+)
 @click.option("--until", type=str, help="Stop after this stage (for incremental builds)")
 @click.option(
     "--prune-intermediates", is_flag=True, help="Delete intermediate stage dirs after use"
+)
+@click.option(
+    "--cloud", is_flag=True, help="Upload outputs to cloud storage after build"
+)
+@click.option(
+    "--project-id", type=str, help="Project ID for cloud sync (required with --cloud)"
 )
 @click.pass_context
 def world_build(
@@ -918,8 +2785,11 @@ def world_build(
     seed: int | None,
     output: Path | None,
     param: tuple[str, ...],
+    temporal_trajectory: Path | None,
     until: str | None,
     prune_intermediates: bool,
+    cloud: bool,
+    project_id: str | None,
 ) -> None:
     """Build a world pipeline and write artifacts under `.cyntra/runs/`."""
     import os
@@ -1002,6 +2872,20 @@ def world_build(
         )
 
     overrides = _parse_param_overrides(param)
+    if temporal_trajectory is not None:
+        if "render_temporal.trajectory_path" in overrides:
+            raise click.ClickException(
+                "Conflicting overrides: use either --temporal-trajectory or --param render_temporal.trajectory_path=..."
+            )
+
+        resolved = (
+            temporal_trajectory.resolve()
+            if temporal_trajectory.is_absolute()
+            else (repo_root / temporal_trajectory).resolve()
+        )
+        if not resolved.exists():
+            raise click.ClickException(f"Temporal trajectory not found: {resolved}")
+        overrides["render_temporal.trajectory_path"] = str(resolved)
     env_overrides: dict[str, str] = {}
     if universe_cfg is not None:
         from cyntra.universe.policy import universe_env_overrides
@@ -1024,15 +2908,48 @@ def world_build(
                 else:
                     os.environ[key] = prior
 
+    cloud_urls: dict[str, str] = {}
+
     with _temporary_env(env_overrides):
-        success = run_world(
-            world_path=resolved_world_path,
-            output_dir=run_dir,
-            seed=resolved_seed,
-            param_overrides=overrides,
-            until_stage=until,
-            prune_intermediates=prune_intermediates,
-        )
+        if cloud:
+            import asyncio
+
+            from cyntra.cloud import CloudManager
+            from cyntra.cloud.config import load_cloud_config
+            from cyntra.fab.world_runner import run_world_with_cloud
+
+            cloud_config = load_cloud_config(ctx.obj["config_path"])
+            if not cloud_config.is_configured:
+                raise click.ClickException(
+                    "Cloud not configured. Set CYNTRA_BFF_URL and SUPABASE_URL/SUPABASE_SERVICE_KEY "
+                    "environment variables or configure in .cyntra/config.yaml"
+                )
+
+            cloud_manager = CloudManager(cloud_config)
+
+            async def _run_with_cloud() -> tuple[bool, dict[str, str]]:
+                async with cloud_manager:
+                    return await run_world_with_cloud(
+                        world_path=resolved_world_path,
+                        output_dir=run_dir,
+                        cloud=cloud_manager,
+                        project_id=project_id,
+                        seed=resolved_seed,
+                        param_overrides=overrides,
+                        until_stage=until,
+                        prune_intermediates=prune_intermediates,
+                    )
+
+            success, cloud_urls = asyncio.run(_run_with_cloud())
+        else:
+            success = run_world(
+                world_path=resolved_world_path,
+                output_dir=run_dir,
+                seed=resolved_seed,
+                param_overrides=overrides,
+                until_stage=until,
+                prune_intermediates=prune_intermediates,
+            )
 
     if not success:
         raise click.ClickException(f"World build failed (see {run_dir})")
@@ -1061,6 +2978,9 @@ def world_build(
                 pass
 
     console.print(f"[green]✓[/green] World build complete: {run_dir}")
+
+    if cloud_urls:
+        console.print(f"[blue]☁[/blue] Uploaded {len(cloud_urls)} file(s) to cloud storage")
 
 
 @main.group()
@@ -3074,6 +4994,441 @@ def memory() -> None:
     """Draft + promote Markdown memories (shared canon + private drafts)."""
 
 
+@memory.group()
+def membox() -> None:
+    """Topic-continuous memory (Membox) utilities."""
+
+
+@membox.command(name="ingest-episodes")
+@click.option(
+    "--episodes-root",
+    type=Path,
+    default=Path(".cyntra/playtest/episodes"),
+    show_default=True,
+    help="EpisodeTrace episodes root (expects <episode_id>/ directories).",
+)
+@click.option(
+    "--db-path",
+    type=Path,
+    default=Path(".cyntra/memory/cyntra-mem.db"),
+    show_default=True,
+    help="SQLite memory DB path (Membox tables are created inside this DB).",
+)
+def membox_ingest_episodes(episodes_root: Path, db_path: Path) -> None:
+    """Ingest EpisodeTrace episode directories into Membox tables."""
+    from cyntra.memory.membox.integration import MemboxKernelBridge, MemboxKernelBridgeConfig
+    from cyntra.memory.membox.membox_store import MemboxStore, MemboxStoreConfig
+
+    resolved_db = db_path
+    resolved_episodes_root = episodes_root
+    if not db_path.is_absolute() or not episodes_root.is_absolute():
+        try:
+            from cyntra.indexing.path_rules import discover_repo_root
+
+            repo_root = discover_repo_root(Path.cwd())
+            resolved_db = db_path if db_path.is_absolute() else (repo_root / db_path).resolve()
+            resolved_episodes_root = (
+                episodes_root if episodes_root.is_absolute() else (repo_root / episodes_root).resolve()
+            )
+        except Exception:
+            pass
+
+    store = MemboxStore(config=MemboxStoreConfig(db_path=resolved_db))
+    try:
+        bridge = MemboxKernelBridge(
+            store=store,
+            config=MemboxKernelBridgeConfig(episodes_root=resolved_episodes_root),
+        )
+
+        res = bridge.ingest_episodes_root_sync(timeout_s=120.0)
+        console.print(json.dumps(res, indent=2))
+    finally:
+        store.close()
+
+
+@membox.command(name="ls")
+@click.option(
+    "--db-path",
+    type=Path,
+    default=Path(".cyntra/memory/cyntra-mem.db"),
+    show_default=True,
+    help="SQLite memory DB path (Membox tables are created inside this DB).",
+)
+@click.option("--limit", type=int, default=20, show_default=True, help="Max memboxes to show")
+@click.option("--json", "as_json", is_flag=True, help="JSON output")
+def membox_ls(db_path: Path, limit: int, as_json: bool) -> None:
+    """List recent memboxes (topic-continuous memory segments)."""
+    from cyntra.memory.membox.membox_store import MemboxStore, MemboxStoreConfig
+
+    resolved_db = db_path
+    if not db_path.is_absolute():
+        try:
+            from cyntra.indexing.path_rules import discover_repo_root
+
+            repo_root = discover_repo_root(Path.cwd())
+            resolved_db = (repo_root / db_path).resolve()
+        except Exception:
+            resolved_db = db_path
+
+    store = MemboxStore(config=MemboxStoreConfig(db_path=resolved_db))
+    try:
+        memboxes = store.list_recent_memboxes(limit=limit)
+    finally:
+        store.close()
+
+    payload = {
+        "db_path": str(resolved_db),
+        "count": len(memboxes),
+        "memboxes": [m.to_dict() for m in memboxes],
+    }
+    if as_json:
+        console.print(json.dumps(payload, indent=2, sort_keys=True))
+        return
+
+    table = Table(title="Memboxes")
+    table.add_column("created_at", style="dim")
+    table.add_column("id", style="cyan")
+    table.add_column("topic")
+    table.add_column("keywords", style="dim")
+    table.add_column("messages", justify="right", style="dim")
+
+    for m in memboxes:
+        table.add_row(
+            m.created_at.isoformat(),
+            m.id,
+            m.topic,
+            ", ".join(m.keywords[:6]),
+            str(len(m.messages)),
+        )
+
+    console.print(table)
+
+
+@membox.command(name="traces")
+@click.option(
+    "--db-path",
+    type=Path,
+    default=Path(".cyntra/memory/cyntra-mem.db"),
+    show_default=True,
+    help="SQLite memory DB path (Membox tables are created inside this DB).",
+)
+@click.option("--limit", type=int, default=20, show_default=True, help="Max traces to show")
+@click.option("--json", "as_json", is_flag=True, help="JSON output")
+def membox_traces(db_path: Path, limit: int, as_json: bool) -> None:
+    """List recent event traces (cross-membox links)."""
+    from cyntra.memory.membox.membox_store import MemboxStore, MemboxStoreConfig
+
+    resolved_db = db_path
+    if not db_path.is_absolute():
+        try:
+            from cyntra.indexing.path_rules import discover_repo_root
+
+            repo_root = discover_repo_root(Path.cwd())
+            resolved_db = (repo_root / db_path).resolve()
+        except Exception:
+            resolved_db = db_path
+
+    store = MemboxStore(config=MemboxStoreConfig(db_path=resolved_db))
+    try:
+        traces = store.list_traces(limit=limit)
+    finally:
+        store.close()
+
+    payload = {
+        "db_path": str(resolved_db),
+        "count": len(traces),
+        "traces": [t.to_dict() for t in traces],
+    }
+    if as_json:
+        console.print(json.dumps(payload, indent=2, sort_keys=True))
+        return
+
+    table = Table(title="Membox Traces")
+    table.add_column("updated_at", style="dim")
+    table.add_column("id", style="cyan")
+    table.add_column("summary")
+    table.add_column("events", justify="right", style="dim")
+    table.add_column("memboxes", justify="right", style="dim")
+
+    for t in traces:
+        table.add_row(
+            t.updated_at.isoformat(),
+            t.id,
+            t.summary,
+            str(len(t.events)),
+            str(len(t.membox_ids)),
+        )
+
+    console.print(table)
+
+
+@membox.command(name="preview-context")
+@click.option("--workcell-id", type=str, default=None, help="Workcell id (wc-...) to load manifest from")
+@click.option("--issue-id", type=str, default=None, help="Issue id to build query from (optional)")
+@click.option(
+    "--db-path",
+    type=Path,
+    default=Path(".cyntra/memory/cyntra-mem.db"),
+    show_default=True,
+    help="SQLite memory DB path (Membox tables are created inside this DB).",
+)
+@click.option("--limit", type=int, default=6, show_default=True, help="Max items to inject")
+@click.option("--max-tokens", type=int, default=200, show_default=True, help="Token budget for injection")
+@click.option("--json", "as_json", is_flag=True, help="JSON output")
+@click.pass_context
+def membox_preview_context(
+    ctx: click.Context,
+    workcell_id: str | None,
+    issue_id: str | None,
+    db_path: Path,
+    limit: int,
+    max_tokens: int,
+    as_json: bool,
+) -> None:
+    """Preview what Membox context would be injected (and why)."""
+    from cyntra.kernel.config import KernelConfig
+    from cyntra.memory.membox.membox_store import MemboxStore, MemboxStoreConfig
+    from cyntra.memory.membox.retrieval import (
+        MemboxRetrieval,
+        RetrievalConfig,
+        build_membox_query_text,
+        render_membox_context_section,
+    )
+    from cyntra.state.manager import StateManager
+
+    if not workcell_id and not issue_id:
+        raise click.ClickException("Provide either --workcell-id or --issue-id")
+
+    config = KernelConfig.load(ctx.obj["config_path"])
+    repo_root = config.repo_root
+    resolved_db = db_path if db_path.is_absolute() else (repo_root / db_path).resolve()
+
+    manifest: dict[str, Any] = {}
+
+    def _load_manifest(path: Path) -> dict[str, Any]:
+        manifest_path = path / "manifest.json"
+        if not manifest_path.exists():
+            raise click.ClickException(f"manifest.json not found in: {path}")
+        try:
+            data = json.loads(manifest_path.read_text())
+        except Exception as e:
+            raise click.ClickException(f"Failed to parse manifest.json: {e}") from e
+        if not isinstance(data, dict):
+            raise click.ClickException("manifest.json must be a JSON object")
+        return data
+
+    selected_workcell_dir: Path | None = None
+    if workcell_id:
+        active = config.workcells_dir / workcell_id
+        archived = config.archives_dir / workcell_id
+        if active.exists():
+            selected_workcell_dir = active
+        elif archived.exists():
+            selected_workcell_dir = archived
+        else:
+            raise click.ClickException(f"Workcell not found in active or archives: {workcell_id}")
+        manifest = _load_manifest(selected_workcell_dir)
+
+    # Determine issue payload for query construction
+    issue_payload: Any | None = None
+    manifest_issue = manifest.get("issue") if isinstance(manifest.get("issue"), dict) else None
+    if manifest_issue:
+        issue_payload = manifest_issue
+        issue_id = str(manifest_issue.get("id") or issue_id or "").strip() or issue_id
+
+    if issue_payload is None and issue_id:
+        state = StateManager(config=config)
+        graph = state.load_graph()
+        issue_obj = next((i for i in graph.issues if str(i.id) == str(issue_id)), None)
+        if issue_obj is None:
+            raise click.ClickException(f"Issue not found: {issue_id}")
+        issue_payload = issue_obj
+
+        if not manifest:
+            # Best-effort: choose the newest workcell for this issue to reuse its manifest.
+            candidates: list[tuple[str, Path]] = []
+            for root in (config.workcells_dir, config.archives_dir):
+                if not root.exists():
+                    continue
+                for child in root.iterdir():
+                    marker = child / ".workcell"
+                    if not marker.exists():
+                        continue
+                    try:
+                        meta = json.loads(marker.read_text())
+                    except Exception:
+                        continue
+                    if str(meta.get("issue_id") or "") != str(issue_id):
+                        continue
+                    created = str(meta.get("created") or "")
+                    candidates.append((created, child))
+            if candidates:
+                candidates.sort(key=lambda p: p[0])
+                selected_workcell_dir = candidates[-1][1]
+                manifest = _load_manifest(selected_workcell_dir)
+            else:
+                manifest = {
+                    "issue": {
+                        "id": issue_obj.id,
+                        "title": issue_obj.title,
+                        "description": issue_obj.description,
+                        "acceptance_criteria": issue_obj.acceptance_criteria or [],
+                        "context_files": issue_obj.context_files or [],
+                        "forbidden_paths": issue_obj.dk_forbidden_paths or [],
+                        "tags": issue_obj.tags or [],
+                    }
+                }
+
+    if issue_payload is None:
+        raise click.ClickException("Unable to resolve issue payload for query")
+
+    query = build_membox_query_text(issue=issue_payload, manifest=manifest)
+
+    store = MemboxStore(config=MemboxStoreConfig(db_path=resolved_db))
+    try:
+        retriever = MemboxRetrieval(
+            store,
+            config=RetrievalConfig(
+                max_results=max(1, int(limit)),
+                max_candidates=250,
+                min_score=0.1,
+                max_events_per_item=3,
+                max_tokens=max(50, int(max_tokens)),
+            ),
+        )
+        membox_context = retriever.build_context(query=query)
+        stats = membox_context.get("stats") if isinstance(membox_context, dict) else None
+        if isinstance(stats, dict):
+            stats["db_totals"] = {"memboxes": store.count_memboxes(), "traces": store.count_traces()}
+    finally:
+        store.close()
+
+    rendered_lines = render_membox_context_section(membox_context)
+    rendered = "\n".join(rendered_lines).rstrip() + ("\n" if rendered_lines else "")
+
+    payload = {
+        "workcell_id": workcell_id,
+        "issue_id": issue_id,
+        "workcell_dir": str(selected_workcell_dir) if selected_workcell_dir is not None else None,
+        "db_path": str(resolved_db),
+        "query": query,
+        "membox_context": membox_context,
+        "rendered_markdown": rendered,
+    }
+
+    if as_json:
+        console.print(json.dumps(payload, indent=2, sort_keys=True))
+        return
+
+    console.print("[bold]Query[/bold]")
+    console.print(query.strip()[:800] + ("…" if len(query) > 800 else ""))
+    console.print("")
+
+    selected = (
+        membox_context.get("selected") if isinstance(membox_context, dict) else None
+    )
+    selected_list = selected if isinstance(selected, list) else []
+
+    table = Table(title="Injected Items")
+    table.add_column("kind", style="cyan")
+    table.add_column("score", justify="right", style="dim")
+    table.add_column("title")
+    table.add_column("matches", style="dim")
+    table.add_column("token_cost", justify="right", style="dim")
+    for item in selected_list:
+        if not isinstance(item, dict):
+            continue
+        table.add_row(
+            str(item.get("kind") or ""),
+            f"{float(item.get('score') or 0.0):.3f}",
+            str(item.get("title") or "")[:120],
+            ", ".join(str(t) for t in (item.get("matched_terms") or [])[:6]),
+            str(item.get("token_cost") or ""),
+        )
+
+    console.print(table)
+    console.print("")
+
+    console.print("[bold]Rendered Markdown[/bold]")
+    console.print(rendered if rendered else "[dim](no membox context injected)[/dim]")
+
+
+@membox.command(name="gate-coherence")
+@click.option("--workcell-id", type=str, default=None, help="Workcell id (wc-...) (optional)")
+@click.option(
+    "--db-path",
+    type=Path,
+    default=Path(".cyntra/memory/cyntra-mem.db"),
+    show_default=True,
+    help="SQLite memory DB path (Membox tables are created inside this DB).",
+)
+@click.option(
+    "--nontrivial-min",
+    type=int,
+    default=10,
+    show_default=True,
+    help="Minimum observation_count to consider a run nontrivial.",
+)
+@click.option(
+    "--scan-limit",
+    type=int,
+    default=500,
+    show_default=True,
+    help="How many recent memboxes to scan for workcell-produced entries.",
+)
+@click.option("--json/--no-json", "as_json", default=True, show_default=True, help="JSON output")
+@click.pass_context
+def membox_gate_coherence(
+    ctx: click.Context,
+    workcell_id: str | None,
+    db_path: Path,
+    nontrivial_min: int,
+    scan_limit: int,
+    as_json: bool,
+) -> None:
+    """Run the lightweight `memory_coherence_v001` gate (Membox ingestion + retrieval sanity)."""
+    from cyntra.indexing.path_rules import discover_repo_root
+    from cyntra.memory.membox.gates import MemoryCoherenceGateConfig, evaluate_memory_coherence_v001
+
+    repo_root = discover_repo_root(Path.cwd())
+    resolved_db = db_path if db_path.is_absolute() else (repo_root / db_path).resolve()
+
+    manifest_path = Path.cwd() / "manifest.json"
+    manifest: dict[str, Any] = {}
+    if manifest_path.exists():
+        try:
+            parsed = json.loads(manifest_path.read_text())
+        except Exception as e:
+            raise click.ClickException(f"Failed to parse manifest.json: {e}") from e
+        if isinstance(parsed, dict):
+            manifest = parsed
+
+    # Determine workcell id.
+    inferred = None
+    if isinstance(manifest.get("workcell_id"), str) and manifest.get("workcell_id"):
+        inferred = str(manifest.get("workcell_id"))
+    if not workcell_id:
+        workcell_id = inferred or Path.cwd().name
+
+    result = evaluate_memory_coherence_v001(
+        workcell_id=workcell_id,
+        manifest=manifest,
+        db_path=resolved_db,
+        config=MemoryCoherenceGateConfig(
+            nontrivial_observation_min=max(0, int(nontrivial_min)),
+            recent_scan_limit=max(1, int(scan_limit)),
+        ),
+    )
+
+    if as_json:
+        console.print(json.dumps(result, indent=2, sort_keys=True))
+    else:
+        console.print(result)
+
+    if not bool(result.get("passed")):
+        ctx.exit(1)
+
+
 @memory.command(name="draft-from-search")
 @click.option("--title", required=True, help="Memory title")
 @click.option("--query", "search_query", required=True, help="Search query to pull evidence from")
@@ -3403,6 +5758,319 @@ def serve(
     cmd += [_cocoindex_app_target()]
     cmd += list(ctx.args)
     _run_cocoindex(cmd)
+
+
+# =============================================================================
+# Temporal Dataset Commands
+# =============================================================================
+
+
+@main.group()
+def temporal() -> None:
+    """Temporal dataset management for PointWorld training."""
+    pass
+
+
+@temporal.command(name="package")
+@click.argument("episode_dir", type=click.Path(exists=True, file_okay=False, resolve_path=True))
+@click.option("--output", "-o", type=click.Path(file_okay=False), help="Output directory")
+@click.option("--name", "-n", help="Dataset name (default: directory name)")
+@click.option("--include-video/--no-video", default=False, help="Include video.mp4 in zip")
+@click.option("--hash-files/--no-hash", default=True, help="Compute SHA256 for each file")
+def temporal_package(
+    episode_dir: str,
+    output: str | None,
+    name: str | None,
+    include_video: bool,
+    hash_files: bool,
+) -> None:
+    """Package episode directory into temporal dataset zip.
+
+    Bundles frames, depth, poses, actions, and states into a single
+    temporal_dataset.zip with manifest for training consumption.
+    """
+    from cyntra.fab.temporal_packager import package_temporal_dir
+
+    episode_path = Path(episode_dir)
+    output_path = Path(output) if output else episode_path.parent
+    dataset_name = name or episode_path.name
+
+    result = package_temporal_dir(
+        temporal_dir=episode_path,
+        output_dir=output_path,
+        dataset_name=dataset_name,
+        include_video=include_video,
+        include_file_hashes=hash_files,
+    )
+
+    console.print(f"[green]✓[/green] Created: {result.zip_path}")
+    console.print(f"  Files: {result.file_count}")
+    console.print(f"  Size: {result.total_bytes / 1e6:.1f} MB")
+    console.print(f"  SHA256: {result.zip_sha256[:16]}...")
+
+
+@temporal.command(name="index")
+@click.argument("dataset_root", type=click.Path(exists=True, file_okay=False, resolve_path=True))
+@click.option("--output", "-o", type=click.Path(), help="Index output path")
+def temporal_index(dataset_root: str, output: str | None) -> None:
+    """Build dataset index from temporal_dataset.zip files.
+
+    Recursively searches for .zip files with valid temporal dataset
+    manifests and creates a JSONL index for training.
+    """
+    from cyntra.playtest.temporal_dataset import build_temporal_dataset_index
+
+    root_path = Path(dataset_root)
+    output_path = Path(output) if output else None
+
+    index_path = build_temporal_dataset_index(root_path, output_path=output_path)
+
+    # Count entries
+    with open(index_path, encoding="utf-8") as f:
+        count = sum(1 for _ in f)
+
+    console.print(f"[green]✓[/green] Index: {index_path}")
+    console.print(f"  Datasets: {count}")
+
+
+@temporal.command(name="validate")
+@click.argument("dataset_path", type=click.Path(exists=True, resolve_path=True))
+@click.option("--strict/--lenient", default=False, help="Fail on warnings in strict mode")
+@click.option("--json", "as_json", is_flag=True, help="JSON output")
+def temporal_validate(dataset_path: str, strict: bool, as_json: bool) -> None:
+    """Validate temporal dataset integrity.
+
+    Checks for required files, alignment between poses/actions/states,
+    and validates manifest schema compliance.
+    """
+    from cyntra.fab.temporal_packager import validate_temporal_dataset_manifest
+    from cyntra.playtest.temporal_dataset import TemporalZipEpisode, list_temporal_dataset_zips
+
+    path = Path(dataset_path)
+    errors: list[dict[str, Any]] = []
+    warnings: list[dict[str, Any]] = []
+    validated_count = 0
+
+    # Collect zips to validate
+    if path.suffix == ".zip":
+        zip_paths = [path]
+    else:
+        zip_paths = list_temporal_dataset_zips(path)
+
+    for zip_path in zip_paths:
+        try:
+            episode = TemporalZipEpisode.load(zip_path)
+            validated_count += 1
+
+            # Check alignment
+            pose_frames = {p.get("frame") for p in episode.poses if "frame" in p}
+            action_timesteps = set(episode.actions_by_timestep.keys())
+
+            missing_actions = pose_frames - action_timesteps
+            if missing_actions:
+                warnings.append({
+                    "zip": str(zip_path),
+                    "type": "missing_actions",
+                    "count": len(missing_actions),
+                    "sample": sorted(missing_actions)[:5],
+                })
+
+            # Check for mismatched counts
+            if len(episode.poses) > 0 and len(episode.actions_by_timestep) > 0:
+                ratio = len(episode.actions_by_timestep) / len(episode.poses)
+                if ratio < 0.9:
+                    warnings.append({
+                        "zip": str(zip_path),
+                        "type": "low_action_coverage",
+                        "ratio": f"{ratio:.1%}",
+                    })
+
+        except Exception as e:
+            errors.append({
+                "zip": str(zip_path),
+                "error": str(e),
+            })
+
+    # Output results
+    result = {
+        "valid": len(errors) == 0 and (not strict or len(warnings) == 0),
+        "datasets_validated": validated_count,
+        "errors": errors,
+        "warnings": warnings,
+    }
+
+    if as_json:
+        console.print(json.dumps(result, indent=2))
+        return
+
+    if errors:
+        for err in errors:
+            console.print(f"[red]ERROR[/red] {err['zip']}: {err['error']}")
+
+    if warnings:
+        for warn in warnings:
+            console.print(f"[yellow]WARN[/yellow] {warn['zip']}: {warn['type']}")
+
+    if result["valid"]:
+        console.print(f"[green]✓[/green] Validated {validated_count} datasets")
+    else:
+        raise click.ClickException(f"Validation failed: {len(errors)} errors, {len(warnings)} warnings")
+
+
+@temporal.command(name="stats")
+@click.argument("index_path", type=click.Path(exists=True, resolve_path=True))
+@click.option("--json", "as_json", is_flag=True, help="JSON output")
+def temporal_stats(index_path: str, as_json: bool) -> None:
+    """Compute statistics for temporal dataset index."""
+    total_frames = 0
+    total_depth = 0
+    total_episodes = 0
+    total_actions = 0
+    total_states = 0
+
+    with open(index_path, encoding="utf-8") as f:
+        for line in f:
+            entry = json.loads(line)
+            total_episodes += 1
+            counts = entry.get("counts", {})
+            total_frames += counts.get("frames", 0) or 0
+            total_depth += counts.get("depth_frames", 0) or 0
+            total_actions += counts.get("action_steps", 0) or 0
+            total_states += counts.get("state_steps", 0) or 0
+
+    result = {
+        "episodes": total_episodes,
+        "total_frames": total_frames,
+        "total_depth_frames": total_depth,
+        "total_actions": total_actions,
+        "total_states": total_states,
+        "avg_frames_per_episode": total_frames / max(1, total_episodes),
+        "depth_coverage": total_depth / max(1, total_frames),
+    }
+
+    if as_json:
+        console.print(json.dumps(result, indent=2))
+        return
+
+    console.print(f"Episodes: {total_episodes}")
+    console.print(f"Total frames: {total_frames:,}")
+    console.print(f"Total depth frames: {total_depth:,}")
+    console.print(f"Total actions: {total_actions:,}")
+    console.print(f"Avg frames/episode: {result['avg_frames_per_episode']:.0f}")
+    console.print(f"Depth coverage: {result['depth_coverage']:.1%}")
+
+
+@temporal.command(name="split")
+@click.argument("index_path", type=click.Path(exists=True, resolve_path=True))
+@click.option("--output-dir", "-o", type=click.Path(), required=True, help="Output directory for split files")
+@click.option("--train", default=0.8, help="Training fraction (default: 0.8)")
+@click.option("--val", default=0.1, help="Validation fraction (default: 0.1)")
+@click.option("--test", default=0.1, help="Test fraction (default: 0.1)")
+@click.option("--seed", default=42, help="Random seed for reproducibility")
+def temporal_split(
+    index_path: str,
+    output_dir: str,
+    train: float,
+    val: float,
+    test: float,
+    seed: int,
+) -> None:
+    """Create train/val/test split indices.
+
+    Shuffles datasets and splits into separate JSONL files for
+    reproducible training experiments.
+    """
+    import random
+
+    random.seed(seed)
+
+    # Load all entries
+    with open(index_path, encoding="utf-8") as f:
+        entries = [json.loads(line) for line in f]
+
+    if not entries:
+        raise click.ClickException("No entries in index file")
+
+    # Validate fractions
+    total = train + val + test
+    if not (0.99 <= total <= 1.01):
+        raise click.ClickException(f"Fractions must sum to 1.0, got {total}")
+
+    random.shuffle(entries)
+
+    n = len(entries)
+    n_train = int(n * train)
+    n_val = int(n * val)
+
+    train_set = entries[:n_train]
+    val_set = entries[n_train : n_train + n_val]
+    test_set = entries[n_train + n_val :]
+
+    out = Path(output_dir)
+    out.mkdir(parents=True, exist_ok=True)
+
+    for name, data in [("train", train_set), ("val", val_set), ("test", test_set)]:
+        split_path = out / f"{name}.jsonl"
+        with open(split_path, "w", encoding="utf-8") as f:
+            for entry in data:
+                f.write(json.dumps(entry) + "\n")
+        console.print(f"  {name}: {len(data)} datasets → {split_path}")
+
+    console.print(f"[green]✓[/green] Split {n} datasets (seed={seed})")
+
+
+@temporal.command(name="ls")
+@click.argument("dataset_root", type=click.Path(exists=True, file_okay=False, resolve_path=True))
+@click.option("--json", "as_json", is_flag=True, help="JSON output")
+def temporal_ls(dataset_root: str, as_json: bool) -> None:
+    """List temporal dataset zips in a directory."""
+    from cyntra.playtest.temporal_dataset import list_temporal_dataset_zips, read_temporal_dataset_manifest
+
+    root = Path(dataset_root)
+    zips = list_temporal_dataset_zips(root)
+
+    items = []
+    for zip_path in zips:
+        try:
+            manifest, _ = read_temporal_dataset_manifest(zip_path)
+            counts = manifest.get("counts", {})
+            items.append({
+                "path": str(zip_path.relative_to(root)),
+                "name": manifest.get("dataset_name", ""),
+                "frames": counts.get("frames", 0),
+                "depth": counts.get("depth_frames", 0),
+                "actions": counts.get("action_steps"),
+            })
+        except Exception:
+            items.append({
+                "path": str(zip_path.relative_to(root)),
+                "name": "ERROR",
+                "frames": 0,
+                "depth": 0,
+                "actions": None,
+            })
+
+    if as_json:
+        console.print(json.dumps({"count": len(items), "datasets": items}, indent=2))
+        return
+
+    table = Table(title=f"Temporal Datasets in {root}")
+    table.add_column("Path", style="cyan")
+    table.add_column("Name")
+    table.add_column("Frames", justify="right")
+    table.add_column("Depth", justify="right")
+    table.add_column("Actions", justify="right")
+
+    for item in items:
+        table.add_row(
+            item["path"],
+            item["name"],
+            str(item["frames"]),
+            str(item["depth"]),
+            str(item["actions"]) if item["actions"] is not None else "-",
+        )
+
+    console.print(table)
 
 
 if __name__ == "__main__":

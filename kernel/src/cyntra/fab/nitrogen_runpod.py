@@ -342,10 +342,11 @@ class NitroGenRunPodManager:
 
             # Step 3: Create tunnel and check nitrogen health
             try:
-                await manager.create_tunnel(
+                await manager.ensure_tunnel(
                     pod.id,
                     local_port=config.local_tunnel_port,
                     remote_port=config.nitrogen_port,
+                    verify_http_path=None,
                 )
 
                 # Quick check if something is listening
@@ -457,6 +458,7 @@ class NitroGenRunPodManager:
             pod.id,
             local_port=config.local_tunnel_port,
             remote_port=config.nitrogen_port,
+            verify_http_path=None,
         )
 
         return NitroGenEndpoint(

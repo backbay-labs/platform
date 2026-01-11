@@ -10,6 +10,7 @@ signal unit_selected(unit_id: int)
 signal tile_clicked(hex: Vector2i, button: int)
 signal unit_action_requested(unit_id: int, action: String, target: Variant)
 signal city_action_requested(city_id: int, action: String)
+signal selection_cleared
 
 const HEX_SIZE := 36.0
 
@@ -25,6 +26,16 @@ const _COLOR_ORDERS_LINE := Color(0.55, 0.8, 1.0, 0.85)
 const COLOR_RIVER_LINE := Color(0.25, 0.65, 1.0, 0.75)
 const COLOR_REVEAL_PING := Color(1.0, 0.85, 0.3, 0.9)
 const DEBUG_3D_LOGS := true
+
+# Camera tuning
+const PAN_SPEED := 400.0
+const PAN_SMOOTHING := 12.0
+const PAN_GESTURE_SCALE := 2.5
+const ZOOM_STEP := 1.06
+const ZOOM_SMOOTHING := 12.0
+const PINCH_DAMPING := 0.45
+const PATH_PREVIEW_COOLDOWN_MS := 70
+const START_ZOOM := 1.1
 
 # Unit colors
 const COLOR_UNIT_FRIEND := Color(0.25, 0.9, 0.35, 1.0)
@@ -99,6 +110,7 @@ var path_preview_this_turn: Array = []
 var path_preview_stop_at: Vector2i = Vector2i(-999, -999)
 var _last_preview_request_unit_id: int = -1
 var _last_preview_request_hex: Vector2i = Vector2i(-999, -999)
+var _last_preview_request_ms: int = 0
 
 # Display options
 var show_grid := true
@@ -107,6 +119,7 @@ var show_yields := false
 var show_zoc_overlay := true
 var use_3d_units := false  # Default to reliable 2D units; press U to toggle 3D.
 var use_3d_terrain := false
+var show_2d_terrain := true
 var reveal_ping_enabled := true
 var _reveal_pings: Dictionary = {} # Vector2i -> seconds remaining
 const REVEAL_PING_DURATION := 2.5
@@ -114,6 +127,8 @@ const REVEAL_PING_DURATION := 2.5
 # Camera control
 var camera_offset := Vector2.ZERO
 var zoom_level := 1.0
+var _camera_target_offset := Vector2.ZERO
+var _zoom_target := 1.0
 const MIN_ZOOM := 0.5
 const MAX_ZOOM := 2.0
 
@@ -126,6 +141,20 @@ var terrain_3d_layer: Terrain3DLayer = null
 
 func _ready() -> void:
 	_recenter()
+	_ensure_3d_layers()
+
+
+func _ensure_3d_layers() -> void:
+	if terrain_3d_layer == null:
+		var terrain_node = get_node_or_null("../Terrain3DCanvas/Terrain3DLayer")
+		if terrain_node is Terrain3DLayer:
+			set_terrain_3d_layer(terrain_node)
+	if unit_3d_layer == null:
+		var unit_node = get_node_or_null("../Unit3DCanvas/Unit3DLayer")
+		if unit_node is Unit3DLayer:
+			set_unit_3d_layer(unit_node)
+			if use_3d_units:
+				_sync_units_to_3d()
 
 func _update_reveal_pings(delta: float) -> bool:
 	if _reveal_pings.is_empty():
@@ -143,26 +172,21 @@ func _update_reveal_pings(delta: float) -> bool:
 
 
 func _process(delta: float) -> void:
-	if _ui_wants_keyboard_input():
-		return
+	var allow_keyboard := not _ui_wants_keyboard_input()
 
 	# Camera panning with arrow keys
-	var pan_speed := 400.0 * delta / zoom_level
-	var panned := false
-	if Input.is_action_pressed("ui_left"):
-		camera_offset.x += pan_speed
-		panned = true
-	if Input.is_action_pressed("ui_right"):
-		camera_offset.x -= pan_speed
-		panned = true
-	if Input.is_action_pressed("ui_up"):
-		camera_offset.y += pan_speed
-		panned = true
-	if Input.is_action_pressed("ui_down"):
-		camera_offset.y -= pan_speed
-		panned = true
+	var pan_speed := PAN_SPEED * delta / zoom_level
+	if allow_keyboard and Input.is_action_pressed("ui_left"):
+		_camera_target_offset.x += pan_speed
+	if allow_keyboard and Input.is_action_pressed("ui_right"):
+		_camera_target_offset.x -= pan_speed
+	if allow_keyboard and Input.is_action_pressed("ui_up"):
+		_camera_target_offset.y += pan_speed
+	if allow_keyboard and Input.is_action_pressed("ui_down"):
+		_camera_target_offset.y -= pan_speed
+	var camera_changed := _apply_camera_smoothing(delta)
 	var ping_changed := _update_reveal_pings(delta)
-	if panned or ping_changed:
+	if camera_changed or ping_changed:
 		_sync_3d_camera()
 		queue_redraw()
 
@@ -186,41 +210,34 @@ func _unhandled_input(event: InputEvent) -> void:
 		var hex := _mouse_hex()
 		if hex != hovered_hex:
 			hovered_hex = hex
-			_update_path_preview()
+			if selected_unit_id >= 0:
+				_update_path_preview()
 			queue_redraw()
 		return
 
 	# Mouse wheel - zoom
 	if event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
-			zoom_level = min(zoom_level * 1.1, MAX_ZOOM)
-			_sync_3d_camera()
-			queue_redraw()
+			_zoom_target = min(_zoom_target * ZOOM_STEP, MAX_ZOOM)
 			get_viewport().set_input_as_handled()
 			return
 		if event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
-			zoom_level = max(zoom_level / 1.1, MIN_ZOOM)
-			_sync_3d_camera()
-			queue_redraw()
+			_zoom_target = max(_zoom_target / ZOOM_STEP, MIN_ZOOM)
 			get_viewport().set_input_as_handled()
 			return
 
 	# Touchpad pinch zoom (macOS/trackpad gesture)
 	if event is InputEventMagnifyGesture:
 		var magnify: InputEventMagnifyGesture = event
-		var new_zoom := zoom_level * magnify.factor
-		zoom_level = clamp(new_zoom, MIN_ZOOM, MAX_ZOOM)
-		_sync_3d_camera()
-		queue_redraw()
+		var damped := 1.0 + (magnify.factor - 1.0) * PINCH_DAMPING
+		_zoom_target = clamp(_zoom_target * damped, MIN_ZOOM, MAX_ZOOM)
 		get_viewport().set_input_as_handled()
 		return
 
 	# Touchpad pan gesture
 	if event is InputEventPanGesture:
 		var pan: InputEventPanGesture = event
-		camera_offset -= pan.delta * 10.0 / zoom_level
-		_sync_3d_camera()
-		queue_redraw()
+		_camera_target_offset -= pan.delta * PAN_GESTURE_SCALE / zoom_level
 		get_viewport().set_input_as_handled()
 		return
 
@@ -291,8 +308,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				queue_redraw()
 				get_viewport().set_input_as_handled()
 			KEY_T:
-				# Toggle texture/color rendering
-				render_mode = "colors" if render_mode == "sprites" else "sprites"
+				# Toggle terrain rendering mode (2D/3D blend)
+				_toggle_terrain_view()
 				queue_redraw()
 				get_viewport().set_input_as_handled()
 			KEY_U:
@@ -301,6 +318,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				if unit_3d_layer:
 					unit_3d_layer.visible = use_3d_units
 				if use_3d_units:
+					_sync_3d_camera()  # Sync camera BEFORE spawning units
 					_sync_units_to_3d()
 				elif unit_3d_layer:
 					unit_3d_layer.clear_all_units()
@@ -334,8 +352,17 @@ func _handle_left_click(hex: Vector2i, shift: bool) -> void:
 		_select_unit(unit_id)
 		return
 
+	# Clicked empty tile: clear a selected city.
+	if selected_city_id >= 0:
+		_deselect_all()
+		return
+
 	# If we have a unit selected, try to move
 	if selected_unit_id >= 0:
+		# Clicking empty space outside the unit's range clears selection.
+		if not shift and not movement_range.has(hex):
+			_deselect_all()
+			return
 		# Click-to-attack: if you have a unit selected and click an adjacent enemy unit.
 		if not shift:
 			var target_id := _unit_at_hex(hex, -1)
@@ -396,6 +423,7 @@ func _select_city(city_id: int) -> void:
 
 
 func _deselect_all() -> void:
+	var had_selection := selected_unit_id >= 0 or selected_city_id >= 0
 	selected_unit_id = -1
 	selected_city_id = -1
 	movement_range.clear()
@@ -404,6 +432,8 @@ func _deselect_all() -> void:
 	path_preview_this_turn.clear()
 	path_preview_stop_at = Vector2i(-999, -999)
 	queue_redraw()
+	if had_selection:
+		selection_cleared.emit()
 
 
 func _cycle_unit() -> void:
@@ -438,6 +468,7 @@ func _center_on_selection() -> void:
 	var vp := get_viewport_rect().size
 	var target_center := HexMath.axial_to_pixel(hex, Vector2.ZERO, HEX_SIZE * zoom_level)
 	camera_offset = vp * 0.5 - target_center
+	_camera_target_offset = camera_offset
 	_sync_3d_camera()
 	queue_redraw()
 
@@ -523,6 +554,7 @@ func load_snapshot(snapshot: Dictionary, full_resync: bool = false) -> void:
 		_reveal_pings.clear()
 	elif full_resync:
 		_reveal_pings.clear()
+	_center_on_player_start(full_resync)
 
 	# Seed explored tiles from the authoritative snapshot (unexplored tiles use a sentinel terrain id).
 	if use_authoritative_visibility and (map_changed or full_resync):
@@ -589,6 +621,7 @@ func set_improvement_names(names: Array) -> void:
 
 func set_camera_offset(offset: Vector2) -> void:
 	camera_offset = offset
+	_camera_target_offset = offset
 	_sync_3d_camera()
 	queue_redraw()
 
@@ -599,6 +632,7 @@ func get_camera_offset() -> Vector2:
 
 func set_zoom_level(value: float) -> void:
 	zoom_level = clampf(value, MIN_ZOOM, MAX_ZOOM)
+	_zoom_target = zoom_level
 	_sync_3d_camera()
 	queue_redraw()
 
@@ -620,10 +654,27 @@ func set_terrain_3d_layer(layer: Terrain3DLayer) -> void:
 	"""Set reference to 3D terrain rendering layer."""
 	terrain_3d_layer = layer
 	use_3d_terrain = terrain_3d_layer != null
+	show_2d_terrain = not use_3d_terrain
 	if terrain_3d_layer:
 		terrain_3d_layer.visible = use_3d_terrain
 		terrain_3d_layer.set_map_dimensions(map_width, map_height)
 		_sync_3d_camera()
+
+
+func _toggle_terrain_view() -> void:
+	if not use_3d_terrain:
+		render_mode = "colors" if render_mode == "sprites" else "sprites"
+		return
+
+	if not show_2d_terrain:
+		show_2d_terrain = true
+		render_mode = "sprites"
+		return
+
+	if render_mode == "sprites":
+		render_mode = "colors"
+	else:
+		show_2d_terrain = false
 
 
 func set_rules_catalog(catalog: Dictionary) -> void:
@@ -827,6 +878,7 @@ func _draw() -> void:
 
 	var effective_origin := origin + camera_offset
 	var draw_3d_terrain := use_3d_terrain and terrain_3d_layer != null
+	var draw_2d_terrain := (not draw_3d_terrain) or show_2d_terrain
 
 	# Draw tiles
 	for r in range(map_height):
@@ -866,11 +918,14 @@ func _draw() -> void:
 					base_dark.b + noise_val * 0.5,
 					1.0
 				)
-				draw_colored_polygon(corners, fill_color)
+				if draw_2d_terrain:
+					draw_colored_polygon(corners, fill_color)
+				elif draw_3d_terrain:
+					_draw_fog_overlay(corners, 0.8)
 			elif draw_3d_terrain:
 				if not is_visible:
 					_draw_fog_overlay(corners, 0.45)
-			elif render_mode == "sprites":
+			elif draw_2d_terrain and render_mode == "sprites":
 				# Try to draw terrain sprite
 				var terrain_tex := _tex_loader.terrain_texture(terrain_id)
 				if terrain_tex:
@@ -883,7 +938,7 @@ func _draw() -> void:
 					if not is_visible:
 						fill_color = fill_color.darkened(0.35)
 					draw_colored_polygon(corners, fill_color)
-			else:
+			elif draw_2d_terrain:
 				# Colors mode - use colored polygon
 				if not is_visible:
 					fill_color = fill_color.darkened(0.35)
@@ -1287,9 +1342,10 @@ func _load_city_sprite() -> Texture2D:
 
 
 func _draw_units(effective_origin: Vector2) -> void:
+	if use_3d_units and unit_3d_layer != null:
+		return
 	var marker_alpha := 1.0
 	var marker_scale := 1.0
-	var hide_2d_units := use_3d_units and unit_3d_layer != null
 
 	# Draw actual units
 	for unit_id in units.keys():
@@ -1323,7 +1379,7 @@ func _draw_units(effective_origin: Vector2) -> void:
 			owner,
 			marker_alpha,
 			marker_scale,
-			not hide_2d_units
+			true
 		)
 
 	# Draw remembered enemy units in explored but not visible tiles
@@ -1449,7 +1505,27 @@ func _recenter() -> void:
 	var vp := get_viewport_rect().size
 	origin = vp * 0.5
 	camera_offset = Vector2.ZERO
+	_camera_target_offset = camera_offset
+	_zoom_target = zoom_level
 	_sync_3d_camera()
+
+
+func _apply_camera_smoothing(delta: float) -> bool:
+	var changed := false
+
+	var pan_alpha := clampf(PAN_SMOOTHING * delta, 0.0, 1.0)
+	var new_offset := camera_offset.lerp(_camera_target_offset, pan_alpha)
+	if camera_offset.distance_to(new_offset) > 0.01:
+		camera_offset = new_offset
+		changed = true
+
+	var zoom_alpha := clampf(ZOOM_SMOOTHING * delta, 0.0, 1.0)
+	var new_zoom := lerpf(zoom_level, _zoom_target, zoom_alpha)
+	if abs(new_zoom - zoom_level) > 0.0005:
+		zoom_level = new_zoom
+		changed = true
+
+	return changed
 
 
 func _sync_3d_camera() -> void:
@@ -1556,9 +1632,13 @@ func _update_path_preview() -> void:
 
 	if selected_unit_id == _last_preview_request_unit_id and hovered_hex == _last_preview_request_hex:
 		return
+	var now_ms := Time.get_ticks_msec()
+	if now_ms - _last_preview_request_ms < PATH_PREVIEW_COOLDOWN_MS:
+		return
 
 	_last_preview_request_unit_id = selected_unit_id
 	_last_preview_request_hex = hovered_hex
+	_last_preview_request_ms = now_ms
 	unit_action_requested.emit(selected_unit_id, "path_preview", hovered_hex)
 
 
@@ -2180,5 +2260,38 @@ func center_on_hex(hex: Vector2i) -> void:
 	# Calculate where the hex would be with current origin, then offset to center it
 	var target_center := HexMath.axial_to_pixel(hex, origin, HEX_SIZE * zoom_level)
 	camera_offset = vp * 0.5 - target_center
+	_camera_target_offset = camera_offset
 	_sync_3d_camera()
 	queue_redraw()
+
+
+func _center_on_player_start(full_resync: bool) -> void:
+	if not full_resync:
+		return
+
+	var start_hex := Vector2i(-1, -1)
+	for cid in cities.keys():
+		var city: Dictionary = cities[cid]
+		var owner := _parse_entity_id(city.get("owner", -1))
+		if owner == my_player_id:
+			start_hex = _city_pos(int(cid))
+			break
+
+	if start_hex.x < 0:
+		for uid in units.keys():
+			var unit: Dictionary = units[uid]
+			var owner := _parse_entity_id(unit.get("owner", -1))
+			if owner == my_player_id:
+				start_hex = _unit_pos(int(uid))
+				break
+
+	if start_hex.x < 0:
+		start_hex = Vector2i(int(map_width / 2), int(map_height / 2))
+
+	center_on_hex(start_hex)
+	if abs(zoom_level - 1.0) < 0.001:
+		set_zoom_level(START_ZOOM)
+
+
+func clear_selection() -> void:
+	_deselect_all()

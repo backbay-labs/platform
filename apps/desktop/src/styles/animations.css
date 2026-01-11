@@ -379,6 +379,77 @@
   }
 
   /* ═══════════════════════════════════════════════════════════════
+     MODE TRANSITIONS (Shell Redesign Phase 1)
+     ═══════════════════════════════════════════════════════════════ */
+
+  /* Mode rail button glow on active */
+  @keyframes mode-glow {
+    0%,
+    100% {
+      box-shadow: 0 0 0 0 transparent;
+    }
+    50% {
+      box-shadow: 0 0 20px 2px var(--accent-glow);
+    }
+  }
+
+  /* Mode switch content crossfade */
+  @keyframes mode-crossfade-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px) scale(0.98);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  @keyframes mode-crossfade-out {
+    from {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+    to {
+      opacity: 0;
+      transform: translateY(-8px) scale(0.98);
+    }
+  }
+
+  /* Mode rail active indicator slide */
+  @keyframes mode-indicator-slide {
+    from {
+      transform: scaleY(0);
+      opacity: 0;
+    }
+    to {
+      transform: scaleY(1);
+      opacity: 1;
+    }
+  }
+
+  /* Apply mode transitions to shell content */
+  .shell-content.mode-transitioning {
+    animation: mode-crossfade-out 150ms ease-in forwards;
+  }
+
+  .shell-content.mode-ready {
+    animation: mode-crossfade-in 200ms ease-out forwards;
+  }
+
+  /* Mode button active glow pulse (one-shot on selection) */
+  .mode-rail .nav-tile--active::after {
+    content: "";
+    position: absolute;
+    inset: -4px;
+    border-radius: var(--radius-md);
+    background: radial-gradient(circle, var(--accent-glow) 0%, transparent 70%);
+    opacity: 0;
+    animation: mode-glow 600ms ease-out forwards;
+    pointer-events: none;
+  }
+
+  /* ═══════════════════════════════════════════════════════════════
      REDUCED MOTION
      ═══════════════════════════════════════════════════════════════ */
 
@@ -402,6 +473,17 @@
     }
 
     .workcell-progress::after {
+      display: none;
+    }
+
+    /* Disable mode transitions */
+    .shell-content.mode-transitioning,
+    .shell-content.mode-ready {
+      animation: none;
+    }
+
+    .mode-rail .nav-tile--active::after {
+      animation: none;
       display: none;
     }
   }

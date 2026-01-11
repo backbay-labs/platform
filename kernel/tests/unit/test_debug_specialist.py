@@ -10,6 +10,7 @@ Tests:
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -22,6 +23,7 @@ from cyntra.hooks.debug_specialist import (
     invoke_explain_failure,
     read_gate_logs,
 )
+from cyntra.skills.trace import TraceRecorder
 
 
 @pytest.fixture
@@ -146,6 +148,67 @@ class TestInvokeExplainFailure:
         )
 
         assert result["success"] is True
+
+    def test_records_fallback_trace_as_failure(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Fallback should record a failed PSN trace (so the PSN loop can repair it)."""
+        import cyntra.hooks.debug_specialist as debug_specialist
+
+        skills_root = tmp_path / "skills"
+        (skills_root / "development").mkdir(parents=True, exist_ok=True)
+        (skills_root / "development" / "explain-failure.yaml").write_text(
+            "\n".join(
+                [
+                    "name: explain-failure",
+                    "version: 1.0.0",
+                    "description: test stub",
+                    "category: development",
+                    "priority: high",
+                    "phase: 0",
+                    "",
+                    "inputs:",
+                    "  - name: gate_name",
+                    "    type: string",
+                    "    description: gate",
+                    "    required: true",
+                    "  - name: error_output",
+                    "    type: string",
+                    "    description: error",
+                    "    required: true",
+                    "  - name: files_modified",
+                    "    type: array",
+                    "    description: files",
+                    "    required: false",
+                    "",
+                    "outputs:",
+                    "  - name: success",
+                    "    type: boolean",
+                    "    description: ok",
+                    "",
+                    "implementation:",
+                    "  type: python",
+                    "  path: explain-failure.py",
+                ]
+            ),
+            encoding="utf-8",
+        )
+
+        monkeypatch.setattr(debug_specialist, "SKILLS_ROOT", skills_root)
+        monkeypatch.setattr(debug_specialist, "_SKILL_RUNNER", None)
+        recorder = TraceRecorder(tmp_path)
+
+        result = debug_specialist.invoke_explain_failure(
+            gate_name="test",
+            error_output="AssertionError: expected True",
+            files_modified=["src/auth.py"],
+            recorder=recorder,
+            workcell_id="wc-test",
+            issue_id="42",
+        )
+        assert result["success"] is True
+
+        payload = json.loads((tmp_path / "invocation_traces.jsonl").read_text(encoding="utf-8").splitlines()[-1])
+        assert payload["gate_result"]["passed"] is False
+        assert payload["post_state"]["snapshot"]["error_type"] == "SkillRunnerError"
 
 
 class TestDebugSpecialistHandler:

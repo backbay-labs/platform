@@ -14,6 +14,10 @@ interface InspectorDrawerProps {
   onRunIssue?: (issueId: string) => void;
   onSetToolHint?: (issueId: string, hint: string | null) => void;
   onOpenTerminal?: (path: string) => void;
+  /** Cross-view navigation: go to runs view filtered by issue */
+  onViewIssueRuns?: (issueId: string) => void;
+  /** Cross-view navigation: select an issue from run details */
+  onSelectIssue?: (issueId: string) => void;
 }
 
 type TabId = "issue" | "workcell" | "run";
@@ -46,12 +50,14 @@ function IssueTabContent({
   onSetStatus,
   onRunIssue,
   onSetToolHint,
+  onViewRuns,
 }: {
   issue: BeadsIssue | null;
   workcells: KernelWorkcell[];
   onSetStatus?: (issueId: string, status: string) => void;
   onRunIssue?: (issueId: string) => void;
   onSetToolHint?: (issueId: string, hint: string | null) => void;
+  onViewRuns?: (issueId: string) => void;
 }) {
   if (!issue) {
     return (
@@ -108,6 +114,16 @@ function IssueTabContent({
             >
               <span>🔓</span>
               Unblock
+            </button>
+          )}
+          {onViewRuns && (
+            <button
+              type="button"
+              className="inspector-action-button secondary"
+              onClick={() => onViewRuns(issue.id)}
+            >
+              <span>📊</span>
+              View Runs
             </button>
           )}
         </div>
@@ -298,11 +314,15 @@ function formatTimestamp(ms: number | null): string {
 function RunTabContent({
   runId,
   projectRoot,
+  issues,
   onOpenTerminal,
+  onSelectIssue,
 }: {
   runId: string | null;
   projectRoot: string | null;
+  issues: BeadsIssue[];
   onOpenTerminal?: (path: string) => void;
+  onSelectIssue?: (issueId: string) => void;
 }) {
   const [details, setDetails] = useState<RunDetails | null>(null);
   const [loading, setLoading] = useState(false);
@@ -447,6 +467,35 @@ function RunTabContent({
         </div>
       </div>
 
+      {/* Processed Issues (clickable links) */}
+      {details.issuesProcessed.length > 0 && (
+        <div className="inspector-section">
+          <span className="inspector-section-label">Processed Issues</span>
+          <div className="inspector-issue-list">
+            {details.issuesProcessed.map((issueId) => {
+              const issue = issues.find((i) => i.id === issueId);
+              return (
+                <button
+                  key={issueId}
+                  type="button"
+                  className="inspector-issue-link"
+                  onClick={() => onSelectIssue?.(issueId)}
+                  disabled={!onSelectIssue}
+                >
+                  <span className="inspector-issue-link-id">#{issueId.slice(0, 8)}</span>
+                  {issue && (
+                    <span className="inspector-issue-link-title">{issue.title}</span>
+                  )}
+                  {!issue && (
+                    <span className="inspector-issue-link-missing">(not found)</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Artifacts */}
       <div className="inspector-section">
         <span className="inspector-section-label">Artifacts</span>
@@ -496,6 +545,8 @@ export function InspectorDrawer({
   onRunIssue,
   onSetToolHint,
   onOpenTerminal,
+  onViewIssueRuns,
+  onSelectIssue,
 }: InspectorDrawerProps) {
   const selectedIssue = useMemo(() => {
     if (state.selectedIssueId) {
@@ -562,6 +613,7 @@ export function InspectorDrawer({
             onSetStatus={onSetIssueStatus}
             onRunIssue={onRunIssue}
             onSetToolHint={onSetToolHint}
+            onViewRuns={onViewIssueRuns}
           />
         )}
         {state.inspectorTab === "workcell" && (
@@ -572,7 +624,13 @@ export function InspectorDrawer({
           />
         )}
         {state.inspectorTab === "run" && (
-          <RunTabContent runId={runId} projectRoot={projectRoot} onOpenTerminal={onOpenTerminal} />
+          <RunTabContent
+            runId={runId}
+            projectRoot={projectRoot}
+            issues={issues}
+            onOpenTerminal={onOpenTerminal}
+            onSelectIssue={onSelectIssue}
+          />
         )}
       </div>
     </div>

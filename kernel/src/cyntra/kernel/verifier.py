@@ -12,8 +12,10 @@ Responsibilities:
 from __future__ import annotations
 
 import json
+import time
 from dataclasses import dataclass
 from pathlib import Path
+from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, Any
 
 import structlog
@@ -91,6 +93,31 @@ class Verifier:
             self._persist_proof(proof, workcell_path)
             return False
 
+        # PSN: maturity lockdown for battle-tested skills (ensure critical workflow
+        # primitives aren't casually modified).
+        lockdown_violations = self._check_skill_maturity_lockdown(workcell_path, proof)
+        if lockdown_violations:
+            verification = proof.verification if isinstance(proof.verification, dict) else {}
+            verification.setdefault("gates", {})
+            verification["gates"]["psn-maturity-lockdown"] = {
+                "passed": False,
+                "blocked_skills": lockdown_violations,
+                "reason": "Attempted to modify mature skill(s) without override tag",
+                "duration_ms": 0,
+            }
+
+            blocking = verification.get("blocking_failures")
+            if not isinstance(blocking, list):
+                blocking = []
+            if "psn-maturity-lockdown" not in blocking:
+                blocking.append("psn-maturity-lockdown")
+            verification["blocking_failures"] = blocking
+            verification["all_passed"] = False
+            proof.verification = verification
+
+            self._persist_proof(proof, workcell_path)
+            return False
+
         # Check if proof already has passing verification
         verification = proof.verification
         if isinstance(verification, dict) and verification.get("all_passed"):
@@ -145,6 +172,10 @@ class Verifier:
                 fab_result = self._run_fab_gate(gate_name, gate_config, workcell_path, proof)
                 results[gate_name] = fab_result
 
+        psn_skill_tests = self._run_psn_skill_tests_gate(workcell_path=workcell_path, proof=proof)
+        if psn_skill_tests is not None:
+            results["psn-skill-tests"] = psn_skill_tests
+
         all_passed = all(r.get("passed", False) for r in results.values())
         blocking_failures = [name for name, r in results.items() if not r.get("passed")]
 
@@ -187,6 +218,176 @@ class Verifier:
         self._persist_proof(proof, workcell_path)
 
         return all_passed
+
+    def _check_skill_maturity_lockdown(self, workcell_path: Path, proof: PatchProof) -> list[str]:
+        """
+        Block edits to mature skills unless explicitly overridden.
+
+        Override tag: `psn:allow-mature-skill-edit`
+        """
+        manifest = self._load_manifest(workcell_path)
+        issue = manifest.get("issue") if isinstance(manifest.get("issue"), dict) else {}
+        tags = issue.get("tags") if isinstance(issue.get("tags"), list) else []
+        tag_set = {str(t) for t in tags}
+        if "psn:allow-mature-skill-edit" in tag_set:
+            return []
+
+        patch = proof.patch if isinstance(proof.patch, dict) else {}
+        files_modified = patch.get("files_modified")
+        if not isinstance(files_modified, list):
+            return []
+
+        skill_ids: set[str] = set()
+        for path in files_modified:
+            if not isinstance(path, str) or not path.strip():
+                continue
+            skill_id = self._infer_skill_id_from_repo_path(path)
+            if skill_id:
+                skill_ids.add(skill_id)
+
+        if not skill_ids:
+            return []
+
+        db_path = self.config.repo_root / ".cyntra" / "memory" / "cyntra-mem.db"
+        try:
+            from cyntra.memory.database import MemoryDB
+            from cyntra.skills.maturity import SkillMaturity
+
+            db = MemoryDB(db_path)
+        except Exception:
+            return []
+
+        blocked: list[str] = []
+        try:
+            for skill_id in sorted(skill_ids):
+                rows = db.get_skill_maturity(skill_id=skill_id, limit=1)
+                if not rows:
+                    continue
+                entry = SkillMaturity(
+                    successes=int(rows[0].get("successes") or 0),
+                    failures=int(rows[0].get("failures") or 0),
+                )
+                try:
+                    if entry.is_mature():
+                        blocked.append(skill_id)
+                except Exception:
+                    continue
+        finally:
+            try:
+                db.close()
+            except Exception:
+                pass
+
+        return blocked
+
+    def _infer_skill_id_from_repo_path(self, path: str) -> str | None:
+        p = PurePosixPath(path.replace("\\", "/"))
+        parts = p.parts
+        if len(parts) >= 3 and parts[0] == "skills":
+            category = parts[1]
+            filename = parts[2]
+            if filename.endswith((".yaml", ".yml", ".py")):
+                name = Path(filename).stem
+                if filename.endswith(".py"):
+                    name = name.replace("_", "-")
+                return f"{category}:{name}"
+
+        # Allow package-local mirrors.
+        if len(parts) >= 6 and parts[:4] == ("kernel", "src", "cyntra", "skills"):
+            category = parts[4]
+            filename = parts[5]
+            if filename.endswith((".yaml", ".yml", ".py")):
+                name = Path(filename).stem
+                if filename.endswith(".py"):
+                    name = name.replace("_", "-")
+                return f"{category}:{name}"
+
+        return None
+
+    def _run_psn_skill_tests_gate(
+        self,
+        *,
+        workcell_path: Path,
+        proof: PatchProof,
+    ) -> dict[str, Any] | None:
+        """
+        PSN gate: run strict example tests for modified skills.
+
+        This is enabled only for PSN-tagged issues, and only when at least one
+        skill under `skills/<category>/` is modified.
+        """
+        manifest = self._load_manifest(workcell_path)
+        issue = manifest.get("issue") if isinstance(manifest.get("issue"), dict) else {}
+        tags = issue.get("tags") if isinstance(issue.get("tags"), list) else []
+        tag_set = {str(t) for t in tags}
+        if not any(t.startswith("psn:") for t in tag_set):
+            return None
+
+        patch = proof.patch if isinstance(proof.patch, dict) else {}
+        files_modified = patch.get("files_modified")
+        if not isinstance(files_modified, list):
+            return None
+
+        skill_ids: set[str] = set()
+        for rel_path in files_modified:
+            if not isinstance(rel_path, str) or not rel_path.strip():
+                continue
+            if not rel_path.replace("\\", "/").startswith("skills/"):
+                continue
+            inferred = self._infer_skill_id_from_repo_path(rel_path)
+            if inferred:
+                skill_ids.add(inferred)
+
+        if not skill_ids:
+            return None
+
+        skills_root = workcell_path / "skills"
+        if not skills_root.exists():
+            return {
+                "passed": False,
+                "duration_ms": 0,
+                "reason": f"Missing skills directory in workcell: {skills_root}",
+                "skills": sorted(skill_ids),
+            }
+
+        started = time.perf_counter()
+        try:
+            from cyntra.skills.registry import SkillRegistry
+            from cyntra.skills.runner import SkillRunner
+            from cyntra.skills.testing import run_skill_tests
+            from cyntra.skills.trace import TraceRecorder
+
+            registry = SkillRegistry(skills_root=skills_root)
+            runner = SkillRunner(registry=registry)
+            recorder = TraceRecorder(workcell_path / "logs" / "psn")
+
+            ordered = sorted(skill_ids)
+            results, total_failures = run_skill_tests(
+                ordered,
+                registry=registry,
+                runner=runner,
+                recorder=recorder,
+                strict=True,
+                workcell_id=workcell_path.name,
+                issue_id=proof.issue_id,
+            )
+
+            duration_ms = int((time.perf_counter() - started) * 1000)
+            return {
+                "passed": total_failures == 0,
+                "duration_ms": duration_ms,
+                "skills": [r.__dict__ for r in results],
+                "total_failures": total_failures,
+                "strict": True,
+            }
+        except Exception as exc:
+            duration_ms = int((time.perf_counter() - started) * 1000)
+            return {
+                "passed": False,
+                "duration_ms": duration_ms,
+                "error": str(exc),
+                "skills": sorted(skill_ids),
+            }
 
     def _load_gates_from_manifest(self, workcell_path: Path) -> dict[str, Any]:
         """Load quality gates from workcell manifest.json."""

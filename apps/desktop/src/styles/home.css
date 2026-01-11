@@ -36,10 +36,10 @@
       transparent 62%
     ),
     /* Cool fog volume */
-    radial-gradient(ellipse 110% 90% at 50% 18%, oklch(20% 0.02 260 / 0.55) 0%, transparent 70%),
+    radial-gradient(ellipse 110% 90% at 50% 18%, oklch(20% 0 0 / 0.55) 0%, transparent 70%),
     /* Edge vignette */
-    radial-gradient(ellipse 140% 110% at 50% 45%, transparent 35%, oklch(6% 0.02 260 / 0.86) 78%),
-    linear-gradient(180deg, oklch(7% 0.02 260 / 0.5), oklch(6% 0.02 260 / 0.72));
+    radial-gradient(ellipse 140% 110% at 50% 45%, transparent 35%, oklch(6% 0 0 / 0.86) 78%),
+    linear-gradient(180deg, oklch(7% 0 0 / 0.5), oklch(6% 0 0 / 0.72));
   opacity: 0.92;
   transform: scale(1);
   transition:
@@ -77,9 +77,9 @@
 .home-hero {
   display: flex;
   justify-content: center;
-  align-items: flex-start;
-  padding: var(--space-12) var(--space-6) var(--space-10);
-  min-height: 66vh;
+  align-items: center;
+  padding: var(--space-6);
+  min-height: min(66vh, 500px);
 }
 
 .home-hero-stack {
@@ -148,10 +148,10 @@
   width: 100%;
   background:
     radial-gradient(120% 160% at 50% 0%, oklch(24% 0.04 65 / 0.12) 0%, transparent 60%),
-    radial-gradient(90% 140% at 15% 20%, oklch(95% 0.01 260 / 0.06) 0%, transparent 55%),
-    oklch(10% 0.015 260 / 0.76);
-  backdrop-filter: blur(22px) saturate(1.12);
-  border: 1px solid oklch(95% 0.01 260 / 0.06);
+    radial-gradient(90% 140% at 15% 20%, oklch(95% 0 0 / 0.06) 0%, transparent 55%),
+    oklch(10% 0 0 / 0.76);
+  backdrop-filter: blur(8px) saturate(1.12);
+  border: 1px solid oklch(95% 0 0 / 0.06);
   border-radius: var(--radius-xl);
   padding: var(--space-8);
   box-shadow:
@@ -171,14 +171,14 @@
   border-radius: inherit;
   pointer-events: none;
   box-shadow:
-    inset 0 1px 0 oklch(95% 0.01 260 / 0.07),
-    inset 0 -1px 0 oklch(95% 0.01 260 / 0.02);
+    inset 0 1px 0 oklch(95% 0 0 / 0.07),
+    inset 0 -1px 0 oklch(95% 0 0 / 0.02);
   opacity: 0.9;
 }
 
 /* Hover: edge appears gently */
 .hero-console:hover {
-  border-color: oklch(95% 0.01 260 / 0.12);
+  border-color: oklch(95% 0 0 / 0.12);
   box-shadow:
     0 0 0 1px oklch(0% 0 0 / 0.22),
     0 22px 72px oklch(0% 0 0 / 0.6);
@@ -266,9 +266,9 @@
   padding: var(--space-5);
   padding-right: calc(var(--space-5) + 140px); /* Space for CTA button */
   background:
-    radial-gradient(120% 160% at 50% 0%, oklch(95% 0.01 260 / 0.05), transparent 60%),
-    oklch(8% 0.015 260 / 0.58);
-  border: 1px solid oklch(95% 0.01 260 / 0.05);
+    radial-gradient(120% 160% at 50% 0%, oklch(95% 0 0 / 0.05), transparent 60%),
+    oklch(8% 0 0 / 0.58);
+  border: 1px solid oklch(95% 0 0 / 0.05);
   border-radius: var(--radius-lg);
   color: var(--text-primary);
   font-family: var(--font-sans);
@@ -277,7 +277,7 @@
   resize: none;
   box-shadow:
     inset 0 0 0 1px oklch(0% 0 0 / 0.25),
-    inset 0 1px 0 oklch(95% 0.01 260 / 0.06);
+    inset 0 1px 0 oklch(95% 0 0 / 0.06);
   transition:
     border-color 0.25s ease,
     box-shadow 0.35s ease,
@@ -286,7 +286,7 @@
 }
 
 .hero-textarea::placeholder {
-  color: oklch(86% 0.02 260 / 0.34);
+  color: oklch(86% 0 0 / 0.34);
 }
 
 .hero-textarea:focus {
@@ -295,7 +295,7 @@
   box-shadow:
     inset 0 0 0 1px oklch(78% 0.12 65 / 0.18),
     inset 0 0 24px oklch(78% 0.1 65 / 0.08),
-    inset 0 1px 0 oklch(95% 0.01 260 / 0.08);
+    inset 0 1px 0 oklch(95% 0 0 / 0.08);
 }
 
 .hero-textarea:disabled {
@@ -392,9 +392,9 @@
 
 .hero-hint kbd {
   display: inline-block;
-  padding: 2px 6px;
-  background: oklch(18% 0.015 260);
-  border: 1px solid oklch(28% 0.01 260);
+  padding: 4px 8px;
+  background: oklch(18% 0 0);
+  border: 1px solid oklch(28% 0 0);
   border-radius: var(--radius-sm);
   font-family: var(--font-mono);
   font-size: 0.9em;
@@ -422,7 +422,7 @@
   transform: translateX(-50%);
   width: min(560px, 100%);
   height: 1px;
-  background: linear-gradient(90deg, transparent, oklch(95% 0.01 260 / 0.08), transparent);
+  background: linear-gradient(90deg, transparent, oklch(95% 0 0 / 0.08), transparent);
 }
 
 .hero-blueprint-group {
@@ -442,12 +442,12 @@
 
 .hero-blueprint-toggles {
   display: inline-flex;
-  gap: 2px;
-  padding: 2px;
+  gap: 4px;
+  padding: 4px;
   border-radius: var(--radius-full);
-  background: oklch(12% 0.015 260 / 0.35);
-  border: 1px solid oklch(95% 0.01 260 / 0.06);
-  box-shadow: inset 0 1px 0 oklch(95% 0.01 260 / 0.05);
+  background: oklch(12% 0 0 / 0.35);
+  border: 1px solid oklch(95% 0 0 / 0.06);
+  box-shadow: inset 0 1px 0 oklch(95% 0 0 / 0.05);
 }
 
 .hero-blueprint-toggle,
@@ -468,7 +468,7 @@
 
 .hero-blueprint-toggle:hover:not(:disabled),
 .hero-blueprint-chip:hover:not(:disabled) {
-  background: oklch(25% 0.02 260 / 0.35);
+  background: oklch(25% 0 0 / 0.35);
   color: var(--text-secondary);
 }
 
@@ -519,21 +519,21 @@
   transform: translateX(-50%);
   width: min(520px, 100%);
   height: 1px;
-  background: linear-gradient(90deg, transparent, oklch(95% 0.01 260 / 0.07), transparent);
+  background: linear-gradient(90deg, transparent, oklch(95% 0 0 / 0.07), transparent);
 }
 
 .hero-suggestion-chip {
   position: relative;
   overflow: hidden;
-  padding: 6px 12px;
-  background: oklch(14% 0.015 260 / 0.48);
-  border: 1px solid oklch(95% 0.01 260 / 0.06);
+  padding: 8px 12px;
+  background: oklch(14% 0 0 / 0.48);
+  border: 1px solid oklch(95% 0 0 / 0.06);
   border-radius: var(--radius-full);
-  color: oklch(88% 0.01 260 / 0.78);
+  color: oklch(88% 0 0 / 0.78);
   font-size: 10px;
   font-weight: var(--font-medium);
   cursor: pointer;
-  box-shadow: inset 0 1px 0 oklch(95% 0.01 260 / 0.05);
+  box-shadow: inset 0 1px 0 oklch(95% 0 0 / 0.05);
   transition:
     background 0.15s ease,
     border-color 0.15s ease,
@@ -542,11 +542,11 @@
 }
 
 .hero-suggestion-chip:hover:not(:disabled) {
-  background: oklch(18% 0.02 260 / 0.55);
+  background: oklch(18% 0 0 / 0.55);
   border-color: oklch(78% 0.1 65 / 0.18);
   color: var(--text-primary);
   box-shadow:
-    inset 0 1px 0 oklch(95% 0.01 260 / 0.06),
+    inset 0 1px 0 oklch(95% 0 0 / 0.06),
     inset 0 0 0 1px oklch(78% 0.12 65 / 0.1),
     0 0 18px oklch(78% 0.1 65 / 0.05);
   transform: translateY(-0.5px);
@@ -558,7 +558,7 @@
   inset: 0;
   left: -70%;
   width: 70%;
-  background: linear-gradient(90deg, transparent, oklch(95% 0.01 260 / 0.2), transparent);
+  background: linear-gradient(90deg, transparent, oklch(95% 0 0 / 0.2), transparent);
   transform: skewX(-18deg);
   opacity: 0;
   pointer-events: none;
@@ -615,7 +615,7 @@
 
 .template-gallery-subtitle {
   font-size: 12px;
-  color: oklch(82% 0.02 260 / 0.55);
+  color: oklch(82% 0 0 / 0.55);
   margin: 0 0 var(--space-4) 0;
 }
 
@@ -637,9 +637,9 @@
   display: flex;
   gap: var(--space-2);
   padding: var(--space-3);
-  background: oklch(12% 0.01 260 / 0.38);
+  background: oklch(12% 0 0 / 0.38);
   backdrop-filter: blur(6px) saturate(1.05);
-  border: 1px solid oklch(95% 0.01 260 / 0.05);
+  border: 1px solid oklch(95% 0 0 / 0.05);
   border-radius: var(--radius-md);
   cursor: pointer;
   text-align: left;
@@ -674,8 +674,8 @@
   pointer-events: none;
   background: linear-gradient(
     0deg,
-    oklch(6% 0.02 260 / 0.78) 0%,
-    oklch(8% 0.02 260 / 0.48) 52%,
+    oklch(6% 0 0 / 0.78) 0%,
+    oklch(8% 0 0 / 0.48) 52%,
     transparent 86%
   );
 }
@@ -686,15 +686,15 @@
   inset: 0;
   border-radius: inherit;
   pointer-events: none;
-  box-shadow: inset 0 1px 0 oklch(95% 0.01 260 / 0.06);
+  box-shadow: inset 0 1px 0 oklch(95% 0 0 / 0.06);
   opacity: 0.9;
 }
 
 .template-card:hover:not(:disabled) {
-  background: oklch(14% 0.02 260 / 0.48);
-  border-color: oklch(95% 0.01 260 / 0.1);
+  background: oklch(14% 0 0 / 0.48);
+  border-color: oklch(95% 0 0 / 0.1);
   box-shadow:
-    0 0 0 1px oklch(95% 0.01 260 / 0.06),
+    0 0 0 1px oklch(95% 0 0 / 0.06),
     0 16px 44px oklch(0% 0 0 / 0.45);
   transform: translateY(-0.5px);
 }
@@ -727,9 +727,9 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   flex-shrink: 0;
-  margin-top: 2px;
+  margin-top: 4px;
 }
 
 .template-card-sigil::before {
@@ -795,7 +795,7 @@
   padding: 0;
   list-style: none;
   font-size: 10px;
-  color: oklch(86% 0.02 260 / 0.55);
+  color: oklch(86% 0 0 / 0.55);
   font-family: var(--font-mono);
   letter-spacing: 0.02em;
 }
@@ -874,8 +874,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: oklch(12% 0.01 260 / 0.35);
-  border: 1px solid oklch(95% 0.01 260 / 0.06);
+  background: oklch(12% 0 0 / 0.35);
+  border: 1px solid oklch(95% 0 0 / 0.06);
   border-radius: var(--radius-sm);
   color: var(--text-tertiary);
   cursor: pointer;
@@ -888,11 +888,11 @@
 }
 
 .recent-worlds-scroll-btn:hover {
-  background: oklch(14% 0.02 260 / 0.5);
-  border-color: oklch(95% 0.01 260 / 0.1);
+  background: oklch(14% 0 0 / 0.5);
+  border-color: oklch(95% 0 0 / 0.1);
   color: var(--text-secondary);
   box-shadow:
-    0 0 0 1px oklch(95% 0.01 260 / 0.05),
+    0 0 0 1px oklch(95% 0 0 / 0.05),
     0 0 22px oklch(78% 0.1 65 / 0.05);
 }
 
@@ -917,9 +917,9 @@
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-2);
-  background: oklch(12% 0.01 260 / 0.36);
+  background: oklch(12% 0 0 / 0.36);
   backdrop-filter: blur(6px) saturate(1.05);
-  border: 1px solid oklch(95% 0.01 260 / 0.05);
+  border: 1px solid oklch(95% 0 0 / 0.05);
   border-radius: var(--radius-md);
   scroll-snap-align: start;
   transition:
@@ -933,17 +933,17 @@
 }
 
 .recent-world-card:hover {
-  background: oklch(14% 0.02 260 / 0.48);
-  border-color: oklch(95% 0.01 260 / 0.1);
+  background: oklch(14% 0 0 / 0.48);
+  border-color: oklch(95% 0 0 / 0.1);
   box-shadow:
-    0 0 0 1px oklch(95% 0.01 260 / 0.06),
+    0 0 0 1px oklch(95% 0 0 / 0.06),
     0 16px 44px oklch(0% 0 0 / 0.45);
   transform: translateY(-0.5px);
 }
 
 .recent-world-status {
-  width: 6px;
-  height: 6px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   flex-shrink: 0;
 }

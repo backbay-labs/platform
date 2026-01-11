@@ -1,0 +1,159 @@
+name: audio-buffer-manager
+version: 1.0.0
+description: |
+  Core audio file I/O and buffer management system.
+  Loads, saves, and manages audio buffers in memory with format conversion,
+  resampling, and metadata handling. Foundation for all audio operations.
+category: audio
+priority: critical
+phase: foundation
+
+inputs:
+  - name: action
+    type: string
+    description: Action to perform
+    required: true
+    enum: [load, save, unload, list, get_info, convert, resample, trim, concatenate, mix]
+  - name: buffer_id
+    type: string
+    description: Unique identifier for buffer
+    required: false
+  - name: file_path
+    type: string
+    description: Path to audio file
+    required: false
+  - name: format
+    type: string
+    description: Audio format for save/convert
+    required: false
+    enum: [wav, flac, mp3, ogg, aiff]
+    default: wav
+  - name: sample_rate
+    type: integer
+    description: Target sample rate (for resample)
+    required: false
+    default: 48000
+  - name: channels
+    type: integer
+    description: Number of channels (1=mono, 2=stereo)
+    required: false
+  - name: bit_depth
+    type: integer
+    description: Bit depth for output
+    required: false
+    enum: [16, 24, 32]
+    default: 24
+  - name: start_ms
+    type: integer
+    description: Start time for trim (milliseconds)
+    required: false
+  - name: end_ms
+    type: integer
+    description: End time for trim (milliseconds)
+    required: false
+  - name: buffer_ids
+    type: array
+    description: Buffer IDs for concatenate/mix operations
+    required: false
+  - name: mix_weights
+    type: array
+    description: Volume weights for mix operation
+    required: false
+  - name: normalize
+    type: boolean
+    description: Normalize audio on load
+    required: false
+    default: false
+  - name: streaming
+    type: boolean
+    description: Use streaming mode for large files
+    required: false
+    default: false
+
+outputs:
+  - name: buffer_id
+    type: string
+    description: Buffer identifier
+  - name: buffer_ids
+    type: array
+    description: List of buffer IDs (for list action)
+  - name: duration_ms
+    type: integer
+    description: Buffer duration in milliseconds
+  - name: sample_rate
+    type: integer
+    description: Buffer sample rate
+  - name: channels
+    type: integer
+    description: Number of channels
+  - name: bit_depth
+    type: integer
+    description: Bit depth
+  - name: file_size_bytes
+    type: integer
+    description: File size in bytes
+  - name: format
+    type: string
+    description: Audio format
+  - name: peak_amplitude
+    type: number
+    description: Peak amplitude (0.0-1.0)
+  - name: rms_amplitude
+    type: number
+    description: RMS amplitude
+  - name: metadata
+    type: object
+    description: Audio file metadata (tags, etc.)
+  - name: output_path
+    type: string
+    description: Path to saved/converted file
+
+preconditions:
+  - condition: file_exists
+    description: Input file must exist (for load/convert)
+    skip_for_actions: [list, unload, save, concatenate, mix]
+  - condition: buffer_exists
+    description: Buffer must exist (for save/unload/get_info/trim)
+    skip_for_actions: [load, list, convert]
+  - condition: sufficient_memory
+    description: Sufficient memory for buffer allocation
+
+postconditions:
+  - condition: buffer_registered
+    description: Buffer is registered in manager after load
+  - condition: file_written
+    description: File exists and is valid after save/convert
+  - condition: buffer_removed
+    description: Buffer is removed from manager after unload
+
+examples:
+  - name: Load WAV file
+    inputs:
+      action: load
+      file_path: audio/raw/dialogue_01.wav
+      buffer_id: dialogue_01
+  - name: Convert to FLAC
+    inputs:
+      action: convert
+      file_path: audio/raw/music.wav
+      format: flac
+      bit_depth: 24
+  - name: List all buffers
+    inputs:
+      action: list
+  - name: Trim audio
+    inputs:
+      action: trim
+      buffer_id: dialogue_01
+      start_ms: 500
+      end_ms: 3500
+  - name: Mix buffers
+    inputs:
+      action: mix
+      buffer_ids: [layer_drums, layer_bass, layer_melody]
+      mix_weights: [1.0, 0.8, 0.7]
+      buffer_id: mixed_track
+
+implementation:
+  type: python
+  path: audio-buffer-manager.py

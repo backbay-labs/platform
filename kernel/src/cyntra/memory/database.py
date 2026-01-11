@@ -93,6 +93,21 @@ class MemoryDB:
                 FOREIGN KEY (session_id) REFERENCES sessions(id)
             );
 
+            -- PSN skill maturity table (global, across sessions)
+            CREATE TABLE IF NOT EXISTS skill_maturity (
+                skill_id TEXT PRIMARY KEY,
+                successes INTEGER NOT NULL DEFAULT 0,
+                failures INTEGER NOT NULL DEFAULT 0,
+                updated_at TEXT NOT NULL
+            );
+
+            -- Generic kernel state KV store (watermarks, counters)
+            CREATE TABLE IF NOT EXISTS state_kv (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+
             -- FTS5 virtual table for observations
             CREATE VIRTUAL TABLE IF NOT EXISTS observations_fts USING fts5(
                 content,
@@ -132,9 +147,42 @@ class MemoryDB:
             CREATE INDEX IF NOT EXISTS idx_observations_session ON observations(session_id);
             CREATE INDEX IF NOT EXISTS idx_observations_type ON observations(type);
             CREATE INDEX IF NOT EXISTS idx_observations_concept ON observations(concept);
+            CREATE INDEX IF NOT EXISTS idx_observations_type_outcome_concept_created
+                ON observations(type, outcome, concept, created_at);
             CREATE INDEX IF NOT EXISTS idx_sessions_domain ON sessions(domain);
             CREATE INDEX IF NOT EXISTS idx_sessions_issue ON sessions(issue_id);
         """)
+
+        # Best-effort migration from legacy JSON maturity store.
+        try:
+            maturity_count_row = conn.execute("SELECT COUNT(*) AS c FROM skill_maturity").fetchone()
+            maturity_count = int(maturity_count_row["c"]) if maturity_count_row else 0
+            if maturity_count == 0:
+                legacy_path = self.db_path.parent.parent / "skills" / "maturity.json"
+                if legacy_path.exists():
+                    legacy = json.loads(legacy_path.read_text(encoding="utf-8"))
+                    if isinstance(legacy, dict):
+                        now = datetime.now(UTC).isoformat()
+                        for skill_id, counts in legacy.items():
+                            if not isinstance(skill_id, str) or not isinstance(counts, dict):
+                                continue
+                            successes = counts.get("successes")
+                            failures = counts.get("failures")
+                            if not isinstance(successes, int) or not isinstance(failures, int):
+                                continue
+                            conn.execute(
+                                """
+                                INSERT INTO skill_maturity (skill_id, successes, failures, updated_at)
+                                VALUES (?, ?, ?, ?)
+                                ON CONFLICT(skill_id) DO UPDATE SET
+                                    successes = excluded.successes,
+                                    failures = excluded.failures,
+                                    updated_at = excluded.updated_at
+                            """,
+                                (skill_id, successes, failures, now),
+                            )
+        except Exception:
+            pass
 
         conn.commit()
         logger.debug("Memory database initialized", path=str(self.db_path))
@@ -207,6 +255,15 @@ class MemoryDB:
         """Get session by ID."""
         conn = self._get_conn()
         row = conn.execute("SELECT * FROM sessions WHERE id = ?", (session_id,)).fetchone()
+        return dict(row) if row else None
+
+    def get_session_by_workcell_id(self, workcell_id: str) -> dict[str, Any] | None:
+        """Get session by workcell ID."""
+        conn = self._get_conn()
+        row = conn.execute(
+            "SELECT * FROM sessions WHERE workcell_id = ?",
+            (workcell_id,),
+        ).fetchone()
         return dict(row) if row else None
 
     # Observation operations
@@ -304,6 +361,109 @@ class MemoryDB:
         ).fetchall()
 
         return [dict(row) for row in rows]
+
+    # PSN skill maturity operations
+
+    def record_skill_maturity(self, skill_id: str, *, passed: bool) -> dict[str, Any]:
+        """Increment successes/failures for a skill and return the updated row."""
+        conn = self._get_conn()
+        now = datetime.now(UTC).isoformat()
+        delta_success = 1 if passed else 0
+        delta_failure = 0 if passed else 1
+
+        conn.execute(
+            """
+            INSERT INTO skill_maturity (skill_id, successes, failures, updated_at)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(skill_id) DO UPDATE SET
+                successes = successes + excluded.successes,
+                failures = failures + excluded.failures,
+                updated_at = excluded.updated_at
+        """,
+            (skill_id, delta_success, delta_failure, now),
+        )
+        conn.commit()
+
+        row = conn.execute(
+            "SELECT skill_id, successes, failures, updated_at FROM skill_maturity WHERE skill_id = ?",
+            (skill_id,),
+        ).fetchone()
+        return dict(row) if row else {"skill_id": skill_id, "successes": 0, "failures": 0, "updated_at": now}
+
+    def set_skill_maturity(self, skill_id: str, *, successes: int, failures: int) -> dict[str, Any]:
+        """Set maturity counts for a skill (used for migrations/import)."""
+        conn = self._get_conn()
+        now = datetime.now(UTC).isoformat()
+        conn.execute(
+            """
+            INSERT INTO skill_maturity (skill_id, successes, failures, updated_at)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(skill_id) DO UPDATE SET
+                successes = excluded.successes,
+                failures = excluded.failures,
+                updated_at = excluded.updated_at
+        """,
+            (skill_id, int(successes), int(failures), now),
+        )
+        conn.commit()
+        row = conn.execute(
+            "SELECT skill_id, successes, failures, updated_at FROM skill_maturity WHERE skill_id = ?",
+            (skill_id,),
+        ).fetchone()
+        return dict(row) if row else {"skill_id": skill_id, "successes": successes, "failures": failures, "updated_at": now}
+
+    def get_skill_maturity(
+        self,
+        *,
+        skill_id: str | None = None,
+        limit: int = 1000,
+    ) -> list[dict[str, Any]]:
+        """Return maturity rows (optionally filtered by skill_id)."""
+        conn = self._get_conn()
+        query = "SELECT skill_id, successes, failures, updated_at FROM skill_maturity"
+        params: list[Any] = []
+        if skill_id:
+            query += " WHERE skill_id = ?"
+            params.append(skill_id)
+        query += " ORDER BY updated_at DESC LIMIT ?"
+        params.append(limit)
+        rows = conn.execute(query, params).fetchall()
+        return [dict(r) for r in rows]
+
+    # Generic state KV operations (watermarks, counters)
+
+    def get_state_value(self, key: str) -> str | None:
+        """Get a stored state value by key."""
+        conn = self._get_conn()
+        row = conn.execute("SELECT value FROM state_kv WHERE key = ?", (key,)).fetchone()
+        return str(row["value"]) if row else None
+
+    def set_state_value(self, key: str, value: str) -> None:
+        """Set a stored state value by key."""
+        conn = self._get_conn()
+        now = datetime.now(UTC).isoformat()
+        conn.execute(
+            """
+            INSERT INTO state_kv (key, value, updated_at)
+            VALUES (?, ?, ?)
+            ON CONFLICT(key) DO UPDATE SET
+                value = excluded.value,
+                updated_at = excluded.updated_at
+        """,
+            (key, value, now),
+        )
+        conn.commit()
+
+    def increment_state_counter(self, key: str, *, delta: int = 1) -> int:
+        """Increment an integer counter stored in state_kv and return the new value."""
+        current_raw = self.get_state_value(key)
+        try:
+            current = int(current_raw) if current_raw is not None else 0
+        except ValueError:
+            current = 0
+        updated = current + int(delta)
+        self.set_state_value(key, str(updated))
+        return updated
 
     # Summary operations
 

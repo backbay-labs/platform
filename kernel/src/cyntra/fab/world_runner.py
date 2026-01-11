@@ -3,17 +3,24 @@ World Runner - Orchestrate world build pipeline.
 
 Executes stages in topological order, manages dependencies,
 and tracks progress in the manifest.
+
+Supports optional cloud integration for:
+- Uploading final outputs (GLB, thumbnails) to Supabase Storage
+- Syncing run metadata to BFF
 """
 
 import contextlib
 import time
 from datetime import UTC
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .stage_executor import execute_stage
 from .world_config import WorldConfig
 from .world_manifest import WorldManifest
+
+if TYPE_CHECKING:
+    from cyntra.cloud import CloudManager
 
 
 class WorldRunner:
@@ -27,6 +34,8 @@ class WorldRunner:
         param_overrides: dict[str, Any] | None = None,
         until_stage: str | None = None,
         prune_intermediates: bool = False,
+        cloud: "CloudManager | None" = None,
+        project_id: str | None = None,
     ):
         """
         Initialize world runner.
@@ -37,11 +46,16 @@ class WorldRunner:
             seed: Random seed override (uses world config default if None)
             param_overrides: Parameter overrides (dot-path keys)
             until_stage: Stop after this stage (for incremental builds)
+            prune_intermediates: Delete intermediate stage outputs after completion
+            cloud: Optional CloudManager for uploading outputs and syncing runs
+            project_id: Optional project ID for cloud operations
         """
         self.world_config = world_config
         self.run_dir = run_dir.resolve()
         self.until_stage = until_stage
         self.prune_intermediates = prune_intermediates
+        self.cloud = cloud
+        self.project_id = project_id
 
         # Resolve seed
         if seed is None:
@@ -63,6 +77,7 @@ class WorldRunner:
         self.completed_stages: dict[str, Path] = {}
         self._dependents_remaining: dict[str, int] = {}
         self._optional_stage_failures: list[str] = []
+        self._cloud_urls: dict[str, str] = {}  # Local path -> cloud URL
         self._has_export_stage = any(
             isinstance(stage.get("id"), str) and "export" in stage.get("id", "").lower()
             for stage in (world_config.stages or [])
@@ -234,11 +249,26 @@ class WorldRunner:
                 return False
             inputs[dep_id] = self.completed_stages[dep_id]
 
-        # Filter parameters for this stage
-        stage_params = self._get_stage_params(stage)
-
         # Start stage in manifest
         self.manifest.start_stage(stage_id)
+
+        # Filter parameters for this stage
+        stage_params = self._get_stage_params(stage)
+        stage_params, preset_errors = self._apply_temporal_lighting_preset(stage_id, stage_params)
+        if preset_errors:
+            self.manifest.complete_stage(
+                stage_id=stage_id,
+                success=False,
+                outputs=[],
+                metadata={},
+                errors=preset_errors,
+                duration_ms=0,
+                optional=is_optional,
+                status="failed",
+            )
+            if is_optional:
+                self._optional_stage_failures.append(stage_id)
+            return is_optional
 
         # Execute the stage
         start_time = time.time()
@@ -340,9 +370,192 @@ class WorldRunner:
 
         return filtered
 
+    def _apply_temporal_lighting_preset(
+        self, stage_id: str, params: dict[str, Any]
+    ) -> tuple[dict[str, Any], list[str]]:
+        if stage_id != "render_temporal":
+            return params, []
+
+        render_temporal = params.get("render_temporal")
+        if not isinstance(render_temporal, dict):
+            return params, []
+
+        lighting = render_temporal.get("lighting")
+        if not isinstance(lighting, dict):
+            return params, []
+
+        preset_name = lighting.get("preset")
+        if not preset_name or lighting.get("preset_data"):
+            return params, []
+
+        try:
+            from .render import load_lighting_preset
+
+            preset_data = load_lighting_preset(str(preset_name))
+        except Exception as exc:
+            return params, [f"RENDER_TEMPORAL_LIGHTING_PRESET_FAILED: {exc}"]
+
+        render_temporal_copy = dict(render_temporal)
+        lighting_copy = dict(lighting)
+
+        # `fab/lookdev/presets/*.yaml` stores HDRI config as a mapping:
+        #   hdri: {name, strength, rotation_deg}
+        # but the Blender harness expects flattened `lighting.hdri*` fields.
+        if "hdri" not in lighting_copy:
+            hdri_cfg = preset_data.get("hdri")
+            if isinstance(hdri_cfg, dict):
+                name = hdri_cfg.get("name")
+                if isinstance(name, str) and name.strip():
+                    lighting_copy["hdri"] = name.strip()
+
+                strength = hdri_cfg.get("strength")
+                if "hdri_strength" not in lighting_copy and isinstance(
+                    strength, (int, float)
+                ):
+                    lighting_copy["hdri_strength"] = float(strength)
+
+                rotation = hdri_cfg.get("rotation_deg")
+                if "hdri_rotation_deg" not in lighting_copy and isinstance(
+                    rotation, (int, float)
+                ):
+                    lighting_copy["hdri_rotation_deg"] = float(rotation)
+            elif isinstance(hdri_cfg, str) and hdri_cfg.strip():
+                lighting_copy["hdri"] = hdri_cfg.strip()
+
+        lighting_copy["preset_data"] = preset_data
+        render_temporal_copy["lighting"] = lighting_copy
+
+        updated = dict(params)
+        updated["render_temporal"] = render_temporal_copy
+        return updated, []
+
     def get_manifest(self) -> WorldManifest:
         """Get the manifest."""
         return self.manifest
+
+    def get_cloud_urls(self) -> dict[str, str]:
+        """Get mapping of local paths to cloud URLs."""
+        return self._cloud_urls.copy()
+
+    async def upload_to_cloud(self) -> dict[str, str]:
+        """
+        Upload final outputs to cloud storage.
+
+        Returns:
+            Mapping of local paths to cloud URLs
+        """
+        if not self.cloud or not self.cloud.is_enabled:
+            return {}
+
+        uploaded: dict[str, str] = {}
+        run_id = self.manifest.get_run_id()
+
+        # Upload final outputs from manifest
+        for output in self.manifest.data.get("final_outputs", []):
+            output_path = Path(output["path"])
+            if not output_path.is_absolute():
+                output_path = self.run_dir / output_path
+
+            if not output_path.exists():
+                print(f"⚠ Output file not found: {output_path}")
+                continue
+
+            try:
+                # Determine bucket based on file type
+                ext = output_path.suffix.lower()
+                if ext in (".glb", ".gltf"):
+                    bucket = "fab-assets"
+                elif ext in (".png", ".jpg", ".jpeg", ".webp"):
+                    bucket = "fab-library"
+                else:
+                    bucket = "run-outputs"
+
+                # Upload to cloud storage
+                storage_path = f"{self.world_config.world_id}/{run_id}/{output_path.name}"
+                url = await self.cloud._storage.upload(bucket, storage_path, output_path)
+                uploaded[str(output_path)] = url
+                print(f"  ↑ Uploaded: {output_path.name} → {url}")
+
+            except Exception as e:
+                print(f"⚠ Failed to upload {output_path.name}: {e}")
+
+        self._cloud_urls.update(uploaded)
+
+        # Register main GLB asset if available
+        for local_path, _url in uploaded.items():
+            if local_path.endswith(".glb"):
+                try:
+                    await self.cloud.upload_asset(
+                        asset_path=Path(local_path),
+                        name=self.world_config.world_id,
+                        slug=f"{self.world_config.world_id}-{run_id[:8]}",
+                        world_id=self.world_config.world_id,
+                        project_id=self.project_id,
+                        category="world",
+                    )
+                except Exception as e:
+                    print(f"⚠ Failed to register asset metadata: {e}")
+                break
+
+        return uploaded
+
+    async def sync_run_to_cloud(self, success: bool) -> None:
+        """
+        Sync run completion to cloud.
+
+        Args:
+            success: Whether the build succeeded
+        """
+        if not self.cloud or not self.project_id:
+            return
+
+        # Build metrics from manifest
+        stages_data = self.manifest.data.get("stages", {})
+        total_duration = sum(s.get("duration_ms", 0) for s in stages_data.values())
+        stage_count = len(stages_data)
+        failed_stages = [
+            s_id for s_id, s in stages_data.items() if not s.get("success", True)
+        ]
+
+        metrics = {
+            "world_id": self.world_config.world_id,
+            "version": self.world_config.version,
+            "seed": self.seed,
+            "stage_count": stage_count,
+            "total_duration_ms": total_duration,
+            "failed_stages": failed_stages,
+            "final_outputs": len(self.manifest.data.get("final_outputs", [])),
+            "cloud_urls": self._cloud_urls,
+        }
+
+        try:
+            await self.cloud.sync_run_completion(
+                project_id=self.project_id,
+                run_id=self.manifest.get_run_id(),
+                status="success" if success else "failed",
+                metrics=metrics,
+            )
+            print(f"  ↑ Synced run to cloud: {self.manifest.get_run_id()}")
+        except Exception as e:
+            print(f"⚠ Failed to sync run to cloud: {e}")
+
+    async def run_async(self) -> bool:
+        """
+        Execute the world build pipeline with cloud integration.
+
+        Returns:
+            True if all stages succeeded, False otherwise
+        """
+        # Run the synchronous build
+        success = self.run()
+
+        # Upload to cloud if configured
+        if self.cloud and self.cloud.is_enabled:
+            print("\nUploading to cloud...")
+            await self.upload_to_cloud()
+            await self.sync_run_to_cloud(success)
+
+        return success
 
 
 def run_world(
@@ -383,3 +596,52 @@ def run_world(
 
     # Execute
     return runner.run()
+
+
+async def run_world_with_cloud(
+    world_path: Path,
+    output_dir: Path,
+    cloud: "CloudManager | None" = None,
+    project_id: str | None = None,
+    seed: int | None = None,
+    param_overrides: dict[str, Any] | None = None,
+    until_stage: str | None = None,
+    prune_intermediates: bool = False,
+) -> tuple[bool, dict[str, str]]:
+    """
+    Run a world build with cloud integration.
+
+    Args:
+        world_path: Path to world directory or world.yaml
+        output_dir: Output directory for run
+        cloud: Optional CloudManager for cloud operations
+        project_id: Optional project ID for cloud sync
+        seed: Random seed override
+        param_overrides: Parameter overrides (dot-path keys)
+        until_stage: Stop after this stage
+        prune_intermediates: Delete intermediate stage outputs
+
+    Returns:
+        Tuple of (success, cloud_urls)
+    """
+    from .world_config import load_world_config
+
+    # Load config
+    world_config = load_world_config(world_path)
+
+    # Create runner with cloud
+    runner = WorldRunner(
+        world_config=world_config,
+        run_dir=output_dir,
+        seed=seed,
+        param_overrides=param_overrides,
+        until_stage=until_stage,
+        prune_intermediates=prune_intermediates,
+        cloud=cloud,
+        project_id=project_id,
+    )
+
+    # Execute with cloud integration
+    success = await runner.run_async()
+
+    return success, runner.get_cloud_urls()

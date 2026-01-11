@@ -6,8 +6,135 @@ Exports the photo studio scene with EV for web viewing.
 Implements the standard Fab World stage contract.
 """
 
+import json
 from pathlib import Path
 from typing import Any, Dict, Mapping
+
+WATER_SURFACE_PREFIXES = ("WATER_SURFACE_", "WATER_SURFACE")
+WATER_VOLUME_PREFIXES = ("WATER_VOLUME_", "WATER_VOLUME")
+WATER_HINTS = ("water", "stream", "river", "lake")
+
+
+def _water_id_from_name(name: str, prefixes: tuple[str, ...]) -> str:
+    lower = name.lower()
+    for prefix in prefixes:
+        if lower.startswith(prefix.lower()):
+            trimmed = name[len(prefix):]
+            return trimmed or name
+    return name
+
+
+def _is_water_surface(obj) -> bool:
+    if obj.type != "MESH":
+        return False
+    name_lower = obj.name.lower()
+    if any(name_lower.startswith(prefix.lower()) for prefix in WATER_SURFACE_PREFIXES):
+        return True
+    if any(hint in name_lower for hint in WATER_HINTS):
+        return True
+    for mat in getattr(obj.data, "materials", []):
+        if mat and "water" in mat.name.lower():
+            return True
+    return False
+
+
+def _is_water_volume(obj) -> bool:
+    if obj.type != "MESH":
+        return False
+    name_lower = obj.name.lower()
+    return any(name_lower.startswith(prefix.lower()) for prefix in WATER_VOLUME_PREFIXES)
+
+
+def _world_bounds(obj) -> tuple[float, float, float, float, float, float]:
+    from mathutils import Vector
+
+    coords = [obj.matrix_world @ Vector(corner) for corner in obj.bound_box]
+    min_x = min(v.x for v in coords)
+    min_y = min(v.y for v in coords)
+    min_z = min(v.z for v in coords)
+    max_x = max(v.x for v in coords)
+    max_y = max(v.y for v in coords)
+    max_z = max(v.z for v in coords)
+    return min_x, min_y, min_z, max_x, max_y, max_z
+
+
+def _export_water_assets(bpy, world_dir: Path, draco_compression: bool) -> tuple[list[str], dict[str, Any]]:
+    outputs: list[str] = []
+    metadata: dict[str, Any] = {}
+
+    surfaces = [obj for obj in bpy.context.view_layer.objects if _is_water_surface(obj)]
+    volumes = [obj for obj in bpy.context.view_layer.objects if _is_water_volume(obj)]
+
+    surface_id_map = {
+        _water_id_from_name(obj.name, WATER_SURFACE_PREFIXES).lower(): obj for obj in surfaces
+    }
+
+    water_glb = world_dir / "water_surfaces.glb"
+    empty_obj = None
+    bpy.ops.object.select_all(action="DESELECT")
+    try:
+        if surfaces:
+            for obj in surfaces:
+                obj.select_set(True)
+        else:
+            bpy.ops.object.empty_add(type="PLAIN_AXES", location=(0.0, 0.0, 0.0))
+            empty_obj = bpy.context.active_object
+            empty_obj.name = "WATER_SURFACES_EMPTY"
+            empty_obj.select_set(True)
+
+        bpy.ops.export_scene.gltf(
+            filepath=str(water_glb),
+            export_format="GLB",
+            use_selection=True,
+            export_materials="EXPORT",
+            export_lights=False,
+            export_cameras=False,
+            export_draco_mesh_compression_enable=draco_compression,
+            export_draco_mesh_compression_level=6 if draco_compression else 0,
+            export_apply=True,
+        )
+    finally:
+        if empty_obj is not None:
+            bpy.data.objects.remove(empty_obj, do_unlink=True)
+    outputs.append(str(water_glb))
+
+    bodies: list[dict[str, Any]] = []
+    source = "volume_objects" if volumes else "surface_bounds"
+    volume_sources = volumes if volumes else surfaces
+    for obj in volume_sources:
+        min_x, min_y, min_z, max_x, max_y, max_z = _world_bounds(obj)
+        if not volumes:
+            min_z -= 2.0
+        water_id = _water_id_from_name(
+            obj.name, WATER_VOLUME_PREFIXES if volumes else WATER_SURFACE_PREFIXES
+        ).lower()
+        entry: dict[str, Any] = {
+            "id": water_id,
+            "volume_type": "box",
+            "bounds_m": [
+                round(min_x, 4),
+                round(min_y, 4),
+                round(min_z, 4),
+                round(max_x, 4),
+                round(max_y, 4),
+                round(max_z, 4),
+            ],
+        }
+        surface_obj = surface_id_map.get(water_id)
+        if surface_obj:
+            entry["surface_mesh_ref"] = f"water_surfaces.glb#{surface_obj.name}"
+        bodies.append(entry)
+
+    water_json = world_dir / "water_volumes.json"
+    payload = {"version": "1.0", "source": source if bodies else "none", "bodies": bodies}
+    water_json.write_text(json.dumps(payload, indent=2))
+    outputs.append(str(water_json))
+
+    metadata["water_surface_count"] = len(surfaces)
+    metadata["water_volume_count"] = len(bodies)
+    metadata["water_volume_source"] = source if bodies else "none"
+
+    return outputs, metadata
 
 
 def execute(
@@ -173,6 +300,17 @@ def execute(
     except Exception as e:
         # Non-fatal - main export is what matters
         print(f"  ⚠ Vehicle-only export failed: {e}")
+
+    # ==========================================================================
+    # EXPORT WATER SURFACES + VOLUMES (Tier 0)
+    # ==========================================================================
+
+    try:
+        water_outputs, water_meta = _export_water_assets(bpy, world_dir, draco_compression)
+        outputs.extend(water_outputs)
+        metadata.update(water_meta)
+    except Exception as e:
+        errors.append(f"Failed to export water assets: {e}")
 
     # ==========================================================================
     # COLLECT STATS

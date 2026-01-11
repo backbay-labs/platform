@@ -212,6 +212,18 @@ class ToolchainAdapter(ABC):
         if memory_context and memory_context.get("memory_available"):
             warnings = memory_context.get("warnings", [])
             patterns = memory_context.get("patterns", [])
+            membox = memory_context.get("membox", {}) if isinstance(memory_context, dict) else {}
+            recent_topics = (
+                membox.get("recent_topics", []) if isinstance(membox, dict) else []
+            )
+            membox_section_lines: list[str] = []
+            try:
+                from cyntra.memory.membox.retrieval import render_membox_context_section
+
+                if isinstance(membox, dict):
+                    membox_section_lines = render_membox_context_section(membox)
+            except Exception:
+                membox_section_lines = []
 
             if warnings or patterns:
                 parts.append("## Learned Context")
@@ -228,6 +240,27 @@ class ToolchainAdapter(ABC):
                 parts.append("### Successful Approaches")
                 for p in patterns[:5]:
                     parts.append(f"- {p}")
+                parts.append("")
+
+            if membox_section_lines:
+                parts.extend(membox_section_lines)
+            elif recent_topics:
+                parts.append("## Membox Context")
+                parts.append("*Topic-continuous memory (recent topics):*")
+                parts.append("")
+                for item in recent_topics[:5]:
+                    if isinstance(item, str):
+                        parts.append(f"- {item}")
+                        continue
+                    if not isinstance(item, dict):
+                        continue
+                    topic = str(item.get("topic") or "").strip()
+                    keywords = item.get("keywords") if isinstance(item.get("keywords"), list) else []
+                    kw = ", ".join([str(x) for x in keywords[:6] if x is not None])
+                    if topic and kw:
+                        parts.append(f"- {topic} (keywords: {kw})")
+                    elif topic:
+                        parts.append(f"- {topic}")
                 parts.append("")
 
         parts.extend(

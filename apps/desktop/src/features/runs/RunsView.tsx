@@ -1,249 +1,253 @@
+/**
+ * RunsView - Refactored run command deck
+ *
+ * Uses modular components and hooks for maintainability.
+ * Implements artifact caching for performance.
+ */
+import { useState, useCallback, useMemo, useEffect } from "react";
 import { Panel } from "@/components/layout/Panel";
 import { PanelHeader } from "@/components/layout/PanelHeader";
-import { Button } from "@/components/ui/Button";
-import type { ProjectInfo, RunInfo, ArtifactInfo } from "@/types";
+import { Button } from "@/components/ui";
+import { useProject } from "@/context/ProjectContext";
+import { startJob } from "@/services";
 
-interface RunsViewProps {
-  activeProject: ProjectInfo | null;
-  runs: RunInfo[];
-  activeRunId: string | null;
-  activeRun: RunInfo | null;
-  artifacts: ArtifactInfo[];
-  activeArtifactRelPath: string | null;
-  activeArtifact: ArtifactInfo | null;
-  activeArtifactUrl: string | null;
-  artifactText: string | null;
-  jobExitCodes: Record<string, number | null | undefined>;
-  jobOutputs: Record<string, string>;
-  serverInfo: { base_url: string } | null;
-  setNewRunCommand: (cmd: string) => void;
-  setNewRunLabel: (label: string) => void;
-  setIsNewRunOpen: (open: boolean) => void;
-  refreshRuns: (root: string) => void;
-  selectRun: (id: string) => void;
-  selectArtifact: (relPath: string) => void;
-}
+import {
+  RunSidebar,
+  RunHero,
+  ArtifactList,
+  ArtifactPreview,
+  RunOutput,
+  NewRunModal,
+} from "./components";
+
+import { useJobEvents, useArtifacts, useArtifactCache } from "./hooks";
 
 /**
- * Runs feature - manage Cyntra runs and artifacts
+ * RunsView - Main runs feature view
  */
-export function RunsView({
-  activeProject,
-  runs,
-  activeRunId,
-  activeRun,
-  artifacts,
-  activeArtifactRelPath,
-  activeArtifact,
-  activeArtifactUrl,
-  artifactText,
-  jobExitCodes,
-  jobOutputs,
-  serverInfo,
-  setNewRunCommand,
-  setNewRunLabel,
-  setIsNewRunOpen,
-  refreshRuns,
-  selectRun,
-  selectArtifact,
-}: RunsViewProps) {
-  return (
-    <Panel style={{ height: "100%" }}>
-      <PanelHeader
-        title="Runs"
-        actions={
-          <div className="row">
-            <Button
-              variant="primary"
-              onClick={() => {
-                setNewRunCommand("ls -la");
-                setNewRunLabel("");
-                setIsNewRunOpen(true);
-              }}
-              disabled={!activeProject}
-            >
-              New Run
-            </Button>
-            <Button
-              onClick={() => activeProject && refreshRuns(activeProject.root)}
-              disabled={!activeProject}
-            >
-              Refresh
-            </Button>
-          </div>
+export function RunsView() {
+  const { activeProject, runs, serverInfo, refreshRuns } = useProject();
+
+  // Run selection
+  const [activeRunId, setActiveRunId] = useState<string | null>(null);
+
+  // Job events (output, exit codes)
+  const { exitCodes, getOutput, initJob } = useJobEvents();
+
+  // Artifacts
+  const {
+    artifacts,
+    activeArtifact,
+    activeArtifactRelPath,
+    loadArtifacts,
+    selectArtifact,
+    clearArtifacts,
+  } = useArtifacts();
+
+  // Artifact content cache
+  const artifactCache = useArtifactCache();
+  const [artifactText, setArtifactText] = useState<string | null>(null);
+  const [isLoadingArtifact, setIsLoadingArtifact] = useState(false);
+
+  // New run modal
+  const [isNewRunOpen, setIsNewRunOpen] = useState(false);
+
+  // Error state
+  const [error, setError] = useState<string | null>(null);
+
+  // Derived state
+  const activeRun = useMemo(
+    () => runs.find((r) => r.id === activeRunId) ?? null,
+    [runs, activeRunId]
+  );
+
+  const activeArtifactUrl = useMemo(() => {
+    if (!activeArtifact || !serverInfo) return null;
+    return `${serverInfo.base_url}${activeArtifact.url}`;
+  }, [activeArtifact, serverInfo]);
+
+  const activeRunOutput = activeRunId ? getOutput(activeRunId) : "";
+
+  // Select run and load artifacts
+  const handleSelectRun = useCallback(
+    async (runId: string) => {
+      setActiveRunId(runId);
+      selectArtifact(null);
+      setArtifactText(null);
+
+      if (activeProject) {
+        try {
+          await loadArtifacts(activeProject.root, runId);
+        } catch (e) {
+          setError(e instanceof Error ? e.message : String(e));
         }
-      />
+      }
+    },
+    [activeProject, loadArtifacts, selectArtifact]
+  );
 
-      <div className="split">
-        {/* Run List */}
-        <div className="list">
-          {!activeProject && <div className="list-item muted">Select a project first.</div>}
-          {activeProject && runs.length === 0 && (
-            <div className="list-item muted">
-              No runs yet. Output is expected under <code>.cyntra/runs/</code>.
-            </div>
-          )}
-          {runs.map((r) => (
-            <div
-              key={r.id}
-              className={"list-item " + (r.id === activeRunId ? "active" : "")}
-              onClick={() => selectRun(r.id)}
-            >
-              <div style={{ fontWeight: 650 }}>{r.id}</div>
-              <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
-                {jobExitCodes[r.id] === undefined
-                  ? ""
-                  : jobExitCodes[r.id] === null
-                    ? "running"
-                    : `exit ${jobExitCodes[r.id]}`}
-              </div>
-              <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
-                {r.modifiedMs ? new Date(r.modifiedMs).toLocaleString() : ""}
-              </div>
-            </div>
-          ))}
-        </div>
+  // Select artifact and load content (with caching)
+  const handleSelectArtifact = useCallback(
+    async (relPath: string) => {
+      selectArtifact(relPath);
+      setArtifactText(null);
 
-        {/* Run Details */}
-        <div className="detail">
-          <div className="panel-header">
-            <div className="panel-title">Details</div>
-            <div className="muted">{activeRun ? activeRun.id : "—"}</div>
+      const artifact = artifacts.find((a) => a.relPath === relPath);
+      if (!artifact || !serverInfo) return;
+
+      // Only load text-based artifacts
+      if (artifact.kind !== "json" && artifact.kind !== "text" && artifact.kind !== "html") {
+        return;
+      }
+
+      const url = `${serverInfo.base_url}${artifact.url}`;
+      setIsLoadingArtifact(true);
+
+      try {
+        const content = await artifactCache.fetchArtifact(url, artifact.kind);
+        setArtifactText(content);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+      } finally {
+        setIsLoadingArtifact(false);
+      }
+    },
+    [artifacts, serverInfo, selectArtifact, artifactCache]
+  );
+
+  // Start new run
+  const handleNewRun = useCallback(
+    async (command: string, label: string) => {
+      if (!activeProject) {
+        throw new Error("No active project");
+      }
+
+      const job = await startJob({
+        projectRoot: activeProject.root,
+        command,
+        label: label || null,
+      });
+
+      // Initialize job tracking
+      initJob(job.runId);
+
+      // Refresh and select
+      await refreshRuns();
+      await handleSelectRun(job.runId);
+    },
+    [activeProject, initJob, refreshRuns, handleSelectRun]
+  );
+
+  // Clear artifacts when project changes
+  useEffect(() => {
+    clearArtifacts();
+    setActiveRunId(null);
+  }, [activeProject?.root, clearArtifacts]);
+
+  return (
+    <div className="runs-view">
+      <Panel className="runs-panel">
+        <PanelHeader
+          title="Runs"
+          subtitle={
+            activeProject
+              ? `Project: ${activeProject.root}`
+              : "Select a project to inspect runs."
+          }
+          actions={
+            <div className="row">
+              <Button
+                variant="primary"
+                onClick={() => setIsNewRunOpen(true)}
+                disabled={!activeProject}
+              >
+                New Run
+              </Button>
+              <Button onClick={() => refreshRuns()} disabled={!activeProject}>
+                Refresh
+              </Button>
+            </div>
+          }
+        />
+
+        {error && (
+          <div className="runs-alert" role="alert">
+            <div className="runs-alert-text">{error}</div>
+            <Button variant="ghost" size="small" onClick={() => setError(null)}>
+              Dismiss
+            </Button>
           </div>
+        )}
 
-          <div className="split" style={{ gridTemplateColumns: "360px 1fr" }}>
-            {/* Artifact List */}
-            <div className="list">
-              {activeRun && artifacts.length === 0 && (
-                <div className="list-item muted">No artifacts found.</div>
-              )}
-              {activeRun &&
-                artifacts.map((a) => (
-                  <div
-                    key={a.relPath}
-                    className={"list-item " + (a.relPath === activeArtifactRelPath ? "active" : "")}
-                    onClick={() => selectArtifact(a.relPath)}
-                  >
-                    <div style={{ fontWeight: 650 }}>{a.relPath}</div>
-                    <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
-                      {a.kind} · {a.sizeBytes.toLocaleString()} bytes
-                    </div>
-                  </div>
-                ))}
-            </div>
+        <NewRunModal
+          isOpen={isNewRunOpen}
+          onClose={() => setIsNewRunOpen(false)}
+          onSubmit={handleNewRun}
+        />
 
-            {/* Artifact Viewer */}
-            <div style={{ overflow: "auto" }}>
-              {!activeRun && (
-                <div style={{ padding: 14 }} className="muted">
-                  Select a run to view artifacts.
+        <div className="runs-body">
+          <RunSidebar
+            runs={runs}
+            activeRunId={activeRunId}
+            projectRoot={activeProject?.root ?? null}
+            exitCodes={exitCodes}
+            onSelectRun={handleSelectRun}
+          />
+
+          <section className="runs-main">
+            {!activeProject && (
+              <div className="runs-empty">
+                <div className="runs-empty-title">Select a project to continue</div>
+                <div className="runs-empty-text">
+                  Choose a repo root to unlock run history, artifacts, and live output.
                 </div>
-              )}
+              </div>
+            )}
 
-              {activeRun && (
-                <div style={{ padding: 14 }}>
-                  <div className="row" style={{ justifyContent: "space-between" }}>
-                    <div>
-                      <div style={{ fontWeight: 650 }}>{activeRun.id}</div>
-                      <div className="muted" style={{ marginTop: 4 }}>
-                        {activeRun.dir}
-                      </div>
-                    </div>
-                    <div className="row">
-                      {serverInfo && (
-                        <a
-                          className="btn"
-                          href={`${serverInfo.base_url}/artifacts/${activeRun.id}/terminal.log`}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          Open Log
-                        </a>
-                      )}
-                    </div>
-                  </div>
-
-                  {jobOutputs[activeRun.id] && (
-                    <>
-                      <div style={{ height: 12 }} />
-                      <div className="muted" style={{ marginBottom: 6 }}>
-                        Live output
-                      </div>
-                      <pre
-                        style={{
-                          whiteSpace: "pre-wrap",
-                          background: "rgba(0,0,0,0.28)",
-                          border: "1px solid rgba(255,255,255,0.08)",
-                          borderRadius: 12,
-                          padding: 12,
-                          margin: 0,
-                          maxHeight: 220,
-                          overflow: "auto",
-                        }}
-                      >
-                        {jobOutputs[activeRun.id]}
-                      </pre>
-                    </>
-                  )}
-
-                  {activeArtifact && (
-                    <>
-                      <div style={{ height: 16 }} />
-                      <div style={{ fontWeight: 650, marginBottom: 6 }}>
-                        {activeArtifact.relPath}
-                      </div>
-                      <div className="muted" style={{ marginBottom: 10 }}>
-                        {activeArtifact.kind}
-                      </div>
-
-                      {activeArtifact.kind === "image" && activeArtifactUrl && (
-                        <img
-                          src={activeArtifactUrl}
-                          style={{
-                            maxWidth: "100%",
-                            borderRadius: 12,
-                            border: "1px solid rgba(255,255,255,0.08)",
-                          }}
-                        />
-                      )}
-
-                      {(activeArtifact.kind === "json" ||
-                        activeArtifact.kind === "text" ||
-                        activeArtifact.kind === "html") && (
-                        <pre
-                          style={{
-                            whiteSpace: "pre-wrap",
-                            background: "rgba(0,0,0,0.28)",
-                            border: "1px solid rgba(255,255,255,0.08)",
-                            borderRadius: 12,
-                            padding: 12,
-                            margin: 0,
-                          }}
-                        >
-                          {artifactText ?? "Loading…"}
-                        </pre>
-                      )}
-
-                      {activeArtifactUrl && (
-                        <div style={{ height: 10 }}>
-                          <a
-                            className="btn"
-                            href={activeArtifactUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                          >
-                            Open Artifact
-                          </a>
-                        </div>
-                      )}
-                    </>
-                  )}
+            {activeProject && !activeRun && (
+              <div className="runs-empty">
+                <div className="runs-empty-title">Pick a run to inspect</div>
+                <div className="runs-empty-text">
+                  Select a run on the left to see artifacts, logs, and runtime output.
                 </div>
-              )}
-            </div>
-          </div>
+              </div>
+            )}
+
+            {activeProject && activeRun && (
+              <div className="runs-detail-stack">
+                <RunHero
+                  run={activeRun}
+                  artifactCount={artifacts.length}
+                  exitCode={exitCodes[activeRun.id]}
+                  serverInfo={serverInfo}
+                />
+
+                <div className="run-grid">
+                  <ArtifactList
+                    artifacts={artifacts}
+                    activeArtifactRelPath={activeArtifactRelPath}
+                    onSelectArtifact={handleSelectArtifact}
+                  />
+
+                  <div className="run-preview-stack">
+                    <ArtifactPreview
+                      artifact={activeArtifact}
+                      artifactUrl={activeArtifactUrl}
+                      artifactText={artifactText}
+                      isLoading={isLoadingArtifact}
+                    />
+
+                    <RunOutput output={activeRunOutput} />
+                  </div>
+                </div>
+              </div>
+            )}
+          </section>
         </div>
-      </div>
-    </Panel>
+      </Panel>
+    </div>
   );
 }
+
+// Re-export for backwards compatibility
+export { RunsView as RunsView2 };

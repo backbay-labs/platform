@@ -4,6 +4,7 @@ import tsparser from "@typescript-eslint/parser";
 import react from "eslint-plugin-react";
 import reactHooks from "eslint-plugin-react-hooks";
 import globals from "globals";
+import designTokens from "./eslint-plugins/design-tokens.js";
 
 export default [
   js.configs.recommended,
@@ -27,6 +28,7 @@ export default [
       "@typescript-eslint": tseslint,
       react: react,
       "react-hooks": reactHooks,
+      "design-tokens": designTokens,
     },
     rules: {
       ...tseslint.configs.recommended.rules,
@@ -130,6 +132,10 @@ export default [
           ],
         },
       ],
+      // Design token enforcement (warn by default, can be made strict)
+      "design-tokens/no-hardcoded-colors": "warn",
+      "design-tokens/no-hardcoded-spacing": "warn",
+      "design-tokens/no-hardcoded-typography": "warn",
     },
     settings: {
       react: {
@@ -148,8 +154,22 @@ export default [
   // Test files - relax rules
   {
     files: ["**/*.test.{ts,tsx}", "**/test/**/*.{ts,tsx}"],
+    languageOptions: {
+      globals: {
+        expect: "readonly",
+        describe: "readonly",
+        it: "readonly",
+        test: "readonly",
+        beforeEach: "readonly",
+        afterEach: "readonly",
+        beforeAll: "readonly",
+        afterAll: "readonly",
+        vi: "readonly",
+      },
+    },
     rules: {
       "@typescript-eslint/no-explicit-any": "off",
+      "no-undef": "off",
     },
   },
   // Utils that need control characters (ANSI parsing)

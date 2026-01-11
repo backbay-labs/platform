@@ -8,6 +8,7 @@ class_name Unit3DLayer
 @onready var viewport: SubViewport = $SubViewport
 @onready var camera: Camera3D = $SubViewport/Camera3D
 @onready var unit_manager: Unit3DManager = $SubViewport/Unit3DManager
+@onready var environment: WorldEnvironment = $SubViewport/WorldEnvironment
 
 # Camera settings for isometric-like view
 const CAMERA_DISTANCE := 50.0
@@ -18,6 +19,9 @@ const PICK_MASK := 1
 const CAMERA_SIZE_FACTOR := 0.5  # Orthographic size is half-height in world units.
 const DEBUG_ANCHOR_ENABLED := true
 const DEBUG_LOGS := true
+const KEY_COLOR := Color(1.0, 0.0, 1.0, 1.0)
+const KEY_THRESHOLD := 0.02
+const KEY_SHADER_PATH := "res://shaders/unit_layer_key.gdshader"
 
 # Map size tracking for camera positioning
 var _map_width: int = 0
@@ -34,20 +38,28 @@ func _ready() -> void:
 
 	# Setup camera
 	if camera:
+		camera.current = true  # Required for SubViewport with own_world_3d
 		camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 		_apply_camera_zoom()
 		camera.far = 200.0
 		camera.near = 0.1
 		camera.rotation_degrees = Vector3(CAMERA_ANGLE, 0, 0)
+
 	if viewport:
+		viewport.transparent_bg = false
+		viewport.render_target_clear_mode = SubViewport.CLEAR_MODE_ALWAYS
 		viewport.own_world_3d = true
-		if viewport.world_3d == null:
-			viewport.world_3d = World3D.new()
 		viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 
+	if environment and environment.environment:
+		environment.environment.background_mode = Environment.BG_COLOR
+		environment.environment.background_color = KEY_COLOR
+
+	_apply_chroma_key_material()
 	_ensure_debug_anchor()
-	if DEBUG_LOGS and camera and viewport:
-		print("[Unit3DLayer] viewport=%s camera_size=%.3f zoom=%.3f" % [str(viewport.size), camera.size, _zoom_level])
+
+	if DEBUG_LOGS:
+		print("[Unit3DLayer] Ready: viewport=%s camera_size=%.1f" % [viewport.size if viewport else "null", camera.size if camera else 0])
 
 
 func _force_fullscreen_size() -> void:
@@ -56,8 +68,6 @@ func _force_fullscreen_size() -> void:
 	# Use set_deferred to avoid anchor conflicts
 	set_deferred("position", Vector2.ZERO)
 	set_deferred("size", window_size)
-	if viewport:
-		viewport.size = window_size
 	_apply_camera_zoom()
 	_update_camera_position()
 
@@ -96,6 +106,22 @@ func _apply_camera_zoom() -> void:
 	camera.size = float(window_size.y) * world_units_per_pixel * CAMERA_SIZE_FACTOR
 
 
+func _apply_chroma_key_material() -> void:
+	"""Apply a chroma-key shader so the 3D layer can overlay 2D even in compatibility."""
+	if not ResourceLoader.exists(KEY_SHADER_PATH):
+		push_warning("[Unit3DLayer] Chroma key shader not found: %s" % KEY_SHADER_PATH)
+		return
+	var shader: Shader = load(KEY_SHADER_PATH)
+	if not shader:
+		push_warning("[Unit3DLayer] Failed to load chroma key shader")
+		return
+	var mat := ShaderMaterial.new()
+	mat.shader = shader
+	mat.set_shader_parameter("key_color", KEY_COLOR)
+	mat.set_shader_parameter("threshold", KEY_THRESHOLD)
+	material = mat
+
+
 func _ensure_debug_anchor() -> void:
 	if not DEBUG_ANCHOR_ENABLED or not unit_manager:
 		if _debug_anchor:
@@ -113,7 +139,7 @@ func _ensure_debug_anchor() -> void:
 	anchor.mesh = mesh
 
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(1, 0, 1, 0.95)
+	mat.albedo_color = Color(0, 1, 0, 1.0)  # Green (not magenta, to avoid chroma key)
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	anchor.set_surface_override_material(0, mat)
 	anchor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

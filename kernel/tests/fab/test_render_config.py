@@ -8,6 +8,7 @@ from cyntra.fab.config import (
     ExposureBracketConfig,
     LightingConfig,
     RenderConfig,
+    TemporalRenderConfig,
     load_gate_config,
 )
 from cyntra.fab.render import load_lighting_preset
@@ -63,6 +64,7 @@ class TestRenderConfig:
         config = RenderConfig()
         assert isinstance(config.lighting, LightingConfig)
         assert isinstance(config.exposure_bracket, ExposureBracketConfig)
+        assert isinstance(config.temporal, TemporalRenderConfig)
         assert config.exposure == 0.0
 
     def test_with_lighting_config(self):
@@ -73,6 +75,19 @@ class TestRenderConfig:
         )
         assert config.lighting.preset == "material_preview"
         assert config.exposure == 0.5
+
+
+class TestTemporalRenderConfig:
+    """Tests for TemporalRenderConfig defaults."""
+
+    def test_default_values(self):
+        config = TemporalRenderConfig()
+        assert config.enabled is False
+        assert config.mode == "turntable"
+        assert config.fps == 24
+        assert config.frame_start == 1
+        assert config.frame_end == 120
+        assert config.depth is True
 
 
 class TestLoadLightingPreset:

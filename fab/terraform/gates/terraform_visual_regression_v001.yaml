@@ -1,0 +1,98 @@
+gate_config_id: terraform_visual_regression_v001
+category: terraform
+schema_version: "1.0"
+version: "1.0.0"
+
+description: |
+  Visual regression gate for terraform worlds.
+  Renders terrain from fixed camera positions and compares
+  against baseline images using perceptual metrics.
+
+render:
+  engine: godot
+  resolution: [1920, 1080]
+
+  cameras:
+    - id: ortho_top
+      type: orthographic
+      position: [512, 500, 512]
+      look_at: [512, 0, 512]
+      size: 1024
+    - id: persp_overview
+      type: perspective
+      position: [0, 200, 0]
+      look_at: [512, 0, 512]
+      fov: 60
+    - id: persp_ground
+      type: perspective
+      position: [100, 2, 100]
+      look_at: [200, 0, 200]
+      fov: 75
+
+critics:
+  visual_regression:
+    enabled: true
+    baseline_dir: baselines/
+    comparison_metric: ssim
+    threshold: 0.98
+    per_camera_threshold: 0.95
+    generate_diff_images: true
+
+  render_quality:
+    enabled: true
+    min_brightness: 0.1
+    max_brightness: 0.9
+    detect_black_frames: true
+    detect_magenta: true
+
+decision:
+  weights:
+    visual_regression: 0.8
+    render_quality: 0.2
+
+  overall_pass_min: 0.90
+
+  subscore_floors:
+    visual_regression: 0.85
+    render_quality: 0.70
+
+hard_fail_codes:
+  - RENDER_FAILED
+  - BLACK_FRAME
+  - MAGENTA_DETECTED
+  - BASELINE_MISSING
+  - SSIM_CATASTROPHIC
+
+repair_playbook:
+  BASELINE_MISSING:
+    priority: 2
+    instructions: |
+      No baseline images exist for comparison.
+
+      Generate baselines:
+      1. Run build with current configuration
+      2. Review rendered images manually
+      3. Copy approved images to baselines/ directory
+      4. Re-run gate validation
+
+  SSIM_CATASTROPHIC:
+    priority: 1
+    instructions: |
+      SSIM score below 0.5 indicates major visual change.
+
+      Investigate:
+      1. Check for terrain generation errors
+      2. Verify heightmap and splatmap outputs
+      3. Ensure materials are loading correctly
+      4. Review lighting configuration
+
+  RENDER_FAILED:
+    priority: 1
+    instructions: |
+      Godot render failed to complete.
+
+      Check:
+      1. Godot 4.2+ is installed and in PATH
+      2. Terrain3D plugin is configured
+      3. Scene file exists and is valid
+      4. Check Godot error logs

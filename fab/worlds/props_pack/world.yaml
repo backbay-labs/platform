@@ -1,9 +1,25 @@
 # Props Pack - 3D Game Props
 # Generated using Hunyuan3D via ComfyUI
 
+schema_version: "1.0"
+world_id: props_pack
+world_config_id: props_pack_v001
+world_type: props
+
+generator:
+  name: "Props Pack"
+  description: "Collection of 3D game props for indie game development"
+  author: "glia-fab"
+
+build:
+  template_blend: null
+  determinism:
+    seed: 42
+    pythonhashseed: 42
+
 name: Props Pack
 description: Collection of 3D game props for indie game development
-version: "1.0"
+version: "1.0.0"
 
 # Mesh definitions for 3D generation
 meshes:
@@ -98,3 +114,16 @@ settings:
   image_gen_model: sdxl
   guidance_scale: 5.5
   steps: 50
+
+stages:
+  - id: render_temporal
+    type: blender
+    script: ../_shared/blender/stages/render_temporal.py
+    optional: true
+    outputs:
+      - render/temporal/frames/*.png
+      - render/temporal/depth/*.exr
+      - render/temporal/normal/*.exr
+      - render/temporal/metadata/*.json
+      - render/temporal/metadata/*.jsonl
+      - render/temporal/video.mp4

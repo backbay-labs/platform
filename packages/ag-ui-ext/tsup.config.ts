@@ -1,7 +1,7 @@
 import { defineConfig } from "tsup";
 
 export default defineConfig({
-  entry: ["src/index.ts", "src/ag-ui/index.ts", "src/styles.css"],
+  entry: ["src/index.ts", "src/styles.css"],
   format: ["esm"],
   dts: true,
   sourcemap: true,
@@ -12,13 +12,16 @@ export default defineConfig({
     "three",
     "@react-three/fiber",
     "@react-three/drei",
+    "@react-three/postprocessing",
     "framer-motion",
+    "motion",
     "lucide-react",
     "next-themes",
     "@radix-ui/react-slot",
     "class-variance-authority",
     "clsx",
     "tailwind-merge",
+    "zod",
   ],
   esbuildOptions(options) {
     options.banner = {

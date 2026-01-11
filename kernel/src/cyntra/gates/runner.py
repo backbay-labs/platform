@@ -61,6 +61,8 @@ class GateRunner:
     ) -> None:
         self.logs_dir = logs_dir
         self.cwd = cwd or Path.cwd()
+        if self.logs_dir is not None:
+            self.logs_dir.mkdir(parents=True, exist_ok=True)
         self.gates_config = gates_config or {
             "test": "pytest",
             "typecheck": "mypy .",

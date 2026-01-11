@@ -28,6 +28,15 @@ playtest:
   max_retries: 3
   exploration_mode: guided       # Reset if stuck (helps with maze)
 
+  # Policy provider (optional)
+  # policy_provider: nitrogen
+  # policy_bridge_module: cyntra.fab.gamevla_bridge
+  # policy_bridge_args: ["--nitrogen-host", "localhost", "--nitrogen-port", "5555"]
+  # policy_upstream_host: localhost
+  # policy_upstream_port: 5555
+  # policy_upstream_required: true
+  # policy_upstream_failure_code: PLAY_POLICY_UNAVAILABLE
+
 godot:
   test_scene: res://scenes/playtest.tscn
   headless: true

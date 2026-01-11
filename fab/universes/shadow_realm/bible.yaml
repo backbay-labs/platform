@@ -1,0 +1,191 @@
+# Shadow Realm Universe Bible
+# Example universe for testing the video generation pipeline
+
+name: Shadow Realm
+version: "1.0.0"
+description: |
+  A dark fantasy universe where ancient magic battles encroaching shadow.
+  The last bastions of light stand against the eternal night.
+
+style:
+  aesthetic: "dark fantasy, gothic architecture, volumetric fog, dramatic lighting, painterly"
+  color_palette:
+    - "#1a1a2e"  # Deep shadow blue
+    - "#16213e"  # Midnight blue
+    - "#0f3460"  # Dark sapphire
+    - "#e94560"  # Crimson accent
+    - "#ffd700"  # Golden light
+    - "#c9c9c9"  # Silver mist
+  lighting: "chiaroscuro, god rays through clouds, flickering torchlight, moonlit atmosphere"
+  references:
+    - "Dark Souls"
+    - "Elden Ring"
+    - "Berserk manga"
+    - "Castlevania Symphony of the Night"
+  negative_prompts:
+    - "bright colors"
+    - "cartoon style"
+    - "modern elements"
+    - "happy atmosphere"
+    - "plastic textures"
+
+characters:
+  - id: kira_shadowbane
+    name: Kira Shadowbane
+    role: protagonist
+    physical:
+      height: "tall, imposing"
+      build: "athletic, battle-hardened"
+      hair: "silver-white, long, flowing"
+      eyes: "pale blue, glowing faintly"
+      skin: "pale, with faint luminescent markings"
+      distinguishing_features: "scar across left eye, runic tattoos on arms"
+      clothing: "dark leather armor with silver trim, long hooded cloak"
+      accessories:
+        - "ancient longsword with rune inscriptions"
+        - "silver pendant shaped like a crescent moon"
+    personality: "stoic, determined, haunted by past failures, protective of the innocent"
+    backstory: |
+      Once a knight of the Dawn Order, Kira witnessed the fall of her kingdom
+      to the Shadow. Now she hunts the creatures of darkness, seeking revenge
+      and redemption.
+    arc: "From vengeance-driven lone wolf to leader who learns to trust again"
+    voice: "low, gravelly, measured, occasional sardonic humor"
+    trigger_word: "kira_shadowbane"
+    reference_images: []
+
+  - id: malachai_the_forsaken
+    name: Malachai the Forsaken
+    role: antagonist
+    physical:
+      height: "very tall, unnaturally thin"
+      build: "gaunt, skeletal"
+      hair: "black, wispy, floating as if underwater"
+      eyes: "empty voids with pinpoints of red light"
+      skin: "ashen grey, cracked like dried earth"
+      distinguishing_features: "crown of shadow thorns, fingers elongated into claws"
+      clothing: "tattered robes that seem to absorb light"
+      accessories:
+        - "staff made of corrupted bone"
+        - "chains that writhe with trapped souls"
+    personality: "ancient evil, patient, speaks in riddles, sees mortals as playthings"
+    backstory: |
+      Once a powerful sorcerer who sought immortality through forbidden arts.
+      Now a vessel for the Shadow itself, neither alive nor dead.
+    arc: "Reveal of tragic past that led to corruption, possibility of redemption through sacrifice"
+    voice: "echoing, layered, like multiple voices speaking in harmony"
+    trigger_word: "malachai_forsaken"
+    reference_images: []
+
+  - id: finn_brightforge
+    name: Finn Brightforge
+    role: supporting
+    physical:
+      height: "short, stocky"
+      build: "broad-shouldered, muscular"
+      hair: "red, braided with golden beads"
+      eyes: "warm amber"
+      skin: "tanned, weathered"
+      distinguishing_features: "bushy beard with small forge-fire ornaments, soot-stained hands"
+      clothing: "heavy leather apron over practical clothing, reinforced boots"
+      accessories:
+        - "enchanted hammer that glows when near shadow creatures"
+        - "belt of magical tools"
+    personality: "jovial, loyal, optimistic despite circumstances, master craftsman"
+    backstory: |
+      The last of the Brightforge lineage, keepers of the sacred forge that
+      creates weapons capable of harming shadow creatures.
+    arc: "Learns that true magic comes from the heart, not just the hammer"
+    voice: "deep, booming, hearty laugh, thick accent"
+    trigger_word: "finn_brightforge"
+    reference_images: []
+
+locations:
+  - id: twilight_citadel
+    name: The Twilight Citadel
+    description: "Ancient fortress perched on a mountain peak, half-consumed by shadow, half-still glowing with ancient protective wards"
+    visual_notes: "massive gothic spires, crumbling walls, ethereal blue light from ward stones, shadow tendrils creeping up from below"
+    mood: "eerie, desperate hope, last stand"
+    time_of_day: "perpetual twilight"
+    weather: "light snow, occasional ethereal aurora"
+    reference_images: []
+
+  - id: shadow_wastes
+    name: The Shadow Wastes
+    description: "Blighted lands where the Shadow has fully consumed all life, endless grey plains under a sunless sky"
+    visual_notes: "dead twisted trees, floating debris, pools of darkness, distant ruined cities"
+    mood: "oppressive, hopeless, vast emptiness"
+    time_of_day: "eternal night"
+    weather: "ash falling like snow, no wind"
+    reference_images: []
+
+  - id: sanctuary_grove
+    name: Sanctuary Grove
+    description: "Hidden forest valley where ancient magic still holds the Shadow at bay, a refuge for survivors"
+    visual_notes: "bioluminescent plants, crystal-clear streams, massive ancient trees with glowing runes, protective barrier shimmering overhead"
+    mood: "peaceful, mystical, fragile hope"
+    time_of_day: "golden hour perpetually"
+    weather: "warm mist, fireflies"
+    reference_images: []
+
+  - id: brightforge_sanctum
+    name: Brightforge Sanctum
+    description: "Underground forge complex where magical weapons are crafted, heated by eternal flame"
+    visual_notes: "massive anvils, flowing lava channels, walls covered in runic inscriptions, weapon racks, glowing molten metal"
+    mood: "industrious, warm, defiant"
+    time_of_day: "lit by forge fire"
+    weather: "heat shimmer, sparks"
+    reference_images: []
+
+lore:
+  history: |
+    A thousand years ago, the world knew only light. Then the Sundering came -
+    a catastrophic magical event that tore open the barrier between realms,
+    allowing the Shadow to seep into the world. Within a century, half the
+    known lands had fallen to eternal night.
+
+    The remaining kingdoms united under the Dawn Compact, pooling their
+    magical knowledge to create wards and weapons against the darkness.
+    But the Shadow is patient, and the wards are failing.
+
+  factions:
+    - name: The Dawn Order
+      description: "Knights and mages dedicated to fighting the Shadow"
+      status: "Decimated but still fighting"
+
+    - name: The Shadow Court
+      description: "Corrupted nobles who serve Malachai for power"
+      status: "Growing in influence"
+
+    - name: The Brightforge Guild
+      description: "Master craftsmen who create anti-shadow weapons"
+      status: "Few remain, knowledge nearly lost"
+
+    - name: The Sanctuary Keepers
+      description: "Druids who maintain the last safe havens"
+      status: "Stretched thin protecting multiple groves"
+
+  magic_system: |
+    Magic in this world comes from Light and Shadow, opposing forces.
+    Light magic requires sacrifice and hope, Shadow magic feeds on despair.
+    Wards are physical manifestations of collective hope and prayer.
+    The Brightforge weapons are infused with captured starlight.
+
+  technology_level: "Medieval fantasy with magical enhancements"
+
+  rules:
+    - "Shadow creatures cannot cross running water blessed by moonlight"
+    - "Brightforge weapons glow blue when shadow creatures are near"
+    - "Prolonged exposure to Shadow corrupts all living things"
+    - "The last light of a dying star can banish even the strongest shadow"
+    - "Memories of happiness weaken shadow's hold"
+
+audio:
+  music_style: "Dark orchestral, ethereal choir, medieval instruments"
+  signature_instruments:
+    - "low cello drones"
+    - "ethereal female vocals"
+    - "war drums"
+    - "haunting flute"
+  tempo: "Slow, building tension, explosive crescendos in battle"
+  vocal_style: "Whispered narration, choral swells, occasional Celtic influence"

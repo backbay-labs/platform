@@ -72,4 +72,4 @@ examples:
 
 implementation:
   type: python
-  path: memory-block-writer.py
+  path: memory_block_writer.py

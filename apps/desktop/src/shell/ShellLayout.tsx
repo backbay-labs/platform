@@ -1,5 +1,8 @@
 /**
  * ShellLayout - Main application layout with 2-tier sidebar
+ *
+ * Supports both legacy PrimaryRail (14 icons) and new ModeRail (3 modes)
+ * controlled by feature flag for gradual rollout.
  */
 import React, { Suspense, useCallback, useMemo, useEffect, useState } from "react";
 import { Outlet, useLocation, useNavigate, useParams } from "react-router-dom";
@@ -10,14 +13,22 @@ import { useSessions, useActiveApp, useSessionActions } from "./sessions";
 import { sessionStore } from "./sessions/sessionStore";
 import { useShellShortcuts } from "./keyboard";
 import type { AppId } from "./plugins/types";
-import { CommandPalette } from "@/components/shared";
-import { CommandBar, PcbAmbientLayer, StatusBar } from "@/components/layout";
-import { getServerInfo as getServerInfoService } from "@/services";
-import type { ServerInfo } from "@/types";
+import { CommandPalette, ToastContainer } from "@/components/shared";
+import { CommandBar, PcbAmbientLayer, StatusBar, RippleLayer } from "@/components/layout";
+import { SyncSettingsModal } from "@/components/modals";
+import { useServerInfo, useProjectSelector } from "@/context/ProjectContext";
+import { useKernel } from "@/context/KernelContext";
+import { DockProvider, DockSystem } from "./dock";
+import { ThemeProvider } from "@/theme";
+import { useCyntraSync } from "@/hooks";
+import { ModeRail, ContextDrawer, useModeState, isNewModeRailEnabled, getModes } from "./modes";
 
 export function ShellLayout() {
   const navigate = useNavigate();
   const location = useLocation();
+
+  // Feature flag for new mode rail
+  const useNewModeRail = useMemo(() => isNewModeRailEnabled(), []);
 
   const plugins = useMemo(() => getPlugins(), []);
   const routeAppId = useMemo(() => {
@@ -73,6 +84,15 @@ export function ShellLayout() {
     [navigate, setActiveApp]
   );
 
+  // Mode state for new 3-mode navigation
+  const { currentMode, switchMode } = useModeState({
+    activeAppId,
+    onSelectApp: handleSelectApp,
+  });
+
+  // Settings panel state (for new mode rail)
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+
   const handleSelectSession = useCallback(
     (sessionId: string) => {
       setActiveSession(sessionId);
@@ -121,22 +141,30 @@ export function ShellLayout() {
   }, [plugins, activeAppId, handleSelectApp]);
 
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
+  const [isSyncSettingsOpen, setIsSyncSettingsOpen] = useState(false);
   const allSessions = useSessions();
-  const [serverInfo, setServerInfo] = useState<ServerInfo | null>(null);
+  const serverInfo = useServerInfo();
+  const activeProjectRoot = useProjectSelector((ctx) => ctx.activeProjectRoot);
+  const { snapshot: kernelSnapshot, kernelState } = useKernel();
 
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const info = await getServerInfoService();
-        if (!cancelled) setServerInfo(info);
-      } catch {
-        if (!cancelled) setServerInfo(null);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
+  // Cloud sync
+  const cyntraSync = useCyntraSync({ autoSync: true });
+
+  const handleSyncClick = useCallback(async () => {
+    if (cyntraSync.hasConflicts) {
+      // TODO: Open conflict resolution modal
+      setIsSyncSettingsOpen(true);
+      return;
+    }
+    if (cyntraSync.hasPendingChanges) {
+      await cyntraSync.push();
+    } else {
+      await cyntraSync.sync();
+    }
+  }, [cyntraSync]);
+
+  const handleSyncSettingsClick = useCallback(() => {
+    setIsSyncSettingsOpen(true);
   }, []);
 
   const commandPaletteItems = useMemo(() => {
@@ -155,6 +183,53 @@ export function ShellLayout() {
       title: "New session",
       action: handleNewSession,
     });
+
+    // Sync commands
+    if (cyntraSync.isLinked) {
+      items.push({
+        id: "sync-now",
+        type: "command",
+        title: "Sync now",
+        icon: "\u2601",
+        action: () => cyntraSync.sync(),
+      });
+      items.push({
+        id: "sync-push",
+        type: "command",
+        title: "Push changes",
+        icon: "\u2191",
+        action: () => cyntraSync.push(),
+      });
+      items.push({
+        id: "sync-pull",
+        type: "command",
+        title: "Pull changes",
+        icon: "\u2193",
+        action: () => cyntraSync.pull(),
+      });
+    }
+    items.push({
+      id: "sync-settings",
+      type: "command",
+      title: cyntraSync.isLinked ? "Sync settings" : "Connect to cloud",
+      icon: "\u2699",
+      action: () => setIsSyncSettingsOpen(true),
+    });
+
+    // Mode switching commands (when new mode rail enabled)
+    if (useNewModeRail) {
+      const modes = getModes();
+      for (const mode of modes) {
+        items.push({
+          id: `mode-${mode.id}`,
+          type: "navigation",
+          title: `Switch to ${mode.name}`,
+          icon: mode.sigil,
+          isSigil: true,
+          action: () => switchMode(mode.id),
+        });
+      }
+    }
 
     for (const plugin of plugins) {
       items.push({
@@ -181,7 +256,7 @@ export function ShellLayout() {
     }
 
     return items;
-  }, [allSessions, handleNewSession, handleSelectApp, navigate, plugins]);
+  }, [allSessions, handleNewSession, handleSelectApp, navigate, plugins, cyntraSync, useNewModeRail, switchMode]);
 
   useShellShortcuts({
     onNewSession: handleNewSession,
@@ -189,46 +264,100 @@ export function ShellLayout() {
     onSelectSessionByIndex: handleSelectSessionByIndex,
     onNextApp: handleNextApp,
     onPrevApp: handlePrevApp,
+    // Quick number key navigation to dashboard views (1=kernel, 2=terminals, 3=runs, 4=projects)
+    onSelectApp: handleSelectApp,
+    // Mode switching shortcuts (when new mode rail enabled)
+    onSwitchMode: useNewModeRail ? switchMode : undefined,
   });
 
   return (
-    <>
-      <PcbAmbientLayer performance="medium" />
+    <ThemeProvider>
+      <DockProvider>
+        <PcbAmbientLayer performance="medium" />
+        <RippleLayer />
 
-      <div className="shell-app-layout">
-        <CommandBar
-          kernelState="idle"
-          kernelSnapshot={null}
-          onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
+        <div className="shell-app-layout">
+          <CommandBar
+            kernelSnapshot={kernelSnapshot}
+            serverInfo={serverInfo}
+            kernelState={kernelState}
+            onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
+            onSyncClick={handleSyncClick}
+            onSyncSettingsClick={handleSyncSettingsClick}
+          />
+
+          {useNewModeRail ? (
+            <>
+              <ModeRail
+                activeMode={currentMode}
+                onSelectMode={switchMode}
+                onSettingsClick={() => setIsSettingsOpen(!isSettingsOpen)}
+                settingsOpen={isSettingsOpen}
+              />
+              <ContextDrawer
+                mode={currentMode}
+                activeAppId={activeAppId}
+                onSelectApp={handleSelectApp}
+                sessions={sessions}
+                selectedSessionId={activeSessionId}
+                onSelectSession={handleSelectSession}
+                onNewSession={handleNewSession}
+                onTogglePin={handleTogglePin}
+              />
+            </>
+          ) : (
+            <>
+              <PrimaryRail plugins={plugins} activeAppId={activeAppId} onSelectApp={handleSelectApp} />
+              <SessionDrawer
+                appId={activeAppId}
+                appName={activePlugin?.name}
+                sessions={sessions}
+                selectedSessionId={activeSessionId}
+                onSelectSession={handleSelectSession}
+                onNewSession={handleNewSession}
+                onTogglePin={handleTogglePin}
+              />
+            </>
+          )}
+
+          <main className="shell-main-viewport">
+            <div className="shell-content">
+              <Suspense fallback={<div className="shell-loading">Loading...</div>}>
+                <Outlet />
+              </Suspense>
+            </div>
+          </main>
+          <StatusBar
+            serverInfo={serverInfo}
+            kernelSnapshot={kernelSnapshot}
+            kernelState={kernelState}
+          />
+        </div>
+
+        {/* Dock system - floating capsules and session rail */}
+        <DockSystem />
+
+        <CommandPalette
+          isOpen={isCommandPaletteOpen}
+          onClose={() => setIsCommandPaletteOpen(false)}
+          items={commandPaletteItems}
+          placeholder="Search apps, sessions..."
         />
 
-        <PrimaryRail plugins={plugins} activeAppId={activeAppId} onSelectApp={handleSelectApp} />
-        <SessionDrawer
-          appId={activeAppId}
-          appName={activePlugin?.name}
-          sessions={sessions}
-          selectedSessionId={activeSessionId}
-          onSelectSession={handleSelectSession}
-          onNewSession={handleNewSession}
-          onTogglePin={handleTogglePin}
+        {/* Toast notifications */}
+        <ToastContainer />
+
+        {/* Sync settings modal */}
+        <SyncSettingsModal
+          isOpen={isSyncSettingsOpen}
+          projectRoot={activeProjectRoot}
+          onClose={() => setIsSyncSettingsOpen(false)}
+          onSettingsSaved={() => {
+            // Refresh sync state after settings change
+            cyntraSync.sync();
+          }}
         />
-
-        <main className="shell-main-viewport">
-          <div className="shell-content">
-            <Suspense fallback={<div className="shell-loading">Loading...</div>}>
-              <Outlet />
-            </Suspense>
-          </div>
-        </main>
-        <StatusBar serverInfo={serverInfo} kernelSnapshot={null} />
-      </div>
-
-      <CommandPalette
-        isOpen={isCommandPaletteOpen}
-        onClose={() => setIsCommandPaletteOpen(false)}
-        items={commandPaletteItems}
-        placeholder="Search apps, sessions..."
-      />
-    </>
+      </DockProvider>
+    </ThemeProvider>
   );
 }

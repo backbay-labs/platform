@@ -1085,6 +1085,17 @@ def run_godot_harness(
     else:
         shutil.copy2(asset_path, level_dest)
 
+    # Optional Tier-0 water artifact: collision volumes for in-water detection.
+    water_volumes_src = asset_path.parent / "water_volumes.json"
+    if water_volumes_src.exists():
+        try:
+            water_dest = level_dest.parent / "water_volumes.json"
+            water_dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(water_volumes_src, water_dest)
+            artifacts["water_volumes_json"] = str(water_dest)
+        except Exception as exc:
+            logger.warning("Failed to copy water_volumes.json into Godot project", error=str(exc))
+
     artifacts["project_dir"] = str(project_dir)
 
     import_log = output_dir / "godot_import.log"

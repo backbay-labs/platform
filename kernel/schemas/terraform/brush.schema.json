@@ -1,0 +1,336 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cyntra.dev/schemas/terraform/brush.schema.json",
+  "title": "Terraform BrushPack Configuration",
+  "description": "Configuration schema for terrain brush packs used in the Cyntra terraform pipeline",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "brush_id",
+    "brush_type",
+    "version",
+    "display_name",
+    "stamp",
+    "defaults"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0",
+      "description": "Schema version for brush configuration"
+    },
+    "brush_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*_v[0-9]+$",
+      "description": "Unique brush identifier with version suffix (e.g., cliffs_v1)"
+    },
+    "brush_type": {
+      "type": "string",
+      "enum": ["height", "mask", "spline", "scatter", "compound"],
+      "description": "Type of brush operation"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "description": "Semantic version of the brush pack"
+    },
+    "display_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "Human-readable brush name"
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 512,
+      "description": "Detailed description of the brush"
+    },
+    "author": {
+      "type": "string",
+      "description": "Author or team name"
+    },
+    "license": {
+      "type": "string",
+      "enum": ["CC0-1.0", "CC-BY-4.0", "MIT", "Apache-2.0", "proprietary"],
+      "description": "License for the brush assets"
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_-]*$"
+      },
+      "description": "Searchable tags for the brush"
+    },
+    "stamp": {
+      "type": "object",
+      "required": ["file", "size_m"],
+      "properties": {
+        "file": {
+          "type": "string",
+          "pattern": "^[^/].*\\.(tif|tiff|exr|png|r16|r32f)$",
+          "description": "Height stamp file (relative to brush directory)"
+        },
+        "mask": {
+          "type": "string",
+          "pattern": "^[^/].*\\.png$",
+          "description": "Optional alpha mask for blending"
+        },
+        "size_m": {
+          "type": "array",
+          "items": {"type": "number", "minimum": 1.0, "maximum": 1024.0},
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "Native stamp size in meters [width, height]"
+        },
+        "height_range_m": {
+          "type": "array",
+          "items": {"type": "number"},
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "Height displacement range [min, max] in meters"
+        },
+        "bit_depth": {
+          "type": "integer",
+          "enum": [8, 16, 32],
+          "default": 16,
+          "description": "Bit depth of the stamp file"
+        },
+        "signed": {
+          "type": "boolean",
+          "default": false,
+          "description": "Whether stamp values can be negative"
+        }
+      }
+    },
+    "variants": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["file"],
+        "properties": {
+          "file": {"type": "string"},
+          "weight": {"type": "number", "minimum": 0, "maximum": 1, "default": 1}
+        }
+      },
+      "description": "Alternative stamp variants for randomization"
+    },
+    "defaults": {
+      "type": "object",
+      "properties": {
+        "radius_m": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 1024.0,
+          "description": "Default brush radius in meters"
+        },
+        "strength": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 2.0,
+          "default": 1.0,
+          "description": "Strength multiplier"
+        },
+        "falloff": {
+          "type": "string",
+          "enum": ["smoothstep", "linear", "gaussian", "ridge", "constant"],
+          "default": "smoothstep",
+          "description": "Falloff curve type"
+        },
+        "falloff_curve": {
+          "type": "array",
+          "items": {"type": "number", "minimum": 0, "maximum": 1},
+          "minItems": 4,
+          "maxItems": 256,
+          "description": "Custom falloff curve as LUT (overrides falloff enum)"
+        },
+        "blend_mode": {
+          "type": "string",
+          "enum": ["add", "subtract", "max", "min", "blend", "multiply"],
+          "default": "add",
+          "description": "How to combine with existing terrain"
+        },
+        "rotation_deg": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 360,
+          "default": 0,
+          "description": "Default rotation in degrees"
+        },
+        "rotation_random": {
+          "type": "boolean",
+          "default": false,
+          "description": "Randomize rotation per stroke"
+        },
+        "flip_x": {
+          "type": "boolean",
+          "default": false
+        },
+        "flip_y": {
+          "type": "boolean",
+          "default": false
+        },
+        "jitter_m": {
+          "type": "number",
+          "minimum": 0,
+          "default": 0,
+          "description": "Position jitter in meters"
+        }
+      }
+    },
+    "biome_rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["layer"],
+        "properties": {
+          "layer": {
+            "type": "string",
+            "description": "Target layer ID (rock, soil, grass, etc.)"
+          },
+          "slope_min_deg": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 90,
+            "default": 0
+          },
+          "slope_max_deg": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 90,
+            "default": 90
+          },
+          "height_min_m": {
+            "type": "number"
+          },
+          "height_max_m": {
+            "type": "number"
+          },
+          "weight": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "default": 1
+          },
+          "noise_scale": {
+            "type": "number",
+            "minimum": 0,
+            "default": 0
+          },
+          "noise_strength": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "default": 0.1
+          }
+        }
+      },
+      "description": "Rules for automatic layer/biome assignment"
+    },
+    "scatter_rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["prefab", "density_per_m2"],
+        "properties": {
+          "prefab": {
+            "type": "string",
+            "description": "Path to prefab GLB or scene"
+          },
+          "density_per_m2": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10
+          },
+          "slope_max_deg": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 90,
+            "default": 45
+          },
+          "height_min_m": {
+            "type": "number"
+          },
+          "height_max_m": {
+            "type": "number"
+          },
+          "min_spacing_m": {
+            "type": "number",
+            "minimum": 0,
+            "default": 1
+          },
+          "scale_range": {
+            "type": "array",
+            "items": {"type": "number", "minimum": 0.1},
+            "minItems": 2,
+            "maxItems": 2,
+            "default": [0.9, 1.1]
+          },
+          "rotation_randomize": {
+            "type": "boolean",
+            "default": true
+          },
+          "align_to_normal": {
+            "type": "boolean",
+            "default": false
+          },
+          "layer_mask": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "Only scatter on these layers"
+          }
+        }
+      },
+      "description": "Object scattering rules"
+    },
+    "spline": {
+      "type": "object",
+      "properties": {
+        "width_m": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 100,
+          "description": "Default spline width in meters"
+        },
+        "width_falloff": {
+          "type": "string",
+          "enum": ["smoothstep", "linear", "constant"],
+          "default": "smoothstep"
+        },
+        "cut_enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Whether to cut terrain below spline"
+        },
+        "cut_depth_m": {
+          "type": "number",
+          "minimum": 0,
+          "default": 0.5
+        },
+        "fill_enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Whether to fill terrain above spline"
+        },
+        "fill_height_m": {
+          "type": "number",
+          "minimum": 0,
+          "default": 0.3
+        },
+        "bank_angle_deg": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 45,
+          "default": 15
+        },
+        "smoothing_iterations": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10,
+          "default": 2
+        }
+      },
+      "description": "Configuration for spline-type brushes"
+    }
+  }
+}

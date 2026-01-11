@@ -35,7 +35,7 @@ Prepare memory context for injection into new workcell prompts.
 ## Usage
 
 ```bash
-python scripts/context-injector.py [arguments]
+python scripts/context_injector.py [arguments]
 ```
 
 ---

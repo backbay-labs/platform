@@ -50,7 +50,8 @@ def execute(
 
     # Load kernel config
     try:
-        config = KernelConfig.load(repo_root)
+        config_path = repo_root / ".cyntra" / "config.yaml"
+        config = KernelConfig.load(config_path)
     except Exception as e:
         return {
             "success": False,
@@ -158,7 +159,14 @@ def execute(
             }
 
         try:
-            manager.cleanup(workcell_id)
+            workcell_path = config.workcells_dir / workcell_id
+            if not workcell_path.exists():
+                return {
+                    "success": False,
+                    "error": f"Workcell not found: {workcell_id}",
+                    "workcell_id": workcell_id,
+                }
+            manager.cleanup(workcell_path)
             return {
                 "success": True,
                 "workcell_id": workcell_id,
@@ -179,7 +187,7 @@ def execute(
 
             for wc_path in workcells:
                 try:
-                    manager.cleanup(wc_path.name)
+                    manager.cleanup(wc_path)
                     cleaned.append(wc_path.name)
                 except Exception:
                     pass

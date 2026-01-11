@@ -6,6 +6,8 @@ interface StatusBarProps {
   serverInfo?: ServerInfo | null;
   /** Kernel snapshot for stats */
   kernelSnapshot?: KernelSnapshot | null;
+  /** Kernel state */
+  kernelState?: "idle" | "running" | "processing" | "error";
   /** Current generation number */
   generation?: number | null;
   /** Current fitness score */
@@ -20,20 +22,35 @@ interface StatusBarProps {
 export function StatusBar({
   serverInfo,
   kernelSnapshot,
+  kernelState = "idle",
   generation,
   fitness,
   metrics,
 }: StatusBarProps) {
   const isConnected = serverInfo !== null;
   const workcellCount = kernelSnapshot?.workcells?.length ?? 0;
+  const activeWorkcells =
+    kernelSnapshot?.workcells?.filter(
+      (w) => w.proofStatus && !["passed", "failed"].includes(w.proofStatus)
+    )?.length ?? 0;
   const issueCount = kernelSnapshot?.issues?.length ?? 0;
+  const readyIssueCount =
+    kernelSnapshot?.issues?.filter((issue) => issue.ready)?.length ?? 0;
 
   return (
     <footer className="status-bar">
       {/* Connection status */}
       <div className="status-bar-item">
         <span className={`status-bar-dot ${isConnected ? "" : "disconnected"}`} />
-        <span>{isConnected ? "Connected" : "Disconnected"}</span>
+        <span>{isConnected ? "Server online" : "Server offline"}</span>
+      </div>
+
+      <span className="status-bar-separator" />
+
+      {/* Kernel state */}
+      <div className="status-bar-item">
+        <span className={`status-bar-dot status-${kernelState}`} />
+        <span>Kernel {kernelState}</span>
       </div>
 
       <span className="status-bar-separator" />
@@ -42,7 +59,9 @@ export function StatusBar({
       {workcellCount > 0 && (
         <>
           <div className="status-bar-item">
-            <span>{workcellCount} workcells</span>
+            <span>
+              Workcells {activeWorkcells}/{workcellCount}
+            </span>
           </div>
           <span className="status-bar-separator" />
         </>
@@ -52,7 +71,9 @@ export function StatusBar({
       {issueCount > 0 && (
         <>
           <div className="status-bar-item">
-            <span>{issueCount} issues</span>
+            <span>
+              Issues {readyIssueCount}/{issueCount} ready
+            </span>
           </div>
           <span className="status-bar-separator" />
         </>

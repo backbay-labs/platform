@@ -11,3 +11,6 @@ export * from "./kernelService";
 export * from "./gameplayService";
 export * from "./viewportService";
 export * from "./membraneService";
+export * from "./syncService";
+export * from "./syncSettingsService";
+export * from "./walletAuth";

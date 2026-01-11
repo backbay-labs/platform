@@ -668,7 +668,7 @@ export function ImmersaView({ serverInfo, activeProject }: ImmersaViewProps) {
                     display: "flex",
                     alignItems: "center",
                     gap: 4,
-                    padding: "4px 8px",
+                    padding: "var(--space-1) var(--space-2)",
                     borderRadius: 6,
                     background: "var(--background-secondary)",
                   }}

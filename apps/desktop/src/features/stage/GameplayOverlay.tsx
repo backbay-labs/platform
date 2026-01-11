@@ -249,7 +249,7 @@ function ObjectivesSection({
                 <span className="gameplay-item-name">{obj.description}</span>
                 <span
                   className="gameplay-item-type"
-                  style={{ background: getTypeColor(obj.type), color: "#000" }}
+                  style={{ background: getTypeColor(obj.type), color: "var(--void)" }}
                 >
                   {obj.type}
                 </span>

@@ -1,0 +1,33 @@
+schema_version: "1.0"
+brush_id: canyon_wall_v1
+version: "1.0.0"
+display_name: "Canyon Wall"
+description: "Creates sheer canyon walls with layered sediment patterns"
+brush_type: erosive
+tags:
+  - canyon
+  - cliff
+  - dramatic
+  - natural
+
+stamp:
+  file: stamps/canyon_wall_512.r16
+  size_m: [20.0, 150.0]
+  height_range_m: [-60.0, 0.0]
+  blend_mode: min
+  blend_strength: 1.0
+  rotation_enabled: true
+  rotation_snap_deg: 0
+
+mask:
+  file: null
+  invert: false
+
+biome_rules:
+  slope_preference: [60.0, 90.0]
+  height_preference: [0.0, 300.0]
+  avoid_water: false
+  min_spacing_m: 25.0
+
+scatter_rules:
+  enabled: false

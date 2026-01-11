@@ -210,9 +210,11 @@ class WorldConfig:
 
         return resolved
 
-    def get_template_blend_path(self) -> Path:
-        """Get absolute path to template blend file."""
+    def get_template_blend_path(self) -> Path | None:
+        """Get absolute path to template blend file, or None if not configured."""
         template_rel = self.build.get("template_blend", "blender/template.blend")
+        if not template_rel:
+            return None
         return (self.world_dir / template_rel).resolve()
 
     def get_stage_script_path(self, stage: dict[str, Any]) -> Path:

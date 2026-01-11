@@ -1,0 +1,137 @@
+{
+  "timestamp": "2026-01-11T17:24:51.747Z",
+  "limits": {
+    "js": 6291456,
+    "css": 819200,
+    "total": 7340032
+  },
+  "sizes": {
+    "js": 5247279,
+    "css": 450870,
+    "other": 0,
+    "total": 5698149
+  },
+  "passed": {
+    "js": true,
+    "css": true,
+    "total": true
+  },
+  "allPassed": true,
+  "files": [
+    {
+      "name": "WorkflowsView-Cf4C-NHa.js",
+      "size": 2827252,
+      "type": "js"
+    },
+    {
+      "name": "index-C3YaJh5N.js",
+      "size": 1526800,
+      "type": "js"
+    },
+    {
+      "name": "index-pCeE5VSa.css",
+      "size": 448478,
+      "type": "css"
+    },
+    {
+      "name": "TerminalsView2-DVfWb0fq.js",
+      "size": 287585,
+      "type": "js"
+    },
+    {
+      "name": "GalleryView2-XB3Yq9o_.js",
+      "size": 186867,
+      "type": "js"
+    },
+    {
+      "name": "Environment-DtG3VR31.js",
+      "size": 127421,
+      "type": "js"
+    },
+    {
+      "name": "KernelView2-AIBCv3mX.js",
+      "size": 70953,
+      "type": "js"
+    },
+    {
+      "name": "HomeWorldBuilderView-B3wb3uWX.js",
+      "size": 57458,
+      "type": "js"
+    },
+    {
+      "name": "EvolutionView-BPk38VkU.js",
+      "size": 46705,
+      "type": "js"
+    },
+    {
+      "name": "GameplayView-D6JpwRpi.js",
+      "size": 30574,
+      "type": "js"
+    },
+    {
+      "name": "StageView-BFn_ghwz.js",
+      "size": 22930,
+      "type": "js"
+    },
+    {
+      "name": "ImmersaView-DNkkXr5O.js",
+      "size": 13154,
+      "type": "js"
+    },
+    {
+      "name": "MemoryVaultView2-6Xnl6CBF.js",
+      "size": 8702,
+      "type": "js"
+    },
+    {
+      "name": "RunsView2-B-HdIfdw.js",
+      "size": 8673,
+      "type": "js"
+    },
+    {
+      "name": "ProjectsView2-B7UEJO9t.js",
+      "size": 8127,
+      "type": "js"
+    },
+    {
+      "name": "SearchView2-DnoYBK-E.js",
+      "size": 7344,
+      "type": "js"
+    },
+    {
+      "name": "runtimeService-CwcDK501.js",
+      "size": 6472,
+      "type": "js"
+    },
+    {
+      "name": "react-three-fiber.esm-DCh4-KLS.js",
+      "size": 4938,
+      "type": "js"
+    },
+    {
+      "name": "UniverseSessionView-D63z1qYs.js",
+      "size": 2397,
+      "type": "js"
+    },
+    {
+      "name": "TerminalsView2-Vgv5f8wO.css",
+      "size": 2392,
+      "type": "css"
+    },
+    {
+      "name": "Badge-DSlpfBrF.js",
+      "size": 1463,
+      "type": "js"
+    },
+    {
+      "name": "AddProjectModal-CL2afrLO.js",
+      "size": 840,
+      "type": "js"
+    },
+    {
+      "name": "ViewerView-BQFjIoKt.js",
+      "size": 624,
+      "type": "js"
+    }
+  ]
+}

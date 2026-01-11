@@ -278,6 +278,20 @@ class PatternDistiller:
         }
 
 
+def execute(
+    run_summaries: list[dict],
+    pattern_types: list[str] | None = None,
+    min_frequency: int = 2,
+    similarity_threshold: float = 0.85,
+) -> dict:
+    """Skill entrypoint (maps YAML inputs to PatternDistiller.distill)."""
+    distiller = PatternDistiller(
+        min_frequency=min_frequency,
+        similarity_threshold=similarity_threshold,
+    )
+    return distiller.distill(run_summaries, pattern_types=pattern_types)
+
+
 if __name__ == "__main__":
     import sys
 

@@ -269,6 +269,20 @@ class HistoryIngester:
         }
 
 
+def execute(
+    since_timestamp: str | None = None,
+    include_only: Literal["all", "failures", "successes"] = "all",
+    max_runs: int = 20,
+) -> dict:
+    """Skill entrypoint (maps YAML inputs to HistoryIngester.ingest)."""
+    ingester = HistoryIngester()
+    return ingester.ingest(
+        since_timestamp=since_timestamp,
+        include_only=include_only,
+        max_runs=max_runs,
+    )
+
+
 # CLI entry point
 if __name__ == "__main__":
     import sys

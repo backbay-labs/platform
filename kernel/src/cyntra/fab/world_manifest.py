@@ -39,6 +39,7 @@ class WorldManifest:
             "parameters": params,
             "stages": [],
             "final_outputs": [],
+            "temporal_outputs": [],
         }
 
     def _generate_run_id(self, world_id: str, seed: int) -> str:
@@ -190,6 +191,10 @@ class WorldManifest:
                     }
                 )
 
+        if stage_id == "render_temporal" and stage_entry["outputs"]:
+            self._annotate_temporal_outputs(stage_entry["outputs"], metadata)
+            self.data["temporal_outputs"] = list(stage_entry["outputs"])
+
         self.save()
 
     def add_final_outputs(self, output_patterns: list[str]):
@@ -240,6 +245,30 @@ class WorldManifest:
             for chunk in iter(lambda: f.read(8192), b""):
                 sha256.update(chunk)
         return sha256.hexdigest()
+
+    def _annotate_temporal_outputs(
+        self, outputs: list[dict[str, Any]], metadata: dict[str, Any]
+    ) -> None:
+        dataset = metadata.get("dataset_package", {}) if isinstance(metadata, dict) else {}
+        zip_name = None
+        manifest_name = None
+        if isinstance(dataset, dict):
+            zip_path = dataset.get("zip_path")
+            manifest_path = dataset.get("manifest_path")
+            if isinstance(zip_path, str) and zip_path:
+                zip_name = Path(zip_path).name
+            if isinstance(manifest_path, str) and manifest_path:
+                manifest_name = Path(manifest_path).name
+
+        for entry in outputs:
+            path = entry.get("path")
+            if not isinstance(path, str):
+                continue
+            name = Path(path).name
+            if (zip_name and name == zip_name) or name == "temporal_dataset.zip":
+                entry["role"] = "temporal_dataset_zip"
+            elif (manifest_name and name == manifest_name) or name == "temporal_dataset_manifest.json":
+                entry["role"] = "temporal_dataset_manifest"
 
     def save(self):
         """Save manifest to disk."""

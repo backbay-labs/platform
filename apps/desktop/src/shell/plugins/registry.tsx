@@ -1,11 +1,20 @@
 /**
- * Plugin Registry - Hardcoded built-in plugins
+ * Plugin Registry - Built-in plugins with context integration
+ *
+ * Migration Status:
+ * - [x] All views migrated to shell plugins with context integration
+ *
+ * All views now use their respective contexts for state management.
  */
 import React from "react";
 import type { AppPlugin, AppId } from "./types";
 import { GameplayProvider } from "@/context/GameplayContext";
+import { useActiveProject, useServerInfo } from "@/context/ProjectContext";
 
-// Lazy load feature views
+// =============================================================================
+// Lazy loaded feature views
+// =============================================================================
+
 const HomeWorldBuilderView = React.lazy(() =>
   import("@/features/home/HomeWorldBuilderView").then((m) => ({ default: m.HomeWorldBuilderView }))
 );
@@ -24,8 +33,42 @@ const EvolutionView = React.lazy(() =>
 const GameplayView = React.lazy(() =>
   import("@/features/gameplay/GameplayView").then((m) => ({ default: m.GameplayView }))
 );
+const WorkflowsView = React.lazy(() =>
+  import("@/features/workflows/WorkflowsView").then((m) => ({ default: m.WorkflowsView }))
+);
+const ViewerView = React.lazy(() =>
+  import("@/features/viewer/ViewerView").then((m) => ({ default: m.ViewerView }))
+);
+const ImmersaView = React.lazy(() =>
+  import("@/features/immersa/ImmersaView").then((m) => ({ default: m.ImmersaView }))
+);
+const ProjectsView2 = React.lazy(() =>
+  import("@/features/projects/ProjectsView2").then((m) => ({ default: m.ProjectsView2 }))
+);
+const TerminalsView2 = React.lazy(() =>
+  import("@/features/terminals/TerminalsView2").then((m) => ({ default: m.TerminalsView2 }))
+);
+const RunsView = React.lazy(() =>
+  import("@/features/runs/RunsView").then((m) => ({ default: m.RunsView }))
+);
+const MemoryVaultView2 = React.lazy(() =>
+  import("@/features/memory/MemoryVaultView2").then((m) => ({ default: m.MemoryVaultView2 }))
+);
+const SearchView2 = React.lazy(() =>
+  import("@/features/search/SearchView2").then((m) => ({ default: m.SearchView2 }))
+);
+const KernelView2 = React.lazy(() =>
+  import("@/features/kernel/KernelView2").then((m) => ({ default: m.KernelView2 }))
+);
+const PlaytestDashboard = React.lazy(() =>
+  import("@/features/playtest/PlaytestDashboard").then((m) => ({ default: m.PlaytestDashboard }))
+);
 
-// Wrapper to provide GameplayContext
+// =============================================================================
+// Context-aware wrapper components
+// =============================================================================
+
+// Gameplay with its own context
 function GameplayViewWithProvider() {
   return (
     <GameplayProvider>
@@ -33,16 +76,53 @@ function GameplayViewWithProvider() {
     </GameplayProvider>
   );
 }
-// KernelView requires too many props from parent - use placeholder for now
-// TODO: Refactor KernelView to use context or internal state
-const KernelViewPlaceholder = () => (
-  <div className="shell-placeholder">
-    <div className="shell-placeholder-title">Kernel Monitor</div>
-    <div className="shell-placeholder-text">
-      Use the legacy navigation to access the full Kernel view
-    </div>
-  </div>
-);
+
+// Stage with active project from context
+function StageViewWithContext() {
+  const activeProject = useActiveProject();
+  return <StageView activeProject={activeProject} />;
+}
+
+// Evolution with active project from context
+function EvolutionViewWithContext() {
+  const activeProject = useActiveProject();
+  return <EvolutionView activeProject={activeProject} />;
+}
+
+// Workflows with active project from context
+function WorkflowsViewWithContext() {
+  const activeProject = useActiveProject();
+  return <WorkflowsView activeProject={activeProject} />;
+}
+
+// Viewer with server info and active project from context
+function ViewerViewWithContext() {
+  const serverInfo = useServerInfo();
+  const activeProject = useActiveProject();
+  return <ViewerView serverInfo={serverInfo} activeProject={activeProject} />;
+}
+
+// Immersa with server info and active project from context
+function ImmersaViewWithContext() {
+  const serverInfo = useServerInfo();
+  const activeProject = useActiveProject();
+  return <ImmersaView serverInfo={serverInfo} activeProject={activeProject} />;
+}
+
+// =============================================================================
+// Plugin Definitions
+// =============================================================================
+
+const projectsPlugin: AppPlugin = {
+  id: "projects",
+  name: "Projects",
+  sigil: "cog",
+  order: 5,
+  routes: [
+    { path: "", element: <ProjectsView2 />, index: true },
+    { path: ":sessionId", element: <ProjectsView2 /> },
+  ],
+};
 
 const universePlugin: AppPlugin = {
   id: "universe",
@@ -61,8 +141,8 @@ const stagePlugin: AppPlugin = {
   sigil: "stage",
   order: 20,
   routes: [
-    { path: "", element: <StageView activeProject={null} />, index: true },
-    { path: ":sessionId", element: <StageView activeProject={null} /> },
+    { path: "", element: <StageViewWithContext />, index: true },
+    { path: ":sessionId", element: <StageViewWithContext /> },
   ],
 };
 
@@ -83,8 +163,8 @@ const evolutionPlugin: AppPlugin = {
   sigil: "helix",
   order: 40,
   routes: [
-    { path: "", element: <EvolutionView activeProject={null} />, index: true },
-    { path: ":sessionId", element: <EvolutionView activeProject={null} /> },
+    { path: "", element: <EvolutionViewWithContext />, index: true },
+    { path: ":sessionId", element: <EvolutionViewWithContext /> },
   ],
 };
 
@@ -99,24 +179,125 @@ const gameplayPlugin: AppPlugin = {
   ],
 };
 
+const memoryPlugin: AppPlugin = {
+  id: "memory",
+  name: "Memory",
+  sigil: "neuron",
+  order: 60,
+  routes: [
+    { path: "", element: <MemoryVaultView2 />, index: true },
+    { path: ":sessionId", element: <MemoryVaultView2 /> },
+  ],
+};
+
+const searchPlugin: AppPlugin = {
+  id: "search",
+  name: "Search",
+  sigil: "search",
+  order: 65,
+  routes: [
+    { path: "", element: <SearchView2 />, index: true },
+    { path: ":sessionId", element: <SearchView2 /> },
+  ],
+};
+
+const workflowsPlugin: AppPlugin = {
+  id: "workflows",
+  name: "Workflows",
+  sigil: "flow",
+  order: 70,
+  routes: [
+    { path: "", element: <WorkflowsViewWithContext />, index: true },
+    { path: ":sessionId", element: <WorkflowsViewWithContext /> },
+  ],
+};
+
+const viewerPlugin: AppPlugin = {
+  id: "viewer",
+  name: "Viewer",
+  sigil: "viewport",
+  order: 75,
+  routes: [
+    { path: "", element: <ViewerViewWithContext />, index: true },
+    { path: ":sessionId", element: <ViewerViewWithContext /> },
+  ],
+};
+
+const immersaPlugin: AppPlugin = {
+  id: "immersa",
+  name: "Immersa",
+  sigil: "viewport",
+  order: 76,
+  routes: [
+    { path: "", element: <ImmersaViewWithContext />, index: true },
+    { path: ":sessionId", element: <ImmersaViewWithContext /> },
+  ],
+};
+
+const runsPlugin: AppPlugin = {
+  id: "runs",
+  name: "Runs",
+  sigil: "flow",
+  order: 80,
+  routes: [
+    { path: "", element: <RunsView />, index: true },
+    { path: ":sessionId", element: <RunsView /> },
+  ],
+};
+
+const terminalsPlugin: AppPlugin = {
+  id: "terminals",
+  name: "Terminals",
+  sigil: "prompt",
+  order: 85,
+  routes: [
+    { path: "", element: <TerminalsView2 />, index: true },
+    { path: ":sessionId", element: <TerminalsView2 /> },
+  ],
+};
+
 const kernelPlugin: AppPlugin = {
   id: "kernel",
   name: "Kernel",
   sigil: "hexcore",
   order: 90,
   routes: [
-    { path: "", element: <KernelViewPlaceholder />, index: true },
-    { path: ":sessionId", element: <KernelViewPlaceholder /> },
+    { path: "", element: <KernelView2 />, index: true },
+    { path: ":sessionId", element: <KernelView2 /> },
   ],
 };
 
+const playtestPlugin: AppPlugin = {
+  id: "playtest",
+  name: "Playtest",
+  sigil: "gameplay",
+  order: 95,
+  routes: [
+    { path: "", element: <PlaytestDashboard />, index: true },
+    { path: ":sessionId", element: <PlaytestDashboard /> },
+  ],
+};
+
+// =============================================================================
+// Registry
+// =============================================================================
+
 const plugins: AppPlugin[] = [
+  projectsPlugin,
   universePlugin,
   stagePlugin,
   galleryPlugin,
   evolutionPlugin,
   gameplayPlugin,
+  memoryPlugin,
+  searchPlugin,
+  workflowsPlugin,
+  viewerPlugin,
+  immersaPlugin,
+  runsPlugin,
+  terminalsPlugin,
   kernelPlugin,
+  playtestPlugin,
 ];
 
 export function getPlugins(): AppPlugin[] {

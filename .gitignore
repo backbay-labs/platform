@@ -154,3 +154,5 @@ tmp/
 apps/immersa/
 train/URM/
 crates/target/
+
+*storybook.log

@@ -1,0 +1,55 @@
+[project]
+name = "segrada-agents"
+version = "0.1.0"
+description = "Agent system for Segrada Medica using DSPy + LangGraph"
+requires-python = ">=3.13"
+dependencies = [
+    "dspy-ai>=3.0.4",
+    "langgraph>=1.0.4",
+    "openai-agents>=0.6.1",
+    "pydantic>=2.0",
+    "segrada-commons",
+]
+
+[tool.uv.sources]
+segrada-commons = { workspace = true }
+
+[project.optional-dependencies]
+dev = ["ruff", "mypy", "pytest", "pytest-cov", "pytest-asyncio", "magentic-ui"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.uv]
+index-url = "https://pypi.org/simple"
+
+[tool.ruff]
+line-length = 120
+target-version = "py313"
+
+[tool.ruff.lint]
+# Keep correctness/bugbear/import hygiene while relaxing stylistic extras.
+select = ["E", "F", "B", "I", "UP"]
+ignore = ["E203"]
+
+[tool.ruff.lint.per-file-ignores]
+"__init__.py" = ["F401"]
+"**/prompts.py" = ["E501"]  # Long lines ok in prompt strings
+
+[tool.mypy]
+python_version = "3.13"
+# Relaxed for MVP - LangGraph and Pydantic have complex type interactions
+strict = false
+ignore_missing_imports = true
+warn_unused_ignores = false
+implicit_reexport = true
+check_untyped_defs = true
+disallow_untyped_defs = false
+# Disable errors from LangGraph/Pydantic type compatibility
+disable_error_code = ["type-var", "arg-type"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["test"]

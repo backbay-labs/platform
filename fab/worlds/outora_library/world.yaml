@@ -111,7 +111,11 @@ stages:
     type: blender
     script: blender/stages/export.py
     requires: [lighting]
-    outputs: ["world/outora_library.glb", "world/sections/*.glb"]
+    outputs:
+      - "world/outora_library.glb"
+      - "world/sections/*.glb"
+      - "world/water_surfaces.glb"
+      - "world/water_volumes.json"
     settings:
       draco_compression: true
 
@@ -121,6 +125,18 @@ stages:
     requires: [lighting]
     outputs: ["render/beauty/*.png", "render/clay/*.png"]
 
+  - id: render_temporal
+    type: blender
+    script: ../_shared/blender/stages/render_temporal.py
+    requires: [export]
+    optional: true
+    outputs:
+      - render/temporal/frames/*.png
+      - render/temporal/depth/*.exr
+      - render/temporal/normal/*.exr
+      - render/temporal/metadata/*.json
+      - render/temporal/metadata/*.jsonl
+      - render/temporal/video.mp4
   - id: validate
     type: gate
     requires: [export]

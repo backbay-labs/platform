@@ -323,6 +323,14 @@ class VaultRegistry:
         for file_path in sorted(dir_path.rglob("*")):
             if file_path.is_file():
                 rel_path = file_path.relative_to(dir_path)
+                if rel_path.name in {".DS_Store", "Thumbs.db"}:
+                    continue
+                if "__pycache__" in rel_path.parts:
+                    continue
+                if any(part in {".cyntra", ".beads"} for part in rel_path.parts):
+                    continue
+                if rel_path.suffix in {".pyc", ".pyo"}:
+                    continue
                 hasher.update(str(rel_path).encode())
                 hasher.update(file_path.read_bytes())
         return hasher.hexdigest()

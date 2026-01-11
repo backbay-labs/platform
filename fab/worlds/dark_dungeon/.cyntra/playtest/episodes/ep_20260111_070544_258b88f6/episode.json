@@ -1,0 +1,100 @@
+{
+  "build_hash": "",
+  "camera": {
+    "far_clip": 4000.0,
+    "fov_degrees": 75.0,
+    "intrinsics": {
+      "cx": 112.0,
+      "cy": 112.0,
+      "fx": 145.961241758215,
+      "fy": 145.961241758215,
+      "height": 224.0,
+      "width": 224.0
+    },
+    "near_clip": 0.0500000007450581,
+    "resolution": [
+      224.0,
+      224.0
+    ]
+  },
+  "created_at": "2026-01-11T07:05:44",
+  "depth": {
+    "directory": "depth/",
+    "enabled": false,
+    "encoding": "24bit_rgb",
+    "far_clip": 4000.0,
+    "format": "png",
+    "near_clip": 0.0500000007450581
+  },
+  "episode_id": "4a820450-81c5-5503-5e65-e68152cd2018",
+  "frames": {
+    "count": 0,
+    "directory": "frames/",
+    "format": "png",
+    "resolution": [
+      224.0,
+      224.0
+    ]
+  },
+  "goal": {
+    "description": "Explore the environment freely",
+    "timeout_seconds": 15.0,
+    "type": "free_exploration"
+  },
+  "godot_version": "4.5.1-stable (official)",
+  "metrics": {
+    "coverage_estimate": 0.0,
+    "coverage_percentage": 0.0,
+    "distance_traveled": 0.0,
+    "frames_processed": 0,
+    "interaction_attempts": 0,
+    "jump_attempts": 0,
+    "movement_distance": 0.0,
+    "objects_interacted": 0,
+    "physics": {
+      "active_body_count": 0,
+      "active_body_count_max": 0,
+      "contact_count": 0,
+      "contact_count_max": 0,
+      "explosion_count": 0,
+      "impulse_sum": 0.0,
+      "max_angular_velocity_rps": 0.0,
+      "max_linear_velocity_mps": 0.0,
+      "max_penetration_m": 0.0,
+      "sample_count": 29,
+      "sleep_ratio": 0.0
+    },
+    "positions_visited": 0,
+    "stuck_episodes": 0,
+    "stuck_ratio": 0.0,
+    "stuck_total_seconds": 0.0,
+    "total_playtime_seconds": 12.0000000000003,
+    "unique_positions_visited": 0,
+    "water": {
+      "buoyancy_unstable_count": 0,
+      "player_in_water": false,
+      "player_in_water_any": false,
+      "submerged_body_count": 0,
+      "water_enter_count": 0,
+      "water_exit_count": 0
+    }
+  },
+  "outcome": {
+    "duration_ms": 14883.0630779266,
+    "final_timestep": 0,
+    "status": "success",
+    "success_rate": 0.4
+  },
+  "poses": {
+    "file": "poses.jsonl",
+    "format": "jsonl",
+    "schema": "cyntra.schema.pointworld_trajectory_frame.v1"
+  },
+  "schema_version": "1.0.0",
+  "seed": 42.0,
+  "vla_server": {
+    "host": "localhost",
+    "port": 8765.0
+  },
+  "world_hash": "ca9b3e451c0668db"
+}

@@ -24,7 +24,9 @@ from cyntra.hooks.types import (
 logger = structlog.get_logger()
 
 # Path to skills (relative to repo root)
-SKILLS_PATH = Path(__file__).parents[4] / "skills" / "development"
+REPO_ROOT = Path(__file__).parents[4]
+SKILLS_ROOT = REPO_ROOT / "skills"
+_SKILL_RUNNER = None
 
 
 def get_git_diff(workcell_path: Path) -> str:
@@ -43,44 +45,62 @@ def get_git_diff(workcell_path: Path) -> str:
         return ""
 
 
+def _get_skill_runner():
+    global _SKILL_RUNNER
+    if _SKILL_RUNNER is None:
+        from cyntra.skills.registry import SkillRegistry
+        from cyntra.skills.runner import SkillRunner
+
+        registry = SkillRegistry(skills_root=SKILLS_ROOT)
+        registry.load(strict=True)
+        _SKILL_RUNNER = SkillRunner(registry=registry)
+
+    return _SKILL_RUNNER
+
+
 def invoke_analyze_diff(
     diff: str,
     context: dict[str, Any] | None = None,
     review_depth: str = "standard",
+    *,
+    recorder: Any | None = None,
+    workcell_id: str | None = None,
+    issue_id: str | None = None,
 ) -> dict[str, Any]:
     """
     Invoke the analyze-diff skill.
 
     Falls back to inline analysis if skill not available.
     """
-    try:
-        # Try importing the skill
-        import sys
-
-        if str(SKILLS_PATH) not in sys.path:
-            sys.path.insert(0, str(SKILLS_PATH))
-
-        # Dynamic import to avoid circular deps
-        import importlib.util
-
-        spec = importlib.util.spec_from_file_location(
-            "analyze_diff", SKILLS_PATH / "analyze-diff.py"
-        )
-        if spec and spec.loader:
-            module = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(module)
-            return module.execute(diff, context, review_depth)
-    except Exception as e:
-        logger.warning("skill_import_failed", skill="analyze-diff", error=str(e))
-
     # Fallback: basic analysis
-    return {
+    fallback = {
         "success": True,
         "summary": "Review completed (basic mode)",
         "issues": [],
         "approval": "approve",
         "coverage_gaps": [],
     }
+
+    try:
+        runner = _get_skill_runner()
+        run = runner.run(
+            "development:analyze-diff",
+            inputs={
+                "diff": diff,
+                "context": context,
+                "review_depth": review_depth,
+            },
+            recorder=recorder,
+            workcell_id=workcell_id,
+            issue_id=issue_id,
+            raise_on_error=False,
+        )
+        if run.success and isinstance(run.output, dict):
+            return run.output
+    except Exception as e:
+        logger.warning("skill_run_failed", skill="development:analyze-diff", error=str(e))
+
+    return fallback
 
 
 def code_reviewer_handler(context: HookContext) -> HookResult:
@@ -122,10 +142,16 @@ def code_reviewer_handler(context: HookContext) -> HookResult:
     }
 
     # Invoke analyze-diff skill
+    from cyntra.skills.trace import TraceRecorder
+
+    trace_recorder = TraceRecorder(workcell_path / "logs" / "psn")
     review_result = invoke_analyze_diff(
         diff=diff,
         context=review_context,
         review_depth="standard",
+        recorder=trace_recorder,
+        workcell_id=context.workcell_id,
+        issue_id=context.issue_id,
     )
 
     # Build recommendations from issues

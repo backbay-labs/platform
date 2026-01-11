@@ -97,12 +97,14 @@ func spawn_unit(unit_id: int, type_id: int, owner_id: int, hex_pos: Vector2i) ->
 
 	# Load the appropriate model
 	var type_name := get_unit_type_name(type_id)
+	print("[Unit3DManager] Spawning unit %d type='%s' at hex %s" % [unit_id, type_name, hex_pos])
 	var loaded := unit.load_model(type_name)
 	if not loaded:
 		push_warning("Failed to load model for unit type: %s" % type_name)
 
 	# Position in world space
 	unit.position = hex_to_world(hex_pos)
+	print("[Unit3DManager]   -> world pos: %s" % unit.position)
 
 	# Apply owner color
 	var color: Color = _owner_colors.get(owner_id, Color.WHITE)

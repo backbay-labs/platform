@@ -91,7 +91,7 @@ export function GenerationCard({
         `}
         style={{
           background: borderGradient,
-          padding: "2px",
+          padding: "var(--space-1)",
           filter: isSelected ? "brightness(1.2)" : undefined,
           boxShadow: isSelected ? `0 0 20px ${getFitnessColor(fitnessScore)}` : undefined,
         }}

@@ -4,6 +4,7 @@
  * Manages NitroGen-based gameplay testing lifecycle with FSM and timeout handling.
  */
 
+import type React from "react";
 import { useCallback, useEffect, useRef } from "react";
 import { startPlayabilityTest, killJob } from "@/services/runService";
 import type { WorldBuildState } from "@/types";

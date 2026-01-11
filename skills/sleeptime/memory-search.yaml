@@ -40,4 +40,4 @@ outputs:
 
 implementation:
   type: python
-  path: memory-search.py
+  path: memory_search.py

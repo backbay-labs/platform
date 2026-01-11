@@ -1,9 +1,10 @@
 """Tests for the Verifier."""
 
+import json
 from pathlib import Path
 
 from cyntra.adapters.base import PatchProof
-from cyntra.kernel.config import GatesConfig, KernelConfig
+from cyntra.kernel.config import GatesConfig, KernelConfig, PostExecutionHooksConfig
 from cyntra.kernel.verifier import Verifier
 
 
@@ -41,3 +42,227 @@ def test_verifier_never_passes_failed_execution(tmp_path: Path) -> None:
     assert "status:failed" in (proof.verification.get("blocking_failures") or [])
 
     assert (workcell_path / "proof.json").exists()
+
+
+def test_verifier_runs_psn_skill_tests_for_psn_skill_edits(tmp_path: Path) -> None:
+    config = KernelConfig(
+        repo_root=tmp_path,
+        max_concurrent_workcells=1,
+        toolchain_priority=["codex"],
+        post_execution_hooks=PostExecutionHooksConfig(enabled=False),
+        gates=GatesConfig(
+            test_command='python -c "import sys; sys.exit(0)"',
+            typecheck_command='python -c "import sys; sys.exit(0)"',
+            lint_command='python -c "import sys; sys.exit(0)"',
+        ),
+    )
+    verifier = Verifier(config)
+
+    workcell_path = tmp_path / "wc-psn-1"
+    workcell_path.mkdir(parents=True, exist_ok=True)
+
+    (workcell_path / "manifest.json").write_text(
+        json.dumps(
+            {
+                "workcell_id": "wc-psn-1",
+                "issue": {"id": "1", "title": "PSN fix", "tags": ["psn:repair-skill"]},
+                "quality_gates": {"noop": 'python -c "import sys; sys.exit(0)"'},
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    skills_root = workcell_path / "skills" / "development"
+    skills_root.mkdir(parents=True, exist_ok=True)
+    (skills_root / "sample-skill.yaml").write_text(
+        "\n".join(
+            [
+                "name: sample-skill",
+                "version: 1.0.0",
+                "description: sample",
+                "category: development",
+                "priority: low",
+                "phase: 0",
+                "",
+                "inputs:",
+                "  - name: x",
+                "    type: integer",
+                "    description: x",
+                "    required: true",
+                "",
+                "outputs:",
+                "  - name: success",
+                "    type: boolean",
+                "    description: ok",
+                "",
+                "examples:",
+                "  - name: ok",
+                "    inputs:",
+                "      x: 1",
+                "    expected_outputs:",
+                "      success: true",
+                "",
+                "implementation:",
+                "  type: python",
+                "  path: sample_skill.py",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    (skills_root / "sample_skill.py").write_text(
+        "\n".join(
+            [
+                "def execute(x: int):",
+                "    return {'success': True, 'x': x}",
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    proof = PatchProof(
+        schema_version="1.0.0",
+        workcell_id="wc-psn-1",
+        issue_id="1",
+        status="success",
+        patch={"files_modified": ["skills/development/sample-skill.yaml"]},
+        verification={},
+        metadata={},
+    )
+
+    passed = verifier.verify(proof, workcell_path)
+
+    assert passed is True
+    assert isinstance(proof.verification, dict)
+    gates = proof.verification.get("gates") or {}
+    assert "psn-skill-tests" in gates
+    assert gates["psn-skill-tests"]["passed"] is True
+
+
+def test_verifier_skips_psn_skill_tests_when_no_skill_files_modified(tmp_path: Path) -> None:
+    config = KernelConfig(
+        repo_root=tmp_path,
+        max_concurrent_workcells=1,
+        toolchain_priority=["codex"],
+        post_execution_hooks=PostExecutionHooksConfig(enabled=False),
+        gates=GatesConfig(
+            test_command='python -c "import sys; sys.exit(0)"',
+            typecheck_command='python -c "import sys; sys.exit(0)"',
+            lint_command='python -c "import sys; sys.exit(0)"',
+        ),
+    )
+    verifier = Verifier(config)
+
+    workcell_path = tmp_path / "wc-psn-2"
+    workcell_path.mkdir(parents=True, exist_ok=True)
+    (workcell_path / "manifest.json").write_text(
+        json.dumps(
+            {
+                "workcell_id": "wc-psn-2",
+                "issue": {"id": "2", "title": "PSN non-skill", "tags": ["psn:repair-skill"]},
+                "quality_gates": {"noop": 'python -c "import sys; sys.exit(0)"'},
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    proof = PatchProof(
+        schema_version="1.0.0",
+        workcell_id="wc-psn-2",
+        issue_id="2",
+        status="success",
+        patch={"files_modified": ["src/main.py"]},
+        verification={},
+        metadata={},
+    )
+
+    passed = verifier.verify(proof, workcell_path)
+
+    assert passed is True
+    assert isinstance(proof.verification, dict)
+    gates = proof.verification.get("gates") or {}
+    assert "psn-skill-tests" not in gates
+
+
+def test_verifier_fails_psn_skill_tests_when_no_runnable_examples(tmp_path: Path) -> None:
+    config = KernelConfig(
+        repo_root=tmp_path,
+        max_concurrent_workcells=1,
+        toolchain_priority=["codex"],
+        post_execution_hooks=PostExecutionHooksConfig(enabled=False),
+        gates=GatesConfig(
+            test_command='python -c "import sys; sys.exit(0)"',
+            typecheck_command='python -c "import sys; sys.exit(0)"',
+            lint_command='python -c "import sys; sys.exit(0)"',
+        ),
+    )
+    verifier = Verifier(config)
+
+    workcell_path = tmp_path / "wc-psn-3"
+    workcell_path.mkdir(parents=True, exist_ok=True)
+
+    (workcell_path / "manifest.json").write_text(
+        json.dumps(
+            {
+                "workcell_id": "wc-psn-3",
+                "issue": {"id": "3", "title": "PSN strict", "tags": ["psn:repair-skill"]},
+                "quality_gates": {"noop": 'python -c "import sys; sys.exit(0)"'},
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    skills_root = workcell_path / "skills" / "development"
+    skills_root.mkdir(parents=True, exist_ok=True)
+    (skills_root / "no-examples.yaml").write_text(
+        "\n".join(
+            [
+                "name: no-examples",
+                "version: 1.0.0",
+                "description: sample",
+                "category: development",
+                "priority: low",
+                "phase: 0",
+                "",
+                "inputs:",
+                "  - name: x",
+                "    type: integer",
+                "    description: x",
+                "    required: true",
+                "",
+                "outputs:",
+                "  - name: success",
+                "    type: boolean",
+                "    description: ok",
+                "",
+                "implementation:",
+                "  type: python",
+                "  path: no_examples.py",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    (skills_root / "no_examples.py").write_text(
+        "\n".join(
+            [
+                "def execute(x: int):",
+                "    return {'success': True, 'x': x}",
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    proof = PatchProof(
+        schema_version="1.0.0",
+        workcell_id="wc-psn-3",
+        issue_id="3",
+        status="success",
+        patch={"files_modified": ["skills/development/no-examples.yaml"]},
+        verification={},
+        metadata={},
+    )
+
+    passed = verifier.verify(proof, workcell_path)
+
+    assert passed is False
+    assert isinstance(proof.verification, dict)
+    assert "psn-skill-tests" in (proof.verification.get("blocking_failures") or [])

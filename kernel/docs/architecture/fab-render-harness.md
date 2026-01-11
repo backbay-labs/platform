@@ -148,6 +148,29 @@ render:
   threads: 4 # Pin for determinism
 ```
 
+### Temporal Render Configuration
+
+```yaml
+render:
+  temporal:
+    enabled: true
+    mode: trajectory # turntable | scene | trajectory
+    fps: 24
+    frame_start: 1
+    frame_end: 240
+    frame_step: 1
+    depth: true
+    normal: false
+    render_static: false
+    trajectory_path: /path/to/poses.jsonl
+    video:
+      enabled: true
+      format: mp4
+      codec: libx264
+      crf: 18
+      preset: medium
+```
+
 ### Render Passes
 
 | Pass   | Format             | Purpose                  |
@@ -169,6 +192,18 @@ python -m cyntra.fab.render \
   --lookdev /path/to/lookdev.blend \
   --output /path/to/fab/runs/<run_id>/render/ \
   --manifest /path/to/fab/runs/<run_id>/manifest.json
+```
+
+### Temporal CLI Example
+
+```bash
+python -m cyntra.fab.render \
+  --asset /path/to/asset.glb \
+  --config /path/to/gate_config.yaml \
+  --out /path/to/render \
+  --temporal \
+  --temporal-mode trajectory \
+  --temporal-trajectory /path/to/poses.jsonl
 ```
 
 ### Blender Invocation Flags
@@ -218,6 +253,29 @@ fab/runs/<run_id>/render/
     │   └── front_3q.exr
     └── normal/
         └── front_3q.exr
+```
+
+### Temporal Outputs (PointWorld)
+
+When `render.temporal.enabled` is true, an additional temporal bundle is produced:
+
+```
+fab/runs/<run_id>/render/
+└── temporal/
+    ├── frames/
+    │   ├── frame_000001.png
+    │   └── ...
+    ├── depth/
+    │   ├── frame_000001.exr
+    │   └── ...
+    ├── normal/
+    │   ├── frame_000001.exr
+    │   └── ...
+    ├── metadata/
+    │   ├── poses.jsonl
+    │   ├── intrinsics.json
+    │   └── temporal_manifest.json
+    └── video.mp4
 ```
 
 ## Stability Considerations

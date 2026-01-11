@@ -1,0 +1,160 @@
+name: procedural-sfx-generator
+version: 1.0.0
+description: |
+  Real-time procedural sound effect synthesis using Pyo audio DSP.
+  Generates footsteps, impacts, whooshes, ambiences, and UI sounds
+  with parameterized variation for dynamic, non-repetitive audio.
+category: audio
+priority: high
+phase: generation
+
+inputs:
+  - name: action
+    type: string
+    description: Action to perform
+    required: true
+    enum: [generate, preview, batch_generate, create_variation]
+  - name: sfx_type
+    type: string
+    description: Type of sound effect to generate
+    required: true
+    enum: [footstep, impact, whoosh, ambience, ui_click, ui_hover, explosion, magic_spell, creature_vocalization, mechanical, water, fire, wind, electric]
+  - name: output_path
+    type: string
+    description: Path for output WAV file
+    required: false
+  - name: surface_type
+    type: string
+    description: Surface material (for footsteps/impacts)
+    required: false
+    enum: [concrete, grass, gravel, wood, metal, carpet, sand, snow, water, mud]
+  - name: intensity
+    type: number
+    description: Effect intensity 0.0-1.0
+    required: false
+    default: 0.5
+  - name: size
+    type: number
+    description: Perceived object size 0.0-1.0
+    required: false
+    default: 0.5
+  - name: duration_ms
+    type: integer
+    description: Target duration in milliseconds
+    required: false
+    default: 500
+  - name: pitch_variation
+    type: number
+    description: Pitch randomization range in semitones
+    required: false
+    default: 2.0
+  - name: seed
+    type: integer
+    description: Random seed for reproducibility
+    required: false
+  - name: sample_rate
+    type: integer
+    description: Output sample rate
+    required: false
+    default: 48000
+  - name: bit_depth
+    type: integer
+    description: Output bit depth
+    required: false
+    enum: [16, 24, 32]
+    default: 24
+  - name: variation_count
+    type: integer
+    description: Number of variations to generate (for batch_generate)
+    required: false
+    default: 5
+  - name: ambience_layers
+    type: array
+    description: Layers for ambience (e.g., wind, birds, distant_traffic)
+    required: false
+  - name: reverb_amount
+    type: number
+    description: Reverb wet/dry mix 0.0-1.0
+    required: false
+    default: 0.0
+  - name: magic_element
+    type: string
+    description: Element type for magic spells
+    required: false
+    enum: [fire, ice, lightning, arcane, nature, dark, light]
+
+outputs:
+  - name: output_path
+    type: string
+    description: Path to generated WAV file
+  - name: output_paths
+    type: array
+    description: Paths to generated files (for batch_generate)
+  - name: duration_ms
+    type: integer
+    description: Actual duration of generated sound
+  - name: peak_amplitude
+    type: number
+    description: Peak amplitude of generated sound
+  - name: spectral_centroid
+    type: number
+    description: Spectral centroid frequency (brightness indicator)
+  - name: synthesis_params
+    type: object
+    description: Parameters used for synthesis (for reproducibility)
+
+preconditions:
+  - condition: pyo_available
+    description: Pyo audio library must be installed
+  - condition: valid_sfx_parameters
+    description: SFX type and parameters must be compatible
+
+postconditions:
+  - condition: valid_audio_output
+    description: Generated audio is valid WAV with no clipping
+  - condition: duration_within_tolerance
+    description: Duration within 10% of target
+
+calls:
+  - skill: audio-buffer-manager
+    reason: Save generated audio to buffer system
+  - skill: loudness-master
+    reason: Normalize output levels if requested
+
+examples:
+  - name: Generate grass footstep
+    inputs:
+      action: generate
+      sfx_type: footstep
+      surface_type: grass
+      intensity: 0.6
+      output_path: audio/sfx/footstep_grass_01.wav
+      seed: 12345
+  - name: Generate metal impact batch
+    inputs:
+      action: batch_generate
+      sfx_type: impact
+      surface_type: metal
+      intensity: 0.8
+      size: 0.7
+      variation_count: 10
+      output_path: audio/sfx/impacts/metal/
+  - name: Generate forest ambience
+    inputs:
+      action: generate
+      sfx_type: ambience
+      ambience_layers: [wind_light, birds_forest, leaves_rustle, distant_stream]
+      duration_ms: 60000
+      output_path: audio/ambience/forest_day.wav
+  - name: Generate fire spell
+    inputs:
+      action: generate
+      sfx_type: magic_spell
+      magic_element: fire
+      intensity: 0.9
+      duration_ms: 1500
+      output_path: audio/sfx/spells/fireball.wav
+
+implementation:
+  type: python
+  path: procedural-sfx-generator.py

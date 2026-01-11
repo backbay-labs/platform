@@ -1,0 +1,307 @@
+# Cyntra Sigil Techno-Academic Theme
+# A fusion of clean modernist architecture with subtle runic/sigil ornamentation.
+# Think Tadao Ando concrete + glowing circuit traces. Premium, restrained, powerful.
+
+schema_version: "1.0"
+theme_id: cyntra_sigil
+theme_version: "1.0.0"
+extends: null
+
+identity:
+  name: "Cyntra Sigil Techno-Academic"
+  tagline: "Minimal elegance meets arcane precision"
+  description: |
+    A fusion of clean modernist architecture with subtle runic/sigil ornamentation.
+    Think Tadao Ando concrete + glowing circuit traces. Premium, restrained, powerful.
+    This theme emphasizes stark geometric forms, careful material selection, and
+    strategic use of emissive accent elements to create a sense of hidden power
+    within minimal architecture.
+  tags:
+    - minimal
+    - sigil
+    - runic
+    - academic
+    - premium
+    - tech
+    - concrete
+    - modernist
+  era_signal: "near-future"
+  myth_level: "low_fantasy"
+  culture_signal: "minimalist_japanese"
+
+shape_language:
+  geometry_softness: 0.2  # Mostly hard geometry
+  ornamentation_level: 0.3  # Restrained ornamentation
+  symmetry_preference: 0.85  # Strong symmetry
+  silhouette_density: "sparse"
+  edge_language: "sharp_bevels"
+  motifs:
+    primary: "circuits"
+    secondary: "hexagons"
+    tertiary: "glyphs"
+    avoid:
+      - "curves"
+      - "spirals"
+      - "organic_forms"
+      - "flourishes"
+
+materials:
+  canonical_set:
+    - id: concrete_smooth
+      category: stone
+      description: "Smooth poured concrete, light gray, minimal texture"
+      pbr_reference: null
+
+    - id: concrete_board_formed
+      category: stone
+      description: "Board-formed concrete with subtle wood grain imprint"
+      pbr_reference: null
+
+    - id: metal_brushed_titanium
+      category: metal
+      description: "Brushed titanium finish, subtle directional grain"
+      pbr_reference: null
+
+    - id: metal_blackened_steel
+      category: metal
+      description: "Blackened steel, matte finish, no reflections"
+      pbr_reference: null
+
+    - id: glass_frosted
+      category: glass
+      description: "Frosted glass panels, soft diffusion"
+      pbr_reference: null
+
+    - id: glass_clear
+      category: glass
+      description: "Clear architectural glass, minimal tint"
+      pbr_reference: null
+
+    - id: wood_white_oak
+      category: wood
+      description: "Light white oak, minimal grain visibility"
+      pbr_reference: null
+
+    - id: wood_charred
+      category: wood
+      description: "Shou sugi ban charred wood, deep black"
+      pbr_reference: null
+
+    - id: fabric_technical
+      category: fabric
+      description: "Technical fabric, subtle weave, dark gray"
+      pbr_reference: null
+
+    - id: emission_sigil
+      category: tech
+      description: "Glowing circuit/sigil lines, accent color emission"
+      pbr_reference: null
+
+    - id: emission_interface
+      category: tech
+      description: "UI/interface glow, soft diffuse emission"
+      pbr_reference: null
+
+    - id: stone_basalt
+      category: stone
+      description: "Dark basalt stone, minimal porosity"
+      pbr_reference: null
+
+  finish_rules:
+    default_roughness: 0.65
+    gloss_allowance: 0.15
+    matte_preference: true
+
+  wear_level:
+    base: "pristine"
+    variance: 0.1
+
+  microdetail_budget:
+    max_height_cm: 0.2
+    enable_parallax: false
+    enable_tessellation: false
+
+palette:
+  dominant:
+    hex: "#E8E4DF"
+    name: "Warm Concrete"
+    usage_min_pct: 0.55
+
+  secondary:
+    hex: "#2D2D2D"
+    name: "Charcoal"
+
+  accent:
+    hex: "#00FFCC"
+    name: "Sigil Cyan"
+
+  danger:
+    hex: "#FF3366"
+    name: "Alert Magenta"
+
+  neutral:
+    hex: "#8A8A8A"
+    name: "Mid Gray"
+
+  contrast_target: "high"
+  saturation_band: [0.0, 0.4]
+  temperature: "cool"
+
+lighting:
+  rig_type: "dramatic_chiaroscuro"
+  key_light_intensity: 1.2
+  fill_ratio: 0.3
+  atmosphere:
+    fog_density: 0.05
+    volumetrics: true
+    god_rays: false
+    haze_color: "#E0E8F0"
+
+camera:
+  lens_mm_default: 35
+  lens_mm_range: [24, 85]
+  dof_policy: "subtle"
+  framing_rules:
+    rule_of_thirds: true
+    centered_allowed: true
+    dutch_angle_allowed: false
+  motion_rules:
+    dolly: true
+    orbit: true
+    crane: true
+    handheld: false
+
+realism:
+  target: "stylized_pbr"
+  stylization_notes: "Clean PBR with boosted emission for sigil elements. Slightly desaturated overall."
+
+budgets:
+  by_asset_class:
+    hero_prop:
+      max_triangles: 50000
+      texture_resolution: 2048
+    standard_prop:
+      max_triangles: 10000
+      texture_resolution: 1024
+    environment_chunk:
+      max_triangles: 200000
+      texture_resolution: 2048
+    background:
+      max_triangles: 5000
+      texture_resolution: 512
+
+  lod_requirements:
+    lod_count: 2
+    lod_ratio: 0.5
+
+style_laws:
+  - id: NO_ORGANIC_CURVES
+    type: "never"
+    rule: "Never use organic curves or freeform surfaces"
+    enforcement: "prompt"
+    severity: "soft"
+    examples:
+      - "Prefer chamfered rectangles over rounded corners"
+      - "No spline-based organic shapes"
+
+  - id: SIGIL_ACCENT_COLOR
+    type: "always"
+    rule: "All technical/magical elements must use sigil accent color emission"
+    check: "emission_color_check"
+    enforcement: "gate"
+    severity: "hard"
+    examples:
+      - "Buttons glow cyan"
+      - "Runes emit accent color"
+      - "Circuit traces use #00FFCC"
+
+  - id: CONCRETE_DOMINANT
+    type: "always"
+    rule: "Primary surfaces must be concrete or similar monolithic material"
+    enforcement: "gate"
+    severity: "soft"
+    examples:
+      - "Walls = concrete"
+      - "Floors = concrete or stone"
+      - "Ceilings = concrete"
+
+  - id: NO_RUST_OR_DECAY
+    type: "never"
+    rule: "No rust, corrosion, or heavy weathering"
+    enforcement: "prompt"
+    severity: "soft"
+    examples:
+      - "Metal stays brushed/pristine"
+      - "No moss or organic growth"
+      - "No water damage stains"
+
+  - id: SYMMETRY_REQUIRED
+    type: "prefer"
+    rule: "Prefer bilateral or radial symmetry in composition"
+    enforcement: "prompt"
+    severity: "soft"
+    examples:
+      - "Furniture placement mirrors"
+      - "Architecture uses central axis"
+      - "Props arranged symmetrically"
+
+  - id: NO_PURE_BLACK_WHITE
+    type: "never"
+    rule: "No pure black (#000000) or pure white (#FFFFFF) surfaces"
+    check: "pure_color_detector"
+    enforcement: "gate"
+    severity: "hard"
+    examples:
+      - "Use #2D2D2D instead of #000000"
+      - "Use #E8E4DF instead of #FFFFFF"
+
+  - id: EDGE_BEVELS_REQUIRED
+    type: "always"
+    rule: "All hard edges must have bevels or chamfers"
+    enforcement: "prompt"
+    severity: "soft"
+    examples:
+      - "No perfectly sharp 90-degree edges"
+      - "Bevel width 0.5-2mm depending on scale"
+
+  - id: MINIMAL_MATERIAL_COUNT
+    type: "avoid"
+    rule: "Avoid more than 4 distinct materials per asset"
+    enforcement: "gate"
+    severity: "soft"
+    examples:
+      - "Hero prop: 3-4 materials max"
+      - "Standard prop: 2-3 materials max"
+
+gates:
+  styleframe:
+    enabled: true
+    min_frames: 6
+    required_views:
+      - "wide_establishing"
+      - "medium_corner"
+      - "close_material"
+      - "sigil_detail"
+      - "lighting_mood"
+      - "camera_movement"
+
+  palette_adherence:
+    enabled: true
+    tolerance_pct: 15.0
+    sample_method: "histogram"
+
+  material_consistency:
+    enabled: true
+    check_pbr_ranges: true
+    check_material_library_usage: true
+
+  budget_compliance:
+    enabled: true
+    hard_fail_on_exceed: false
+
+seeds:
+  master_seed: 42
+  derived_seeds:
+    procedural_placement: 1337
+    material_variation: 2024
+    lighting_flicker: 8080

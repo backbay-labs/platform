@@ -107,6 +107,70 @@ def test_gate_budget_failures(tmp_path: Path) -> None:
     assert "BUDGET_TOO_MANY_DRAW_CALLS" in details
 
 
+def test_gate_copies_water_volumes_json_into_project(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import sys
+
+    from cyntra.fab import godot as godot_mod
+    from cyntra.fab.godot import GodotGateConfig, run_godot_harness
+
+    glb_path = tmp_path / "level.glb"
+    _write_minimal_glb(
+        glb_path,
+        {
+            "asset": {"version": "2.0"},
+            "nodes": [{"name": "SPAWN_PLAYER"}, {"name": "COLLIDER_GROUND", "mesh": 0}],
+            "meshes": [{"primitives": [{}]}],
+            "materials": [{}],
+        },
+    )
+
+    water_payload = {
+        "version": "1.0",
+        "source": "none",
+        "bodies": [
+            {"id": "river_main", "volume_type": "box", "bounds_m": [0, 0, 0, 1, 1, 1]}
+        ],
+    }
+    (tmp_path / "water_volumes.json").write_text(json.dumps(water_payload) + "\n")
+
+    def fake_import(_godot_bin: Path, _project_dir: Path, log_path: Path) -> tuple[int, str]:
+        log_path.write_text("")
+        return 0, ""
+
+    def fake_export(
+        _godot_bin: Path,
+        _project_dir: Path,
+        _export_preset: str,
+        export_index: Path,
+        log_path: Path,
+    ) -> tuple[int, str]:
+        log_path.write_text("")
+        export_index.write_text("<html></html>")
+        return 0, ""
+
+    monkeypatch.setattr(godot_mod, "_run_godot_import", fake_import)
+    monkeypatch.setattr(godot_mod, "_run_godot_export", fake_export)
+
+    (tmp_path / "template").mkdir()
+    out_dir = tmp_path / "out"
+    result = run_godot_harness(
+        asset_path=glb_path,
+        config=GodotGateConfig(gate_config_id="godot_integration_v001"),
+        template_dir=tmp_path / "template",
+        output_dir=out_dir,
+        godot_path=Path(sys.executable),
+        skip_godot=False,
+    )
+
+    dest = out_dir / "project" / "assets" / "water_volumes.json"
+    assert result.verdict == "pass"
+    assert dest.exists()
+    assert json.loads(dest.read_text()) == water_payload
+    assert result.artifacts.get("water_volumes_json") == str(dest)
+
+
 def test_gate_fails_fast_on_draco_when_decode_disabled(tmp_path: Path) -> None:
     from cyntra.fab.godot import (
         KHR_DRACO_MESH_COMPRESSION,

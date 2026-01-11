@@ -35,7 +35,7 @@ Semantic and full-text search over memory store.
 ## Usage
 
 ```bash
-python scripts/memory-search.py [arguments]
+python scripts/memory_search.py [arguments]
 ```
 
 ---

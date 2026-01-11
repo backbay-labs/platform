@@ -10,6 +10,7 @@ Tests:
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -23,6 +24,7 @@ from cyntra.hooks.code_reviewer import (
     get_git_diff,
     invoke_analyze_diff,
 )
+from cyntra.skills.trace import TraceRecorder
 
 
 @pytest.fixture
@@ -114,6 +116,68 @@ class TestInvokeAnalyzeDiff:
         result = invoke_analyze_diff("some diff", context, "quick")
 
         assert result["success"] is True
+
+    def test_records_fallback_trace_as_failure(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Fallback should record a failed PSN trace (so the PSN loop can repair it)."""
+        import cyntra.hooks.code_reviewer as code_reviewer
+
+        skills_root = tmp_path / "skills"
+        (skills_root / "development").mkdir(parents=True, exist_ok=True)
+        (skills_root / "development" / "analyze-diff.yaml").write_text(
+            "\n".join(
+                [
+                    "name: analyze-diff",
+                    "version: 1.0.0",
+                    "description: test stub",
+                    "category: development",
+                    "priority: high",
+                    "phase: 0",
+                    "",
+                    "inputs:",
+                    "  - name: diff",
+                    "    type: string",
+                    "    description: diff",
+                    "    required: true",
+                    "  - name: context",
+                    "    type: object",
+                    "    description: context",
+                    "    required: false",
+                    "  - name: review_depth",
+                    "    type: string",
+                    "    description: depth",
+                    "    required: false",
+                    "    default: standard",
+                    "",
+                    "outputs:",
+                    "  - name: success",
+                    "    type: boolean",
+                    "    description: ok",
+                    "",
+                    "implementation:",
+                    "  type: python",
+                    "  path: analyze-diff.py",
+                ]
+            ),
+            encoding="utf-8",
+        )
+
+        monkeypatch.setattr(code_reviewer, "SKILLS_ROOT", skills_root)
+        monkeypatch.setattr(code_reviewer, "_SKILL_RUNNER", None)
+        recorder = TraceRecorder(tmp_path)
+
+        result = code_reviewer.invoke_analyze_diff(
+            "diff --git a/a b/a\n+print('x')\n",
+            None,
+            "standard",
+            recorder=recorder,
+            workcell_id="wc-test",
+            issue_id="42",
+        )
+        assert result["success"] is True
+
+        payload = json.loads((tmp_path / "invocation_traces.jsonl").read_text(encoding="utf-8").splitlines()[-1])
+        assert payload["gate_result"]["passed"] is False
+        assert payload["post_state"]["snapshot"]["error_type"] == "SkillRunnerError"
 
 
 class TestCodeReviewerHandler:

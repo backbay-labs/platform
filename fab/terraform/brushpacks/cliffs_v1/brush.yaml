@@ -1,0 +1,84 @@
+schema_version: "1.0"
+brush_id: cliffs_v1
+brush_type: height
+version: "1.0.0"
+
+display_name: "Rocky Cliffs"
+description: |
+  Sharp cliff formation with terraced ledges and natural weathering.
+  Creates dramatic vertical terrain features suitable for mountain
+  ridges, quarry edges, and coastal bluffs.
+author: "Cyntra Team"
+license: CC0-1.0
+
+tags:
+  - cliff
+  - rock
+  - vertical
+  - mountain
+  - dramatic
+
+stamp:
+  file: stamp_height.tif
+  mask: stamp_mask.png
+  size_m: [64.0, 64.0]
+  height_range_m: [-2.0, 30.0]
+  bit_depth: 16
+  signed: true
+
+variants:
+  - file: variants/cliff_terraced.tif
+    weight: 0.3
+  - file: variants/cliff_jagged.tif
+    weight: 0.3
+  - file: variants/cliff_smooth.tif
+    weight: 0.4
+
+defaults:
+  radius_m: 32.0
+  strength: 1.0
+  falloff: smoothstep
+  blend_mode: max
+  rotation_deg: 0.0
+  rotation_random: true
+  flip_x: false
+  flip_y: false
+  jitter_m: 2.0
+
+biome_rules:
+  - layer: rock
+    slope_min_deg: 60.0
+    slope_max_deg: 90.0
+    weight: 1.0
+    noise_scale: 0.05
+    noise_strength: 0.1
+  - layer: gravel
+    slope_min_deg: 35.0
+    slope_max_deg: 60.0
+    weight: 0.8
+    noise_scale: 0.08
+    noise_strength: 0.15
+  - layer: soil
+    slope_min_deg: 0.0
+    slope_max_deg: 35.0
+    weight: 0.6
+    noise_scale: 0.1
+    noise_strength: 0.2
+
+scatter_rules:
+  - prefab: rocks/boulder_large_01.glb
+    density_per_m2: 0.02
+    slope_max_deg: 45.0
+    min_spacing_m: 3.0
+    scale_range: [0.8, 1.5]
+    rotation_randomize: true
+    align_to_normal: true
+    layer_mask:
+      - rock
+      - gravel
+  - prefab: rocks/rock_debris_01.glb
+    density_per_m2: 0.1
+    slope_max_deg: 60.0
+    min_spacing_m: 1.0
+    scale_range: [0.5, 1.2]
+    rotation_randomize: true

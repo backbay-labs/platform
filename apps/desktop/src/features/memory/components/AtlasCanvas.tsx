@@ -249,7 +249,7 @@ function MemoryNode({
             style={{
               background: "rgba(10, 10, 20, 0.95)",
               border: `1px solid ${typeColor}40`,
-              color: "#e8e8e8",
+              color: "var(--text-primary)",
               boxShadow: `0 0 20px ${typeColor}30`,
             }}
           >

@@ -140,6 +140,11 @@ class RunPodManager:
 
     # ComfyUI Docker image with CUDA support
     COMFYUI_IMAGE = "runpod/pytorch:2.4.0-py3.11-cuda12.4.1-devel-ubuntu22.04"
+    BLENDER_LTS_IMAGE = "ghcr.io/glia-fab/fab-blender-runpod:4.2.3"
+    IMAGE_TARGETS = {
+        "comfyui": COMFYUI_IMAGE,
+        "blender_lts": BLENDER_LTS_IMAGE,
+    }
 
     def __init__(self, config: RunPodConfig) -> None:
         self.config = config
@@ -396,6 +401,7 @@ class RunPodManager:
         gpu_type: str | None = None,
         volume_gb: int | None = None,
         image: str | None = None,
+        image_target: str | None = None,
         env: dict[str, str] | None = None,
     ) -> PodStatus:
         """
@@ -406,11 +412,12 @@ class RunPodManager:
             gpu_type: GPU type ID (default: RTX 4090)
             volume_gb: Volume size in GB
             image: Docker image
+            image_target: Named image target (e.g. "comfyui", "blender_lts")
             env: Environment variables
         """
         gpu_type = gpu_type or self.config.default_gpu_type
         volume_gb = volume_gb or self.config.default_volume_gb
-        image = image or self.config.default_image
+        image = self._resolve_image_target(image=image, image_target=image_target)
 
         # Build environment variables
         env_list = []
@@ -458,6 +465,19 @@ class RunPodManager:
         # Wait for pod to be ready
         return await self._wait_for_status(pod_id, "running", timeout=600)
 
+    def _resolve_image_target(self, *, image: str | None, image_target: str | None) -> str:
+        if image_target:
+            env_key = f"RUNPOD_IMAGE_{image_target.upper()}"
+            env_value = os.environ.get(env_key)
+            if env_value:
+                return env_value
+            return self.IMAGE_TARGETS.get(image_target, image_target)
+
+        if image and image in self.IMAGE_TARGETS:
+            return self.IMAGE_TARGETS[image]
+
+        return image or self.config.default_image
+
     async def _wait_for_status(
         self, pod_id: str, target_status: str, timeout: int = 300
     ) -> PodStatus:
@@ -480,6 +500,7 @@ class RunPodManager:
         pod_id: str,
         local_port: int = 8188,
         remote_port: int = 8188,
+        verify_http_path: str | None = "/system_stats",
     ) -> TunnelInfo:
         """
         Create an SSH tunnel to a pod.
@@ -488,6 +509,9 @@ class RunPodManager:
             pod_id: Pod ID
             local_port: Local port to forward to
             remote_port: Remote port on pod (ComfyUI default: 8188)
+            verify_http_path: HTTP path to verify on the tunneled service
+                (default: "/system_stats" for ComfyUI). Set to None to skip
+                verification.
 
         Returns:
             TunnelInfo with connection details
@@ -495,9 +519,20 @@ class RunPodManager:
         # Check if tunnel already exists
         if pod_id in self._tunnels:
             tunnel = self._tunnels[pod_id]
-            if tunnel.process and tunnel.process.poll() is None:
+            if (
+                tunnel.local_port == local_port
+                and tunnel.remote_port == remote_port
+                and tunnel.process
+                and tunnel.process.poll() is None
+            ):
                 return tunnel
-            # Tunnel died, clean up
+            # Tunnel died or doesn't match requested ports, clean up
+            if tunnel.process and tunnel.process.poll() is None:
+                tunnel.process.terminate()
+                try:
+                    tunnel.process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    tunnel.process.kill()
             del self._tunnels[pod_id]
 
         # Get pod info
@@ -615,8 +650,16 @@ class RunPodManager:
                 process=process,
             )
 
-            # Verify tunnel works by testing connection to ComfyUI
-            tunnel_verified = await self._verify_tunnel(tunnel, retries=5, delay=1.0)
+            # Verify tunnel works by testing connection to the tunneled service
+            if verify_http_path is None:
+                tunnel_verified = True
+            else:
+                tunnel_verified = await self._verify_tunnel(
+                    tunnel,
+                    retries=5,
+                    delay=1.0,
+                    http_path=verify_http_path,
+                )
 
             if not tunnel_verified:
                 # Cleanup failed tunnel
@@ -627,8 +670,9 @@ class RunPodManager:
                     except subprocess.TimeoutExpired:
                         process.kill()
                 raise RunPodAPIError(
-                    f"SSH tunnel created but ComfyUI unreachable at localhost:{local_port}. "
-                    "Check if ComfyUI is running on the pod."
+                    f"SSH tunnel created but service unreachable at "
+                    f"http://localhost:{local_port}{verify_http_path}. "
+                    "Check if the service is running on the pod."
                 )
 
             self._tunnels[pod_id] = tunnel
@@ -647,30 +691,39 @@ class RunPodManager:
             raise RunPodAPIError(f"Failed to create tunnel: {e}") from e
 
     async def _verify_tunnel(
-        self, tunnel: TunnelInfo, retries: int = 5, delay: float = 1.0
+        self,
+        tunnel: TunnelInfo,
+        retries: int = 5,
+        delay: float = 1.0,
+        http_path: str = "/system_stats",
     ) -> bool:
-        """Verify tunnel is working by checking ComfyUI endpoint.
+        """Verify tunnel is working by checking an HTTP endpoint.
 
         Args:
             tunnel: Tunnel info to verify
             retries: Number of retry attempts
             delay: Delay between retries in seconds
+            http_path: HTTP path to check (default: ComfyUI "/system_stats")
 
         Returns:
             True if tunnel is verified working, False otherwise
         """
         client = await self._ensure_client()
 
+        if not http_path.startswith("/"):
+            http_path = "/" + http_path
+
         for attempt in range(retries):
             try:
                 response = await client.get(
-                    f"http://localhost:{tunnel.local_port}/system_stats",
+                    f"http://localhost:{tunnel.local_port}{http_path}",
                     timeout=2.0,
                 )
                 if response.status_code == 200:
                     logger.debug(
                         "Tunnel verified",
                         local_port=tunnel.local_port,
+                        http_path=http_path,
                         attempt=attempt + 1,
                     )
                     return True
@@ -682,19 +735,45 @@ class RunPodManager:
 
         return False
 
-    def get_tunnel(self, pod_id: str) -> TunnelInfo | None:
+    def get_tunnel(
+        self,
+        pod_id: str,
+        *,
+        local_port: int | None = None,
+        remote_port: int | None = None,
+    ) -> TunnelInfo | None:
         """Get existing tunnel for a pod."""
         tunnel = self._tunnels.get(pod_id)
+        if not tunnel:
+            return None
+
+        if local_port is not None and tunnel.local_port != local_port:
+            return None
+        if remote_port is not None and tunnel.remote_port != remote_port:
+            return None
+
         if tunnel and tunnel.process and tunnel.process.poll() is None:
             return tunnel
         return None
 
-    async def ensure_tunnel(self, pod_id: str) -> TunnelInfo:
+    async def ensure_tunnel(
+        self,
+        pod_id: str,
+        *,
+        local_port: int = 8188,
+        remote_port: int = 8188,
+        verify_http_path: str | None = "/system_stats",
+    ) -> TunnelInfo:
         """Ensure a tunnel exists for a pod, creating one if needed."""
-        tunnel = self.get_tunnel(pod_id)
+        tunnel = self.get_tunnel(pod_id, local_port=local_port, remote_port=remote_port)
         if tunnel:
             return tunnel
-        return await self.create_tunnel(pod_id)
+        return await self.create_tunnel(
+            pod_id,
+            local_port=local_port,
+            remote_port=remote_port,
+            verify_http_path=verify_http_path,
+        )
 
     async def get_available_gpus(self) -> list[dict[str, Any]]:
         """Get list of available GPU types with pricing."""

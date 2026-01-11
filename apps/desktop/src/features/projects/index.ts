@@ -1,4 +1,4 @@
 /**
  * Projects feature - manage project roots and global environment
  */
-export * from "./ProjectsView";
+export * from "./ProjectsView2";

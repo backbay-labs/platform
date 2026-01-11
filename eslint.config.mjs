@@ -1,3 +1,6 @@
+// For more info, see https://github.com/storybookjs/eslint-plugin-storybook#configuration-flat-config-format
+import storybook from "eslint-plugin-storybook";
+
 import js from "@eslint/js";
 import tseslint from "@typescript-eslint/eslint-plugin";
 import tsparser from "@typescript-eslint/parser";
@@ -81,130 +84,120 @@ const r3fIgnoredProps = [
   "fragmentShader",
 ];
 
-export default [
-  js.configs.recommended,
-  {
-    files: ["**/*.{js,jsx}"],
-    languageOptions: {
-      ecmaVersion: "latest",
-      sourceType: "module",
-      parserOptions: {
-        ecmaFeatures: {
-          jsx: true,
-        },
-      },
-      globals: {
-        ...globals.browser,
-        ...globals.node,
+export default [js.configs.recommended, {
+  files: ["**/*.{js,jsx}"],
+  languageOptions: {
+    ecmaVersion: "latest",
+    sourceType: "module",
+    parserOptions: {
+      ecmaFeatures: {
+        jsx: true,
       },
     },
-    plugins: {
-      react,
-      "react-hooks": reactHooks,
+    globals: {
+      ...globals.browser,
+      ...globals.node,
     },
-    rules: {
-      ...react.configs.recommended.rules,
-      ...reactHooks.configs.recommended.rules,
-      "react/react-in-jsx-scope": "off",
-      "react/prop-types": "off",
-      "react/no-unknown-property": [
-        "error",
-        {
-          ignore: r3fIgnoredProps,
-        },
-      ],
-    },
-    settings: {
-      react: {
-        version: "detect",
+  },
+  plugins: {
+    react,
+    "react-hooks": reactHooks,
+  },
+  rules: {
+    ...react.configs.recommended.rules,
+    ...reactHooks.configs.recommended.rules,
+    "react/react-in-jsx-scope": "off",
+    "react/prop-types": "off",
+    "react/no-unknown-property": [
+      "error",
+      {
+        ignore: r3fIgnoredProps,
       },
-    },
-  },
-  {
-    files: ["**/*.{ts,tsx}"],
-    languageOptions: {
-      parser: tsparser,
-      parserOptions: {
-        ecmaVersion: "latest",
-        sourceType: "module",
-        ecmaFeatures: {
-          jsx: true,
-        },
-      },
-      globals: {
-        ...globals.browser,
-        ...globals.node,
-      },
-    },
-    plugins: {
-      "@typescript-eslint": tseslint,
-      react,
-      "react-hooks": reactHooks,
-    },
-    rules: {
-      ...tseslint.configs.recommended.rules,
-      ...react.configs.recommended.rules,
-      ...reactHooks.configs.recommended.rules,
-      "react/react-in-jsx-scope": "off",
-      "react/prop-types": "off",
-      "@typescript-eslint/no-unused-vars": [
-        "error",
-        { argsIgnorePattern: "^_", varsIgnorePattern: "^_" },
-      ],
-      "@typescript-eslint/explicit-function-return-type": "off",
-      "@typescript-eslint/explicit-module-boundary-types": "off",
-      "@typescript-eslint/no-explicit-any": "warn",
-      "react/no-unknown-property": [
-        "error",
-        {
-          ignore: r3fIgnoredProps,
-        },
-      ],
-    },
-    settings: {
-      react: {
-        version: "detect",
-      },
-    },
-  },
-  {
-    files: ["**/*.d.ts"],
-    rules: {
-      "@typescript-eslint/no-explicit-any": "off",
-      "@typescript-eslint/no-empty-object-type": "off",
-    },
-  },
-  {
-    files: ["**/*.test.{ts,tsx}", "**/test/**/*.{ts,tsx}"],
-    rules: {
-      "@typescript-eslint/no-explicit-any": "off",
-    },
-  },
-  {
-    files: ["**/*.stories.@(js|jsx|ts|tsx)"],
-    rules: {
-      "react-hooks/rules-of-hooks": "off",
-    },
-  },
-  {
-    files: ["**/*.stories.@(ts|tsx)"],
-    rules: {
-      "@typescript-eslint/no-explicit-any": "off",
-    },
-  },
-  {
-    files: ["**/utils/ansi.ts"],
-    rules: {
-      "no-control-regex": "off",
-    },
-  },
-  {
-    ignores: [
-      "dist/",
-      "node_modules/",
-      "src-tauri/",
-      "storybook-static/",
-      "fab/assets/viewer/assets/**",
     ],
   },
-];
+  settings: {
+    react: {
+      version: "detect",
+    },
+  },
+}, {
+  files: ["**/*.{ts,tsx}"],
+  languageOptions: {
+    parser: tsparser,
+    parserOptions: {
+      ecmaVersion: "latest",
+      sourceType: "module",
+      ecmaFeatures: {
+        jsx: true,
+      },
+    },
+    globals: {
+      ...globals.browser,
+      ...globals.node,
+    },
+  },
+  plugins: {
+    "@typescript-eslint": tseslint,
+    react,
+    "react-hooks": reactHooks,
+  },
+  rules: {
+    ...tseslint.configs.recommended.rules,
+    ...react.configs.recommended.rules,
+    ...reactHooks.configs.recommended.rules,
+    "react/react-in-jsx-scope": "off",
+    "react/prop-types": "off",
+    "@typescript-eslint/no-unused-vars": [
+      "error",
+      { argsIgnorePattern: "^_", varsIgnorePattern: "^_" },
+    ],
+    "@typescript-eslint/explicit-function-return-type": "off",
+    "@typescript-eslint/explicit-module-boundary-types": "off",
+    "@typescript-eslint/no-explicit-any": "warn",
+    "react/no-unknown-property": [
+      "error",
+      {
+        ignore: r3fIgnoredProps,
+      },
+    ],
+  },
+  settings: {
+    react: {
+      version: "detect",
+    },
+  },
+}, {
+  files: ["**/*.d.ts"],
+  rules: {
+    "@typescript-eslint/no-explicit-any": "off",
+    "@typescript-eslint/no-empty-object-type": "off",
+  },
+}, {
+  files: ["**/*.test.{ts,tsx}", "**/test/**/*.{ts,tsx}"],
+  rules: {
+    "@typescript-eslint/no-explicit-any": "off",
+  },
+}, {
+  files: ["**/*.stories.@(js|jsx|ts|tsx)"],
+  rules: {
+    "react-hooks/rules-of-hooks": "off",
+  },
+}, {
+  files: ["**/*.stories.@(ts|tsx)"],
+  rules: {
+    "@typescript-eslint/no-explicit-any": "off",
+  },
+}, {
+  files: ["**/utils/ansi.ts"],
+  rules: {
+    "no-control-regex": "off",
+  },
+}, {
+  ignores: [
+    "dist/",
+    "node_modules/",
+    "src-tauri/",
+    "storybook-static/",
+    "fab/assets/viewer/assets/**",
+  ],
+}, ...storybook.configs["flat/recommended"]];

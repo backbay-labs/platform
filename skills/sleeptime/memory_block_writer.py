@@ -315,6 +315,22 @@ class MemoryBlockWriter:
         )
 
 
+def execute(
+    block_name: str,
+    new_content: dict,
+    merge_strategy: Literal["append", "replace", "dedupe_append", "priority_merge"] = "dedupe_append",
+    max_block_size: int = 8000,
+) -> dict:
+    """Skill entrypoint (maps YAML inputs to MemoryBlockWriter.write)."""
+    writer = MemoryBlockWriter(max_block_size=max_block_size)
+    result = writer.write(
+        block_name=block_name,
+        new_content=new_content,
+        merge_strategy=merge_strategy,
+    )
+    return asdict(result)
+
+
 if __name__ == "__main__":
     import sys
 

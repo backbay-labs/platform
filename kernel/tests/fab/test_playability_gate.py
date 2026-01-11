@@ -4,6 +4,7 @@ Unit tests for Playability Gate.
 
 import subprocess
 import tempfile
+import uuid
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -15,10 +16,11 @@ from cyntra.fab.playability_gate import (
     PlayabilityMetrics,
     PlayabilityThresholds,
     _evaluate_thresholds,
-    check_nitrogen_server,
     find_godot_binary,
     run_playability_gate,
+    _write_episode_trace_v0,
 )
+from cyntra.fab.policy_providers import PolicyProviderSpec, check_policy_ready
 
 
 class TestPlayabilityMetrics:
@@ -172,36 +174,63 @@ class TestPlayabilityGateResult:
         assert data["metrics"]["coverage_estimate"] == 0.75
 
 
-class TestCheckNitrogenServer:
-    """Tests for check_nitrogen_server function."""
+class TestCheckPolicyReady:
+    """Tests for check_policy_ready function."""
 
-    @patch("cyntra.fab.playability_gate.socket.socket")
+    @patch("cyntra.fab.policy_providers.socket.socket")
     def test_server_reachable(self, mock_socket_class):
         mock_socket = MagicMock()
         mock_socket.connect_ex.return_value = 0
         mock_socket_class.return_value = mock_socket
 
-        result = check_nitrogen_server("localhost", 5555)
+        spec = PolicyProviderSpec(
+            name="nitrogen",
+            kind="nitrogen",
+            bridge_module="cyntra.fab.gamevla_bridge",
+            upstream_host="localhost",
+            upstream_port=5555,
+            upstream_required=True,
+        )
+        result, failure = check_policy_ready(spec)
 
         assert result is True
+        assert failure is None
         mock_socket.settimeout.assert_called_once_with(5.0)
         mock_socket.close.assert_called_once()
 
-    @patch("cyntra.fab.playability_gate.socket.socket")
+    @patch("cyntra.fab.policy_providers.socket.socket")
     def test_server_unreachable(self, mock_socket_class):
         mock_socket = MagicMock()
         mock_socket.connect_ex.return_value = 1
         mock_socket_class.return_value = mock_socket
 
-        result = check_nitrogen_server("localhost", 5555)
+        spec = PolicyProviderSpec(
+            name="nitrogen",
+            kind="nitrogen",
+            bridge_module="cyntra.fab.gamevla_bridge",
+            upstream_host="localhost",
+            upstream_port=5555,
+            upstream_required=True,
+            upstream_failure_code="PLAY_NITROGEN_TIMEOUT",
+        )
+        result, failure = check_policy_ready(spec)
 
         assert result is False
+        assert failure == "PLAY_NITROGEN_TIMEOUT"
 
-    @patch("cyntra.fab.playability_gate.socket.socket")
+    @patch("cyntra.fab.policy_providers.socket.socket")
     def test_exception_handling(self, mock_socket_class):
         mock_socket_class.side_effect = Exception("Network error")
 
-        result = check_nitrogen_server("localhost", 5555)
+        spec = PolicyProviderSpec(
+            name="nitrogen",
+            kind="nitrogen",
+            bridge_module="cyntra.fab.gamevla_bridge",
+            upstream_host="localhost",
+            upstream_port=5555,
+            upstream_required=True,
+        )
+        result, _failure = check_policy_ready(spec)
 
         assert result is False
 
@@ -259,6 +288,33 @@ class TestGodotPlaytestSession:
 
             assert session.project_path == project_path
             assert session.config == config
+
+    @patch("cyntra.fab.playability_gate.subprocess.Popen")
+    def test_start_includes_seed_arg(self, mock_popen):
+        config = {
+            "seed": 123,
+            "godot": {"test_scene": "res://test.tscn", "headless": True, "args": ["--headless"]},
+            "playtest": {"duration_seconds": 1},
+        }
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            project_path = Path(tmpdir)
+            session = GodotPlaytestSession(
+                project_path=project_path,
+                config=config,
+                godot_bin=Path("/fake/godot"),
+            )
+
+            ok = session.start(
+                Path(tmpdir),
+                vla_host="127.0.0.1",
+                vla_port=9999,
+                episode_dir=Path(tmpdir) / "episodes",
+            )
+
+        assert ok is True
+        cmd = mock_popen.call_args[0][0]
+        assert "--seed=123" in cmd
 
     def test_is_running_no_process(self):
         session = GodotPlaytestSession(
@@ -506,6 +562,62 @@ class TestEvaluateThresholds:
         assert result.failures == []
         assert "PLAY_STUCK_TOO_LONG" in result.warnings
 
+    def test_physics_thresholds_fail_max_linear_velocity(self):
+        result = PlayabilityGateResult(
+            metrics=PlayabilityMetrics(
+                frames_processed=100,
+                stuck_frames=0,
+                coverage_estimate=1.0,
+                interaction_attempts=100,
+                physics={"max_linear_velocity_mps": 30.0},
+            ),
+        )
+        thresholds = PlayabilityThresholds()
+        config = {"physics_thresholds": {"max_linear_velocity_mps": 25.0}}
+
+        _evaluate_thresholds(result, thresholds, config)
+
+        assert "PHYSICS_MAX_LINEAR_VELOCITY" in result.failures
+
+    def test_physics_thresholds_can_be_warned_via_code_lists(self):
+        result = PlayabilityGateResult(
+            metrics=PlayabilityMetrics(
+                frames_processed=100,
+                stuck_frames=0,
+                coverage_estimate=1.0,
+                interaction_attempts=100,
+                physics={"max_linear_velocity_mps": 30.0},
+            ),
+        )
+        thresholds = PlayabilityThresholds()
+        config = {
+            "physics_thresholds": {"max_linear_velocity_mps": 25.0},
+            "hard_fail_codes": [],
+            "warning_codes": ["PHYSICS_MAX_LINEAR_VELOCITY"],
+        }
+
+        _evaluate_thresholds(result, thresholds, config)
+
+        assert result.failures == []
+        assert "PHYSICS_MAX_LINEAR_VELOCITY" in result.warnings
+
+    def test_water_thresholds_fail_when_enter_count_low(self):
+        result = PlayabilityGateResult(
+            metrics=PlayabilityMetrics(
+                frames_processed=100,
+                stuck_frames=0,
+                coverage_estimate=1.0,
+                interaction_attempts=100,
+                water={"water_enter_count": 0},
+            ),
+        )
+        thresholds = PlayabilityThresholds()
+        config = {"water_thresholds": {"water_enter_count_min": 1}}
+
+        _evaluate_thresholds(result, thresholds, config)
+
+        assert "WATER_ENTER_COUNT_LOW" in result.failures
+
 
 class TestRunPlayabilityGate:
     """Tests for run_playability_gate function."""
@@ -531,9 +643,9 @@ class TestRunPlayabilityGate:
         assert result.success is False
         assert "PLAY_GODOT_MISSING" in result.failures
 
-    @patch("cyntra.fab.playability_gate.check_nitrogen_server")
-    def test_nitrogen_unreachable(self, mock_check_server, mock_godot_bin):
-        mock_check_server.return_value = False
+    @patch("cyntra.fab.playability_gate.check_policy_ready")
+    def test_nitrogen_unreachable(self, mock_check_policy, mock_godot_bin):
+        mock_check_policy.return_value = (False, "PLAY_NITROGEN_TIMEOUT")
 
         result = run_playability_gate(
             project_path=Path("/tmp/project"),
@@ -546,9 +658,9 @@ class TestRunPlayabilityGate:
         assert "PLAY_NITROGEN_TIMEOUT" in result.failures
 
     @patch("cyntra.fab.playability_gate._run_single_playtest")
-    @patch("cyntra.fab.playability_gate.check_nitrogen_server")
-    def test_successful_playtest(self, mock_check_server, mock_run, mock_godot_bin):
-        mock_check_server.return_value = True
+    @patch("cyntra.fab.playability_gate.check_policy_ready")
+    def test_successful_playtest(self, mock_check_policy, mock_run, mock_godot_bin):
+        mock_check_policy.return_value = (True, None)
         mock_run.return_value = (
             PlayabilityMetrics(
                 frames_processed=1000,
@@ -572,9 +684,9 @@ class TestRunPlayabilityGate:
         assert result.metrics.frames_processed == 1000
 
     @patch("cyntra.fab.playability_gate._run_single_playtest")
-    @patch("cyntra.fab.playability_gate.check_nitrogen_server")
-    def test_playtest_crash_retry(self, mock_check_server, mock_run, mock_godot_bin):
-        mock_check_server.return_value = True
+    @patch("cyntra.fab.playability_gate.check_policy_ready")
+    def test_playtest_crash_retry(self, mock_check_policy, mock_run, mock_godot_bin):
+        mock_check_policy.return_value = (True, None)
 
         # First call fails, second succeeds
         mock_run.side_effect = [
@@ -603,9 +715,9 @@ class TestRunPlayabilityGate:
         assert "Crash" in result.raw_output
 
     @patch("cyntra.fab.playability_gate._run_single_playtest")
-    @patch("cyntra.fab.playability_gate.check_nitrogen_server")
-    def test_all_retries_exhausted(self, mock_check_server, mock_run, mock_godot_bin):
-        mock_check_server.return_value = True
+    @patch("cyntra.fab.playability_gate.check_policy_ready")
+    def test_all_retries_exhausted(self, mock_check_policy, mock_run, mock_godot_bin):
+        mock_check_policy.return_value = (True, None)
         mock_run.side_effect = RuntimeError("Crash")
 
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -619,11 +731,73 @@ class TestRunPlayabilityGate:
         assert result.success is False
         assert "PLAY_CRASH" in result.failures
 
+
+def test_write_episode_trace_v0_includes_events_path(tmp_path: Path) -> None:
+    import json
+
+    episode_dir = tmp_path / ".cyntra" / "playtest" / "episodes" / "ep_test"
+    episode_dir.mkdir(parents=True)
+
+    episode_id = str(uuid.uuid4())
+    (episode_dir / "episode_v1.json").write_text(
+        json.dumps(
+            {
+                "schema_version": "1.0.0",
+                "episode_id": episode_id,
+                "created_at": "2025-01-01T00:00:00Z",
+                "seed": 42,
+                "goal": {
+                    "type": "free_exploration",
+                    "description": "Physics stability test",
+                    "timeout_seconds": 1.0,
+                },
+                "outcome": {"status": "success"},
+            }
+        )
+        + "\n"
+    )
+    (episode_dir / "events.jsonl").write_text(json.dumps({"event": "physics_explosion"}) + "\n")
+
+    playtest_results = {
+        "episode_id": episode_id,
+        "frames_processed": 1,
+        "total_playtime_seconds": 0.0,
+        "stuck_frames": 0,
+        "stuck_ratio": 0.0,
+        "coverage_estimate": 0.0,
+        "interaction_attempts": 0,
+        "jump_attempts": 0,
+        "movement_distance": 0.0,
+        "positions_visited": 0,
+        "frames_sent_to_vla": 0,
+        "actions_from_vla": 0,
+        "vla_connected": True,
+        "vla_response_rate": 0.0,
+        "quality": {},
+    }
+
+    _write_episode_trace_v0(
+        episode_dir=episode_dir,
+        repo_root=tmp_path,
+        config={"seed": 42, "playtest": {"duration_seconds": 1}},
+        playtest_results=playtest_results,
+        policy_provider=PolicyProviderSpec(
+            name="nitrogen",
+            kind="nitrogen",
+            bridge_module="cyntra.fab.gamevla_bridge",
+        ),
+        world_id=None,
+        run_id=None,
+    )
+
+    payload = json.loads((episode_dir / "episode.json").read_text())
+    assert payload["artifacts"]["events_path"] == "events.jsonl"
+
     @patch("cyntra.fab.playability_metrics.record_gate_result")
     @patch("cyntra.fab.playability_gate._run_single_playtest")
-    @patch("cyntra.fab.playability_gate.check_nitrogen_server")
-    def test_metrics_collection(self, mock_check_server, mock_run, mock_record, mock_godot_bin):
-        mock_check_server.return_value = True
+    @patch("cyntra.fab.playability_gate.check_policy_ready")
+    def test_metrics_collection(self, mock_check_policy, mock_run, mock_record, mock_godot_bin):
+        mock_check_policy.return_value = (True, None)
         mock_run.return_value = (
             PlayabilityMetrics(
                 frames_processed=1000,
@@ -650,11 +824,11 @@ class TestRunPlayabilityGate:
 
     @patch("cyntra.fab.playability_metrics.record_gate_result")
     @patch("cyntra.fab.playability_gate._run_single_playtest")
-    @patch("cyntra.fab.playability_gate.check_nitrogen_server")
+    @patch("cyntra.fab.playability_gate.check_policy_ready")
     def test_no_metrics_without_world_id(
-        self, mock_check_server, mock_run, mock_record, mock_godot_bin
+        self, mock_check_policy, mock_run, mock_record, mock_godot_bin
     ):
-        mock_check_server.return_value = True
+        mock_check_policy.return_value = (True, None)
         mock_run.return_value = (
             PlayabilityMetrics(frames_processed=1000, coverage_estimate=0.8),
             {},

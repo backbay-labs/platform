@@ -1,0 +1,1210 @@
+// Prisma schema for Segrada Medica API v2
+// Database: Supabase Postgres
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated"
+}
+
+datasource db {
+  provider  = "postgresql"
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// USER LAYER
+// ─────────────────────────────────────────────────────────────────────────────
+
+// User model - extends Supabase auth.users
+model User {
+  id            String   @id @db.Text
+  email         String?  @unique @db.Text
+  isGuest       Boolean  @default(false)
+  guestMetadata Json?
+  createdAt     DateTime @default(now()) @db.Timestamp
+  updatedAt     DateTime @updatedAt @db.Timestamp
+
+  // Profile information
+  firstName String? @db.Text
+  lastName  String? @db.Text
+  avatarUrl String? @db.Text
+
+  // Study preferences
+  timezone    String? @db.Text
+  preferences Json?   // User preferences as JSON
+
+  // Relations
+  notes              Note[]
+  studyPlans         StudyPlan[]
+  practiceSessions   PracticeSession[]
+  progressEntries    ProgressEntry[]
+  tutorConversations TutorConversation[]
+  scheduledBlocks    ScheduledBlock[]
+  events             Event[]
+  streaks            Streak[]
+  userMilestones     UserMilestone[]
+  llmCalls           LLMCall[]
+  aiRecommendations  AIRecommendation[]
+  usageCounters      UsageCounter[]
+
+  // Cyntra relations
+  cyntraProjects     CyntraProjectMember[]
+  fabAssets          FabAsset[]
+
+  @@map("users")
+}
+
+// Usage counters for quotas
+model UsageCounter {
+  id                   String   @id @default(cuid()) @db.Text
+  userId               String   @unique @db.Text
+  missionsCreatedCount Int      @default(0)
+  practiceQuestionsCount Int    @default(0)
+  agentMessagesCount   Int      @default(0)
+  llmCallsCount        Int      @default(0)
+  createdAt            DateTime @default(now()) @db.Timestamp
+  updatedAt            DateTime @updatedAt @db.Timestamp
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("usage_counters")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CONTENT LAYER
+// ─────────────────────────────────────────────────────────────────────────────
+
+// Study Domain - represents a subject area (e.g., "Cardiology", "Pharmacology")
+model StudyDomain {
+  id          String   @id @default(cuid()) @db.Text
+  name        String   @unique @db.Text
+  description String?  @db.Text
+  color       String?  @db.Text // Hex color for UI
+  icon        String?  @db.Text // Icon identifier
+  createdAt   DateTime @default(now()) @db.Timestamp
+  updatedAt   DateTime @updatedAt @db.Timestamp
+
+  // v2: Lifecycle fields
+  isArchived Boolean   @default(false)
+  archivedAt DateTime? @db.Timestamp
+
+  // Relations
+  topics          Topic[]
+  objectives      LearningObjective[]
+  progressEntries ProgressEntry[]
+  planDomains     PlanDomain[]
+
+  @@map("study_domains")
+}
+
+// Topic - knowledge graph nodes within a domain (v2)
+model Topic {
+  id            String   @id @default(cuid()) @db.Text
+  domainId      String   @db.Text
+  parentTopicId String?  @db.Text // For hierarchical topics
+  title         String   @db.Text
+  description   String?  @db.Text
+  color         String?  @db.Text
+  icon          String?  @db.Text
+  slug          String?  @db.Text
+  createdAt     DateTime @default(now()) @db.Timestamp
+  updatedAt     DateTime @updatedAt @db.Timestamp
+
+  // Lifecycle
+  isArchived Boolean   @default(false)
+  archivedAt DateTime? @db.Timestamp
+
+  // Relations
+  domain      StudyDomain         @relation(fields: [domainId], references: [id], onDelete: Cascade)
+  parentTopic Topic?              @relation("TopicHierarchy", fields: [parentTopicId], references: [id], onDelete: SetNull)
+  childTopics Topic[]             @relation("TopicHierarchy")
+  objectives  LearningObjective[]
+  resources   Resource[]
+  topicTags   TopicTag[]
+
+  @@map("topics")
+}
+
+// Tag - cross-cutting labels for filtering and recommendations (v2)
+model Tag {
+  id          String   @id @default(cuid()) @db.Text
+  name        String   @unique @db.Text
+  description String?  @db.Text
+  slug        String?  @db.Text
+  createdAt   DateTime @default(now()) @db.Timestamp
+
+  // Relations (many-to-many through join tables)
+  topicTags     TopicTag[]
+  objectiveTags ObjectiveTag[]
+  questionTags  QuestionTag[]
+  resourceTags  ResourceTag[]
+
+  @@map("tags")
+}
+
+// Join tables for Tag many-to-many relationships
+model TopicTag {
+  topicId String @db.Text
+  tagId   String @db.Text
+
+  topic Topic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  tag   Tag   @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([topicId, tagId])
+  @@map("topic_tags")
+}
+
+model ObjectiveTag {
+  objectiveId String @db.Text
+  tagId       String @db.Text
+
+  objective LearningObjective @relation(fields: [objectiveId], references: [id], onDelete: Cascade)
+  tag       Tag               @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([objectiveId, tagId])
+  @@map("objective_tags")
+}
+
+model QuestionTag {
+  questionId String @db.Text
+  tagId      String @db.Text
+
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  tag      Tag      @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([questionId, tagId])
+  @@map("question_tags")
+}
+
+model ResourceTag {
+  resourceId String @db.Text
+  tagId      String @db.Text
+
+  resource Resource @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+  tag      Tag      @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([resourceId, tagId])
+  @@map("resource_tags")
+}
+
+// Learning Objective - specific goals within a domain/topic
+model LearningObjective {
+  id             String   @id @default(cuid()) @db.Text
+  domainId       String   @db.Text
+  topicId        String?  @db.Text // v2: Link to Topic
+  title          String   @db.Text
+  description    String?  @db.Text
+  difficulty     String   @default("intermediate") @db.Text // "beginner", "intermediate", "advanced"
+  estimatedHours Int?     // Estimated study time in hours
+  createdAt      DateTime @default(now()) @db.Timestamp
+  updatedAt      DateTime @updatedAt @db.Timestamp
+
+  // v2: Lifecycle fields
+  isArchived Boolean   @default(false)
+  archivedAt DateTime? @db.Timestamp
+
+  // Relations
+  domain           StudyDomain      @relation(fields: [domainId], references: [id], onDelete: Cascade)
+  topic            Topic?           @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  questions        Question[]
+  resources        ObjectiveResource[]
+  progressEntries  ProgressEntry[]
+  planObjectives   PlanObjective[]
+  objectiveTags    ObjectiveTag[]
+
+  @@map("learning_objectives")
+}
+
+// Question - individual questions for practice
+model Question {
+  id          String   @id @default(cuid()) @db.Text
+  objectiveId String   @db.Text
+  type        String   @db.Text // "MULTIPLE_CHOICE", "TRUE_FALSE", "SHORT_ANSWER", "ESSAY", "CASE_STEP"
+  question    String   @db.Text
+  options     Json?    // Array of options for multiple choice
+  correctAnswer String? @db.Text
+  explanation String?  @db.Text
+  difficulty  String   @default("MEDIUM") @db.Text // "EASY", "MEDIUM", "HARD"
+  tags        String[] // Legacy: Array of tags for filtering (use QuestionTag for v2)
+  createdAt   DateTime @default(now()) @db.Timestamp
+  updatedAt   DateTime @updatedAt @db.Timestamp
+
+  // v2: Provenance
+  sourceType   String? @db.Text // "AI_GENERATED", "HUMAN_CURATED", "IMPORTED"
+  authorUserId String? @db.Text
+
+  // Relations
+  objective    LearningObjective @relation(fields: [objectiveId], references: [id], onDelete: Cascade)
+  answers      Answer[]
+  questionTags QuestionTag[]
+  events       Event[]
+
+  @@map("questions")
+}
+
+// Resource - generalized learning objects beyond questions (v2)
+model Resource {
+  id          String   @id @default(cuid()) @db.Text
+  type        String   @db.Text // "QUESTION", "FLASHCARD", "CASE", "READING", "VIDEO", "IMAGE", "LINK"
+  title       String   @db.Text
+  description String?  @db.Text
+  uri         String?  @db.Text // Where the content lives
+  contentRef  String?  @db.Text // Internal reference ID
+  metadata    Json?    // Format-specific details
+  createdAt   DateTime @default(now()) @db.Timestamp
+  updatedAt   DateTime @updatedAt @db.Timestamp
+
+  // Provenance
+  sourceType   String? @db.Text // "AI_GENERATED", "HUMAN_CURATED", "IMPORTED"
+  authorUserId String? @db.Text
+
+  // Relations
+  topics       Topic[]
+  objectives   ObjectiveResource[]
+  resourceTags ResourceTag[]
+
+  @@map("resources")
+}
+
+// Join table for Objective-Resource many-to-many
+model ObjectiveResource {
+  objectiveId String @db.Text
+  resourceId  String @db.Text
+
+  objective LearningObjective @relation(fields: [objectiveId], references: [id], onDelete: Cascade)
+  resource  Resource          @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+
+  @@id([objectiveId, resourceId])
+  @@map("objective_resources")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// MISSION & PLANNING LAYER
+// ─────────────────────────────────────────────────────────────────────────────
+
+// Study Plan / Mission - user's personalized learning plan
+model StudyPlan {
+  id          String   @id @default(cuid()) @db.Text
+  userId      String   @db.Text
+  title       String   @db.Text
+  description String?  @db.Text
+  status      String   @default("active") @db.Text // "active", "completed", "paused", "archived"
+  startDate   DateTime @db.Timestamp
+  endDate     DateTime? @db.Timestamp
+  createdAt   DateTime @default(now()) @db.Timestamp
+  updatedAt   DateTime @updatedAt @db.Timestamp
+
+  // v2: Mission-specific fields
+  mode     String? @db.Text // "exam_prep", "foundational", "maintenance", "deep_dive"
+  season   String? @db.Text // "STUDY", "SHIP", "RECOVER"
+  priority String? @db.Text // "light", "normal", "heavy"
+  targetOutcomes Json? // Success criteria
+
+  // Legacy: Many-to-many relations (stored as arrays - no FK constraints)
+  // Deprecated: Use PlanDomain and PlanObjective instead
+  domainIds     String[] @db.Text
+  objectiveIds  String[] @db.Text
+
+  // Relations
+  user           User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sessions       PracticeSession[]
+  missionItems   MissionItem[]
+  scheduledBlocks ScheduledBlock[]
+  planDomains    PlanDomain[]
+  planObjectives PlanObjective[]
+  events         Event[]
+
+  @@map("study_plans")
+}
+
+// PlanDomain - normalized link between StudyPlan and StudyDomain (v2)
+model PlanDomain {
+  id        String   @id @default(cuid()) @db.Text
+  planId    String   @db.Text
+  domainId  String   @db.Text
+  priority  Int?     // Order/priority within the plan
+  createdAt DateTime @default(now()) @db.Timestamp
+
+  plan   StudyPlan   @relation(fields: [planId], references: [id], onDelete: Cascade)
+  domain StudyDomain @relation(fields: [domainId], references: [id], onDelete: Cascade)
+
+  @@unique([planId, domainId])
+  @@map("plan_domains")
+}
+
+// PlanObjective - normalized link between StudyPlan and LearningObjective (v2)
+model PlanObjective {
+  id          String   @id @default(cuid()) @db.Text
+  planId      String   @db.Text
+  objectiveId String   @db.Text
+  priority    Int?     // Order/priority within the plan
+  targetMastery Float? // Target mastery level (0-100)
+  createdAt   DateTime @default(now()) @db.Timestamp
+
+  plan      StudyPlan         @relation(fields: [planId], references: [id], onDelete: Cascade)
+  objective LearningObjective @relation(fields: [objectiveId], references: [id], onDelete: Cascade)
+
+  @@unique([planId, objectiveId])
+  @@map("plan_objectives")
+}
+
+// MissionItem - ordered steps that make up a mission (v2)
+model MissionItem {
+  id              String   @id @default(cuid()) @db.Text
+  missionId       String   @db.Text // StudyPlan.id
+  type            String   @db.Text // "PRACTICE_BLOCK", "REVIEW", "READING", "EXAM_SIMULATION", "REFLECTION"
+  title           String?  @db.Text
+  description     String?  @db.Text
+  orderIndex      Int      @default(0)
+  phase           String?  @db.Text // For mission ring phases
+  estimatedMinutes Int?
+  isRequired      Boolean  @default(true)
+  unlockConditions Json?   // Conditions for unlocking this item
+  status          String   @default("PENDING") @db.Text // "PENDING", "IN_PROGRESS", "COMPLETED", "SKIPPED"
+  completedAt     DateTime? @db.Timestamp
+  createdAt       DateTime @default(now()) @db.Timestamp
+  updatedAt       DateTime @updatedAt @db.Timestamp
+
+  // Context links
+  topicId     String? @db.Text
+  objectiveId String? @db.Text
+
+  // Relations
+  mission         StudyPlan          @relation(fields: [missionId], references: [id], onDelete: Cascade)
+  scheduledBlocks ScheduledBlock[]
+  practiceSessions PracticeSession[]
+  events          Event[]
+
+  @@map("mission_items")
+}
+
+// ScheduledBlock - planned study time blocks (v2)
+model ScheduledBlock {
+  id            String   @id @default(cuid()) @db.Text
+  userId        String   @db.Text
+  missionId     String?  @db.Text
+  missionItemId String?  @db.Text
+  title         String   @db.Text
+  description   String?  @db.Text
+  startTime     DateTime @db.Timestamp
+  endTime       DateTime @db.Timestamp
+  status        String   @default("PLANNED") @db.Text // "PLANNED", "SKIPPED", "COMPLETED"
+  location      String?  @db.Text // home, library, etc.
+  flexibility   String?  @db.Text // "hard", "soft"
+  createdAt     DateTime @default(now()) @db.Timestamp
+  updatedAt     DateTime @updatedAt @db.Timestamp
+
+  // Relations
+  user            User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mission         StudyPlan?        @relation(fields: [missionId], references: [id], onDelete: SetNull)
+  missionItem     MissionItem?      @relation(fields: [missionItemId], references: [id], onDelete: SetNull)
+  practiceSessions PracticeSession[]
+
+  @@map("scheduled_blocks")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PRACTICE LAYER
+// ─────────────────────────────────────────────────────────────────────────────
+
+// Practice Session - individual study sessions
+model PracticeSession {
+  id               String   @id @default(cuid()) @db.Text
+  userId           String   @db.Text
+  studyPlanId      String?  @db.Text
+  missionItemId    String?  @db.Text // v2: Link to MissionItem
+  scheduledBlockId String?  @db.Text // v2: Link to ScheduledBlock
+  startTime        DateTime @db.Timestamp
+  endTime          DateTime? @db.Timestamp
+  duration         Int?     // Duration in seconds
+  score            Float?   // Percentage score (0-100)
+  status           String   @default("in_progress") @db.Text // "in_progress", "completed", "abandoned"
+  createdAt        DateTime @default(now()) @db.Timestamp
+  updatedAt        DateTime @updatedAt @db.Timestamp
+
+  // Relations
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  studyPlan      StudyPlan?       @relation(fields: [studyPlanId], references: [id], onDelete: SetNull)
+  missionItem    MissionItem?     @relation(fields: [missionItemId], references: [id], onDelete: SetNull)
+  scheduledBlock ScheduledBlock?  @relation(fields: [scheduledBlockId], references: [id], onDelete: SetNull)
+  answers        Answer[]
+  events         Event[]
+  conversations  TutorConversation[]
+
+  @@map("practice_sessions")
+}
+
+// Answer - user's response to a question
+model Answer {
+  id          String   @id @default(cuid()) @db.Text
+  sessionId   String   @db.Text
+  questionId  String   @db.Text
+  userAnswer  String   @db.Text
+  isCorrect   Boolean  @default(false)
+  timeSpent   Int      // Time spent in seconds
+  hintsUsed   Int      @default(0)
+  createdAt   DateTime @default(now()) @db.Timestamp
+
+  // Relations
+  session     PracticeSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  question    Question        @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@map("answers")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ACTIVITY & PROGRESS LAYER
+// ─────────────────────────────────────────────────────────────────────────────
+
+// Event - unified activity timeline (v2)
+model Event {
+  id        String   @id @default(cuid()) @db.Text
+  userId    String   @db.Text
+  type      String   @db.Text // See event types below
+  occurredAt DateTime @db.Timestamp
+  metadata  Json?    // Flexible payload for event-specific data
+  createdAt DateTime @default(now()) @db.Timestamp
+
+  // Context references (all optional)
+  practiceSessionId String? @db.Text
+  studyPlanId       String? @db.Text
+  missionItemId     String? @db.Text
+  questionId        String? @db.Text
+  conversationId    String? @db.Text
+
+  // Relations
+  user            User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  practiceSession PracticeSession?   @relation(fields: [practiceSessionId], references: [id], onDelete: SetNull)
+  studyPlan       StudyPlan?         @relation(fields: [studyPlanId], references: [id], onDelete: SetNull)
+  missionItem     MissionItem?       @relation(fields: [missionItemId], references: [id], onDelete: SetNull)
+  question        Question?          @relation(fields: [questionId], references: [id], onDelete: SetNull)
+  conversation    TutorConversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+
+  @@index([userId, type])
+  @@index([userId, occurredAt])
+  @@map("events")
+}
+
+// Event types (conceptual enum):
+// - SESSION_STARTED, SESSION_COMPLETED, SESSION_ABANDONED
+// - QUESTION_ANSWERED, HINT_USED
+// - OBJECTIVE_MASTERED, DOMAIN_MILESTONE_REACHED
+// - TUTOR_MESSAGE_SENT, TUTOR_MESSAGE_RECEIVED
+// - RECOMMENDATION_ACCEPTED, RECOMMENDATION_REJECTED
+// - STREAK_EXTENDED, STREAK_BROKEN
+
+// Progress Entry - tracks learning progress over time (aggregated metrics)
+model ProgressEntry {
+  id            String   @id @default(cuid()) @db.Text
+  userId        String   @db.Text
+  objectiveId   String?  @db.Text
+  domainId      String?  @db.Text
+  metric        String   @db.Text // "MASTERY_LEVEL", "QUESTIONS_ANSWERED", "TIME_SPENT", "ACCURACY"
+  value         Float    @db.DoublePrecision
+  metadata      Json?    // Additional context data
+  recordedAt    DateTime @db.Timestamp
+  createdAt     DateTime @default(now()) @db.Timestamp
+
+  // v2: Aggregation window
+  aggregationWindow String? @db.Text // "DAY", "WEEK", "MONTH"
+
+  // Relations
+  user          User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  objective     LearningObjective? @relation(fields: [objectiveId], references: [id], onDelete: SetNull)
+  domain        StudyDomain?       @relation(fields: [domainId], references: [id], onDelete: SetNull)
+
+  @@index([userId, recordedAt])
+  @@map("progress_entries")
+}
+
+// Streak - first-class modeling of study streaks (v2)
+model Streak {
+  id            String    @id @default(cuid()) @db.Text
+  userId        String    @db.Text
+  metric        String    @db.Text // "DAILY_STUDY", "QUESTIONS_PER_DAY", etc.
+  currentLength Int       @default(0)
+  bestLength    Int       @default(0)
+  isActive      Boolean   @default(true)
+  startedAt     DateTime  @db.Timestamp
+  lastUpdatedAt DateTime  @db.Timestamp
+  endedAt       DateTime? @db.Timestamp
+  createdAt     DateTime  @default(now()) @db.Timestamp
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, metric])
+  @@map("streaks")
+}
+
+// Milestone - achievement definitions (v2)
+model Milestone {
+  id          String   @id @default(cuid()) @db.Text
+  name        String   @unique @db.Text
+  description String?  @db.Text
+  criteria    Json     // Structured criteria for earning
+  icon        String?  @db.Text
+  createdAt   DateTime @default(now()) @db.Timestamp
+
+  // Relations
+  userMilestones UserMilestone[]
+
+  @@map("milestones")
+}
+
+// UserMilestone - user achievement records (v2)
+model UserMilestone {
+  id          String   @id @default(cuid()) @db.Text
+  userId      String   @db.Text
+  milestoneId String   @db.Text
+  achievedAt  DateTime @db.Timestamp
+  metadata    Json?    // Additional context
+  createdAt   DateTime @default(now()) @db.Timestamp
+
+  // Relations
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  milestone Milestone @relation(fields: [milestoneId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, milestoneId])
+  @@map("user_milestones")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// AI & TUTOR LAYER
+// ─────────────────────────────────────────────────────────────────────────────
+
+// Tutor Conversation - chat history with AI tutor
+model TutorConversation {
+  id          String   @id @default(cuid()) @db.Text
+  userId      String   @db.Text
+  sessionId   String?  @db.Text // Links to practice session if applicable
+  title       String?  @db.Text
+  status      String   @default("active") @db.Text // "active", "archived"
+  createdAt   DateTime @default(now()) @db.Timestamp
+  updatedAt   DateTime @updatedAt @db.Timestamp
+
+  // v2: Enhanced context
+  intent      String?  @db.Text // "EXPLAIN_CONCEPT", "GENERATE_QUIZ", "REVIEW_SESSION", "PLAN_WEEK"
+  mode        String?  @db.Text // "SOCRATIC", "DIRECT", "EXAM_SIM"
+  topicId     String?  @db.Text
+  objectiveId String?  @db.Text
+  studyPlanId String?  @db.Text
+
+  // Relations
+  user            User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  practiceSession PracticeSession?   @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  messages        TutorMessage[]
+  llmCalls        LLMCall[]
+  events          Event[]
+  recommendations AIRecommendation[]
+
+  @@map("tutor_conversations")
+}
+
+// Tutor Message - individual messages in tutor conversations
+model TutorMessage {
+  id             String   @id @default(cuid()) @db.Text
+  conversationId String   @db.Text
+  role           String   @db.Text // "user", "assistant", "system"
+  content        String   @db.Text
+  metadata       Json?    // Additional data (model used, tokens, etc.)
+  createdAt      DateTime @default(now()) @db.Timestamp
+
+  // Relations
+  conversation TutorConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  llmCalls     LLMCall[]
+
+  @@map("tutor_messages")
+}
+
+// LLMCall - granular tracking of AI calls (v2)
+model LLMCall {
+  id              String   @id @default(cuid()) @db.Text
+  userId          String   @db.Text
+  conversationId  String?  @db.Text
+  messageId       String?  @db.Text
+  modelName       String   @db.Text
+  promptType      String   @db.Text // "TUTOR", "RECOMMENDER", "RAG_QUERY", "PLANNER"
+  inputTokens     Int
+  outputTokens    Int
+  totalTokens     Int
+  latencyMs       Int
+  toolInvocations Json?    // Array of tool invocations: {type, arguments, success}
+  createdAt       DateTime @default(now()) @db.Timestamp
+
+  // Relations
+  user         User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  conversation TutorConversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+  message      TutorMessage?      @relation(fields: [messageId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@map("llm_calls")
+}
+
+// AIRecommendation - bridge from AI suggestion to structured plan change (v2)
+model AIRecommendation {
+  id             String    @id @default(cuid()) @db.Text
+  userId         String    @db.Text
+  conversationId String?   @db.Text
+  type           String    @db.Text // "ADD_MISSION", "ADD_MISSION_ITEM", "SCHEDULE_BLOCK", "ADJUST_DIFFICULTY", "REVIEW_TOPIC"
+  payload        Json      // Proposed structure
+  status         String    @default("PENDING") @db.Text // "PENDING", "ACCEPTED", "MODIFIED", "REJECTED", "EXPIRED"
+  createdAt      DateTime  @default(now()) @db.Timestamp
+  resolvedAt     DateTime? @db.Timestamp
+
+  // Context links
+  studyPlanId   String? @db.Text
+  missionItemId String? @db.Text
+  topicId       String? @db.Text
+  objectiveId   String? @db.Text
+
+  // Relations
+  user         User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  conversation TutorConversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+
+  @@index([userId, status])
+  @@map("ai_recommendations")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SYSTEM LAYER
+// ─────────────────────────────────────────────────────────────────────────────
+
+// API Audit Log - tracks API usage for security and analytics
+model AuditLog {
+  id          String   @id @default(cuid()) @db.Text
+  userId      String?  @db.Text
+  action      String   @db.Text // "login", "practice_start", "tutor_query", etc.
+  resource    String?  @db.Text // Resource being accessed
+  method      String   @db.Text // HTTP method
+  statusCode  Int?     // HTTP status code
+  ipAddress   String?  @db.Text
+  userAgent   String?  @db.Text
+  metadata    Json?    // Additional context
+  createdAt   DateTime @default(now()) @db.Timestamp
+
+  @@map("audit_logs")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// NOTES & KNOWLEDGE LAYER (PKM / Obsidian-style)
+// ─────────────────────────────────────────────────────────────────────────────
+
+// Note - BlockNote-powered documents
+model Note {
+  id            String   @id @default(cuid()) @db.Text
+  userId        String   @db.Text
+  
+  // Identity
+  title         String   @db.Text
+  slug          String?  @db.Text  // URL-friendly identifier
+  
+  // Content (BlockNote JSON)
+  contentJson   Json     // BlockNote document array
+  
+  // Context links (optional)
+  lectureId     String?  @db.Text
+  missionId     String?  @db.Text  // StudyPlan.id
+  topicId       String?  @db.Text
+  objectiveId   String?  @db.Text
+  
+  // Metadata
+  noteType      String   @default("general") @db.Text  // "lecture", "mission", "concept", "general"
+  pinned        Boolean  @default(false)
+  color         String?  @db.Text  // Hex color for UI
+  icon          String?  @db.Text  // Icon identifier
+  
+  // Lifecycle
+  isArchived    Boolean   @default(false)
+  archivedAt    DateTime? @db.Timestamp
+  createdAt     DateTime  @default(now()) @db.Timestamp
+  updatedAt     DateTime  @updatedAt @db.Timestamp
+  
+  // Relations
+  user          User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Note links (wiki-style)
+  outgoingLinks NoteLink[] @relation("SourceNote")
+  incomingLinks NoteLink[] @relation("TargetNote")
+  
+  @@unique([userId, slug])
+  @@index([userId, noteType])
+  @@index([userId, missionId])
+  @@index([userId, topicId])
+  @@map("notes")
+}
+
+// NoteLink - Obsidian-style backlinks and references
+model NoteLink {
+  id            String   @id @default(cuid()) @db.Text
+  sourceNoteId  String   @db.Text
+  targetNoteId  String   @db.Text
+  
+  // Link metadata
+  kind          String   @db.Text  // "wikilink", "tag", "concept", "citation"
+  anchor        String?  @db.Text  // Text that was linked (for context)
+  blockId       String?  @db.Text  // BlockNote block ID where link appears
+  
+  createdAt     DateTime @default(now()) @db.Timestamp
+  
+  // Relations
+  sourceNote    Note     @relation("SourceNote", fields: [sourceNoteId], references: [id], onDelete: Cascade)
+  targetNote    Note     @relation("TargetNote", fields: [targetNoteId], references: [id], onDelete: Cascade)
+  
+  @@unique([sourceNoteId, targetNoteId, kind])
+  @@index([targetNoteId])  // For backlink queries
+  @@map("note_links")
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// CYNTRA LAYER - AI Orchestration & Fab Pipeline
+// ═══════════════════════════════════════════════════════════════════════════════
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CYNTRA PROJECTS - Team collaboration on AI orchestration projects
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Cyntra project that can be shared across a team
+model CyntraProject {
+  id          String   @id @default(cuid()) @db.Text
+  name        String   @db.Text
+  slug        String   @unique @db.Text
+  description String?  @db.Text
+
+  // Git repository info
+  repoUrl     String?  @db.Text  // GitHub/GitLab URL
+  defaultBranch String @default("main") @db.Text
+
+  // Sync configuration
+  syncEnabled   Boolean  @default(true)
+  syncVersion   Int      @default(0)  // Incremented on each change
+  lastSyncedAt  DateTime? @db.Timestamp
+
+  // Settings
+  settings      Json?    // Project-level settings (toolchain preferences, etc.)
+
+  // Lifecycle
+  isArchived    Boolean   @default(false)
+  archivedAt    DateTime? @db.Timestamp
+  createdAt     DateTime  @default(now()) @db.Timestamp
+  updatedAt     DateTime  @updatedAt @db.Timestamp
+
+  // Relations
+  members       CyntraProjectMember[]
+  issues        CyntraIssue[]
+  runs          CyntraRun[]
+  worlds        FabWorld[]
+
+  @@index([slug])
+  @@map("cyntra_projects")
+}
+
+/// Project membership with role-based access
+model CyntraProjectMember {
+  id        String   @id @default(cuid()) @db.Text
+  projectId String   @db.Text
+  userId    String   @db.Text
+
+  role      String   @default("editor") @db.Text  // owner, admin, editor, viewer
+  joinedAt  DateTime @default(now()) @db.Timestamp
+
+  // Relations
+  project   CyntraProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, userId])
+  @@index([userId])
+  @@map("cyntra_project_members")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CYNTRA ISSUES - Cloud-synced beads/work items
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Synced issue/bead for team collaboration
+model CyntraIssue {
+  id          String   @id @db.Text  // Same ID as local .beads file
+  projectId   String   @db.Text
+
+  // Core fields (mirrors BeadsIssue)
+  title       String   @db.Text
+  status      String   @default("open") @db.Text
+  description String?  @db.Text
+  tags        String[] @db.Text
+
+  // Cyntra-specific fields
+  dkPriority        String?  @db.Text
+  dkRisk            String?  @db.Text
+  dkSize            String?  @db.Text
+  dkToolHint        String?  @db.Text
+  dkSpeculate       Boolean  @default(false)
+  dkEstimatedTokens Int?
+  dkAttempts        Int      @default(0)
+  dkMaxAttempts     Int      @default(3)
+  ready             Boolean  @default(false)
+
+  // Sync tracking
+  syncVersion   Int      @default(0)
+  localUpdatedAt DateTime? @db.Timestamp  // When changed locally
+
+  // Lifecycle
+  createdAt     DateTime @default(now()) @db.Timestamp
+  updatedAt     DateTime @updatedAt @db.Timestamp
+
+  // Relations
+  project       CyntraProject   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  workcells     CyntraWorkcell[]
+  runs          CyntraRun[]     @relation("IssueRuns")
+
+  // Dependencies
+  dependsOn     CyntraIssueDep[] @relation("DependsOn")
+  dependedOnBy  CyntraIssueDep[] @relation("DependedOnBy")
+
+  @@index([projectId, status])
+  @@index([projectId, ready])
+  @@map("cyntra_issues")
+}
+
+/// Issue dependencies
+model CyntraIssueDep {
+  id        String   @id @default(cuid()) @db.Text
+  fromId    String   @db.Text  // This issue depends on...
+  toId      String   @db.Text  // ...this issue
+  depType   String   @default("blocks") @db.Text  // blocks, relates, duplicates
+  createdAt DateTime @default(now()) @db.Timestamp
+
+  fromIssue CyntraIssue @relation("DependsOn", fields: [fromId], references: [id], onDelete: Cascade)
+  toIssue   CyntraIssue @relation("DependedOnBy", fields: [toId], references: [id], onDelete: Cascade)
+
+  @@unique([fromId, toId])
+  @@map("cyntra_issue_deps")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CYNTRA RUNS - Kernel execution history
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Kernel run summary (append-only sync)
+model CyntraRun {
+  id          String   @id @db.Text  // run_id from local
+  projectId   String   @db.Text
+  issueId     String?  @db.Text  // If run was for specific issue
+
+  // Run metadata
+  command     String   @db.Text  // "cyntra run --once", etc.
+  mode        String   @db.Text  // "once", "watch", "issue"
+
+  // Timing
+  startedAt   DateTime @db.Timestamp
+  completedAt DateTime? @db.Timestamp
+  durationMs  Int?
+
+  // Outcome
+  status      String   @default("running") @db.Text  // running, success, failed, cancelled
+  exitCode    Int?
+  errorMessage String? @db.Text
+
+  // Metrics
+  issuesProcessed Int    @default(0)
+  issuesPassed    Int    @default(0)
+  issuesFailed    Int    @default(0)
+  totalTokens     Int    @default(0)
+  totalCostUsd    Decimal? @db.Decimal(10, 6)
+
+  // Toolchain breakdown
+  toolchainStats  Json?  // { "claude": { tokens: N, cost: X }, ... }
+
+  // Sync
+  syncedAt    DateTime @default(now()) @db.Timestamp
+
+  // Relations
+  project     CyntraProject  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  issue       CyntraIssue?   @relation("IssueRuns", fields: [issueId], references: [id], onDelete: SetNull)
+  workcells   CyntraWorkcell[]
+
+  @@index([projectId, startedAt])
+  @@index([projectId, status])
+  @@map("cyntra_runs")
+}
+
+/// Workcell execution record
+model CyntraWorkcell {
+  id          String   @id @db.Text
+  runId       String   @db.Text
+  issueId     String   @db.Text
+
+  // Execution info
+  toolchain   String   @db.Text  // claude, codex, opencode, crush
+  speculateTag String? @db.Text  // For speculation runs
+
+  // Timing
+  startedAt   DateTime @db.Timestamp
+  completedAt DateTime? @db.Timestamp
+  durationMs  Int?
+
+  // Outcome
+  status      String   @default("running") @db.Text
+  proofStatus String?  @db.Text  // passed, failed, skipped
+
+  // Metrics
+  tokensUsed  Int      @default(0)
+  costUsd     Decimal? @db.Decimal(10, 6)
+
+  // Progress tracking
+  progress      Float    @default(0)
+  progressStage String   @default("starting") @db.Text
+
+  // Relations
+  run         CyntraRun    @relation(fields: [runId], references: [id], onDelete: Cascade)
+  issue       CyntraIssue  @relation(fields: [issueId], references: [id], onDelete: Cascade)
+
+  @@index([runId])
+  @@index([issueId])
+  @@map("cyntra_workcells")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// FAB WORLDS - Shareable 3D world definitions
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Fab world configuration for sharing
+model FabWorld {
+  id          String   @id @default(cuid()) @db.Text
+  projectId   String   @db.Text
+
+  // Identity
+  name        String   @db.Text
+  slug        String   @db.Text  // Unique within project
+  description String?  @db.Text
+
+  // Configuration (from world.yaml)
+  config      Json     // Full world.yaml content
+  stages      String[] @db.Text  // ["prepare", "generate", "bake", "export"]
+
+  // Thumbnail
+  thumbnailUrl String? @db.Text
+
+  // Stats
+  totalBuilds     Int      @default(0)
+  successfulBuilds Int     @default(0)
+  lastBuildAt     DateTime? @db.Timestamp
+
+  // Visibility
+  isPublic    Boolean   @default(false)
+  isTemplate  Boolean   @default(false)  // Can be cloned by others
+
+  // Lifecycle
+  isArchived  Boolean   @default(false)
+  archivedAt  DateTime? @db.Timestamp
+  createdAt   DateTime  @default(now()) @db.Timestamp
+  updatedAt   DateTime  @updatedAt @db.Timestamp
+
+  // Relations
+  project     CyntraProject   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  generations FabGeneration[]
+  assets      FabAsset[]
+
+  @@unique([projectId, slug])
+  @@index([isPublic, isTemplate])
+  @@map("fab_worlds")
+}
+
+/// Build generation for a world
+model FabGeneration {
+  id          String   @id @default(cuid()) @db.Text
+  worldId     String   @db.Text
+  runId       String?  @db.Text  // Link to CyntraRun if from kernel
+
+  // Generation info
+  seed        Int?
+  iteration   Int      @default(1)
+
+  // Timing
+  startedAt   DateTime @db.Timestamp
+  completedAt DateTime? @db.Timestamp
+  durationMs  Int?
+
+  // Outcome
+  status      String   @default("running") @db.Text
+
+  // Quality metrics
+  overallScore  Float?
+  criticScores  Json?  // { "realism": 0.85, "geometry": 0.92, ... }
+  gatesPassed   String[] @db.Text
+  gatesFailed   String[] @db.Text
+
+  // Outputs
+  glbUrl        String?  @db.Text
+  godotUrl      String?  @db.Text
+  previewUrls   Json?    // { "concept": "...", "geometry": "...", ... }
+
+  // Playability (if tested)
+  playabilityVerdict String?  @db.Text  // pass, fail, pending
+  playabilityMetrics Json?
+
+  createdAt   DateTime @default(now()) @db.Timestamp
+
+  // Relations
+  world       FabWorld  @relation(fields: [worldId], references: [id], onDelete: Cascade)
+  assets      FabAsset[]
+
+  @@index([worldId, createdAt])
+  @@map("fab_generations")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// FAB ASSETS - Shareable 3D asset library
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// 3D asset in the shared library
+model FabAsset {
+  id          String   @id @default(cuid()) @db.Text
+  worldId     String?  @db.Text  // Origin world (optional)
+  generationId String? @db.Text  // Origin generation (optional)
+  uploaderId  String   @db.Text
+
+  // Identity
+  name        String   @db.Text
+  slug        String   @db.Text
+  description String?  @db.Text
+  tags        String[] @db.Text
+
+  // Category
+  category    String   @default("prop") @db.Text  // prop, character, environment, material, etc.
+
+  // Files (Supabase Storage URLs)
+  glbUrl      String   @db.Text
+  thumbnailUrl String? @db.Text
+  previewUrls Json?    // Multiple preview angles
+
+  // Metadata
+  polyCount   Int?
+  textureResolution String? @db.Text  // "1k", "2k", "4k"
+  hasAnimations Boolean @default(false)
+  hasRigging   Boolean  @default(false)
+
+  // Quality
+  qualityScore Float?
+  criticScores Json?
+
+  // Godot compatibility
+  godotCompatible Boolean @default(false)
+  godotPackageUrl String? @db.Text
+
+  // Visibility & licensing
+  isPublic    Boolean   @default(false)
+  license     String    @default("CC-BY-4.0") @db.Text
+
+  // Stats
+  downloadCount Int     @default(0)
+  usageCount    Int     @default(0)  // Times used in projects
+
+  // Lifecycle
+  isArchived  Boolean   @default(false)
+  createdAt   DateTime  @default(now()) @db.Timestamp
+  updatedAt   DateTime  @updatedAt @db.Timestamp
+
+  // Relations
+  world       FabWorld?      @relation(fields: [worldId], references: [id], onDelete: SetNull)
+  generation  FabGeneration? @relation(fields: [generationId], references: [id], onDelete: SetNull)
+  uploader    User           @relation(fields: [uploaderId], references: [id], onDelete: Cascade)
+  versions    FabAssetVersion[]
+
+  @@unique([uploaderId, slug])
+  @@index([category, isPublic])
+  @@index([tags])
+  @@map("fab_assets")
+}
+
+/// Asset version history
+model FabAssetVersion {
+  id          String   @id @default(cuid()) @db.Text
+  assetId     String   @db.Text
+
+  version     String   @db.Text  // Semver: "1.0.0"
+  changelog   String?  @db.Text
+
+  // Files
+  glbUrl      String   @db.Text
+  fileSize    Int      // Bytes
+
+  // Metadata changes
+  polyCount   Int?
+
+  createdAt   DateTime @default(now()) @db.Timestamp
+
+  // Relations
+  asset       FabAsset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@unique([assetId, version])
+  @@index([assetId, createdAt])
+  @@map("fab_asset_versions")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CYNTRA TELEMETRY - Aggregated analytics
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Daily aggregated telemetry per project
+model CyntraTelemetryDaily {
+  id          String   @id @default(cuid()) @db.Text
+  projectId   String   @db.Text
+  date        DateTime @db.Date
+
+  // Run stats
+  totalRuns       Int   @default(0)
+  successfulRuns  Int   @default(0)
+  failedRuns      Int   @default(0)
+
+  // Issue stats
+  issuesCreated   Int   @default(0)
+  issuesCompleted Int   @default(0)
+  issuesFailed    Int   @default(0)
+
+  // Token usage by toolchain
+  tokensClaudeIn     Int   @default(0)
+  tokensClaudeOut    Int   @default(0)
+  tokensCodexIn      Int   @default(0)
+  tokensCodexOut     Int   @default(0)
+  tokensOpenCodeIn   Int   @default(0)
+  tokensOpenCodeOut  Int   @default(0)
+  tokensCrushIn      Int   @default(0)
+  tokensCrushOut     Int   @default(0)
+
+  // Cost
+  totalCostUsd    Decimal @default(0) @db.Decimal(10, 6)
+
+  // Fab stats
+  worldsBuilt     Int   @default(0)
+  assetsGenerated Int   @default(0)
+  avgQualityScore Float?
+
+  createdAt   DateTime @default(now()) @db.Timestamp
+
+  @@unique([projectId, date])
+  @@index([projectId, date])
+  @@map("cyntra_telemetry_daily")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CYNTRA ACTIVITY - Audit log for collaboration
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Activity feed for project collaboration
+model CyntraActivity {
+  id          String   @id @default(cuid()) @db.Text
+  projectId   String   @db.Text
+  userId      String?  @db.Text  // Null for system events
+
+  // Event info
+  action      String   @db.Text  // issue.created, run.completed, asset.uploaded, etc.
+  entityType  String   @db.Text  // issue, run, world, asset
+  entityId    String   @db.Text
+
+  // Details
+  metadata    Json?    // Action-specific details
+
+  createdAt   DateTime @default(now()) @db.Timestamp
+
+  @@index([projectId, createdAt])
+  @@index([entityType, entityId])
+  @@map("cyntra_activities")
+}

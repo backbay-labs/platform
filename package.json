@@ -15,13 +15,25 @@
     "lint:py": "cd kernel && ruff check src/",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "typecheck": "tsc --noEmit -p apps/desktop && tsc --noEmit -p packages/ag-ui-ext"
+    "typecheck": "tsc --noEmit -p apps/desktop && tsc --noEmit -p packages/ag-ui-ext",
+    "storybook": "storybook dev -p 6006",
+    "build-storybook": "storybook build"
   },
   "devDependencies": {
+    "@chromatic-com/storybook": "^4.1.3",
+    "@react-native-community/cli-server-api": "^20.1.0",
+    "@storybook/addon-a11y": "^10.1.11",
+    "@storybook/addon-docs": "^10.1.11",
+    "@storybook/addon-onboarding": "^10.1.11",
+    "@storybook/addon-vitest": "^10.1.11",
     "@storybook/react-vite": "10.1.4",
+    "@vitest/browser-playwright": "^4.0.15",
+    "@vitest/coverage-v8": "^4.0.15",
     "esbuild": "0.27.2",
+    "eslint-plugin-storybook": "^10.1.11",
     "husky": "^9.1.7",
     "lint-staged": "^15.2.0",
+    "playwright": "^1.57.0",
     "prettier": "^3",
     "react": "^19.1.1",
     "react-dom": "^19.1.1",
@@ -59,6 +71,5 @@
     "motion-dom": "12.4.11",
     "motion-utils": "12.4.10",
     "esbuild": "0.27.2"
-  },
-  "dependencies": {}
+  }
 }

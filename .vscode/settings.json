@@ -1,0 +1,86 @@
+{
+  // TypeScript & JavaScript
+  "typescript.preferences.importModuleSpecifier": "relative",
+  "typescript.suggest.autoImports": true,
+  "typescript.updateImportsOnFileMove.enabled": "always",
+  "javascript.preferences.importModuleSpecifier": "relative",
+  "javascript.suggest.autoImports": true,
+  "javascript.updateImportsOnFileMove.enabled": "always",
+  // Use Yarn PnP SDKs
+  "typescript.tsdk": ".yarn/sdks/typescript/lib",
+  "typescript.enablePromptUseWorkspaceTsdk": true,
+  "eslint.nodePath": ".yarn/sdks",
+  "prettier.prettierPath": ".yarn/sdks/prettier/index.cjs",
+  // ESLint
+  "eslint.enable": true,
+  "eslint.format.enable": true,
+  "eslint.codeAction.showDocumentation": {
+    "enable": true
+  },
+  "eslint.workingDirectories": [
+    "apps/frontend",
+    "apps/api",
+    "apps/backend",
+    "packages/ui",
+    "packages/agents",
+    "packages/commons-py",
+    "apps/outofscope"
+  ],
+  // Prettier
+  "editor.formatOnSave": false,
+  "editor.defaultFormatter": "esbenp.prettier-vscode",
+  "editor.codeActionsOnSave": {
+    "source.fixAll.eslint": "never",
+    "source.organizeImports": "never"
+  },
+  // File associations
+  "files.associations": {
+    "*.css": "tailwindcss",
+    "*.mjs": "javascript",
+    "*.yml": "yaml",
+    "*.yaml": "yaml"
+  },
+  // Tailwind CSS
+  "tailwindCSS.includeLanguages": {
+    "typescript": "typescript",
+    "typescriptreact": "typescriptreact"
+  },
+  "tailwindCSS.experimental.classRegex": [
+    ["cva\\(([^)]*)\\)", "[\"'`]([^\"'`]*).*?[\"'`]"],
+    ["cn\\(([^)]*)\\)", "[\"'`]([^\"'`]*).*?[\"'`]"]
+  ],
+  // Path Intellisense
+  "path-intellisense.mappings": {
+    "@": "${workspaceFolder}/apps/frontend/src",
+    "~": "${workspaceFolder}"
+  },
+  // Auto-closing
+  "editor.autoClosingBrackets": "always",
+  "editor.autoClosingQuotes": "always",
+  "typescript.preferences.quoteStyle": "double",
+  "javascript.preferences.quoteStyle": "double",
+  // Workspace specific
+  "search.exclude": {
+    "**/node_modules": true,
+    "**/dist": true,
+    "**/build": true,
+    "**/.next": true,
+    "**/storybook-static": true,
+    "**/.yarn": true,
+    "**/coverage": true,
+    "**/.pnp.*": true
+  },
+  // Extensions
+  "emmet.includeLanguages": {
+    "typescript": "html",
+    "typescriptreact": "html"
+  },
+  // Python (for backend/agents)
+  "python.defaultInterpreterPath": "./venv/bin/python",
+  "python.terminal.activateEnvironment": true,
+  // Moon integration
+  "terminal.integrated.env.osx": {
+    "PATH": "${env:PATH}:${workspaceFolder}/node_modules/.bin"
+  },
+  "makefile.configureOnOpen": false
+}

@@ -7,31 +7,42 @@ category: sleeptime
 priority: high
 
 inputs:
-  - name: dynamics_report_path
+  - name: dynamics_db_path
     type: string
-    description: Path to dynamics_report.json
-    required: true
-  - name: memory_path
-    type: string
-    description: Path to memory store directory
-    required: true
+    description: Path to dynamics transitions SQLite DB
+    required: false
+    default: .cyntra/dynamics/transitions.db
   - name: action_threshold
     type: number
     description: Action rate below which state is considered trapped
     required: false
     default: 0.2
+  - name: min_visits
+    type: integer
+    description: Minimum visits before considering a state for trap detection
+    required: false
+    default: 3
 
 outputs:
-  - name: traps_detected
+  - name: traps
     type: array
     description: Newly detected trap states
-  - name: trap_blocks_created
+  - name: oscillations
     type: array
-    description: Memory blocks created for traps
-  - name: recommendations
-    type: array
-    description: Recommendations to escape traps
+    description: Detected oscillation cycles
+  - name: summary
+    type: object
+    description: Summary statistics
+
+examples:
+  - description: Detect traps (no-op if DB missing)
+    inputs:
+      dynamics_db_path: .cyntra/dynamics/transitions.db
+      action_threshold: 0.2
+      min_visits: 3
+    expected_outputs:
+      success: true
 
 implementation:
   type: python
-  path: trap-detector.py
+  path: trap_detector.py

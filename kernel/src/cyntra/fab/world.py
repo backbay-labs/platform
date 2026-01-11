@@ -41,9 +41,54 @@ def cmd_build(args):
 
             param_overrides[key] = value
 
+    use_episode = bool(getattr(args, "episode_dir", None))
+    use_temporal = bool(getattr(args, "temporal_trajectory", None))
+
+    if use_episode and use_temporal:
+        print("✗ Conflicting overrides: use either --episode-dir or --temporal-trajectory")
+        return 1
+
+    if use_episode:
+        for key in ("render_temporal.trajectory_path", "render_temporal.intrinsics_path"):
+            if key in param_overrides:
+                print(f"✗ Conflicting overrides: --episode-dir and --param {key}=...")
+                return 1
+
+    if use_temporal:
+        if "render_temporal.trajectory_path" in param_overrides:
+            print(
+                "✗ Conflicting overrides: use either --temporal-trajectory or "
+                "--param render_temporal.trajectory_path=..."
+            )
+            return 1
+
+        trajectory_path = Path(str(args.temporal_trajectory)).expanduser()
+        if not trajectory_path.is_absolute():
+            trajectory_path = (Path.cwd() / trajectory_path).resolve()
+        if not trajectory_path.exists():
+            print(f"✗ Temporal trajectory not found: {trajectory_path}")
+            return 1
+
+        param_overrides["render_temporal.trajectory_path"] = str(trajectory_path)
+        if "render_temporal.trajectory_space" not in param_overrides:
+            param_overrides["render_temporal.trajectory_space"] = "godot"
+
     # Ensure output directory
     output_dir = Path(args.output)
     output_dir.mkdir(parents=True, exist_ok=True)
+
+    if use_episode:
+        from .episode_trace import prepare_temporal_inputs_from_episode
+
+        trajectory_space = str(
+            param_overrides.get("render_temporal.trajectory_space", "godot")
+        )
+        episode_inputs = prepare_temporal_inputs_from_episode(
+            episode_dir=Path(args.episode_dir),
+            run_dir=output_dir,
+            trajectory_space=trajectory_space,
+        )
+        param_overrides.update(episode_inputs.as_param_overrides())
 
     # Run build
     success = run_world(
@@ -466,6 +511,19 @@ def main():
         "--param",
         action="append",
         help="Parameter override (key=value, supports dot-path like lighting.preset=cosmic)",
+    )
+    build_parser.add_argument(
+        "--temporal-trajectory",
+        dest="temporal_trajectory",
+        help=(
+            "Path to trajectory JSON/JSONL to feed render_temporal (e.g., poses.jsonl; "
+            "defaults to Godot space unless overridden via render_temporal.trajectory_space)"
+        ),
+    )
+    build_parser.add_argument(
+        "--episode-dir",
+        dest="episode_dir",
+        help="EpisodeTrace directory containing poses.jsonl (copies inputs into the run dir).",
     )
     build_parser.add_argument(
         "--until",

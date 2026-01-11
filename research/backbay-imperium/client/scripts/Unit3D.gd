@@ -17,6 +17,28 @@ const PICK_LAYER := 1
 # Unit categories for animation selection
 enum UnitCategory { HUMANOID, NAVAL, MOUNTED, SIEGE }
 
+# Models with proper 3D geometry that can render (not flat/broken)
+# Based on analysis: X dimension > 0.3, Z dimension < 10, reasonable vertex count
+const VALID_3D_MODELS := [
+	"warrior",      # 0.80 x 2.00 x 0.48, 2382 verts
+	"crossbowman",  # 0.76 x 2.00 x 0.37, 11K verts
+	"infantry",     # 1.50 x 2.00 x 2.48, 30K verts
+	"landsknecht",  # 0.68 x 2.00 x 2.08, 25K verts
+	"worker",       # 1.09 x 2.00 x 1.81, 1176 verts
+	"slinger",      # 0.39 x 2.00 x 0.55, 2267 verts
+	"longbowman",   # 1.38 x 2.00 x 1.65, 2223 verts
+	"legion",       # 2.47 x 2.00 x 2.05, 1689 verts
+	"pikeman",      # 2.77 x 2.00 x 1.34, 1738 verts
+	"mangonel",     # 3.24 x 2.00 x 2.43, 24K verts (siege)
+	"ironclad",     # 0.40 x 0.83 x 0.19, 5144 verts (naval)
+	"battleship",   # 1.19 x 0.96 x 1.49, 49K verts (naval)
+	"caravel",      # 0.93 x 0.51 x 0.32, 44K verts (naval)
+]
+# Broken models (flat 2D planes, extreme proportions, or very low poly):
+# archer (95 verts), settler (flat), rifleman (flat), frigate (flat),
+# galley (flat), trireme (flat), spearman (60 wide!), conquistador (40 wide),
+# musketeer (7 wide), great_general (narrow), missionary (narrow), trebuchet (narrow)
+
 @export var unit_type: String = ""
 @export var unit_id: int = -1
 @export var owner_id: int = -1
@@ -59,51 +81,144 @@ func load_model(type_name: String) -> bool:
 	# Determine unit category from type name
 	_unit_category = _get_unit_category(type_name)
 
-	# Load GLB file
+	# Check if this model has valid 3D geometry
+	if type_name in VALID_3D_MODELS:
+		print("[Unit3D] Loading GLB for valid model: %s" % type_name)
+		var loaded := _load_glb_as_static(type_name)
+		if loaded:
+			print("[Unit3D]   -> GLB loaded successfully")
+			_ensure_pick_proxy()
+			return true
+		print("[Unit3D]   -> GLB load failed, using placeholder")
+
+	# Fallback to colored placeholder for broken/flat models
+	print("[Unit3D] Using placeholder for: %s" % type_name)
+	_spawn_placeholder_model(type_name)
+	return true
+
+
+func _load_glb_as_static(type_name: String) -> bool:
+	"""Load GLB model as static mesh (no skinning) for Compatibility renderer."""
 	var path := MODEL_PATH + type_name + ".glb"
+
 	if not ResourceLoader.exists(path):
-		push_warning("Unit model not found: " + path)
-		_spawn_placeholder_model(type_name)
-		return true
+		push_warning("[Unit3D] Model not found: %s" % path)
+		return false
 
 	var packed_scene: PackedScene = load(path)
 	if not packed_scene:
-		push_warning("Failed to load unit model: " + path)
-		_spawn_placeholder_model(type_name)
-		return true
+		push_warning("[Unit3D] Failed to load: %s" % path)
+		return false
 
-	_model = packed_scene.instantiate()
+	var instance := packed_scene.instantiate()
+
+	# Find all meshes and create static copies
+	var meshes := _collect_all_meshes(instance)
+	if meshes.is_empty():
+		instance.queue_free()
+		push_warning("[Unit3D] No meshes found in: %s" % path)
+		return false
+
+	# Create a container for the static meshes
+	var container := Node3D.new()
+	container.name = "Model_%s" % type_name
+
+	for mesh_data in meshes:
+		var mi: MeshInstance3D = mesh_data["node"]
+		var mesh: Mesh = mesh_data["mesh"]
+		var global_xform: Transform3D = mesh_data["transform"]
+
+		# Create static copy outside skeleton hierarchy
+		var static_mi := MeshInstance3D.new()
+		static_mi.mesh = mesh
+		static_mi.transform = global_xform
+
+		# Apply unshaded material with unit type color for visibility
+		var color := _get_unit_type_color(type_name)
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = color
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		for i in range(mesh.get_surface_count()):
+			static_mi.set_surface_override_material(i, mat)
+		static_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+		container.add_child(static_mi)
+
+	# Free the original skinned instance
+	instance.queue_free()
+
+	# Add container and apply scale
+	_model = container
 	add_child(_model)
-
-	# Find AnimationPlayer and Skeleton
-	_find_animation_components(_model)
-
-	# Set scale based on unit category
 	_model.scale = _get_model_scale()
 
-	# If model lacks animations, try loading from shared library
-	if _animation_player:
-		var anim_list := _animation_player.get_animation_list()
-		# Check if we only have a default/empty animation
-		if anim_list.is_empty() or (anim_list.size() == 1 and anim_list[0] == "RESET"):
-			_load_shared_animations()
-
-	# Start idle animation
-	play_animation("idle")
-
-	_ensure_pick_proxy()
 	return true
 
+
+func _collect_all_meshes(node: Node, parent_transform: Transform3D = Transform3D.IDENTITY) -> Array:
+	"""Recursively collect all meshes with their global transforms."""
+	var result := []
+	var current_transform := parent_transform
+
+	if node is Node3D:
+		current_transform = parent_transform * (node as Node3D).transform
+
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		if mi.mesh and mi.mesh.get_surface_count() > 0:
+			result.append({
+				"node": mi,
+				"mesh": mi.mesh,
+				"transform": current_transform
+			})
+
+	for child in node.get_children():
+		result.append_array(_collect_all_meshes(child, current_transform))
+
+	return result
+
 func _spawn_placeholder_model(type_name: String) -> void:
-	# Simple mesh fallback when a GLB is missing.
+	# Colored placeholder based on unit type and category
 	var mesh_instance := MeshInstance3D.new()
-	var mesh := CapsuleMesh.new()
-	mesh.radius = 0.25
-	mesh.height = 0.7
+	var mesh: Mesh
+
+	# Use different shapes for different unit categories
+	match _unit_category:
+		UnitCategory.NAVAL:
+			# Elongated box for ships
+			var box := BoxMesh.new()
+			box.size = Vector3(0.3, 0.3, 0.8)
+			mesh = box
+			mesh_instance.position.y = 0.15
+		UnitCategory.SIEGE:
+			# Wider box for siege equipment
+			var box := BoxMesh.new()
+			box.size = Vector3(0.6, 0.5, 0.6)
+			mesh = box
+			mesh_instance.position.y = 0.25
+		UnitCategory.MOUNTED:
+			# Taller capsule for mounted units
+			var capsule := CapsuleMesh.new()
+			capsule.radius = 0.35
+			capsule.height = 1.5
+			mesh = capsule
+			mesh_instance.position.y = 0.75
+		_:
+			# Standard capsule for humanoid
+			var capsule := CapsuleMesh.new()
+			capsule.radius = 0.3
+			capsule.height = 1.0
+			mesh = capsule
+			mesh_instance.position.y = 0.5
+
 	mesh_instance.mesh = mesh
 
+	# Unit type colors
+	var color := _get_unit_type_color(type_name)
+
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(1, 1, 1, 1)
+	mat.albedo_color = color
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mesh_instance.set_surface_override_material(0, mat)
 	mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
@@ -111,6 +226,29 @@ func _spawn_placeholder_model(type_name: String) -> void:
 	add_child(_model)
 	_model.scale = _get_model_scale()
 	_ensure_pick_proxy()
+
+
+func _get_unit_type_color(type_name: String) -> Color:
+	"""Return a color based on unit type for placeholder visualization."""
+	match type_name:
+		"warrior", "spearman", "pikeman", "legion", "infantry":
+			return Color(0.8, 0.2, 0.2)  # Red - melee
+		"archer", "crossbowman", "longbowman", "musketeer", "rifleman":
+			return Color(0.2, 0.6, 0.2)  # Green - ranged
+		"settler":
+			return Color(0.9, 0.7, 0.2)  # Gold - civilian
+		"worker":
+			return Color(0.6, 0.4, 0.2)  # Brown - worker
+		"scout", "horseman", "knight", "cavalry":
+			return Color(0.2, 0.4, 0.8)  # Blue - fast/mounted
+		"catapult", "trebuchet", "cannon", "artillery":
+			return Color(0.5, 0.5, 0.5)  # Gray - siege
+		"galley", "trireme", "caravel", "frigate", "battleship":
+			return Color(0.2, 0.5, 0.7)  # Teal - naval
+		"missionary", "great_general":
+			return Color(0.8, 0.8, 0.2)  # Yellow - special
+		_:
+			return Color(0.6, 0.3, 0.6)  # Purple - unknown
 
 
 func _ensure_pick_proxy() -> void:
@@ -407,3 +545,129 @@ func get_animation_list() -> PackedStringArray:
 func has_skeleton() -> bool:
 	"""Check if this unit has a skeleton for animation."""
 	return _skeleton != null
+
+
+func _find_first_mesh(node: Node) -> Dictionary:
+	"""Find the first MeshInstance3D with a valid mesh."""
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		if mi.mesh:
+			return {"mesh": mi.mesh, "node": mi}
+	for child in node.get_children():
+		var result := _find_first_mesh(child)
+		if result.has("mesh") and result.mesh:
+			return result
+	return {"mesh": null, "node": null}
+
+
+func _create_static_from_mesh(mesh: Mesh, aabb: AABB) -> void:
+	"""Create a static MeshInstance3D from the mesh, bypassing skinning issues."""
+	var static_mi := MeshInstance3D.new()
+	static_mi.name = "StaticModel"
+
+	# Try to use the mesh directly first
+	static_mi.mesh = mesh
+
+	# Apply unshaded material for visibility in Compatibility mode
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.3, 0.7, 0.3, 1.0)  # Green
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	for i in range(mesh.get_surface_count()):
+		static_mi.set_surface_override_material(i, mat)
+
+	# Position at model origin (Unit3D position handles world placement)
+	static_mi.position = Vector3(0, aabb.size.y * 0.5, 0)  # Center vertically
+
+	add_child(static_mi)
+	_model = static_mi
+	print("[Unit3D] Created static model, surfaces=%d" % mesh.get_surface_count())
+
+
+func _get_model_aabb(node: Node) -> AABB:
+	"""Get combined AABB of all meshes in the model."""
+	var combined := AABB()
+	var first := true
+	_collect_aabb_recursive(node, combined, first)
+	return combined
+
+
+func _collect_aabb_recursive(node: Node, aabb: AABB, first: bool) -> void:
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		if mi.mesh:
+			var mesh_aabb := mi.mesh.get_aabb()
+			if first:
+				aabb.position = mesh_aabb.position
+				aabb.size = mesh_aabb.size
+			else:
+				aabb = aabb.merge(mesh_aabb)
+	for child in node.get_children():
+		_collect_aabb_recursive(child, aabb, first)
+
+
+func _print_node_tree(node: Node, depth: int) -> void:
+	"""Print node tree structure for debugging."""
+	var indent := "  ".repeat(depth)
+	var info := "%s%s (%s)" % [indent, node.name, node.get_class()]
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		info += " mesh=%s" % (mi.mesh != null)
+		if mi.mesh:
+			info += " surfaces=%d aabb=%s" % [mi.mesh.get_surface_count(), mi.mesh.get_aabb().size]
+	print(info)
+	for child in node.get_children():
+		_print_node_tree(child, depth + 1)
+
+
+func _force_unshaded_materials(node: Node) -> void:
+	"""Force all meshes to use bright unshaded materials for debugging."""
+	if node is Skeleton3D:
+		var skel := node as Skeleton3D
+		skel.reset_bone_poses()
+
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		if mi.mesh:
+			# Check if this is a skinned mesh (has skeleton parent)
+			var is_skinned := mi.get_parent() is Skeleton3D
+			print("[Unit3D] MeshInstance3D %s: skinned=%s" % [mi.name, is_skinned])
+
+			if is_skinned:
+				# Try to create a non-skinned duplicate for Compatibility mode
+				_create_static_mesh_copy(mi)
+			else:
+				var mat := StandardMaterial3D.new()
+				mat.albedo_color = Color(0.2, 0.8, 0.2, 1.0)
+				mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				for i in range(mi.mesh.get_surface_count()):
+					mi.set_surface_override_material(i, mat)
+
+	for child in node.get_children():
+		_force_unshaded_materials(child)
+
+
+func _create_static_mesh_copy(skinned_mi: MeshInstance3D) -> void:
+	"""Create a non-skinned copy of a skinned mesh for Compatibility renderer."""
+	if not skinned_mi.mesh:
+		return
+
+	# Hide the original skinned mesh
+	skinned_mi.visible = false
+
+	# Create new static mesh instance as sibling (outside skeleton)
+	var static_mi := MeshInstance3D.new()
+	static_mi.name = "StaticMesh"
+	static_mi.mesh = skinned_mi.mesh
+
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.2, 0.8, 0.2, 1.0)  # Bright green
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	for i in range(static_mi.mesh.get_surface_count()):
+		static_mi.set_surface_override_material(i, mat)
+
+	# Add to the root model node (grandparent of skinned mesh)
+	var root := skinned_mi.get_parent().get_parent().get_parent()  # Mesh -> Skeleton -> Armature -> Root
+	if root:
+		root.add_child(static_mi)
+		static_mi.position = Vector3(0, 0, 0)
+		print("[Unit3D] Created static mesh copy at root")

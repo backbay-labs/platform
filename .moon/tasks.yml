@@ -1,0 +1,47 @@
+$schema: "https://moonrepo.dev/schemas/tasks.json"
+
+tasks:
+  repo-lint:
+    deps:
+      - "web:lint"
+      - "bff:lint"
+      - "desktop:lint"
+      - "mobile:lint"
+      - "vscode:lint"
+      - "ui:lint"
+
+  repo-typecheck:
+    deps:
+      - "web:typecheck"
+      - "bff:typecheck"
+      - "desktop:typecheck"
+      - "mobile:typecheck"
+      - "vscode:typecheck"
+      - "ui:typecheck"
+
+  repo-test:
+    deps:
+      - "web:test"
+      - "bff:test"
+      - "desktop:test"
+      - "mobile:test"
+      - "vscode:test"
+      - "ui:test"
+
+  repo-build:
+    deps:
+      - "web:build"
+      - "bff:build"
+      - "desktop:build"
+      - "mobile:build"
+      - "vscode:build"
+      - "ui:build"
+
+  repo-check:
+    deps: ["repo-lint", "repo-typecheck", "repo-test"]
+
+  format:
+    command: "echo 'Run formatters in each app'"
+
+  clean:
+    command: "echo 'Clean build artifacts'"

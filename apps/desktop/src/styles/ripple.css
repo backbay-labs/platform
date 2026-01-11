@@ -1,0 +1,63 @@
+/* ═══════════════════════════════════════════════════════════════
+   AMBIENT RIPPLE STYLES
+   Pointer-tracking visual effects
+   ═══════════════════════════════════════════════════════════════ */
+
+@layer components {
+  .ripple-layer {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 1;
+    overflow: hidden;
+  }
+
+  .ripple-blob {
+    position: absolute;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    will-change: transform, opacity;
+    filter: blur(60px);
+    mix-blend-mode: screen;
+  }
+
+  .ripple-primary {
+    filter: blur(80px);
+  }
+
+  .ripple-secondary {
+    filter: blur(50px);
+  }
+
+  /* ═══════════════════════════════════════════════════════════
+     CLICK RIPPLE
+     ═══════════════════════════════════════════════════════════ */
+
+  .click-ripple-container {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  .click-ripple {
+    position: absolute;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    will-change: transform, opacity;
+    filter: blur(20px);
+  }
+
+  /* ═══════════════════════════════════════════════════════════
+     REDUCED MOTION
+     ═══════════════════════════════════════════════════════════ */
+
+  @media (prefers-reduced-motion: reduce) {
+    .ripple-layer,
+    .click-ripple-container {
+      display: none;
+    }
+  }
+}

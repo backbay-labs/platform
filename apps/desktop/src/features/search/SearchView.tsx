@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import type { ProjectInfo } from "@/types";
 import { Panel } from "@/components/layout/Panel";
 import { PanelHeader } from "@/components/layout/PanelHeader";
-import { Badge, Button, TextInput } from "@/components/ui";
+import { Badge, Button } from "@/components/ui";
 import { startJob } from "@/services";
 import { STORAGE_KEYS } from "@/utils";
 
@@ -183,183 +183,210 @@ export function SearchView({ activeProject, onOpenRun, onOpenRunArtifact }: Sear
     [activeProject, lastQuery, query, serverUrl, shQuote]
   );
 
-  const subtitle = (
-    <div className="text-xs">
-      <span className="text-muted-foreground">CocoIndex</span>
-      <span className="text-muted-foreground"> · </span>
-      <span className="font-mono text-muted-foreground">{serverUrl}</span>
-    </div>
-  );
+  const subtitle = `CocoIndex · ${serverUrl}`;
+  const errorMessages = [searchError, memoryError].filter(Boolean);
+  const combinedError = errorMessages.length > 0 ? errorMessages.join(" · ") : null;
+  const resultsTitle = lastQuery ? `Results for “${lastQuery}”` : "Results";
+  const emptyTitle = lastQuery ? "No matches yet" : "Ready to search";
+  const emptyText = lastQuery
+    ? "Try refining the query or check the index status in the sidebar."
+    : "Enter a query to search indexed runs, artifacts, prompts, and docs.";
 
   return (
-    <Panel style={{ height: "100%" }}>
-      <PanelHeader
-        title="Search"
-        subtitle={subtitle}
-        actions={
-          <div className="flex items-center gap-2">
-            <Badge status={serverStatus.ok ? "success" : "failed"}>
-              {serverStatus.ok ? "Index online" : "Index offline"}
-            </Badge>
-            <Button variant="outline" onClick={() => void checkHealth()}>
-              Ping
-            </Button>
-          </div>
-        }
-      />
+    <div className="search-view">
+      <Panel className="search-panel">
+        <PanelHeader
+          title="Search"
+          subtitle={subtitle}
+          actions={
+            <div className="row">
+              <Badge status={serverStatus.ok ? "success" : "failed"}>
+                {serverStatus.ok ? "Index online" : "Index offline"}
+              </Badge>
+              <Button variant="outline" onClick={() => void checkHealth()}>
+                Ping
+              </Button>
+            </div>
+          }
+        />
 
-      <div className="p-4 space-y-4 overflow-auto" style={{ height: "calc(100% - 54px)" }}>
-        {!activeProject && (
-          <div className="text-sm text-muted-foreground">
-            Select a project to enable deep-links into Runs.
+        {combinedError && (
+          <div className="search-alert" role="alert">
+            <div className="search-alert-text">{combinedError}</div>
           </div>
         )}
 
-        <div className="grid gap-3">
-          <div className="grid gap-2">
-            <div className="text-xs text-muted-foreground">CocoIndex server URL</div>
-            <TextInput
-              value={serverUrlInput}
-              onChange={(e) => setServerUrlInput(e.target.value)}
-              placeholder="http://127.0.0.1:8020"
-            />
-            {!serverStatus.ok && (
-              <div className="text-xs text-muted-foreground">
-                Start it with{" "}
-                <code className="font-mono">
-                  cyntra index serve --address 127.0.0.1:8020 --cors-local 1420
-                </code>
-                {serverStatus.error ? ` (${serverStatus.error})` : ""}
+        <div className="search-body">
+          <aside className="search-sidebar">
+            <div>
+              <div className="search-kicker">Index</div>
+              <div className="search-sidebar-title">CocoIndex</div>
+              <div className="search-sidebar-meta">{serverUrl}</div>
+            </div>
+
+            <div className="search-controls">
+              <div>
+                <div className="search-label">Server URL</div>
+                <input
+                  className="search-input"
+                  value={serverUrlInput}
+                  onChange={(e) => setServerUrlInput(e.target.value)}
+                  placeholder="http://127.0.0.1:8020"
+                />
               </div>
-            )}
-          </div>
 
-          <div className="flex gap-2 items-center flex-wrap">
-            <Button
-              variant={mode === "artifacts" ? "primary" : "outline"}
-              onClick={() => setMode("artifacts")}
-            >
-              Artifacts
-            </Button>
-            <Button
-              variant={mode === "runs" ? "primary" : "outline"}
-              onClick={() => setMode("runs")}
-            >
-              Runs
-            </Button>
-          </div>
+              {!serverStatus.ok && (
+                <div className="search-hint">
+                  Start it with{" "}
+                  <code>
+                    cyntra index serve --address 127.0.0.1:8020 --cors-local 1420
+                  </code>
+                  {serverStatus.error ? ` (${serverStatus.error})` : ""}
+                </div>
+              )}
 
-          <div className="grid gap-2">
-            <div className="text-xs text-muted-foreground">Query</div>
-            <div className="flex gap-2 items-center">
-              <TextInput
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder={mode === "runs" ? "Search runs…" : "Search artifacts…"}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") void runSearch();
-                }}
-              />
-              <Button variant="primary" onClick={() => void runSearch()} disabled={loading}>
-                {loading ? "Searching…" : "Search"}
-              </Button>
-            </div>
-          </div>
-        </div>
-
-        <div className="grid gap-2">
-          <div className="text-xs text-muted-foreground">
-            {lastQuery ? `Results for “${lastQuery}”` : "Results"}
-          </div>
-
-          {searchError && <div className="text-sm text-red-400">{searchError}</div>}
-          {memoryError && <div className="text-sm text-red-400">{memoryError}</div>}
-
-          {results.length === 0 && (
-            <div className="text-sm text-muted-foreground">
-              Enter a query to search indexed runs, artifacts, prompts, and docs.
-            </div>
-          )}
-
-          {results.length > 0 && (
-            <div className="grid gap-2">
-              {results.map((row, idx) => {
-                const repoPath = asString(row.repo_path);
-                const runId = asString(row.run_id);
-                const score = asNumber(row.score);
-                const snippet = asString(row.snippet);
-                const label = asString(row.label);
-                const command = asString(row.command);
-                const exitCode = asNumber(row.exit_code);
-
-                const runRel = repoPath ? parseRunRelPath(repoPath) : null;
-
-                return (
-                  <div
-                    key={`${idx}-${repoPath ?? runId ?? "row"}`}
-                    className="rounded-xl border border-border bg-card/40 p-3"
+              <div>
+                <div className="search-label">Mode</div>
+                <div className="search-mode-row">
+                  <Button
+                    variant={mode === "artifacts" ? "primary" : "outline"}
+                    onClick={() => setMode("artifacts")}
                   >
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="min-w-0">
-                        <div className="text-sm font-medium truncate">
-                          {mode === "runs"
-                            ? (runId ?? "(unknown run)")
-                            : (repoPath ?? "(unknown path)")}
-                        </div>
-                        <div className="text-xs text-muted-foreground truncate">
-                          {score !== null ? `score ${score.toFixed(3)}` : ""}
-                          {score !== null && runId ? " · " : ""}
-                          {runId ? `run ${runId}` : ""}
-                          {mode === "runs" && label ? ` · ${label}` : ""}
-                          {mode === "runs" && exitCode !== null ? ` · exit ${exitCode}` : ""}
-                        </div>
-                      </div>
+                    Artifacts
+                  </Button>
+                  <Button
+                    variant={mode === "runs" ? "primary" : "outline"}
+                    onClick={() => setMode("runs")}
+                  >
+                    Runs
+                  </Button>
+                </div>
+              </div>
 
-                      <div className="flex gap-2 items-center shrink-0">
-                        {mode === "runs" && runId && onOpenRun && (
-                          <Button variant="outline" onClick={() => void onOpenRun(runId)}>
-                            Open
-                          </Button>
-                        )}
-                        {mode === "artifacts" && activeProject && runRel && onOpenRunArtifact && (
-                          <Button
-                            variant="outline"
-                            onClick={() => void onOpenRunArtifact(runRel.runId, runRel.relPath)}
-                          >
-                            Open
-                          </Button>
-                        )}
-                        {mode === "artifacts" && (
-                          <Button
-                            variant="outline"
-                            onClick={() =>
-                              void draftMemoryFromResult(idx, repoPath ?? lastQuery ?? "Memory")
-                            }
-                          >
-                            Promote
-                          </Button>
-                        )}
-                      </div>
-                    </div>
-
-                    {mode === "runs" && command && (
-                      <div className="mt-2 text-xs text-muted-foreground font-mono break-words">
-                        {command}
-                      </div>
-                    )}
-
-                    {mode === "artifacts" && snippet && (
-                      <pre className="mt-2 text-xs text-muted-foreground whitespace-pre-wrap break-words max-h-40 overflow-auto">
-                        {snippet.length > 1200 ? `${snippet.slice(0, 1200)}…` : snippet}
-                      </pre>
-                    )}
-                  </div>
-                );
-              })}
+              <div>
+                <div className="search-label">Query</div>
+                <div className="search-query-row">
+                  <input
+                    className="search-input"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder={mode === "runs" ? "Search runs…" : "Search artifacts…"}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") void runSearch();
+                    }}
+                  />
+                  <Button variant="primary" onClick={() => void runSearch()} disabled={loading}>
+                    {loading ? "Searching…" : "Search"}
+                  </Button>
+                </div>
+              </div>
             </div>
-          )}
+
+            <div className="search-hint">
+              {activeProject
+                ? "Search results can open runs when a project is active."
+                : "Select a project to enable deep-links into Runs."}
+            </div>
+          </aside>
+
+          <section className="search-main">
+            <div className="search-detail-stack">
+              <div className="search-results-header">
+                <div className="search-results-title">{resultsTitle}</div>
+                <Badge status={results.length > 0 ? "success" : "ready"}>{results.length}</Badge>
+              </div>
+
+              {results.length === 0 && !combinedError && (
+                <div className="search-empty">
+                  <div className="search-empty-title">{emptyTitle}</div>
+                  <div className="search-empty-text">{emptyText}</div>
+                </div>
+              )}
+
+              {results.length > 0 && (
+                <div className="search-results">
+                  {results.map((row, idx) => {
+                    const repoPath = asString(row.repo_path);
+                    const runId = asString(row.run_id);
+                    const score = asNumber(row.score);
+                    const snippet = asString(row.snippet);
+                    const label = asString(row.label);
+                    const command = asString(row.command);
+                    const exitCode = asNumber(row.exit_code);
+
+                    const runRel = repoPath ? parseRunRelPath(repoPath) : null;
+
+                    return (
+                      <div
+                        key={`${idx}-${repoPath ?? runId ?? "row"}`}
+                        className="search-result"
+                      >
+                        <div className="search-result-header">
+                          <div>
+                            <div className="search-result-title">
+                              {mode === "runs"
+                                ? runId ?? "(unknown run)"
+                                : repoPath ?? "(unknown path)"}
+                            </div>
+                            <div className="search-result-meta">
+                              {score !== null ? `score ${score.toFixed(3)}` : ""}
+                              {score !== null && runId ? " · " : ""}
+                              {runId ? `run ${runId}` : ""}
+                              {mode === "runs" && label ? ` · ${label}` : ""}
+                              {mode === "runs" && exitCode !== null ? ` · exit ${exitCode}` : ""}
+                            </div>
+                          </div>
+
+                          <div className="search-result-actions">
+                            {mode === "runs" && runId && onOpenRun && (
+                              <Button variant="outline" onClick={() => void onOpenRun(runId)}>
+                                Open
+                              </Button>
+                            )}
+                            {mode === "artifacts" && activeProject && runRel && onOpenRunArtifact && (
+                              <Button
+                                variant="outline"
+                                onClick={() =>
+                                  void onOpenRunArtifact(runRel.runId, runRel.relPath)
+                                }
+                              >
+                                Open
+                              </Button>
+                            )}
+                            {mode === "artifacts" && (
+                              <Button
+                                variant="outline"
+                                onClick={() =>
+                                  void draftMemoryFromResult(
+                                    idx,
+                                    repoPath ?? lastQuery ?? "Memory"
+                                  )
+                                }
+                              >
+                                Promote
+                              </Button>
+                            )}
+                          </div>
+                        </div>
+
+                        {mode === "runs" && command && (
+                          <div className="search-result-command">{command}</div>
+                        )}
+
+                        {mode === "artifacts" && snippet && (
+                          <pre className="search-result-snippet">
+                            {snippet.length > 1200 ? `${snippet.slice(0, 1200)}…` : snippet}
+                          </pre>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </section>
         </div>
-      </div>
-    </Panel>
+      </Panel>
+    </div>
   );
 }

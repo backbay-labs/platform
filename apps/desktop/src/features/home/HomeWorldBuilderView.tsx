@@ -16,7 +16,11 @@ import { BuildingConsole } from "./BuildingConsole";
 import { useWorldBuilder } from "./useWorldBuilder";
 import { useEventStreamCallback, useKernelEventStream } from "@/hooks";
 import type { RecentWorld, PreviewMode } from "@/types";
-import type { FieldBus } from "@quantum-field";
+
+// Minimal type for optional PCB integration (QuantumField archived)
+type FieldBus = {
+  emit: (event: Record<string, unknown>) => void;
+};
 import { AddProjectModal } from "@/components/modals";
 import { Button } from "@/components/ui/Button";
 import { detectProject, setServerRoots } from "@/services";

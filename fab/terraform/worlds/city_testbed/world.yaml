@@ -1,0 +1,151 @@
+schema_version: "1.0"
+world_id: city_testbed
+display_name: "City Testbed"
+description: |
+  A 2km x 2km urban testbed terrain for developing and validating
+  the terraform pipeline. Features procedural terrain with road
+  cuts, building pads, and a central river.
+version: "0.1.0"
+
+origin:
+  mode: local
+
+terrain:
+  extent_m: [2048.0, 2048.0]
+  tile_size_px: 1024
+  meters_per_pixel: 1.0
+  tile_overlap_px: 1
+
+  height:
+    min_m: -20.0
+    max_m: 150.0
+    base_m: 0.0
+    format: r16
+
+  layers:
+    - id: grass
+      display_name: "Grass"
+      default_weight: 0.5
+    - id: rock
+      display_name: "Rock"
+      default_weight: 0.0
+    - id: sand
+      display_name: "Sand"
+      default_weight: 0.0
+    - id: road
+      display_name: "Road"
+      default_weight: 0.0
+    - id: building_pad
+      display_name: "Building Pad"
+      default_weight: 0.0
+    - id: gravel
+      display_name: "Gravel"
+      default_weight: 0.0
+    - id: water
+      display_name: "Water"
+      default_weight: 0.0
+    - id: soil
+      display_name: "Soil"
+      default_weight: 0.0
+
+  base_source:
+    type: noise
+    noise_octaves: 5
+    noise_scale: 0.003
+    noise_amplitude_m: 40.0
+
+city:
+  enabled: true
+  source: manual
+
+  road_network:
+    enabled: true
+    road_width_m: 12.0
+    sidewalk_width_m: 3.0
+    curb_height_m: 0.15
+
+  buildings:
+    enabled: true
+    default_floors: 3
+    floor_height_m: 3.2
+    facade_style: blockout
+
+  lots:
+    enabled: true
+    min_area_m2: 200
+    max_area_m2: 5000
+
+scatter:
+  enabled: true
+  seed: 42
+  method: poisson
+  global_density_scale: 1.0
+  exclusion_masks:
+    - road
+    - building_pad
+    - water
+
+build:
+  seed: 42
+  pythonhashseed: 0
+  blender_version_min: "4.0.0"
+  godot_version_min: "4.2.0"
+
+  output_format:
+    heightmap: r16
+    splatmap: png8
+    mesh: glb
+
+stages:
+  - id: compile_terrain
+    type: terraform
+    settings:
+      apply_ops: true
+      generate_splatmaps: true
+
+  - id: compile_city
+    type: terraform
+    requires: [compile_terrain]
+    settings:
+      apply_city_ops: true
+
+  - id: generate_scatter
+    type: terraform
+    requires: [compile_terrain]
+    settings:
+      generate_scatter: true
+
+  - id: export_godot
+    type: godot
+    requires: [compile_terrain, compile_city, generate_scatter]
+    settings:
+      export_terrain3d: true
+      export_city_glb: true
+
+  - id: validate
+    type: gate
+    requires: [export_godot]
+    gate_config: terraform_determinism_v001.yaml
+
+gates:
+  - terraform_determinism_v001.yaml
+  - terraform_playability_v001.yaml
+  - terraform_performance_v001.yaml
+
+budgets:
+  terrain:
+    max_tile_count: 16
+    max_height_resolution: 2048
+    max_layers: 8
+
+  scatter:
+    max_instances: 50000
+    max_prefabs: 20
+
+  city:
+    max_buildings: 500
+    max_road_segments: 200
+
+  godot:
+    max_draw_calls_est: 1500
+    max_memory_mb: 256

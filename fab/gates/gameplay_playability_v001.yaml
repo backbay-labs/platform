@@ -7,7 +7,7 @@
 #
 # Usage:
 # This gate runs a headless Godot session with FabPlaytest.gd that streams
-# frames to a NitroGen inference server and executes the predicted actions.
+# frames to a policy bridge (NitroGen by default) and executes the predicted actions.
 # Metrics are collected and evaluated against configured thresholds.
 #
 # Prerequisites:
@@ -45,6 +45,15 @@ playtest:
   # free: NitroGen explores naturally
   # guided: Reset position every 30s if stuck
   # stress: Force random respawns to test all spawn points
+
+  # Policy provider (optional)
+  # policy_provider: nitrogen    # default when omitted
+  # policy_bridge_module: cyntra.fab.gamevla_bridge
+  # policy_bridge_args: ["--nitrogen-host", "localhost", "--nitrogen-port", "5555"]
+  # policy_upstream_host: localhost
+  # policy_upstream_port: 5555
+  # policy_upstream_required: true
+  # policy_upstream_failure_code: PLAY_POLICY_UNAVAILABLE
 
 godot:
   test_scene: res://scenes/playtest.tscn

@@ -1,0 +1,817 @@
+# AG-UI-EXT Component Inventory
+# Generated: 2026-01-11
+# Purpose: Audit of all components for pruning/restructuring decision
+#
+# Status values:
+#   - active: Used by apps/desktop, maintain and test
+#   - candidate: Potentially useful, evaluate for desktop integration
+#   - unused: Not used, candidate for archival
+#   - deprecated: Marked for removal
+#
+# Recommendation values:
+#   - keep: Maintain in core package
+#   - archive: Move to _archive/ directory
+#   - evaluate: Needs further analysis
+
+meta:
+  package: "@oos/ag-ui-ext"
+  version: "0.1.0"
+  total_files: 411
+  total_loc: 42645
+  total_tests: 5
+  total_stories: 61
+  consumers:
+    - apps/desktop
+
+# Dependency groups - components requiring these deps
+dependency_groups:
+  core:
+    description: "Minimal deps, safe to keep"
+    packages:
+      - clsx
+      - tailwind-merge
+      - class-variance-authority
+      - framer-motion
+      - lucide-react
+      - "@radix-ui/*"
+
+  three:
+    description: "Three.js/R3F - heavy but used"
+    packages:
+      - three
+      - three-stdlib
+      - "@react-three/fiber"
+      - "@react-three/drei"
+      - "@react-three/postprocessing"
+
+  editors:
+    description: "Rich text editing - very heavy, unused"
+    packages:
+      - "@blocknote/core"
+      - "@blocknote/react"
+      - "@blocknote/mantine"
+      - "@liveblocks/client"
+      - "@liveblocks/react"
+      - "@liveblocks/yjs"
+      - yjs
+      - "@mantine/core"
+      - "@mantine/hooks"
+
+  forms:
+    description: "Form handling"
+    packages:
+      - react-hook-form
+      - "@hookform/resolvers"
+      - zod
+
+  calendar:
+    description: "Calendar/date features"
+    packages:
+      - react-day-picker
+      - date-fns
+
+  drawboard:
+    description: "Drawing/diagramming"
+    packages:
+      - react-drawio
+
+# =============================================================================
+# COMPONENTS - Detailed inventory
+# =============================================================================
+
+components:
+
+  # ---------------------------------------------------------------------------
+  # UI PRIMITIVES (components/ui/) - Core Radix wrappers
+  # ---------------------------------------------------------------------------
+  ui_primitives:
+    path: components/ui
+    files: 35
+    loc: 3360
+    tests: 0
+    stories: 1
+    deps: [core]
+
+    exports:
+      - name: Button
+        status: active
+        consumers: [apps/desktop]
+        recommendation: keep
+
+      - name: Badge
+        status: active
+        consumers: [apps/desktop]
+        recommendation: keep
+
+      - name: Input
+        status: active
+        consumers: [apps/desktop]
+        recommendation: keep
+
+      - name: Textarea
+        status: active
+        consumers: [apps/desktop]
+        recommendation: keep
+
+      - name: Dialog
+        status: active
+        consumers: [apps/desktop]
+        recommendation: keep
+        notes: "Includes DialogContent, DialogHeader, DialogTitle, etc."
+
+      - name: AlertDialog
+        status: candidate
+        recommendation: keep
+        notes: "Commonly needed primitive"
+
+      - name: Avatar
+        status: unused
+        recommendation: keep
+        notes: "Common UI need"
+
+      - name: AvatarGroup
+        status: unused
+        recommendation: archive
+
+      - name: ButtonGroup
+        status: unused
+        recommendation: archive
+
+      - name: Calendar
+        status: unused
+        recommendation: archive
+        notes: "Separate from calendar system, basic date picker"
+
+      - name: Command
+        status: unused
+        recommendation: archive
+        notes: "cmdk wrapper"
+
+      - name: DateTimePicker
+        status: unused
+        recommendation: archive
+
+      - name: DayPicker
+        status: unused
+        recommendation: archive
+
+      - name: DropdownMenu
+        status: candidate
+        recommendation: keep
+        notes: "Common UI need"
+
+      - name: FloatingDock
+        status: unused
+        recommendation: archive
+
+      - name: Form
+        status: unused
+        recommendation: archive
+        deps: [forms]
+
+      - name: Label
+        status: candidate
+        recommendation: keep
+
+      - name: Popover
+        status: candidate
+        recommendation: keep
+
+      - name: ResizableNavbar
+        status: unused
+        recommendation: archive
+
+      - name: ResponsiveModal
+        status: unused
+        recommendation: archive
+
+      - name: ScrollArea
+        status: candidate
+        recommendation: keep
+
+      - name: Select
+        status: candidate
+        recommendation: keep
+
+      - name: Separator
+        status: candidate
+        recommendation: keep
+
+      - name: Sidebar
+        status: unused
+        recommendation: archive
+        notes: "Large component with multiple variants"
+
+      - name: Skeleton
+        status: candidate
+        recommendation: keep
+
+      - name: Sonner
+        status: unused
+        recommendation: archive
+        notes: "Toast notifications"
+
+      - name: Switch
+        status: candidate
+        recommendation: keep
+
+      - name: Tabs
+        status: candidate
+        recommendation: keep
+
+      - name: Toggle
+        status: candidate
+        recommendation: keep
+
+      - name: Tooltip
+        status: candidate
+        recommendation: keep
+
+  # ---------------------------------------------------------------------------
+  # ATOMS (components/atoms/) - Small reusable components
+  # ---------------------------------------------------------------------------
+  atoms:
+    path: components/atoms
+    total_files: 44
+    total_loc: 5027
+    tests: 0
+    stories: 9
+    deps: [core]
+
+    items:
+      - name: PixelCanvas
+        path: components/atoms/PixelCanvas
+        files: 2
+        loc: 365
+        status: active
+        consumers: [apps/desktop]
+        recommendation: keep
+
+      - name: AuroraBackground
+        path: components/atoms/AuroraBackground
+        files: 3
+        loc: 102
+        status: unused
+        recommendation: archive
+
+      - name: CalmModeToggle
+        path: components/atoms/CalmModeToggle
+        files: 3
+        loc: 437
+        status: unused
+        recommendation: archive
+
+      - name: GlitchText
+        path: components/atoms/GlitchText
+        files: 2
+        loc: 89
+        status: unused
+        recommendation: archive
+
+      - name: GlowButton
+        path: components/atoms/GlowButton
+        files: 3
+        loc: 392
+        status: unused
+        recommendation: archive
+        notes: "Specialized button, not using desktop Button"
+
+      - name: GlowInput
+        path: components/atoms/GlowInput
+        files: 3
+        loc: 515
+        status: unused
+        recommendation: archive
+
+      - name: HUDProgressRing
+        path: components/atoms/HUDProgressRing
+        files: 3
+        loc: 393
+        status: unused
+        recommendation: archive
+
+      - name: HoverTooltip
+        path: components/atoms/HoverTooltip
+        files: 2
+        loc: 72
+        status: unused
+        recommendation: archive
+
+      - name: IconPulse
+        path: components/atoms/IconPulse
+        files: 3
+        loc: 540
+        status: unused
+        recommendation: archive
+
+      - name: ModeToggle
+        path: components/atoms/ModeToggle
+        files: 3
+        loc: 438
+        status: unused
+        recommendation: archive
+
+      - name: PixelatedCanvas
+        path: components/atoms/PixelatedCanvas
+        files: 2
+        loc: 543
+        status: unused
+        recommendation: archive
+        notes: "Different from PixelCanvas"
+
+      - name: SpecStatusIndicator
+        path: components/atoms/SpecStatusIndicator
+        files: 2
+        loc: 43
+        status: unused
+        recommendation: archive
+
+      - name: StatBadge
+        path: components/atoms/StatBadge
+        files: 3
+        loc: 434
+        status: unused
+        recommendation: archive
+
+      - name: TextGenerateEffect
+        path: components/atoms/TextGenerateEffect
+        files: 3
+        loc: 116
+        status: unused
+        recommendation: archive
+
+      - name: ThemePicker
+        path: components/atoms/ThemePicker
+        files: 2
+        loc: 220
+        status: unused
+        recommendation: archive
+
+      - name: ThemedSwitch
+        path: components/atoms/ThemedSwitch
+        files: 2
+        loc: 185
+        status: unused
+        recommendation: archive
+
+      - name: TypingAnimation
+        path: components/atoms/TypingAnimation
+        files: 2
+        loc: 135
+        status: unused
+        recommendation: archive
+
+  # ---------------------------------------------------------------------------
+  # MOLECULES (components/molecules/) - Composite components
+  # ---------------------------------------------------------------------------
+  molecules:
+    path: components/molecules
+    total_files: 23
+    total_loc: 4427
+    tests: 0
+    stories: 6
+    deps: [core]
+    status: unused
+    recommendation: archive
+
+    items:
+      - name: AudioPlayer
+        loc: 103
+
+      - name: EpisodeCard
+        loc: 132
+
+      - name: FilterPills
+        loc: 41
+
+      - name: KPIStat
+        loc: 751
+
+      - name: NeonToast
+        loc: 686
+
+      - name: QuestCard
+        loc: 752
+
+      - name: StudyNode
+        loc: 701
+
+      - name: ThreeDCard
+        loc: 202
+
+      - name: TutorCard
+        loc: 1059
+
+  # ---------------------------------------------------------------------------
+  # ORGANISMS (components/organisms/) - Complex page sections
+  # ---------------------------------------------------------------------------
+  organisms:
+    path: components/organisms
+    total_files: 33
+    total_loc: 6743
+    tests: 0
+    stories: 10
+    deps: [core]
+    status: unused
+    recommendation: archive
+
+    items:
+      - name: BentoGrid
+        loc: 126
+
+      - name: CommandPalette
+        loc: 770
+
+      - name: DashboardHero
+        loc: 804
+
+      - name: ExplanationPanel
+        loc: 655
+
+      - name: FloatingNavbar
+        loc: 130
+
+      - name: Glass
+        loc: 297
+
+      - name: Header
+        loc: 636
+
+      - name: LectureWorkspaceLayout
+        loc: 757
+
+      - name: PracticeQuestionCard
+        loc: 876
+
+      - name: StudyTimeline
+        loc: 815
+
+      - name: TutorDrawer
+        loc: 877
+
+  # ---------------------------------------------------------------------------
+  # THREE.JS COMPONENTS (components/three/) - 3D visualizations
+  # ---------------------------------------------------------------------------
+  three:
+    path: components/three
+    total_files: 84
+    total_loc: 18550
+    tests: 0
+    stories: 12
+    deps: [three]
+
+    items:
+      - name: Graph3D
+        path: components/three/Graph3D
+        files: 6
+        loc: 1389
+        status: active
+        consumers: [apps/desktop]
+        recommendation: keep
+        notes: "Used for objectives DAG visualization"
+
+      - name: EpisodeTimeline
+        path: components/three/EpisodeTimeline
+        files: 2
+        loc: 270
+        status: unused
+        recommendation: archive
+
+      - name: Glyph
+        path: components/three/Glyph
+        files: 6
+        loc: 382
+        status: unused
+        recommendation: archive
+
+      - name: GlyphConsole
+        path: components/three/GlyphConsole
+        files: 9
+        loc: 759
+        status: unused
+        recommendation: archive
+
+      - name: GraphLens
+        path: components/three/GraphLens
+        files: 5
+        loc: 992
+        status: unused
+        recommendation: archive
+
+      - name: HabitsLens
+        path: components/three/HabitsLens
+        files: 4
+        loc: 1023
+        status: unused
+        recommendation: archive
+
+      - name: LeaksLens
+        path: components/three/LeaksLens
+        files: 4
+        loc: 909
+        status: unused
+        recommendation: archive
+
+      - name: ParticleCollector
+        path: components/three/ParticleCollector
+        files: 2
+        loc: 303
+        status: unused
+        recommendation: archive
+
+      - name: ParticleField
+        path: components/three/ParticleField
+        files: 2
+        loc: 82
+        status: unused
+        recommendation: archive
+
+      - name: QuantumField
+        path: components/three/QuantumField
+        files: 16
+        loc: 6369
+        status: unused
+        recommendation: archive
+        notes: "Very large component, PCB/Constellation effects"
+
+      - name: ScopeBox
+        path: components/three/ScopeBox
+        files: 10
+        loc: 2368
+        status: unused
+        recommendation: archive
+
+      - name: SleeptimeGlyph
+        path: components/three/SleeptimeGlyph
+        files: 5
+        loc: 510
+        status: unused
+        recommendation: archive
+
+      - name: StackLens
+        path: components/three/StackLens
+        files: 4
+        loc: 962
+        status: unused
+        recommendation: archive
+
+      - name: TodayLens
+        path: components/three/TodayLens
+        files: 5
+        loc: 1243
+        status: unused
+        recommendation: archive
+
+      - name: WeekLens
+        path: components/three/WeekLens
+        files: 4
+        loc: 989
+        status: unused
+        recommendation: archive
+
+  # ---------------------------------------------------------------------------
+  # CALENDAR SYSTEM (components/calendar/) - Full calendar implementation
+  # ---------------------------------------------------------------------------
+  calendar:
+    path: components/calendar
+    files: 36
+    loc: 2933
+    tests: 0
+    stories: 1
+    deps: [core, calendar]
+    status: unused
+    recommendation: archive
+    notes: "Complete calendar with DnD, multiple views, settings. Very heavy."
+
+  # ---------------------------------------------------------------------------
+  # DOC EDITORS (components/doc-editor/) - Rich text with collaboration
+  # ---------------------------------------------------------------------------
+  doc_editors:
+    path: components/doc-editor
+    total_files: 12
+    total_loc: 1056
+    tests: 0
+    stories: 4
+    deps: [editors]
+    status: unused
+    recommendation: archive
+    notes: "Requires Liveblocks, BlockNote, Mantine. Very heavy deps."
+
+    items:
+      - name: CollaborativeDocEditor
+        loc: 418
+
+      - name: LectureNoteEditor
+        loc: 218
+
+      - name: MissionDocEditor
+        loc: 226
+
+      - name: RichDocEditor
+        loc: 194
+
+  # ---------------------------------------------------------------------------
+  # MISSIONS SYSTEM (components/missions/ + missions/) - Educational workflows
+  # ---------------------------------------------------------------------------
+  missions:
+    paths:
+      - components/missions
+      - missions
+    total_files: 19
+    total_loc: 3628
+    tests: 2
+    stories: 3
+    deps: [core]
+    status: unused
+    recommendation: archive
+    notes: "Complete mission runtime with state machine. Well-tested but unused."
+
+    subsystems:
+      - name: MissionShell
+        path: components/missions/MissionShell
+        notes: "Main container component"
+
+      - name: Layouts
+        path: components/missions/layouts
+        notes: "ExternalSidecar, FocusSplit, TabsWorkspace"
+
+      - name: Tools
+        path: components/missions/tools
+        notes: "CommsTool, DrawboardTool, etc."
+
+      - name: Widgets
+        path: components/missions/widgets
+        notes: "CheckpointModal, FocusTimer, ProgressBar"
+
+      - name: Runtime
+        path: missions
+        notes: "State machine, registry, types"
+        tests: 2
+
+  # ---------------------------------------------------------------------------
+  # AI DRAWBOARD (components/ai-drawboard/) - Drawing/diagramming
+  # ---------------------------------------------------------------------------
+  ai_drawboard:
+    path: components/ai-drawboard
+    files: 18
+    loc: 2077
+    tests: 2
+    stories: 3
+    deps: [drawboard]
+    status: unused
+    recommendation: archive
+    notes: "react-drawio integration"
+
+  # ---------------------------------------------------------------------------
+  # OTHER SYSTEMS
+  # ---------------------------------------------------------------------------
+  other:
+    items:
+      - name: comms
+        path: components/comms
+        files: 1
+        loc: 89
+        status: unused
+        recommendation: archive
+
+      - name: connections
+        path: components/connections
+        files: 5
+        loc: 475
+        status: unused
+        recommendation: archive
+
+      - name: agui
+        path: components/agui
+        files: 13
+        loc: 1141
+        tests: 1
+        status: unused
+        recommendation: archive
+        notes: "AG-UI protocol renderer"
+
+      - name: ambient
+        path: components/ambient
+        files: 4
+        loc: 434
+        status: unused
+        recommendation: archive
+
+      - name: unit
+        path: components/unit
+        files: 3
+        loc: 94
+        status: unused
+        recommendation: archive
+        notes: "Unit hosting system"
+
+  # ---------------------------------------------------------------------------
+  # SUPPORT SYSTEMS
+  # ---------------------------------------------------------------------------
+  support:
+    items:
+      - name: theme
+        path: theme
+        files: 6
+        loc: 881
+        status: active
+        recommendation: keep
+        notes: "Theme registry, needed by active components"
+
+      - name: lib/utils
+        path: lib
+        files: 1
+        loc: 142
+        status: active
+        recommendation: keep
+        notes: "cn() utility, widely used"
+
+      - name: ag-ui
+        path: ag-ui
+        files: 1
+        loc: 20
+        status: unused
+        recommendation: archive
+
+      - name: fixtures
+        path: fixtures
+        files: 4
+        loc: 500
+        status: unused
+        recommendation: archive
+        notes: "Mission fixtures for stories"
+
+# =============================================================================
+# SUMMARY
+# =============================================================================
+
+summary:
+  by_status:
+    active:
+      count: 8
+      components:
+        - ui/Button
+        - ui/Badge
+        - ui/Input
+        - ui/Textarea
+        - ui/Dialog
+        - atoms/PixelCanvas
+        - three/Graph3D
+        - theme
+        - lib/utils
+      loc: ~5500
+
+    candidate:
+      count: 12
+      components:
+        - ui/AlertDialog
+        - ui/Avatar
+        - ui/DropdownMenu
+        - ui/Label
+        - ui/Popover
+        - ui/ScrollArea
+        - ui/Select
+        - ui/Separator
+        - ui/Skeleton
+        - ui/Switch
+        - ui/Tabs
+        - ui/Toggle
+        - ui/Tooltip
+      loc: ~1500
+
+    unused:
+      count: 70+
+      loc: ~35000
+
+  by_recommendation:
+    keep:
+      loc_estimate: 7000
+      deps_removed:
+        - "@blocknote/*"
+        - "@liveblocks/*"
+        - yjs
+        - "@mantine/*"
+        - react-drawio
+        - cmdk
+        - sonner
+        - vaul
+
+    archive:
+      loc_estimate: 35000
+      major_systems:
+        - calendar (2933 LOC)
+        - doc-editors (1056 LOC)
+        - missions (3628 LOC)
+        - ai-drawboard (2077 LOC)
+        - most atoms (4662 LOC)
+        - all molecules (4427 LOC)
+        - all organisms (6743 LOC)
+        - most Three.js (17161 LOC)
+
+  action_items:
+    - Create _archive/ directory structure
+    - Move unused components to _archive/
+    - Update package.json to remove unused deps
+    - Update index.ts exports
+    - Add tests for active components
+    - Integrate with UI-Fab gate

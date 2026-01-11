@@ -16,3 +16,5 @@ export * from "./NavigationRail";
 export * from "./ContextStrip";
 export * from "./StatusBar";
 export * from "./MainLayout";
+export * from "./RippleLayer";
+export * from "./SyncStatusIndicator";

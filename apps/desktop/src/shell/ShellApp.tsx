@@ -1,40 +1,82 @@
 /**
  * ShellApp - Root application with HashRouter for Tauri
+ *
+ * Wraps the shell with shared context providers:
+ * - WalletAuthProvider: Wallet auth for sync service
+ * - ProjectProvider: Project list and active project
+ * - TerminalProvider: PTY sessions
+ * - KernelProvider: Kernel state and sync
+ *
+ * Routes:
+ * - /:appId/:sessionId - Direct app access
+ * - /dashboard - Redirects to Dashboard mode default (kernel)
+ * - /workshop - Redirects to Workshop mode default (universe)
+ * - /library - Redirects to Library mode default (gallery)
  */
 import React, { Suspense } from "react";
 import { HashRouter, Routes, Route, Navigate } from "react-router-dom";
 import { ShellLayout } from "./ShellLayout";
 import { getPlugins } from "./plugins";
+import { MODE_DEFINITIONS } from "./modes";
+import { WalletAuthProvider } from "@/context/WalletAuthContext";
+import { ProjectProvider } from "@/context/ProjectContext";
+import { TerminalProvider } from "@/context/TerminalContext";
+import { KernelProvider } from "@/context/KernelContext";
+import { ActivityProvider } from "@/context/ActivityContext";
 
 export function ShellApp() {
   const plugins = getPlugins();
 
   return (
-    <HashRouter>
-      <Routes>
-        <Route path="/" element={<ShellLayout />}>
-          {/* Default redirect to first plugin */}
-          <Route index element={<Navigate to={`/${plugins[0]?.id ?? "universe"}`} replace />} />
+    <WalletAuthProvider>
+      <ProjectProvider>
+        <TerminalProvider>
+          <KernelProvider>
+            <ActivityProvider>
+              <HashRouter>
+            <Routes>
+              <Route path="/" element={<ShellLayout />}>
+                {/* Default redirect to first plugin */}
+                <Route index element={<Navigate to={`/${plugins[0]?.id ?? "universe"}`} replace />} />
 
-          {/* Dynamic plugin routes */}
-          {plugins.map((plugin) => (
-            <Route key={plugin.id} path={plugin.id}>
-              {plugin.routes.map((route, idx) => (
+                {/* Mode-based redirects (for bookmarking/sharing) */}
                 <Route
-                  key={`${plugin.id}-${idx}`}
-                  index={route.index}
-                  path={route.index ? undefined : route.path}
-                  element={
-                    <Suspense fallback={<div className="shell-loading">Loading...</div>}>
-                      {route.element}
-                    </Suspense>
-                  }
+                  path="dashboard"
+                  element={<Navigate to={`/${MODE_DEFINITIONS.dashboard.defaultApp}`} replace />}
                 />
-              ))}
-            </Route>
-          ))}
-        </Route>
-      </Routes>
-    </HashRouter>
+                <Route
+                  path="workshop"
+                  element={<Navigate to={`/${MODE_DEFINITIONS.workshop.defaultApp}`} replace />}
+                />
+                <Route
+                  path="library"
+                  element={<Navigate to={`/${MODE_DEFINITIONS.library.defaultApp}`} replace />}
+                />
+
+                {/* Dynamic plugin routes */}
+                {plugins.map((plugin) => (
+                  <Route key={plugin.id} path={plugin.id}>
+                    {plugin.routes.map((route, idx) => (
+                      <Route
+                        key={`${plugin.id}-${idx}`}
+                        index={route.index}
+                        path={route.index ? undefined : route.path}
+                        element={
+                          <Suspense fallback={<div className="shell-loading">Loading...</div>}>
+                            {route.element}
+                          </Suspense>
+                        }
+                      />
+                    ))}
+                  </Route>
+                ))}
+              </Route>
+            </Routes>
+              </HashRouter>
+            </ActivityProvider>
+          </KernelProvider>
+        </TerminalProvider>
+      </ProjectProvider>
+    </WalletAuthProvider>
   );
 }

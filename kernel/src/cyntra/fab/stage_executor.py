@@ -159,8 +159,22 @@ class StageExecutor:
             template_blend=template_blend if stage_id == "prepare" else None,
         )
 
+        wrapper_dir = None
+        wrapper_dir_hint = os.environ.get("FAB_BLENDER_WRAPPER_DIR")
+        if os.environ.get("FAB_BLENDER_DOCKER") == "1":
+            wrapper_dir = stage_dir
+        elif wrapper_dir_hint:
+            wrapper_dir = Path(wrapper_dir_hint)
+        if wrapper_dir is not None:
+            wrapper_dir.mkdir(parents=True, exist_ok=True)
+
         # Write wrapper to temp file
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".py", delete=False) as f:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            suffix=".py",
+            delete=False,
+            dir=str(wrapper_dir) if wrapper_dir is not None else None,
+        ) as f:
             f.write(wrapper_script)
             wrapper_path = f.name
 
@@ -185,7 +199,7 @@ class StageExecutor:
             cmd = [blender_exe] + blender_args
 
             # For prepare stage, open template directly
-            if stage_id == "prepare":
+            if stage_id == "prepare" and template_blend is not None:
                 cmd.extend([str(template_blend)])
 
             # Add Python script execution
@@ -447,6 +461,55 @@ def _fab_subprocess_env(*, repo_root: Path | None) -> dict[str, str]:
     return env
 
 
+def _select_world_glb(*, run_dir: Path, world_id: str | None = None) -> Path | None:
+    world_dir = run_dir / "world"
+    if not world_dir.exists():
+        return None
+
+    manifest_world_id: str | None = None
+    manifest_path = run_dir / "manifest.json"
+    if manifest_path.exists():
+        try:
+            import json
+
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except Exception:
+            manifest = None
+        if isinstance(manifest, dict):
+            value = manifest.get("world_id")
+            if isinstance(value, str) and value:
+                manifest_world_id = value
+
+    preferred_ids: list[str] = []
+    if world_id:
+        preferred_ids.append(world_id)
+    if manifest_world_id and manifest_world_id not in preferred_ids:
+        preferred_ids.append(manifest_world_id)
+
+    for preferred_id in preferred_ids:
+        candidate = world_dir / f"{preferred_id}.glb"
+        if candidate.exists():
+            return candidate
+
+    glbs = list(world_dir.glob("*.glb"))
+    if not glbs:
+        return None
+
+    auxiliary = {"water_surfaces.glb"}
+    candidates = [path for path in glbs if path.name not in auxiliary]
+    if not candidates:
+        candidates = glbs
+
+    def stable_size(path: Path) -> int:
+        try:
+            return path.stat().st_size
+        except Exception:
+            return 0
+
+    candidates.sort(key=lambda path: (stable_size(path), path.name))
+    return candidates[-1]
+
+
 def execute_godot_stage(
     stage: dict[str, Any],
     run_dir: Path,
@@ -463,12 +526,7 @@ def execute_godot_stage(
     metadata = {}
 
     # Find the main GLB export from previous stages
-    export_glb: Path | None = None
-    world_dir = run_dir / "world"
-    if world_dir.exists():
-        glbs = sorted(world_dir.glob("*.glb"))
-        if glbs:
-            export_glb = glbs[0]
+    export_glb = _select_world_glb(run_dir=run_dir)
 
     if export_glb is None:
         errors.append("No GLB file found in world/ directory")
@@ -605,10 +663,10 @@ def execute_gate_stage(
         world_dir = run_dir / "world"
         world_id = getattr(world_config, "world_id", "world")
         main_glb = world_dir / f"{world_id}.glb"
-        if not main_glb.exists() and world_dir.exists():
-            glbs = sorted(world_dir.glob("*.glb"))
-            if glbs:
-                main_glb = glbs[0]
+        if not main_glb.exists():
+            selected = _select_world_glb(run_dir=run_dir, world_id=world_id)
+            if selected is not None:
+                main_glb = selected
 
     if not main_glb.exists():
         return {

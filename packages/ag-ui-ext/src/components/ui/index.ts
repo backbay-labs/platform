@@ -1,30 +1,25 @@
-export * from "./alert-dialog";
-export * from "./avatar";
-export * from "./avatar-group";
+// UI Primitives - Radix wrappers
+// Active: used by apps/desktop
+// Candidate: useful primitives to keep
+
+// Active exports
 export * from "./badge";
 export * from "./button";
-export * from "./button-group";
-export * from "./calendar";
-export * from "./command";
-export * from "./date-time-picker";
-export * from "./day-picker";
 export * from "./dialog";
-export * from "./dropdown-menu";
-export * from "./floating-dock";
-export * from "./form";
 export * from "./input";
+export * from "./textarea";
+
+// Candidate exports - commonly needed primitives
+export * from "./alert-dialog";
+export * from "./avatar";
+export * from "./dropdown-menu";
 export * from "./label";
 export * from "./popover";
-export * from "./resizable-navbar";
-export * from "./responsive-modal";
 export * from "./scroll-area";
 export * from "./select";
 export * from "./separator";
-export * from "./sidebar";
 export * from "./skeleton";
-export * from "./sonner";
 export * from "./switch";
 export * from "./tabs";
-export * from "./textarea";
 export * from "./toggle";
 export * from "./tooltip";

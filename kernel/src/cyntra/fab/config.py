@@ -35,6 +35,43 @@ class ExposureBracketConfig:
 
 
 @dataclass
+class TemporalRenderConfig:
+    """Temporal rendering configuration for PointWorld-style sequences."""
+
+    enabled: bool = False
+    mode: str = "turntable"  # "turntable" | "scene" | "trajectory"
+    fps: int = 24
+    frame_start: int = 1
+    frame_end: int = 120
+    frame_step: int = 1
+    frame_padding: int = 6
+    output_subdir: str = "temporal"
+    camera_name: str | None = None
+    trajectory_path: str | None = None
+    render_static: bool = False
+
+    # Turntable settings
+    turntable_distance: float = 5.0
+    turntable_elevation_deg: float = 15.0
+    turntable_azimuth_start_deg: float = 0.0
+    turntable_azimuth_end_deg: float = 360.0
+
+    # Additional outputs
+    depth: bool = True
+    normal: bool = False
+    write_poses: bool = True
+    write_intrinsics: bool = True
+
+    # Video encoding
+    encode_video: bool = True
+    video_format: str = "mp4"
+    video_codec: str = "libx264"
+    video_crf: int = 18
+    video_preset: str = "medium"
+    video_fps: int | None = None
+
+
+@dataclass
 class RenderConfig:
     """Render settings for determinism."""
 
@@ -54,6 +91,9 @@ class RenderConfig:
     # Exposure settings
     exposure: float = 0.0  # EV offset from default
     exposure_bracket: ExposureBracketConfig = field(default_factory=ExposureBracketConfig)
+
+    # Temporal rendering (PointWorld)
+    temporal: TemporalRenderConfig = field(default_factory=TemporalRenderConfig)
 
 
 @dataclass
@@ -213,6 +253,38 @@ def load_gate_config(config_path: Path) -> GateConfig:
         selection_mode=bracket_raw.get("selection_mode", "best"),
     )
 
+    # Parse temporal render config
+    temporal_raw = render_raw.get("temporal", {})
+    turntable_raw = temporal_raw.get("turntable", {})
+    video_raw = temporal_raw.get("video", {})
+    temporal = TemporalRenderConfig(
+        enabled=temporal_raw.get("enabled", False),
+        mode=temporal_raw.get("mode", "turntable"),
+        fps=temporal_raw.get("fps", 24),
+        frame_start=temporal_raw.get("frame_start", 1),
+        frame_end=temporal_raw.get("frame_end", 120),
+        frame_step=temporal_raw.get("frame_step", 1),
+        frame_padding=temporal_raw.get("frame_padding", 6),
+        output_subdir=temporal_raw.get("output_subdir", "temporal"),
+        camera_name=temporal_raw.get("camera_name"),
+        trajectory_path=temporal_raw.get("trajectory_path"),
+        render_static=temporal_raw.get("render_static", False),
+        turntable_distance=turntable_raw.get("distance", 5.0),
+        turntable_elevation_deg=turntable_raw.get("elevation_deg", 15.0),
+        turntable_azimuth_start_deg=turntable_raw.get("azimuth_start_deg", 0.0),
+        turntable_azimuth_end_deg=turntable_raw.get("azimuth_end_deg", 360.0),
+        depth=temporal_raw.get("depth", True),
+        normal=temporal_raw.get("normal", False),
+        write_poses=temporal_raw.get("write_poses", True),
+        write_intrinsics=temporal_raw.get("write_intrinsics", True),
+        encode_video=video_raw.get("enabled", True),
+        video_format=video_raw.get("format", "mp4"),
+        video_codec=video_raw.get("codec", "libx264"),
+        video_crf=video_raw.get("crf", 18),
+        video_preset=video_raw.get("preset", "medium"),
+        video_fps=video_raw.get("fps"),
+    )
+
     render = RenderConfig(
         engine=render_raw.get("engine", "CYCLES"),
         device=render_raw.get("device", "CPU"),
@@ -226,6 +298,7 @@ def load_gate_config(config_path: Path) -> GateConfig:
         lighting=lighting,
         exposure=render_raw.get("exposure", 0.0),
         exposure_bracket=exposure_bracket,
+        temporal=temporal,
     )
 
     # Parse critics config

@@ -19,22 +19,33 @@ Use dynamics data to identify stuck states and create trap warnings.
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
-| `dynamics_report_path` | string | Yes | - | Path to dynamics_report.json |
-| `memory_path` | string | Yes | - | Path to memory store directory |
+| `dynamics_db_path` | string | No | .cyntra/dynamics/transitions.db | Path to dynamics transitions SQLite DB |
 | `action_threshold` | number | No | 0.2 | Action rate below which state is considered trapped |
+| `min_visits` | integer | No | 3 | Minimum visits before considering a state for trap detection |
 
 ## Outputs
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `traps_detected` | array | Newly detected trap states |
-| `trap_blocks_created` | array | Memory blocks created for traps |
-| `recommendations` | array | Recommendations to escape traps |
+| `traps` | array | Newly detected trap states |
+| `oscillations` | array | Detected oscillation cycles |
+| `summary` | object | Summary statistics |
 
 ## Usage
 
 ```bash
-python scripts/trap-detector.py [arguments]
+python scripts/trap_detector.py [arguments]
+```
+
+## Examples
+
+### Detect traps (no-op if DB missing)
+
+**Inputs:**
+```yaml
+action_threshold: 0.2
+dynamics_db_path: .cyntra/dynamics/transitions.db
+min_visits: 3
 ```
 
 ---

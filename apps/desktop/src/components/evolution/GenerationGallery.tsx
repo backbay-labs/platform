@@ -182,7 +182,7 @@ export function GenerationGallery({
           {/* Fade edges for scroll indication */}
           <div
             className="sticky left-0 top-0 w-8 h-full bg-gradient-to-r from-abyss to-transparent pointer-events-none"
-            style={{ marginLeft: "-32px", marginRight: "-8px" }}
+            style={{ marginLeft: "calc(-1 * var(--space-8))", marginRight: "calc(-1 * var(--space-2))" }}
           />
         </div>
 

@@ -23,6 +23,13 @@ RunPod Tools (requires RUNPOD_API_KEY):
 - runpod_stop_pod: Stop a running pod
 - runpod_create_tunnel: Create SSH tunnel for ComfyUI access
 
+Audio Tools (requires numpy, scipy):
+- audio_orchestrator_*: Adaptive music with stems, stingers, state machine
+- audio_spatial_*: 3D audio positioning, HRTF, ambisonics, room acoustics
+- audio_master_*: Loudness metering (EBU R128), normalization, limiting
+- audio_theory_*: Music theory (chords, progressions, tension curves)
+- audio_buffer_*: WAV file I/O and buffer management
+
 Resources:
 - issues: Issue data from Beads
 - events: Event log data
@@ -62,6 +69,15 @@ except ImportError:
     ComfyUIToolProvider = None
     RunPodToolProvider = None
 
+# Optional Audio tools
+try:
+    from cyntra.mcp.audio_tools import AudioToolProvider
+
+    AUDIO_AVAILABLE = True
+except ImportError:
+    AUDIO_AVAILABLE = False
+    AudioToolProvider = None
+
 
 class CyntraMCPServer:
     """
@@ -88,6 +104,7 @@ class CyntraMCPServer:
         # ComfyUI and RunPod providers
         self._comfyui_provider: ComfyUIToolProvider | None = None
         self._runpod_provider: RunPodToolProvider | None = None
+        self._audio_provider: AudioToolProvider | None = None
 
         # Initialize ComfyUI tools if available
         if COMFYUI_AVAILABLE:
@@ -107,6 +124,15 @@ class CyntraMCPServer:
                 import structlog
 
                 structlog.get_logger().warning("Failed to load RunPod tools", error=str(e))
+
+        # Initialize Audio tools if available
+        if AUDIO_AVAILABLE:
+            try:
+                self._audio_provider = AudioToolProvider()
+            except Exception as e:
+                import structlog
+
+                structlog.get_logger().warning("Failed to load Audio tools", error=str(e))
 
         # Create MCP server
         self.server = Server("cyntra")
@@ -220,6 +246,9 @@ class CyntraMCPServer:
         # Register RunPod tools
         self._register_runpod_tools()
 
+        # Register Audio tools
+        self._register_audio_tools()
+
     def _register_comfyui_tools(self) -> None:
         """Register ComfyUI workflow tools."""
         if not self._comfyui_provider:
@@ -253,6 +282,19 @@ class CyntraMCPServer:
             return
 
         for tool_def in self._runpod_provider.tools.values():
+            # Reuse the same factory function for proper closure capture
+            self._register_single_tool(
+                tool_def["name"],
+                tool_def["description"],
+                tool_def["handler"],
+            )
+
+    def _register_audio_tools(self) -> None:
+        """Register Audio engine tools."""
+        if not self._audio_provider or not self._audio_provider.available:
+            return
+
+        for tool_def in self._audio_provider.tools.values():
             # Reuse the same factory function for proper closure capture
             self._register_single_tool(
                 tool_def["name"],

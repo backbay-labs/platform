@@ -5,6 +5,8 @@
  * - Connecting to Cartridge Controller (Starknet)
  * - Displaying connected address
  * - Disconnecting wallet
+ *
+ * Integrates with WalletAuthContext to update sync service auth.
  */
 
 import React, { useState, useEffect, useCallback } from "react";
@@ -18,6 +20,7 @@ import {
   type ControllerSession,
   type SessionPolicies,
 } from "@/services/membraneService";
+import { useWalletAuthOptional } from "@/context/WalletAuthContext";
 
 interface WalletConnectButtonProps {
   worldAddress?: string;
@@ -38,6 +41,9 @@ export function WalletConnectButton({
   const [session, setSession] = useState<ControllerSession | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // Wallet auth context for sync integration
+  const walletAuth = useWalletAuthOptional();
+
   // Restore session from localStorage on mount
   useEffect(() => {
     const savedSessionId = localStorage.getItem("fab_controller_session_id");
@@ -50,18 +56,22 @@ export function WalletConnectButton({
           if (sessionData.valid) {
             setSession(sessionData);
             setState("connected");
+            // Notify wallet auth context
+            walletAuth?.onWalletConnected(savedAddress, savedSessionId);
           } else {
             // Session expired
             localStorage.removeItem("fab_controller_session_id");
             localStorage.removeItem("fab_controller_address");
+            walletAuth?.onWalletDisconnected();
           }
         })
         .catch(() => {
           localStorage.removeItem("fab_controller_session_id");
           localStorage.removeItem("fab_controller_address");
+          walletAuth?.onWalletDisconnected();
         });
     }
-  }, []);
+  }, [walletAuth]);
 
   const handleConnect = useCallback(async () => {
     setState("connecting");
@@ -101,6 +111,8 @@ export function WalletConnectButton({
             const sessionData = await getControllerSession(sessionId);
             setSession(sessionData);
             setState("connected");
+            // Notify wallet auth context for sync service
+            walletAuth?.onWalletConnected(address, sessionId);
             onConnect?.(address, sessionId);
           }
         } catch {
@@ -123,7 +135,7 @@ export function WalletConnectButton({
       setState("error");
       setError(err instanceof Error ? err.message : "Connection failed");
     }
-  }, [worldAddress, onConnect, state]);
+  }, [worldAddress, onConnect, state, walletAuth]);
 
   const handleDisconnect = useCallback(async () => {
     if (session?.sessionId) {
@@ -138,8 +150,10 @@ export function WalletConnectButton({
     localStorage.removeItem("fab_controller_address");
     setSession(null);
     setState("disconnected");
+    // Notify wallet auth context
+    walletAuth?.onWalletDisconnected();
     onDisconnect?.();
-  }, [session, onDisconnect]);
+  }, [session, onDisconnect, walletAuth]);
 
   // Format address for display (0x1234...5678)
   const formatAddress = (addr: string) => {

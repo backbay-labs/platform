@@ -109,19 +109,19 @@ function OverviewTab({ candidate }: { candidate: CandidateInfo }) {
         <div className="grid grid-cols-3 gap-2 text-center">
           <div className="p-2 rounded bg-void/50">
             <div className="text-[10px] text-tertiary">Quality</div>
-            <div className="font-mono text-sm" style={{ color: "#ff6b6b" }}>
+            <div className="font-mono text-sm" style={{ color: "var(--signal-error)" }}>
               {candidate.position.x.toFixed(2)}
             </div>
           </div>
           <div className="p-2 rounded bg-void/50">
             <div className="text-[10px] text-tertiary">Complexity</div>
-            <div className="font-mono text-sm" style={{ color: "#4ecdc4" }}>
+            <div className="font-mono text-sm" style={{ color: "var(--signal-success)" }}>
               {candidate.position.y.toFixed(2)}
             </div>
           </div>
           <div className="p-2 rounded bg-void/50">
             <div className="text-[10px] text-tertiary">Speed</div>
-            <div className="font-mono text-sm" style={{ color: "#ffe66d" }}>
+            <div className="font-mono text-sm" style={{ color: "var(--signal-warning)" }}>
               {candidate.position.z.toFixed(2)}
             </div>
           </div>

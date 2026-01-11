@@ -9,8 +9,6 @@ export default defineConfig({
       "@": path.resolve(__dirname, "./src"),
       // Tauri v2: `invoke` lives in `@tauri-apps/api/core` (keep legacy import path working)
       "@tauri-apps/api/tauri": "@tauri-apps/api/core",
-      // QuantumField direct import for PCB background
-      "@quantum-field": path.resolve(__dirname, "../../packages/ag-ui-ext/src/components/three/QuantumField"),
       react: path.resolve(__dirname, "../../node_modules/react"),
       "react-dom": path.resolve(__dirname, "../../node_modules/react-dom"),
       "react-dom/client": path.resolve(__dirname, "../../node_modules/react-dom/client.js"),

@@ -1,0 +1,168 @@
+name: voice-generator
+version: 1.0.0
+description: |
+  Generate character voices and speech using AI voice synthesis.
+  Supports ElevenLabs for high-quality voices and F5-TTS for local generation.
+  Handles voice cloning, emotion control, and multi-speaker dialogue.
+category: audio
+priority: high
+phase: generation
+
+inputs:
+  - name: action
+    type: string
+    description: Action to perform
+    required: true
+    enum: [generate, clone_voice, list_voices, preview_voice, generate_dialogue, adjust_emotion]
+  - name: text
+    type: string
+    description: Text to synthesize
+    required: false
+  - name: voice_id
+    type: string
+    description: Voice identifier (built-in or cloned)
+    required: false
+  - name: provider
+    type: string
+    description: TTS provider to use
+    required: false
+    enum: [elevenlabs, f5tts, local]
+    default: elevenlabs
+  - name: output_path
+    type: string
+    description: Path for output audio file
+    required: false
+  - name: reference_audio
+    type: string
+    description: Path to reference audio for voice cloning
+    required: false
+  - name: voice_name
+    type: string
+    description: Name for cloned voice
+    required: false
+  - name: stability
+    type: number
+    description: Voice stability 0.0-1.0 (ElevenLabs)
+    required: false
+    default: 0.5
+  - name: similarity_boost
+    type: number
+    description: Similarity to original voice 0.0-1.0 (ElevenLabs)
+    required: false
+    default: 0.75
+  - name: style
+    type: number
+    description: Style exaggeration 0.0-1.0 (ElevenLabs)
+    required: false
+    default: 0.0
+  - name: emotion
+    type: string
+    description: Target emotion for synthesis
+    required: false
+    enum: [neutral, happy, sad, angry, fearful, surprised, disgusted, contempt]
+    default: neutral
+  - name: emotion_intensity
+    type: number
+    description: Emotion intensity 0.0-1.0
+    required: false
+    default: 0.5
+  - name: speed
+    type: number
+    description: Speech rate multiplier
+    required: false
+    default: 1.0
+  - name: dialogue_script
+    type: array
+    description: Array of {character, voice_id, text} for multi-speaker dialogue
+    required: false
+  - name: sample_rate
+    type: integer
+    description: Output sample rate
+    required: false
+    default: 44100
+  - name: language
+    type: string
+    description: Language code (en, es, fr, de, etc.)
+    required: false
+    default: en
+
+outputs:
+  - name: output_path
+    type: string
+    description: Path to generated audio file
+  - name: output_paths
+    type: array
+    description: Paths to dialogue segments (for generate_dialogue)
+  - name: voice_id
+    type: string
+    description: Voice identifier (for clone_voice)
+  - name: voices
+    type: array
+    description: List of available voices (for list_voices)
+  - name: duration_ms
+    type: integer
+    description: Duration of generated audio
+  - name: character_count
+    type: integer
+    description: Number of characters processed
+  - name: credits_used
+    type: integer
+    description: API credits consumed (for cloud providers)
+  - name: word_timestamps
+    type: array
+    description: Word-level timing information
+
+preconditions:
+  - condition: api_key_configured
+    description: API key must be set for cloud providers
+    skip_for_actions: [list_voices]
+    skip_for_providers: [local, f5tts]
+  - condition: text_provided
+    description: Text must be provided for synthesis
+    skip_for_actions: [clone_voice, list_voices, preview_voice]
+  - condition: reference_audio_exists
+    description: Reference audio must exist for voice cloning
+    skip_for_actions: [generate, list_voices, preview_voice, generate_dialogue]
+
+postconditions:
+  - condition: audio_generated
+    description: Output audio file exists and is valid
+  - condition: no_artifacts
+    description: Generated audio has no obvious artifacts or glitches
+
+calls:
+  - skill: audio-buffer-manager
+    reason: Save generated audio to buffer system
+  - skill: loudness-master
+    reason: Normalize voice output levels
+
+examples:
+  - name: Generate character dialogue
+    inputs:
+      action: generate
+      text: "The ancient prophecy speaks of a hero who will rise from the ashes."
+      voice_id: narrator_deep
+      provider: elevenlabs
+      emotion: mysterious
+      output_path: audio/dialogue/narrator_01.wav
+  - name: Clone NPC voice
+    inputs:
+      action: clone_voice
+      reference_audio: audio/reference/shopkeeper_sample.wav
+      voice_name: shopkeeper_gerald
+      provider: elevenlabs
+  - name: Generate multi-speaker dialogue
+    inputs:
+      action: generate_dialogue
+      dialogue_script:
+        - character: hero
+          voice_id: hero_male_01
+          text: "We need to find the artifact before nightfall."
+        - character: companion
+          voice_id: companion_female_01
+          text: "The temple entrance is just beyond that ridge."
+      output_path: audio/dialogue/scene_01/
+
+implementation:
+  type: python
+  path: voice-generator.py

@@ -1,0 +1,60 @@
+$schema: "https://moonrepo.dev/schemas/project.json"
+
+language: python
+type: application
+
+tasks:
+  # Server tasks
+  dev-server:
+    script: cd server && uv run python main.py
+    local: true
+
+  lint-server:
+    script: cd server && uv run ruff check src/
+
+  typecheck-server:
+    script: cd server && uv run mypy src/
+
+  # Web tasks
+  dev-web:
+    script: cd web && bun run dev
+    local: true
+
+  build-web:
+    script: cd web && bun run build
+
+  lint-web:
+    script: cd web && bun run lint
+
+  typecheck-web:
+    script: cd web && bun run typecheck
+
+  # Combined tasks
+  dev:
+    deps:
+      - dev-server
+      - dev-web
+    local: true
+
+  lint:
+    deps:
+      - lint-server
+      - lint-web
+
+  typecheck:
+    deps:
+      - typecheck-server
+      - typecheck-web
+
+  build:
+    deps:
+      - build-web
+
+  # Tunnel tasks (for ChatGPT connection - run separately)
+  tunnel-server:
+    script: ngrok http 8000
+    local: true
+
+  tunnel-web:
+    script: ngrok http 5173
+    local: true

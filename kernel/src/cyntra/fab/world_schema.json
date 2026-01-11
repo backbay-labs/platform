@@ -22,12 +22,61 @@
     "world_type": {
       "type": "string",
       "description": "World category",
-      "enum": ["interior_architecture", "exterior_environment", "character", "vehicle", "props"]
+      "enum": [
+        "interior_architecture",
+        "interior_underground",
+        "interior_scifi",
+        "exterior_environment",
+        "exterior_nature",
+        "character",
+        "vehicle",
+        "props",
+        "materials",
+        "product_showcase"
+      ]
     },
     "version": {
       "type": "string",
       "description": "World version (semantic versioning)",
       "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "theme_ref": {
+      "type": "object",
+      "description": "Reference to art direction theme",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "description": "Theme ID from fab/themes/ directory"
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^\\d+\\.\\d+\\.\\d+$",
+          "description": "Theme version constraint (optional)"
+        },
+        "path": {
+          "type": "string",
+          "description": "Explicit path to theme.yaml (overrides id)"
+        },
+        "overrides": {
+          "type": "object",
+          "description": "Per-world theme overrides",
+          "properties": {
+            "palette": {
+              "type": "object",
+              "description": "Override specific palette colors"
+            },
+            "lighting": {
+              "type": "object",
+              "description": "Override lighting settings"
+            },
+            "seeds": {
+              "type": "object",
+              "description": "Override seed values"
+            }
+          }
+        }
+      }
     },
     "generator": {
       "type": "object",
@@ -73,11 +122,10 @@
     "build": {
       "type": "object",
       "description": "Build configuration",
-      "required": ["template_blend"],
       "properties": {
         "template_blend": {
-          "type": "string",
-          "description": "Path to template .blend file (relative to world directory)"
+          "type": ["string", "null"],
+          "description": "Path to template .blend file (relative to world directory); null uses empty scene"
         },
         "blender_version_min": {
           "type": "string",
@@ -179,7 +227,7 @@
           "type": {
             "type": "string",
             "description": "Stage type",
-            "enum": ["blender", "gate", "godot", "comfyui", "custom"]
+            "enum": ["blender", "gate", "godot", "comfyui", "comfyui_batch", "custom", "python"]
           },
           "script": {
             "type": "string",

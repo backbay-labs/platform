@@ -1,16 +1,32 @@
+/**
+ * CommandPalette - Enhanced command palette with fuzzy search
+ *
+ * Features:
+ * - Fuzzy search with scoring and character highlighting
+ * - Keywords support for better discoverability
+ * - Description field for context
+ * - Recent items tracking with localStorage
+ * - Keyboard-first navigation
+ * - Grouped results with custom labels
+ */
+
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { SigilIcon } from "./SigilIcon";
 import type { SigilName } from "./sigils";
 
-interface CommandItem {
+// =============================================================================
+// Types
+// =============================================================================
+
+export interface CommandItem {
   id: string;
-  type: "command" | "navigation" | "issue" | "world" | "run" | "recent";
+  type: "command" | "navigation" | "issue" | "world" | "run" | "recent" | "action";
   title: string;
+  description?: string;
   shortcut?: string;
-  /** Can be an emoji string or a sigil name */
+  keywords?: string[];
   icon?: string;
-  /** If true, icon is a SigilName and should render as SigilIcon */
   isSigil?: boolean;
   action?: () => void;
 }
@@ -21,45 +37,178 @@ interface CommandPaletteProps {
   items: CommandItem[];
   onSelect?: (item: CommandItem) => void;
   placeholder?: string;
+  recentKey?: string;
+  maxRecent?: number;
 }
 
-// Simple fuzzy matching
-function fuzzyMatch(query: string, text: string): boolean {
+// =============================================================================
+// Fuzzy Search with Scoring
+// =============================================================================
+
+interface FuzzyMatch {
+  score: number;
+  indices: number[];
+}
+
+function fuzzyMatch(query: string, text: string): FuzzyMatch | null {
   const q = query.toLowerCase();
   const t = text.toLowerCase();
 
-  // Check if all characters of query appear in order in text
+  if (!q) return { score: 0, indices: [] };
+
+  const indices: number[] = [];
   let qi = 0;
+  let consecutiveBonus = 0;
+  let score = 0;
+
   for (let ti = 0; ti < t.length && qi < q.length; ti++) {
     if (t[ti] === q[qi]) {
+      indices.push(ti);
+
+      // Scoring: consecutive matches get bonus
+      if (indices.length > 1 && ti === indices[indices.length - 2] + 1) {
+        consecutiveBonus += 5;
+      } else {
+        consecutiveBonus = 0;
+      }
+
+      // Word boundary bonus
+      if (ti === 0 || t[ti - 1] === " " || t[ti - 1] === "-" || t[ti - 1] === "_") {
+        score += 10;
+      }
+
+      score += 1 + consecutiveBonus;
       qi++;
     }
   }
-  return qi === q.length;
+
+  if (qi !== q.length) return null;
+
+  // Prefer shorter strings (more relevant)
+  score -= t.length * 0.1;
+
+  // Exact match bonus
+  if (t === q) score += 100;
+
+  return { score, indices };
 }
 
-// Group items by type
-function groupItems(items: CommandItem[]): Record<string, CommandItem[]> {
-  const groups: Record<string, CommandItem[]> = {};
-  for (const item of items) {
-    if (!groups[item.type]) {
-      groups[item.type] = [];
+function searchItem(query: string, item: CommandItem): { score: number; titleIndices: number[] } | null {
+  // Search title
+  const titleMatch = fuzzyMatch(query, item.title);
+
+  // Search keywords
+  let keywordScore = 0;
+  if (item.keywords) {
+    for (const keyword of item.keywords) {
+      const match = fuzzyMatch(query, keyword);
+      if (match) {
+        keywordScore = Math.max(keywordScore, match.score * 0.8); // Keywords slightly less important
+      }
     }
-    groups[item.type].push(item);
   }
-  return groups;
+
+  // Search description
+  let descScore = 0;
+  if (item.description) {
+    const match = fuzzyMatch(query, item.description);
+    if (match) {
+      descScore = match.score * 0.5; // Description less important
+    }
+  }
+
+  const totalScore = Math.max(titleMatch?.score ?? 0, keywordScore, descScore);
+
+  if (totalScore === 0 && query) return null;
+
+  return {
+    score: totalScore,
+    titleIndices: titleMatch?.indices ?? [],
+  };
 }
+
+// =============================================================================
+// Recent Items Storage
+// =============================================================================
+
+function getRecentItems(key: string): string[] {
+  try {
+    const stored = localStorage.getItem(`command-palette-recent-${key}`);
+    return stored ? JSON.parse(stored) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveRecentItem(key: string, itemId: string, maxRecent: number): void {
+  try {
+    const recent = getRecentItems(key);
+    const filtered = recent.filter((id) => id !== itemId);
+    const updated = [itemId, ...filtered].slice(0, maxRecent);
+    localStorage.setItem(`command-palette-recent-${key}`, JSON.stringify(updated));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+// =============================================================================
+// Highlight Component
+// =============================================================================
+
+function HighlightedText({
+  text,
+  indices,
+  className,
+}: {
+  text: string;
+  indices: number[];
+  className?: string;
+}) {
+  if (indices.length === 0) {
+    return <span className={className}>{text}</span>;
+  }
+
+  const parts: React.ReactNode[] = [];
+  let lastIndex = 0;
+
+  for (const idx of indices) {
+    if (idx > lastIndex) {
+      parts.push(<span key={`text-${lastIndex}`}>{text.slice(lastIndex, idx)}</span>);
+    }
+    parts.push(
+      <span key={`match-${idx}`} className="command-palette-match">
+        {text[idx]}
+      </span>
+    );
+    lastIndex = idx + 1;
+  }
+
+  if (lastIndex < text.length) {
+    parts.push(<span key={`text-${lastIndex}`}>{text.slice(lastIndex)}</span>);
+  }
+
+  return <span className={className}>{parts}</span>;
+}
+
+// =============================================================================
+// Type Labels and Order
+// =============================================================================
 
 const TYPE_LABELS: Record<string, string> = {
-  recent: "RECENT",
-  command: "COMMANDS",
-  navigation: "NAVIGATION",
-  issue: "ISSUES",
-  world: "WORLDS",
-  run: "RUNS",
+  recent: "Recent",
+  command: "Commands",
+  action: "Actions",
+  navigation: "Navigation",
+  issue: "Issues",
+  world: "Worlds",
+  run: "Runs",
 };
 
-const TYPE_ORDER = ["recent", "command", "navigation", "issue", "world", "run"];
+const TYPE_ORDER = ["recent", "command", "action", "navigation", "issue", "world", "run"];
+
+// =============================================================================
+// CommandPalette Component
+// =============================================================================
 
 export function CommandPalette({
   isOpen,
@@ -67,24 +216,67 @@ export function CommandPalette({
   items = [],
   onSelect,
   placeholder = "Search commands, issues, worlds...",
+  recentKey = "global",
+  maxRecent = 5,
 }: CommandPaletteProps) {
   const [query, setQuery] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
 
-  // Filter items based on query
-  const filteredItems = useMemo(() => {
-    if (!query.trim()) {
-      return items;
+  // Get recent items
+  const recentIds = useMemo(() => getRecentItems(recentKey), [recentKey, isOpen]);
+
+  // Filter and score items
+  const { filteredItems, matchData } = useMemo(() => {
+    const results: Array<{ item: CommandItem; score: number; titleIndices: number[] }> = [];
+
+    for (const item of items) {
+      const match = searchItem(query, item);
+      if (match) {
+        // Boost recent items
+        const recentBoost = recentIds.includes(item.id) ? 50 : 0;
+        results.push({
+          item,
+          score: match.score + recentBoost,
+          titleIndices: match.titleIndices,
+        });
+      }
     }
-    return items.filter(
-      (item) =>
-        fuzzyMatch(query, item.title) || fuzzyMatch(query, item.id) || fuzzyMatch(query, item.type)
-    );
-  }, [items, query]);
 
-  // Group filtered items
-  const groupedItems = useMemo(() => groupItems(filteredItems), [filteredItems]);
+    // Sort by score descending
+    results.sort((a, b) => b.score - a.score);
+
+    return {
+      filteredItems: results.map((r) => r.item),
+      matchData: new Map(results.map((r) => [r.item.id, r.titleIndices])),
+    };
+  }, [items, query, recentIds]);
+
+  // Group filtered items, with recent items marked
+  const groupedItems = useMemo(() => {
+    const groups: Record<string, CommandItem[]> = {};
+
+    // Add recent items as a separate group (only when no query)
+    if (!query.trim()) {
+      const recentItems = items.filter((item) => recentIds.includes(item.id));
+      if (recentItems.length > 0) {
+        groups["recent"] = recentItems.slice(0, maxRecent);
+      }
+    }
+
+    // Group the rest
+    for (const item of filteredItems) {
+      if (groups["recent"]?.some((r) => r.id === item.id)) continue; // Skip if in recent
+      const type = item.type;
+      if (!groups[type]) {
+        groups[type] = [];
+      }
+      groups[type].push(item);
+    }
+
+    return groups;
+  }, [filteredItems, query, recentIds, items, maxRecent]);
 
   // Flatten for keyboard navigation
   const flatItems = useMemo(() => {
@@ -94,10 +286,10 @@ export function CommandPalette({
         result.push(...groupedItems[type]);
       }
     }
-    // Add any remaining types not in TYPE_ORDER
-    for (const [type, items] of Object.entries(groupedItems)) {
+    // Add any remaining types
+    for (const [type, typeItems] of Object.entries(groupedItems)) {
       if (!TYPE_ORDER.includes(type)) {
-        result.push(...items);
+        result.push(...typeItems);
       }
     }
     return result;
@@ -108,7 +300,6 @@ export function CommandPalette({
     if (isOpen) {
       setQuery("");
       setSelectedIndex(0);
-      // Focus input after animation
       setTimeout(() => inputRef.current?.focus(), 50);
     }
   }, [isOpen]);
@@ -120,7 +311,26 @@ export function CommandPalette({
     }
   }, [flatItems.length, selectedIndex]);
 
-  // Handle keyboard navigation
+  // Scroll selected item into view
+  useEffect(() => {
+    const selectedEl = listRef.current?.querySelector('[data-selected="true"]');
+    if (selectedEl) {
+      selectedEl.scrollIntoView({ block: "nearest" });
+    }
+  }, [selectedIndex]);
+
+  // Handle item selection
+  const handleSelect = useCallback(
+    (item: CommandItem) => {
+      saveRecentItem(recentKey, item.id, maxRecent);
+      item.action?.();
+      onSelect?.(item);
+      onClose();
+    },
+    [recentKey, maxRecent, onSelect, onClose]
+  );
+
+  // Keyboard navigation
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
       switch (e.key) {
@@ -135,40 +345,32 @@ export function CommandPalette({
         case "Enter":
           e.preventDefault();
           if (flatItems[selectedIndex]) {
-            const item = flatItems[selectedIndex];
-            item.action?.();
-            onSelect?.(item);
-            onClose();
+            handleSelect(flatItems[selectedIndex]);
           }
           break;
         case "Escape":
           e.preventDefault();
           onClose();
           break;
+        case "Tab":
+          e.preventDefault();
+          if (e.shiftKey) {
+            setSelectedIndex((i) => Math.max(i - 1, 0));
+          } else {
+            setSelectedIndex((i) => Math.min(i + 1, flatItems.length - 1));
+          }
+          break;
       }
     },
-    [flatItems, selectedIndex, onSelect, onClose]
+    [flatItems, selectedIndex, handleSelect, onClose]
   );
-
-  // Global keyboard listener for opening
-  useEffect(() => {
-    const handleGlobalKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === "k") {
-        e.preventDefault();
-        // Toggle would be handled by parent component
-      }
-    };
-
-    document.addEventListener("keydown", handleGlobalKeyDown);
-    return () => document.removeEventListener("keydown", handleGlobalKeyDown);
-  }, []);
 
   if (!isOpen) return null;
 
   return (
     <AnimatePresence>
       <motion.div
-        className="fixed inset-0 z-50 flex items-start justify-center pt-[15vh]"
+        className="command-palette-overlay"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
@@ -176,7 +378,7 @@ export function CommandPalette({
       >
         {/* Backdrop */}
         <motion.div
-          className="absolute inset-0 bg-void/80 backdrop-blur-sm"
+          className="command-palette-backdrop"
           onClick={onClose}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
@@ -185,7 +387,7 @@ export function CommandPalette({
 
         {/* Palette */}
         <motion.div
-          className="relative w-full max-w-[600px] mx-4 overflow-hidden rounded-lg border border-slate bg-abyss shadow-modal"
+          className="command-palette"
           initial={{ opacity: 0, y: -20, scale: 0.95 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: -10, scale: 0.98 }}
@@ -195,51 +397,54 @@ export function CommandPalette({
           aria-label="Command palette"
         >
           {/* Search Input */}
-          <div className="flex items-center gap-3 border-b border-slate p-4">
-            <span className="text-tertiary">⌘</span>
+          <div className="command-palette-header">
+            <div className="command-palette-search-icon">
+              <svg viewBox="0 0 16 16" fill="currentColor" width="16" height="16">
+                <path d="M11.742 10.344a6.5 6.5 0 1 0-1.397 1.398h-.001c.03.04.062.078.098.115l3.85 3.85a1 1 0 0 0 1.415-1.414l-3.85-3.85a1.007 1.007 0 0 0-.115-.1zM12 6.5a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0z" />
+              </svg>
+            </div>
             <input
               ref={inputRef}
               type="text"
-              className="flex-1 bg-transparent text-primary outline-none placeholder:text-tertiary"
+              className="command-palette-input"
               placeholder={placeholder}
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setSelectedIndex(0);
+              }}
               onKeyDown={handleKeyDown}
             />
+            <kbd className="command-palette-shortcut">⌘K</kbd>
           </div>
 
           {/* Results */}
-          <div className="max-h-[400px] overflow-y-auto p-2">
+          <div ref={listRef} className="command-palette-list">
             {flatItems.length === 0 ? (
-              <div className="p-4 text-center text-tertiary">No results found</div>
+              <div className="command-palette-empty">
+                <span className="command-palette-empty-icon">🔍</span>
+                <span>No results found</span>
+              </div>
             ) : (
               TYPE_ORDER.filter((type) => groupedItems[type]?.length > 0).map((type) => (
-                <div key={type} className="mb-2">
-                  <div className="px-3 py-1 text-xs font-medium uppercase tracking-wider text-tertiary">
-                    {TYPE_LABELS[type] || type.toUpperCase()}
-                  </div>
+                <div key={type} className="command-palette-group">
+                  <div className="command-palette-group-label">{TYPE_LABELS[type] || type}</div>
                   {groupedItems[type].map((item) => {
                     const index = flatItems.indexOf(item);
                     const isSelected = index === selectedIndex;
+                    const titleIndices = matchData.get(item.id) ?? [];
 
                     return (
                       <div
                         key={item.id}
-                        className={`flex items-center justify-between rounded-md px-3 py-2 cursor-pointer transition-colors ${
-                          isSelected
-                            ? "bg-obsidian text-primary"
-                            : "text-secondary hover:bg-obsidian/50"
-                        }`}
-                        onClick={() => {
-                          item.action?.();
-                          onSelect?.(item);
-                          onClose();
-                        }}
+                        data-selected={isSelected}
+                        className={`command-palette-item ${isSelected ? "selected" : ""}`}
+                        onClick={() => handleSelect(item)}
                         onMouseEnter={() => setSelectedIndex(index)}
                       >
-                        <div className="flex items-center gap-3">
+                        <div className="command-palette-item-main">
                           {item.icon && (
-                            <span className="text-tertiary">
+                            <span className="command-palette-item-icon">
                               {item.isSigil ? (
                                 <SigilIcon name={item.icon as SigilName} size={16} />
                               ) : (
@@ -247,13 +452,19 @@ export function CommandPalette({
                               )}
                             </span>
                           )}
-                          <span>{item.title}</span>
-                          <span className="text-xs text-tertiary">{item.type}</span>
+                          <div className="command-palette-item-content">
+                            <HighlightedText
+                              text={item.title}
+                              indices={titleIndices}
+                              className="command-palette-item-title"
+                            />
+                            {item.description && (
+                              <span className="command-palette-item-desc">{item.description}</span>
+                            )}
+                          </div>
                         </div>
                         {item.shortcut && (
-                          <kbd className="px-2 py-0.5 text-xs bg-void rounded text-tertiary font-mono">
-                            {item.shortcut}
-                          </kbd>
+                          <kbd className="command-palette-item-shortcut">{item.shortcut}</kbd>
                         )}
                       </div>
                     );
@@ -263,16 +474,16 @@ export function CommandPalette({
             )}
           </div>
 
-          {/* Footer hints */}
-          <div className="flex items-center gap-4 border-t border-slate p-2 text-xs text-tertiary">
-            <span>
-              <kbd className="px-1 bg-void rounded">↑↓</kbd> navigate
+          {/* Footer */}
+          <div className="command-palette-footer">
+            <span className="command-palette-hint">
+              <kbd>↑↓</kbd> navigate
             </span>
-            <span>
-              <kbd className="px-1 bg-void rounded">↵</kbd> select
+            <span className="command-palette-hint">
+              <kbd>↵</kbd> select
             </span>
-            <span>
-              <kbd className="px-1 bg-void rounded">esc</kbd> close
+            <span className="command-palette-hint">
+              <kbd>esc</kbd> close
             </span>
           </div>
         </motion.div>

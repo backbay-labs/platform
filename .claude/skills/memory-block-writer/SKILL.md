@@ -40,7 +40,7 @@ Update shared memory blocks in .cyntra/learned_context/ with distilled patterns.
 ## Usage
 
 ```bash
-python scripts/memory-block-writer.py [arguments]
+python scripts/memory_block_writer.py [arguments]
 ```
 
 ## Examples

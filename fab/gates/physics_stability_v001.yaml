@@ -1,0 +1,62 @@
+# Physics Stability Gate v001
+#
+# Purpose:
+# - Run deterministic physics test scenes in Godot
+# - Emit physics/water metrics via FabPlaytest
+# - Provide a baseline regression harness for physics stability
+#
+# Note:
+# This config is compatible with the playability gate runner.
+# Physics-specific thresholds are advisory until dedicated evaluation is added.
+
+gate_config_id: physics_stability_v001
+category: physics_quality
+schema_version: "1.0"
+seed: 42
+
+nitrogen:
+  host: localhost
+  port: 5555
+  timeout_ms: 30000
+
+playtest:
+  duration_seconds: 30
+  warmup_seconds: 1
+  max_retries: 1
+  mock_policy: true
+  exploration_mode: physics_tests
+
+godot:
+  test_scene: res://scenes/physics_tests/physics_stability.tscn
+  headless: true
+  args: ["--headless", "--fixed-fps", "60"]
+  viewport_width: 256
+  viewport_height: 256
+
+thresholds:
+  stuck_ratio_max: 1.0
+  coverage_min: 0.0
+  crash_count_max: 0
+  interaction_rate_min: 0.0
+  stuck_ratio_warn: 1.0
+  coverage_warn: 0.0
+
+physics_thresholds:
+  max_linear_velocity_mps: 25.0
+  max_angular_velocity_rps: 40.0
+  max_penetration_m: 0.05
+  contact_count_peak_max: 250
+  sleep_ratio_min: 0.6
+
+water_thresholds:
+  water_enter_count_min: 1
+
+metrics:
+  collect:
+    - frames_processed
+    - total_playtime_seconds
+    - stuck_ratio
+    - coverage_estimate
+    - physics
+    - water
+  output_file: physics_stability_results.json

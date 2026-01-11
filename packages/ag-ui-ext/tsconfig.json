@@ -29,8 +29,7 @@
     "baseUrl": ".",
     "paths": {
       "@/*": ["./src/*"],
-      "@storybook/*": ["./node_modules/@storybook/*"],
-      "@_unit/unit/*": ["../../node_modules/@_unit/unit/lib/*"]
+      "@storybook/*": ["./node_modules/@storybook/*"]
     },
 
     /* Additional for React 19 */
@@ -38,5 +37,5 @@
     "allowSyntheticDefaultImports": true
   },
   "include": ["src/**/*", "src/types/**/*"],
-  "exclude": ["node_modules", "dist", "storybook-static", "src/**/*.stories.*"]
+  "exclude": ["node_modules", "dist", "storybook-static", "_archive", "src/**/*.stories.*"]
 }

@@ -1,0 +1,190 @@
+/* ═══════════════════════════════════════════════════════════════
+   TOAST NOTIFICATION STYLES
+   Stackable slide-in notifications
+   ═══════════════════════════════════════════════════════════════ */
+
+@layer components {
+  .toast-container {
+    position: fixed;
+    bottom: 80px; /* Above session rail */
+    right: var(--space-4);
+    z-index: 9990;
+    display: flex;
+    flex-direction: column-reverse;
+    gap: var(--space-2);
+    max-width: 400px;
+    pointer-events: none;
+  }
+
+  .toast {
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    background: var(--obsidian);
+    border: 1px solid var(--slate);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-lg);
+    pointer-events: auto;
+    overflow: hidden;
+  }
+
+  /* ═══════════════════════════════════════════════════════════
+     TOAST VARIANTS
+     ═══════════════════════════════════════════════════════════ */
+
+  .toast-info {
+    border-left: 3px solid var(--signal-info);
+  }
+
+  .toast-info .toast-icon {
+    color: var(--signal-info);
+  }
+
+  .toast-success {
+    border-left: 3px solid var(--signal-success);
+  }
+
+  .toast-success .toast-icon {
+    color: var(--signal-success);
+  }
+
+  .toast-warning {
+    border-left: 3px solid var(--signal-warning);
+  }
+
+  .toast-warning .toast-icon {
+    color: var(--signal-warning);
+  }
+
+  .toast-error {
+    border-left: 3px solid var(--signal-error);
+    background: oklch(from var(--signal-error) l c h / 0.08);
+  }
+
+  .toast-error .toast-icon {
+    color: var(--signal-error);
+  }
+
+  .toast-mission {
+    border-left: 3px solid var(--accent-primary);
+    background: oklch(from var(--accent-primary) l c h / 0.08);
+  }
+
+  .toast-mission .toast-icon {
+    color: var(--accent-primary);
+  }
+
+  /* ═══════════════════════════════════════════════════════════
+     TOAST ELEMENTS
+     ═══════════════════════════════════════════════════════════ */
+
+  .toast-icon {
+    flex-shrink: 0;
+    margin-top: 2px;
+  }
+
+  .toast-content {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .toast-title {
+    font-size: var(--text-sm);
+    font-weight: var(--font-semibold);
+    color: var(--text-primary);
+    margin-bottom: 2px;
+  }
+
+  .toast-message {
+    font-size: var(--text-sm);
+    color: var(--text-secondary);
+    line-height: 1.4;
+  }
+
+  .toast-action {
+    flex-shrink: 0;
+    padding: var(--space-1) var(--space-3);
+    background: transparent;
+    border: 1px solid var(--slate);
+    border-radius: var(--radius-sm);
+    font-size: var(--text-xs);
+    font-weight: var(--font-medium);
+    color: var(--accent-primary);
+    cursor: pointer;
+    transition:
+      background var(--transition-fast),
+      border-color var(--transition-fast);
+  }
+
+  .toast-action:hover {
+    background: oklch(from var(--accent-primary) l c h / 0.1);
+    border-color: var(--accent-primary);
+  }
+
+  .toast-close {
+    position: absolute;
+    top: var(--space-2);
+    right: var(--space-2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    background: transparent;
+    border: none;
+    border-radius: var(--radius-sm);
+    color: var(--text-tertiary);
+    cursor: pointer;
+    opacity: 0;
+    transition:
+      opacity var(--transition-fast),
+      background var(--transition-fast),
+      color var(--transition-fast);
+  }
+
+  .toast:hover .toast-close {
+    opacity: 1;
+  }
+
+  .toast-close:hover {
+    background: var(--btn-ghost-hover);
+    color: var(--text-primary);
+  }
+
+  /* ═══════════════════════════════════════════════════════════
+     PROGRESS BAR
+     ═══════════════════════════════════════════════════════════ */
+
+  .toast-progress {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: var(--text-tertiary);
+    transform-origin: left;
+    opacity: 0.5;
+  }
+
+  .toast-info .toast-progress {
+    background: var(--signal-info);
+  }
+
+  .toast-success .toast-progress {
+    background: var(--signal-success);
+  }
+
+  .toast-warning .toast-progress {
+    background: var(--signal-warning);
+  }
+
+  .toast-error .toast-progress {
+    background: var(--signal-error);
+  }
+
+  .toast-mission .toast-progress {
+    background: var(--accent-primary);
+  }
+}

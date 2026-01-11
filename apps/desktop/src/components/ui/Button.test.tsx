@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Button } from "./Button";
+import { testA11y } from "@/test/a11y";
 
 describe("Button", () => {
   it("should render button with text", () => {
@@ -45,5 +46,31 @@ describe("Button", () => {
     render(<Button className="custom-class">Custom</Button>);
 
     expect(screen.getByRole("button")).toHaveClass("custom-class");
+  });
+
+  describe("Accessibility", () => {
+    it("should have no a11y violations with default variant", async () => {
+      const result = render(<Button>Click me</Button>);
+      await testA11y(result);
+    });
+
+    it("should have no a11y violations with primary variant", async () => {
+      const result = render(<Button variant="primary">Primary Action</Button>);
+      await testA11y(result);
+    });
+
+    it("should have no a11y violations when disabled", async () => {
+      const result = render(<Button disabled>Disabled</Button>);
+      await testA11y(result);
+    });
+
+    it("should have no a11y violations with icon button", async () => {
+      const result = render(
+        <Button aria-label="Close dialog">
+          <span aria-hidden="true">×</span>
+        </Button>
+      );
+      await testA11y(result);
+    });
   });
 });

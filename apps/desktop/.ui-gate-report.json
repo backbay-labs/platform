@@ -1,0 +1,49 @@
+{
+  "gate_id": "ui_quality_v001",
+  "version": "1.0.0",
+  "timestamp": "2026-01-11T17:24:26.724Z",
+  "critics": {
+    "typecheck": {
+      "passed": true,
+      "score": 1,
+      "duration": 6098,
+      "output": "",
+      "error": null,
+      "weight": 0.2,
+      "floor": 1
+    },
+    "lint": {
+      "passed": true,
+      "score": 1,
+      "duration": 4118,
+      "output": "",
+      "error": null,
+      "weight": 0.2,
+      "floor": 0.8
+    },
+    "unit": {
+      "passed": true,
+      "score": 1,
+      "duration": 5952,
+      "output": "",
+      "error": null,
+      "weight": 0.35,
+      "floor": 0.9
+    },
+    "bundle": {
+      "passed": true,
+      "score": 1,
+      "duration": 8857,
+      "output": "",
+      "error": null,
+      "weight": 0.25,
+      "floor": 1
+    }
+  },
+  "overall": {
+    "score": 1,
+    "passed": true,
+    "duration": 25027
+  },
+  "hard_fails": []
+}

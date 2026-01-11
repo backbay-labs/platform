@@ -62,4 +62,4 @@ examples:
 
 implementation:
   type: python
-  path: history-ingester.py
+  path: history_ingester.py

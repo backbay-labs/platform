@@ -1,0 +1,125 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "fab.schema.temporal_dataset_manifest.v1",
+  "title": "Temporal Dataset Manifest",
+  "description": "Manifest for packaged temporal datasets used in PointWorld training.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "created_at", "dataset_name", "counts", "temporal_metadata", "files"],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "cyntra.fab.temporal_dataset.v1"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "dataset_name": {
+      "type": "string"
+    },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "frames",
+        "depth_frames",
+        "normal_frames",
+        "metadata_files",
+        "has_video",
+        "files",
+        "zip_entries"
+      ],
+      "properties": {
+        "frames": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "depth_frames": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "normal_frames": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "metadata_files": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "has_video": {
+          "type": "boolean"
+        },
+        "poses_frames": {
+          "type": ["integer", "null"],
+          "minimum": 0
+        },
+        "action_steps": {
+          "type": ["integer", "null"],
+          "minimum": 0
+        },
+        "state_steps": {
+          "type": ["integer", "null"],
+          "minimum": 0
+        },
+        "files": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "zip_entries": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "temporal_metadata": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "temporal_manifest": {
+          "type": ["object", "null"]
+        },
+        "intrinsics": {
+          "type": ["object", "null"]
+        },
+        "poses_path": {
+          "type": ["string", "null"]
+        },
+        "actions_path": {
+          "type": ["string", "null"]
+        },
+        "states_path": {
+          "type": ["string", "null"]
+        },
+        "alignment": {
+          "type": ["object", "null"]
+        }
+      }
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "size_bytes"],
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        }
+      }
+    }
+  }
+}

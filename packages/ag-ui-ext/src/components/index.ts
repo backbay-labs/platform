@@ -1,11 +1,6 @@
-export * from "./ambient";
-export * from "./ai-drawboard";
-export * from "./agui";
+// Component exports
 export * from "./atoms";
-export * from "./doc-editor";
-export * from "./missions";
 export * from "./molecules";
 export * from "./organisms";
 export * from "./three";
 export * from "./ui";
-export * from "./unit";

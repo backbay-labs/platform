@@ -1,0 +1,33 @@
+schema_version: "1.0"
+brush_id: valley_v1
+version: "1.0.0"
+display_name: "River Valley"
+description: "Creates U-shaped valleys suitable for rivers or paths"
+brush_type: erosive
+tags:
+  - valley
+  - river
+  - depression
+  - natural
+
+stamp:
+  file: stamps/valley_512.r16
+  size_m: [60.0, 200.0]
+  height_range_m: [-30.0, 0.0]
+  blend_mode: min
+  blend_strength: 1.0
+  rotation_enabled: true
+  rotation_snap_deg: 0
+
+mask:
+  file: null
+  invert: false
+
+biome_rules:
+  slope_preference: [0.0, 30.0]
+  height_preference: [-50.0, 200.0]
+  avoid_water: false
+  min_spacing_m: 80.0
+
+scatter_rules:
+  enabled: false

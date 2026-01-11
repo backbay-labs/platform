@@ -2429,6 +2429,225 @@ fn membrane_ensure(state: State<'_, Arc<MembraneState>>) -> CommandResult<Membra
 }
 
 // ---------------------------------------------
+// Sync Settings (secure cloud sync configuration)
+// ---------------------------------------------
+
+const SYNC_SERVICE: &str = "cyntra-desktop";
+const SYNC_WALLET_ACCOUNT: &str = "sync-wallet-session";
+
+/// Sync settings stored in app data directory
+#[derive(Serialize, Deserialize, Clone, Default)]
+#[serde(rename_all = "camelCase")]
+struct SyncSettings {
+  /// Whether sync is enabled globally
+  enabled: bool,
+  /// Cloud project ID linked to this local project
+  cloud_project_id: Option<String>,
+  /// Last sync timestamp (epoch ms)
+  last_synced_ms: Option<u64>,
+  /// Sync mode: manual or auto
+  sync_mode: String,
+  /// Auto-sync interval in seconds (if sync_mode is "auto")
+  auto_sync_interval_secs: Option<u32>,
+}
+
+/// Sync settings response with additional computed state
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SyncSettingsResponse {
+  settings: SyncSettings,
+  wallet_connected: bool,
+  wallet_address: Option<String>,
+}
+
+fn sync_settings_path(project_root: &str) -> PathBuf {
+  PathBuf::from(project_root)
+    .join(".cyntra")
+    .join("sync-settings.json")
+}
+
+fn sync_settings_dir() -> PathBuf {
+  dirs::data_dir()
+    .unwrap_or_else(|| PathBuf::from("."))
+    .join("cyntra")
+    .join("sync")
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GetSyncSettingsParams {
+  project_root: String,
+}
+
+#[tauri::command]
+fn get_sync_settings(params: GetSyncSettingsParams) -> CommandResult<SyncSettingsResponse> {
+  let path = sync_settings_path(&params.project_root);
+
+  let settings = if path.exists() {
+    let text = fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    serde_json::from_str(&text).unwrap_or_default()
+  } else {
+    SyncSettings {
+      enabled: false,
+      cloud_project_id: None,
+      last_synced_ms: None,
+      sync_mode: "manual".to_string(),
+      auto_sync_interval_secs: None,
+    }
+  };
+
+  // Check wallet connection status from keyring
+  let (wallet_connected, wallet_address) = get_wallet_session_internal();
+
+  Ok(SyncSettingsResponse {
+    settings,
+    wallet_connected,
+    wallet_address,
+  })
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SaveSyncSettingsParams {
+  project_root: String,
+  settings: SyncSettings,
+}
+
+#[tauri::command]
+fn save_sync_settings(params: SaveSyncSettingsParams) -> CommandResult<()> {
+  let path = sync_settings_path(&params.project_root);
+
+  if let Some(parent) = path.parent() {
+    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+  }
+
+  let json = serde_json::to_string_pretty(&params.settings).map_err(|e| e.to_string())?;
+  fs::write(&path, json).map_err(|e| e.to_string())?;
+
+  Ok(())
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ClearSyncSettingsParams {
+  project_root: String,
+}
+
+#[tauri::command]
+fn clear_sync_settings(params: ClearSyncSettingsParams) -> CommandResult<()> {
+  let path = sync_settings_path(&params.project_root);
+
+  if path.exists() {
+    fs::remove_file(&path).map_err(|e| e.to_string())?;
+  }
+
+  Ok(())
+}
+
+/// Store wallet session securely in keyring
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StoreWalletSessionParams {
+  address: String,
+  session_id: String,
+}
+
+#[tauri::command]
+fn store_wallet_session(params: StoreWalletSessionParams) -> CommandResult<()> {
+  let entry = Entry::new(SYNC_SERVICE, SYNC_WALLET_ACCOUNT).map_err(|e| e.to_string())?;
+  let value = format!("{}:{}", params.address, params.session_id);
+  entry.set_password(&value).map_err(|e| e.to_string())?;
+  Ok(())
+}
+
+#[tauri::command]
+fn get_wallet_session() -> CommandResult<Option<(String, String)>> {
+  let (connected, address) = get_wallet_session_internal();
+  if connected {
+    if let Some(addr) = address {
+      // Re-read to get session_id
+      let entry = Entry::new(SYNC_SERVICE, SYNC_WALLET_ACCOUNT).map_err(|e| e.to_string())?;
+      match entry.get_password() {
+        Ok(value) => {
+          let parts: Vec<&str> = value.splitn(2, ':').collect();
+          if parts.len() == 2 {
+            return Ok(Some((parts[0].to_string(), parts[1].to_string())));
+          }
+        }
+        Err(_) => {}
+      }
+      return Ok(Some((addr, String::new())));
+    }
+  }
+  Ok(None)
+}
+
+fn get_wallet_session_internal() -> (bool, Option<String>) {
+  let entry = match Entry::new(SYNC_SERVICE, SYNC_WALLET_ACCOUNT) {
+    Ok(e) => e,
+    Err(_) => return (false, None),
+  };
+
+  match entry.get_password() {
+    Ok(value) => {
+      let parts: Vec<&str> = value.splitn(2, ':').collect();
+      if parts.len() >= 1 && !parts[0].is_empty() {
+        (true, Some(parts[0].to_string()))
+      } else {
+        (false, None)
+      }
+    }
+    Err(keyring::Error::NoEntry) => (false, None),
+    Err(_) => (false, None),
+  }
+}
+
+#[tauri::command]
+fn clear_wallet_session() -> CommandResult<()> {
+  let entry = match Entry::new(SYNC_SERVICE, SYNC_WALLET_ACCOUNT) {
+    Ok(e) => e,
+    Err(_) => return Ok(()),
+  };
+
+  match entry.delete_password() {
+    Ok(()) => Ok(()),
+    Err(keyring::Error::NoEntry) => Ok(()),
+    Err(e) => Err(e.to_string()),
+  }
+}
+
+/// Update last synced timestamp for a project
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct UpdateLastSyncedParams {
+  project_root: String,
+}
+
+#[tauri::command]
+fn update_last_synced(params: UpdateLastSyncedParams) -> CommandResult<u64> {
+  let path = sync_settings_path(&params.project_root);
+
+  let mut settings: SyncSettings = if path.exists() {
+    let text = fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    serde_json::from_str(&text).unwrap_or_default()
+  } else {
+    SyncSettings::default()
+  };
+
+  let now_ms = epoch_ms_now();
+  settings.last_synced_ms = Some(now_ms);
+
+  if let Some(parent) = path.parent() {
+    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+  }
+
+  let json = serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?;
+  fs::write(&path, json).map_err(|e| e.to_string())?;
+
+  Ok(now_ms)
+}
+
+// ---------------------------------------------
 // Event file watcher (real-time kernel events)
 // ---------------------------------------------
 
@@ -3614,6 +3833,14 @@ fn main() {
       membrane_start,
       membrane_stop,
       membrane_ensure,
+      // Cloud Sync settings
+      get_sync_settings,
+      save_sync_settings,
+      clear_sync_settings,
+      store_wallet_session,
+      get_wallet_session,
+      clear_wallet_session,
+      update_last_synced,
     ])
     .run(tauri::generate_context!())
     .expect("error while running Glia Fab Desktop");

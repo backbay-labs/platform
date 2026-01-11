@@ -1,0 +1,606 @@
+{
+  "gate": "ui-fab-gate",
+  "version": "1.0.0",
+  "passed": true,
+  "score": 0.9476666666666668,
+  "threshold": 0.75,
+  "critics": [
+    {
+      "critic": "functional",
+      "score": 1,
+      "weight": 0.35,
+      "passed": true,
+      "checks": [
+        {
+          "name": "typecheck",
+          "passed": true,
+          "details": "No TypeScript errors",
+          "score": 1
+        },
+        {
+          "name": "lint",
+          "passed": true,
+          "details": "No ESLint errors",
+          "score": 1
+        },
+        {
+          "name": "tests",
+          "passed": true,
+          "details": "All tests passed",
+          "score": 1
+        }
+      ],
+      "suggestions": []
+    },
+    {
+      "critic": "accessibility",
+      "score": 0.95,
+      "weight": 0.3,
+      "passed": false,
+      "checks": [
+        {
+          "name": "a11y:ui-badge--default",
+          "passed": true,
+          "details": "4 checks passed",
+          "score": 1
+        },
+        {
+          "name": "a11y:ui-badge--success",
+          "passed": true,
+          "details": "4 checks passed",
+          "score": 1
+        },
+        {
+          "name": "a11y:ui-badge--done",
+          "passed": true,
+          "details": "4 checks passed",
+          "score": 1
+        },
+        {
+          "name": "a11y:ui-badge--running",
+          "passed": true,
+          "details": "4 checks passed",
+          "score": 1
+        },
+        {
+          "name": "a11y:ui-badge--failed",
+          "passed": true,
+          "details": "4 checks passed",
+          "score": 1
+        },
+        {
+          "name": "a11y:ui-badge--blocked",
+          "passed": true,
+          "details": "4 checks passed",
+          "score": 1
+        },
+        {
+          "name": "a11y:ui-badge--all-statuses",
+          "passed": true,
+          "details": "4 checks passed",
+          "score": 1
+        },
+        {
+          "name": "a11y:ui-badge--kernel-statuses",
+          "passed": true,
+          "details": "4 checks passed",
+          "score": 1
+        },
+        {
+          "name": "a11y:ui-button--default",
+          "passed": false,
+          "details": "1 violation(s)",
+          "score": 0.75
+        },
+        {
+          "name": "a11y:ui-button--primary",
+          "passed": true,
+          "details": "6 checks passed",
+          "score": 1
+        },
+        {
+          "name": "a11y:ui-button--ghost",
+          "passed": true,
+          "details": "5 checks passed",
+          "score": 1
+        },
+        {
+          "name": "a11y:ui-button--destructive",
+          "passed": true,
+          "details": "6 checks passed",
+          "score": 1
+        },
+        {
+          "name": "a11y:ui-button--disabled",
+          "passed": true,
+          "details": "5 checks passed",
+          "score": 1
+        },
+        {
+          "name": "a11y:ui-button--with-icon",
+          "passed": false,
+          "details": "1 violation(s)",
+          "score": 0.75
+        },
+        {
+          "name": "a11y:ui-button--all-variants",
+          "passed": false,
+          "details": "1 violation(s)",
+          "score": 0.75
+        }
+      ],
+      "suggestions": [
+        "default: Elements must meet minimum color contrast ratio thresholds (serious)",
+        "with-icon: Elements must meet minimum color contrast ratio thresholds (serious)",
+        "all-variants: Elements must meet minimum color contrast ratio thresholds (serious)"
+      ]
+    },
+    {
+      "critic": "visual",
+      "score": 0.8933333333333333,
+      "weight": 0.35,
+      "passed": true,
+      "checks": [
+        {
+          "name": "colors:ui-badge--default",
+          "passed": true,
+          "details": "All 4 colors use tokens",
+          "score": 1
+        },
+        {
+          "name": "fontSizes:ui-badge--default",
+          "passed": true,
+          "details": "All font sizes use tokens",
+          "score": 1
+        },
+        {
+          "name": "fontFamilies:ui-badge--default",
+          "passed": true,
+          "details": "All fonts use token families",
+          "score": 1
+        },
+        {
+          "name": "spacing:ui-badge--default",
+          "passed": true,
+          "details": "Spacing follows grid (100% compliant)",
+          "score": 1
+        },
+        {
+          "name": "borderRadius:ui-badge--default",
+          "passed": false,
+          "details": "Non-token radius: 33554400px",
+          "score": 0
+        },
+        {
+          "name": "colors:ui-badge--success",
+          "passed": true,
+          "details": "All 4 colors use tokens",
+          "score": 1
+        },
+        {
+          "name": "fontSizes:ui-badge--success",
+          "passed": true,
+          "details": "All font sizes use tokens",
+          "score": 1
+        },
+        {
+          "name": "fontFamilies:ui-badge--success",
+          "passed": true,
+          "details": "All fonts use token families",
+          "score": 1
+        },
+        {
+          "name": "spacing:ui-badge--success",
+          "passed": true,
+          "details": "Spacing follows grid (100% compliant)",
+          "score": 1
+        },
+        {
+          "name": "borderRadius:ui-badge--success",
+          "passed": false,
+          "details": "Non-token radius: 33554400px",
+          "score": 0
+        },
+        {
+          "name": "colors:ui-badge--done",
+          "passed": true,
+          "details": "All 4 colors use tokens",
+          "score": 1
+        },
+        {
+          "name": "fontSizes:ui-badge--done",
+          "passed": true,
+          "details": "All font sizes use tokens",
+          "score": 1
+        },
+        {
+          "name": "fontFamilies:ui-badge--done",
+          "passed": true,
+          "details": "All fonts use token families",
+          "score": 1
+        },
+        {
+          "name": "spacing:ui-badge--done",
+          "passed": true,
+          "details": "Spacing follows grid (100% compliant)",
+          "score": 1
+        },
+        {
+          "name": "borderRadius:ui-badge--done",
+          "passed": false,
+          "details": "Non-token radius: 33554400px",
+          "score": 0
+        },
+        {
+          "name": "colors:ui-badge--running",
+          "passed": true,
+          "details": "All 4 colors use tokens",
+          "score": 1
+        },
+        {
+          "name": "fontSizes:ui-badge--running",
+          "passed": true,
+          "details": "All font sizes use tokens",
+          "score": 1
+        },
+        {
+          "name": "fontFamilies:ui-badge--running",
+          "passed": true,
+          "details": "All fonts use token families",
+          "score": 1
+        },
+        {
+          "name": "spacing:ui-badge--running",
+          "passed": true,
+          "details": "Spacing follows grid (100% compliant)",
+          "score": 1
+        },
+        {
+          "name": "borderRadius:ui-badge--running",
+          "passed": false,
+          "details": "Non-token radius: 33554400px",
+          "score": 0
+        },
+        {
+          "name": "colors:ui-badge--failed",
+          "passed": true,
+          "details": "All 4 colors use tokens",
+          "score": 1
+        },
+        {
+          "name": "fontSizes:ui-badge--failed",
+          "passed": true,
+          "details": "All font sizes use tokens",
+          "score": 1
+        },
+        {
+          "name": "fontFamilies:ui-badge--failed",
+          "passed": true,
+          "details": "All fonts use token families",
+          "score": 1
+        },
+        {
+          "name": "spacing:ui-badge--failed",
+          "passed": true,
+          "details": "Spacing follows grid (100% compliant)",
+          "score": 1
+        },
+        {
+          "name": "borderRadius:ui-badge--failed",
+          "passed": false,
+          "details": "Non-token radius: 33554400px",
+          "score": 0
+        },
+        {
+          "name": "colors:ui-badge--blocked",
+          "passed": true,
+          "details": "All 4 colors use tokens",
+          "score": 1
+        },
+        {
+          "name": "fontSizes:ui-badge--blocked",
+          "passed": true,
+          "details": "All font sizes use tokens",
+          "score": 1
+        },
+        {
+          "name": "fontFamilies:ui-badge--blocked",
+          "passed": true,
+          "details": "All fonts use token families",
+          "score": 1
+        },
+        {
+          "name": "spacing:ui-badge--blocked",
+          "passed": true,
+          "details": "Spacing follows grid (100% compliant)",
+          "score": 1
+        },
+        {
+          "name": "borderRadius:ui-badge--blocked",
+          "passed": false,
+          "details": "Non-token radius: 33554400px",
+          "score": 0
+        },
+        {
+          "name": "colors:ui-badge--all-statuses",
+          "passed": true,
+          "details": "All 7 colors use tokens",
+          "score": 1
+        },
+        {
+          "name": "fontSizes:ui-badge--all-statuses",
+          "passed": true,
+          "details": "All font sizes use tokens",
+          "score": 1
+        },
+        {
+          "name": "fontFamilies:ui-badge--all-statuses",
+          "passed": true,
+          "details": "All fonts use token families",
+          "score": 1
+        },
+        {
+          "name": "spacing:ui-badge--all-statuses",
+          "passed": true,
+          "details": "Spacing follows grid (100% compliant)",
+          "score": 1
+        },
+        {
+          "name": "borderRadius:ui-badge--all-statuses",
+          "passed": false,
+          "details": "Non-token radius: 33554400px",
+          "score": 0
+        },
+        {
+          "name": "colors:ui-badge--kernel-statuses",
+          "passed": true,
+          "details": "All 8 colors use tokens",
+          "score": 1
+        },
+        {
+          "name": "fontSizes:ui-badge--kernel-statuses",
+          "passed": true,
+          "details": "All font sizes use tokens",
+          "score": 1
+        },
+        {
+          "name": "fontFamilies:ui-badge--kernel-statuses",
+          "passed": true,
+          "details": "All fonts use token families",
+          "score": 1
+        },
+        {
+          "name": "spacing:ui-badge--kernel-statuses",
+          "passed": true,
+          "details": "Spacing follows grid (100% compliant)",
+          "score": 1
+        },
+        {
+          "name": "borderRadius:ui-badge--kernel-statuses",
+          "passed": false,
+          "details": "Non-token radius: 33554400px",
+          "score": 0
+        },
+        {
+          "name": "colors:ui-button--default",
+          "passed": true,
+          "details": "All 3 colors use tokens",
+          "score": 1
+        },
+        {
+          "name": "fontSizes:ui-button--default",
+          "passed": true,
+          "details": "All font sizes use tokens",
+          "score": 1
+        },
+        {
+          "name": "fontFamilies:ui-button--default",
+          "passed": true,
+          "details": "All fonts use token families",
+          "score": 1
+        },
+        {
+          "name": "spacing:ui-button--default",
+          "passed": true,
+          "details": "Spacing follows grid (100% compliant)",
+          "score": 1
+        },
+        {
+          "name": "borderRadius:ui-button--default",
+          "passed": true,
+          "details": "All radii use tokens",
+          "score": 1
+        },
+        {
+          "name": "colors:ui-button--primary",
+          "passed": true,
+          "details": "All 4 colors use tokens",
+          "score": 1
+        },
+        {
+          "name": "fontSizes:ui-button--primary",
+          "passed": true,
+          "details": "All font sizes use tokens",
+          "score": 1
+        },
+        {
+          "name": "fontFamilies:ui-button--primary",
+          "passed": true,
+          "details": "All fonts use token families",
+          "score": 1
+        },
+        {
+          "name": "spacing:ui-button--primary",
+          "passed": true,
+          "details": "Spacing follows grid (100% compliant)",
+          "score": 1
+        },
+        {
+          "name": "borderRadius:ui-button--primary",
+          "passed": true,
+          "details": "All radii use tokens",
+          "score": 1
+        },
+        {
+          "name": "colors:ui-button--ghost",
+          "passed": true,
+          "details": "All 2 colors use tokens",
+          "score": 1
+        },
+        {
+          "name": "fontSizes:ui-button--ghost",
+          "passed": true,
+          "details": "All font sizes use tokens",
+          "score": 1
+        },
+        {
+          "name": "fontFamilies:ui-button--ghost",
+          "passed": true,
+          "details": "All fonts use token families",
+          "score": 1
+        },
+        {
+          "name": "spacing:ui-button--ghost",
+          "passed": true,
+          "details": "Spacing follows grid (100% compliant)",
+          "score": 1
+        },
+        {
+          "name": "borderRadius:ui-button--ghost",
+          "passed": true,
+          "details": "All radii use tokens",
+          "score": 1
+        },
+        {
+          "name": "colors:ui-button--destructive",
+          "passed": true,
+          "details": "All 4 colors use tokens",
+          "score": 1
+        },
+        {
+          "name": "fontSizes:ui-button--destructive",
+          "passed": true,
+          "details": "All font sizes use tokens",
+          "score": 1
+        },
+        {
+          "name": "fontFamilies:ui-button--destructive",
+          "passed": true,
+          "details": "All fonts use token families",
+          "score": 1
+        },
+        {
+          "name": "spacing:ui-button--destructive",
+          "passed": true,
+          "details": "Spacing follows grid (100% compliant)",
+          "score": 1
+        },
+        {
+          "name": "borderRadius:ui-button--destructive",
+          "passed": true,
+          "details": "All radii use tokens",
+          "score": 1
+        },
+        {
+          "name": "colors:ui-button--disabled",
+          "passed": true,
+          "details": "All 3 colors use tokens",
+          "score": 1
+        },
+        {
+          "name": "fontSizes:ui-button--disabled",
+          "passed": true,
+          "details": "All font sizes use tokens",
+          "score": 1
+        },
+        {
+          "name": "fontFamilies:ui-button--disabled",
+          "passed": true,
+          "details": "All fonts use token families",
+          "score": 1
+        },
+        {
+          "name": "spacing:ui-button--disabled",
+          "passed": true,
+          "details": "Spacing follows grid (100% compliant)",
+          "score": 1
+        },
+        {
+          "name": "borderRadius:ui-button--disabled",
+          "passed": true,
+          "details": "All radii use tokens",
+          "score": 1
+        },
+        {
+          "name": "colors:ui-button--with-icon",
+          "passed": true,
+          "details": "All 3 colors use tokens",
+          "score": 1
+        },
+        {
+          "name": "fontSizes:ui-button--with-icon",
+          "passed": true,
+          "details": "All font sizes use tokens",
+          "score": 1
+        },
+        {
+          "name": "fontFamilies:ui-button--with-icon",
+          "passed": true,
+          "details": "All fonts use token families",
+          "score": 1
+        },
+        {
+          "name": "spacing:ui-button--with-icon",
+          "passed": true,
+          "details": "Spacing follows grid (100% compliant)",
+          "score": 1
+        },
+        {
+          "name": "borderRadius:ui-button--with-icon",
+          "passed": true,
+          "details": "All radii use tokens",
+          "score": 1
+        },
+        {
+          "name": "colors:ui-button--all-variants",
+          "passed": true,
+          "details": "All 7 colors use tokens",
+          "score": 1
+        },
+        {
+          "name": "fontSizes:ui-button--all-variants",
+          "passed": true,
+          "details": "All font sizes use tokens",
+          "score": 1
+        },
+        {
+          "name": "fontFamilies:ui-button--all-variants",
+          "passed": true,
+          "details": "All fonts use token families",
+          "score": 1
+        },
+        {
+          "name": "spacing:ui-button--all-variants",
+          "passed": true,
+          "details": "Spacing follows grid (100% compliant)",
+          "score": 1
+        },
+        {
+          "name": "borderRadius:ui-button--all-variants",
+          "passed": true,
+          "details": "All radii use tokens",
+          "score": 1
+        }
+      ],
+      "suggestions": []
+    }
+  ],
+  "blockers": [],
+  "suggestions": [
+    "default: Elements must meet minimum color contrast ratio thresholds (serious)",
+    "with-icon: Elements must meet minimum color contrast ratio thresholds (serious)",
+    "all-variants: Elements must meet minimum color contrast ratio thresholds (serious)"
+  ],
+  "timestamp": "2026-01-11T06:32:12.305Z",
+  "duration": 38839
+}

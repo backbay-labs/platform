@@ -1,0 +1,83 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://cyntra/schemas/cyntra/invocation-trace.schema.json",
+  "title": "Cyntra InvocationTrace",
+  "description": "Skill invocation trace for PSN debugging and maturity tracking",
+  "type": "object",
+  "required": ["schema_version", "trace_id", "skill_id", "skill_version", "execution"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "cyntra.invocation-trace.v1"
+    },
+    "trace_id": { "type": "string" },
+    "skill_id": { "type": "string" },
+    "skill_version": { "type": "string" },
+    "workcell_id": { "type": ["string", "null"] },
+    "issue_id": { "type": ["string", "null"] },
+
+    "pre_state": { "$ref": "#/definitions/state" },
+    "execution": { "$ref": "#/definitions/execution" },
+    "post_state": { "$ref": "#/definitions/state" },
+    "delta": { "$ref": "#/definitions/delta" },
+
+    "gate_result": { "$ref": "#/definitions/gate_result" },
+    "repair_attempts": { "type": "integer", "minimum": 0 }
+  },
+  "definitions": {
+    "state": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "predicates": { "type": "object", "additionalProperties": { "type": "boolean" } },
+        "snapshot": { "type": "object", "additionalProperties": true }
+      }
+    },
+    "execution": {
+      "type": "object",
+      "required": ["started_at"],
+      "additionalProperties": false,
+      "properties": {
+        "started_at": { "type": "string" },
+        "completed_at": { "type": ["string", "null"] },
+        "duration_ms": { "type": ["integer", "null"] },
+        "call_stack": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/call_frame" }
+        }
+      }
+    },
+    "call_frame": {
+      "type": "object",
+      "required": ["skill_id", "started_at"],
+      "additionalProperties": false,
+      "properties": {
+        "skill_id": { "type": "string" },
+        "started_at": { "type": "string" },
+        "completed_at": { "type": ["string", "null"] },
+        "reason": { "type": ["string", "null"] }
+      }
+    },
+    "delta": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "predicates_changed": { "type": "array", "items": { "type": "string" } },
+        "files_added": { "type": "array", "items": { "type": "string" } },
+        "files_modified": { "type": "array", "items": { "type": "string" } },
+        "files_deleted": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "gate_result": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "passed": { "type": "boolean" },
+        "blocking_failures": { "type": "array", "items": { "type": "string" } },
+        "gate_scores": { "type": "object", "additionalProperties": { "type": "number" } }
+      }
+    }
+  }
+}
+

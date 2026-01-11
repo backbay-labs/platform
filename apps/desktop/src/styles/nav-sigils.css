@@ -117,12 +117,21 @@
   transform: scale(1.05);
 }
 
-/* Active state - left accent rail */
+/* Active state - left accent rail via pseudo-element for consistent alignment */
 .nav-tile--active {
-  border-left: 3px solid var(--accent-primary);
-  border-radius: 0 var(--radius-md) var(--radius-md) 0;
-  margin-left: -3px;
-  padding-left: 3px;
+  border-radius: var(--radius-md);
+}
+
+.nav-tile--active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 4px;
+  bottom: 4px;
+  width: 3px;
+  background: var(--accent-primary);
+  border-radius: 0 2px 2px 0;
+  box-shadow: 0 0 8px var(--accent-glow);
 }
 
 /* ==========================================================================

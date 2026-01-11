@@ -1,0 +1,33 @@
+schema_version: "1.0"
+brush_id: smooth_hills_v1
+version: "1.0.0"
+display_name: "Smooth Rolling Hills"
+description: "Creates gentle rolling hills with smooth transitions"
+brush_type: additive
+tags:
+  - hills
+  - gentle
+  - pastoral
+  - natural
+
+stamp:
+  file: stamps/smooth_hills_512.r16
+  size_m: [100.0, 100.0]
+  height_range_m: [0.0, 25.0]
+  blend_mode: add
+  blend_strength: 0.7
+  rotation_enabled: true
+  rotation_snap_deg: 0
+
+mask:
+  file: null
+  invert: false
+
+biome_rules:
+  slope_preference: [0.0, 25.0]
+  height_preference: [0.0, 150.0]
+  avoid_water: false
+  min_spacing_m: 50.0
+
+scatter_rules:
+  enabled: false

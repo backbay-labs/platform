@@ -1,0 +1,33 @@
+schema_version: "1.0"
+brush_id: coastal_erosion_v1
+version: "1.0.0"
+display_name: "Coastal Cliff Erosion"
+description: "Creates eroded coastal cliff edges with undercut features"
+brush_type: erosive
+tags:
+  - coastal
+  - cliff
+  - erosion
+  - natural
+
+stamp:
+  file: stamps/coastal_erosion_512.r16
+  size_m: [40.0, 80.0]
+  height_range_m: [-15.0, 5.0]
+  blend_mode: min
+  blend_strength: 1.0
+  rotation_enabled: true
+  rotation_snap_deg: 0
+
+mask:
+  file: null
+  invert: false
+
+biome_rules:
+  slope_preference: [30.0, 80.0]
+  height_preference: [0.0, 100.0]
+  avoid_water: false
+  min_spacing_m: 30.0
+
+scatter_rules:
+  enabled: false

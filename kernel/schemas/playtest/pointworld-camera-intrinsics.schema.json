@@ -1,0 +1,65 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "cyntra.schema.pointworld_camera_intrinsics.v1",
+  "title": "PointWorld Camera Intrinsics",
+  "description": "Camera intrinsic parameters used for PointWorld RGB-D unprojection.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["fx", "fy", "cx", "cy", "width", "height"],
+  "properties": {
+    "schema_version": {
+      "type": "string"
+    },
+    "fx": {
+      "type": "number",
+      "minimum": 0
+    },
+    "fy": {
+      "type": "number",
+      "minimum": 0
+    },
+    "cx": {
+      "type": "number",
+      "minimum": 0
+    },
+    "cy": {
+      "type": "number",
+      "minimum": 0
+    },
+    "width": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "height": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "fov_y_degrees": {
+      "type": "number",
+      "minimum": 0
+    },
+    "fov_x_degrees": {
+      "type": "number",
+      "minimum": 0
+    },
+    "lens_mm": {
+      "type": "number"
+    },
+    "sensor_width": {
+      "type": "number"
+    },
+    "sensor_height": {
+      "type": "number"
+    },
+    "sensor_fit": {
+      "type": "string"
+    },
+    "pixel_aspect_x": {
+      "type": "number"
+    },
+    "pixel_aspect_y": {
+      "type": "number"
+    }
+  }
+}
+

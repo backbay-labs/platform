@@ -35,7 +35,7 @@ Scan .cyntra/runs/ for recent completions not yet processed by sleeptime.
 ## Usage
 
 ```bash
-python scripts/history-ingester.py [arguments]
+python scripts/history_ingester.py [arguments]
 ```
 
 ## Examples

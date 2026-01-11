@@ -27,12 +27,14 @@ extends Node3D
 @export var show_collider_meshes: bool = false
 @export var show_trigger_meshes: bool = false
 @export var show_nav_meshes: bool = false
+@export var load_water_volumes: bool = true
+@export var water_volumes_path: String = "res://assets/water_volumes.json"
 
-# Gameplay system references
-var gameplay_loader: FabGameplayLoader
-var trigger_system: FabTriggerSystem
-var objective_tracker: FabObjectiveTracker
-var interaction_handler: FabInteractionHandler
+# Gameplay system references (untyped - systems may not be present)
+var gameplay_loader: Node
+var trigger_system: Node
+var objective_tracker: Node
+var interaction_handler: Node
 
 
 func _ready() -> void:
@@ -41,10 +43,10 @@ func _ready() -> void:
 
 	var resource := load(level_path)
 	if resource == null:
-		push_error("FabLevelLoader: failed to load level: %s" % level_path)
+		push_warning("FabLevelLoader: no level at %s (this is OK for testing)" % level_path)
 		return
 	if not (resource is PackedScene):
-		push_error("FabLevelLoader: level is not a PackedScene: %s" % level_path)
+		push_warning("FabLevelLoader: level is not a PackedScene: %s" % level_path)
 		return
 
 	var level_instance := (resource as PackedScene).instantiate()
@@ -86,7 +88,7 @@ func _apply_fab_conventions(root: Node) -> void:
 	var interact_nodes := _find_marker_nodes(root, ["INTERACT_", "OL_INTERACT_"])
 	for node in interact_nodes:
 		node.set_meta("fab_interact", true)
-		var interact_id := FabGameplayLoader.extract_interaction_id_from_marker(node.name)
+		var interact_id := _extract_id_from_marker(node.name, ["INTERACT_", "OL_INTERACT_"])
 		node.set_meta("fab_interact_name", node.name)
 		node.set_meta("fab_interact_id", interact_id)
 
@@ -94,6 +96,9 @@ func _apply_fab_conventions(root: Node) -> void:
 	var nav_meshes := _find_marker_meshes(root, ["NAV_", "OL_NAV_"])
 	for mesh in nav_meshes:
 		_convert_mesh_to_navigation(mesh)
+
+	# Tier-0 water: load collision volumes for "in water" detection.
+	_load_water_volumes()
 
 	# Cogito-only features
 	if use_cogito:
@@ -181,6 +186,168 @@ func _walk(root: Node, out: Array, predicate: Callable) -> void:
 		_walk(child, out, predicate)
 
 
+func _to_float(value) -> float:
+	var t := typeof(value)
+	if t == TYPE_INT or t == TYPE_FLOAT:
+		return float(value)
+	return 0.0
+
+
+func _blender_vec_to_godot(vec: Vector3) -> Vector3:
+	# Blender is Z-up; Godot is Y-up.
+	# This matches the typical Blender->glTF axis conversion used by Godot imports.
+	return Vector3(vec.x, vec.z, -vec.y)
+
+
+func _bounds_to_godot_aabb(bounds: Array) -> AABB:
+	if bounds.size() != 6:
+		return AABB()
+
+	var min_x := _to_float(bounds[0])
+	var min_y := _to_float(bounds[1])
+	var min_z := _to_float(bounds[2])
+	var max_x := _to_float(bounds[3])
+	var max_y := _to_float(bounds[4])
+	var max_z := _to_float(bounds[5])
+
+	var corners := [
+		Vector3(min_x, min_y, min_z),
+		Vector3(min_x, min_y, max_z),
+		Vector3(min_x, max_y, min_z),
+		Vector3(min_x, max_y, max_z),
+		Vector3(max_x, min_y, min_z),
+		Vector3(max_x, min_y, max_z),
+		Vector3(max_x, max_y, min_z),
+		Vector3(max_x, max_y, max_z),
+	]
+
+	var min_v := Vector3(INF, INF, INF)
+	var max_v := Vector3(-INF, -INF, -INF)
+
+	for corner in corners:
+		var v := _blender_vec_to_godot(corner)
+		min_v = Vector3(min(min_v.x, v.x), min(min_v.y, v.y), min(min_v.z, v.z))
+		max_v = Vector3(max(max_v.x, v.x), max(max_v.y, v.y), max(max_v.z, v.z))
+
+	return AABB(min_v, max_v - min_v)
+
+
+func _read_text_file(path: String) -> String:
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return ""
+	return file.get_as_text()
+
+
+func _load_water_volumes() -> void:
+	if not load_water_volumes:
+		return
+
+	var candidate_paths: Array[String] = []
+	if not water_volumes_path.is_empty():
+		candidate_paths.append(water_volumes_path)
+
+	var level_dir := level_path.get_base_dir()
+	if not level_dir.is_empty():
+		candidate_paths.append(level_dir + "/water_volumes.json")
+
+	var json_text := ""
+	var selected_path := ""
+
+	for candidate in candidate_paths:
+		if candidate.is_empty():
+			continue
+		if FileAccess.file_exists(candidate):
+			selected_path = candidate
+			json_text = _read_text_file(candidate)
+			if not json_text.is_empty():
+				break
+		else:
+			# Some export targets can be picky about file_exists; try open anyway.
+			json_text = _read_text_file(candidate)
+			if not json_text.is_empty():
+				selected_path = candidate
+				break
+
+	if json_text.is_empty():
+		return
+
+	var parsed = JSON.parse_string(json_text)
+	if typeof(parsed) != TYPE_DICTIONARY:
+		push_warning("FabLevelLoader: invalid water volumes JSON: %s" % selected_path)
+		return
+
+	var bodies = parsed.get("bodies", [])
+	if typeof(bodies) != TYPE_ARRAY:
+		return
+
+	var water_root_node := get_node_or_null("WaterVolumes")
+	var water_root: Node3D
+	if water_root_node != null and water_root_node is Node3D:
+		water_root = water_root_node as Node3D
+	else:
+		water_root = Node3D.new()
+		water_root.name = "WaterVolumes"
+		add_child(water_root)
+
+	var loaded_count := 0
+	for body in bodies:
+		if typeof(body) != TYPE_DICTIONARY:
+			continue
+		var volume_type := str(body.get("volume_type", ""))
+		if volume_type != "box":
+			continue
+
+		var bounds = body.get("bounds_m", [])
+		if typeof(bounds) != TYPE_ARRAY:
+			continue
+
+		var aabb := _bounds_to_godot_aabb(bounds)
+		if aabb.size.x <= 0.0 or aabb.size.y <= 0.0 or aabb.size.z <= 0.0:
+			continue
+
+		var water_id := str(body.get("id", "")).strip_edges()
+		var node_name := "WATER_VOLUME"
+		if not water_id.is_empty():
+			node_name = "WATER_VOLUME_%s" % water_id
+		node_name = node_name.replace("/", "_").replace(" ", "_")
+
+		var area := Area3D.new()
+		area.name = node_name
+		area.add_to_group("water")
+		area.add_to_group("water_volume")
+		if not water_id.is_empty():
+			area.set_meta("fab_water_id", water_id)
+
+		var collision := CollisionShape3D.new()
+		var shape := BoxShape3D.new()
+		shape.size = aabb.size
+		collision.shape = shape
+		area.add_child(collision)
+
+		water_root.add_child(area)
+		area.global_position = aabb.position + (aabb.size / 2.0)
+		area.collision_mask = 0xFFFFFFFF
+
+		loaded_count += 1
+
+	if loaded_count > 0:
+		print(
+			"FabLevelLoader: loaded %d water volume(s) from %s" % [loaded_count, selected_path]
+		)
+
+
+func _extract_id_from_marker(marker_name: String, prefixes: Array) -> String:
+	## Extract ID from marker name by removing known prefixes
+	## e.g., "TRIGGER_zone_01" -> "zone_01", "INTERACT_door" -> "door"
+	var upper := marker_name.to_upper()
+	for prefix in prefixes:
+		var p: String = prefix.to_upper()
+		if upper.begins_with(p):
+			return marker_name.substr(p.length())
+	return marker_name
+
+
 func _convert_mesh_to_static_collider(mesh_instance: MeshInstance3D) -> void:
 	if mesh_instance.mesh == null:
 		return
@@ -218,7 +385,7 @@ func _convert_mesh_to_trigger(mesh_instance: MeshInstance3D) -> void:
 	area.add_child(collision)
 
 	# Extract trigger ID from marker name
-	var trigger_id := FabGameplayLoader.extract_trigger_id_from_marker(mesh_instance.name)
+	var trigger_id := _extract_id_from_marker(mesh_instance.name, ["TRIGGER_", "OL_TRIGGER_"])
 	area.set_meta("fab_trigger_id", trigger_id)
 
 	var trigger_script := load("res://scripts/FabTriggerArea.gd")

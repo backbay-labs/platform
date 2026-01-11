@@ -232,80 +232,22 @@ def _create_trap_block(trap: dict[str, Any], domain: str = "all") -> dict[str, A
 
 
 def execute(
-    dynamics_report_path: str | Path,
-    memory_path: str | Path,
+    dynamics_db_path: str | Path = ".cyntra/dynamics/transitions.db",
     action_threshold: float = 0.2,
+    min_visits: int = 3,
 ) -> dict[str, Any]:
     """
-    Detect traps from dynamics report.
-
-    Args:
-        dynamics_report_path: Path to dynamics_report.json
-        memory_path: Path to memory store directory
-        action_threshold: Action rate threshold for trap detection
+    Detect traps from dynamics transition DB.
 
     Returns:
-        {
-            "traps_detected": [...],
-            "trap_blocks_created": [...],
-            "recommendations": [...]
-        }
+        {"traps": [...], "oscillations": [...], "summary": {...}}
     """
-    dynamics_report_path = Path(dynamics_report_path)
-    memory_path = Path(memory_path)
-    
-    if not dynamics_report_path.exists():
-        return {
-            "success": False,
-            "error": f"Dynamics report not found: {dynamics_report_path}",
-        }
-    
-    try:
-        dynamics_report = json.loads(dynamics_report_path.read_text())
-    except (json.JSONDecodeError, OSError) as e:
-        return {
-            "success": False,
-            "error": f"Failed to read dynamics report: {e}",
-        }
-    
-    try:
-        # Detect traps
-        traps = _analyze_traps(dynamics_report, action_threshold)
-        
-        # Create memory blocks for traps
-        blocks_dir = memory_path / "blocks" / "traps"
-        blocks_dir.mkdir(parents=True, exist_ok=True)
-        
-        trap_blocks_created = []
-        recommendations = []
-        
-        for trap in traps:
-            block = _create_trap_block(trap)
-            block_path = blocks_dir / f"{block['block_id']}.json"
-            
-            # Only create if doesn't exist (avoid duplicates)
-            if not block_path.exists():
-                block_path.write_text(json.dumps(block, indent=2))
-                trap_blocks_created.append(block["block_id"])
-            
-            if trap["recommendation"]:
-                recommendations.append({
-                    "state_id": trap["state_id"],
-                    "recommendation": trap["recommendation"],
-                })
-        
-        return {
-            "success": True,
-            "traps_detected": traps,
-            "trap_blocks_created": trap_blocks_created,
-            "recommendations": recommendations,
-        }
-        
-    except Exception as e:
-        return {
-            "success": False,
-            "error": f"Failed to detect traps: {e}",
-        }
+    detector = TrapDetector(
+        dynamics_db_path=dynamics_db_path,
+        action_threshold=action_threshold,
+        min_visits=min_visits,
+    )
+    return {"success": True, **detector.detect()}
 
 
 def main():
@@ -313,20 +255,25 @@ def main():
     import argparse
     
     parser = argparse.ArgumentParser(description="Detect traps from dynamics")
-    parser.add_argument("dynamics_report", help="Path to dynamics_report.json")
-    parser.add_argument("memory_path", help="Path to memory store")
+    parser.add_argument(
+        "--db",
+        dest="dynamics_db_path",
+        default=".cyntra/dynamics/transitions.db",
+        help="Path to transitions DB",
+    )
     parser.add_argument("--threshold", type=float, default=0.2, help="Action threshold")
+    parser.add_argument("--min-visits", type=int, default=3, help="Minimum visits")
     
     args = parser.parse_args()
     
     result = execute(
-        dynamics_report_path=args.dynamics_report,
-        memory_path=args.memory_path,
+        dynamics_db_path=args.dynamics_db_path,
         action_threshold=args.threshold,
+        min_visits=args.min_visits,
     )
     
     print(json.dumps(result, indent=2))
-    sys.exit(0 if result.get("success") else 1)
+    sys.exit(0)
 
 
 if __name__ == "__main__":

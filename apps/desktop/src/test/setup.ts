@@ -2,8 +2,11 @@ import * as React from "react";
 import { expect, afterEach, vi } from "vitest";
 import { cleanup } from "@testing-library/react";
 import * as matchers from "@testing-library/jest-dom/matchers";
+import * as axeMatchers from "vitest-axe/matchers";
 
+// Extend with jest-dom and axe matchers
 expect.extend(matchers);
+expect.extend(axeMatchers);
 
 vi.mock("@oos/ag-ui-ext", () => {
   function Button({ children, variant, ...props }: any) {
@@ -143,3 +146,32 @@ const localStorageMock = (() => {
 Object.defineProperty(window, "localStorage", {
   value: localStorageMock,
 });
+
+// Mock canvas context for axe-core color contrast testing
+HTMLCanvasElement.prototype.getContext = vi.fn(() => ({
+  fillRect: vi.fn(),
+  clearRect: vi.fn(),
+  getImageData: vi.fn(() => ({
+    data: new Uint8ClampedArray(4),
+  })),
+  putImageData: vi.fn(),
+  createImageData: vi.fn(() => ({
+    data: new Uint8ClampedArray(4),
+  })),
+  setTransform: vi.fn(),
+  drawImage: vi.fn(),
+  save: vi.fn(),
+  restore: vi.fn(),
+  scale: vi.fn(),
+  rotate: vi.fn(),
+  translate: vi.fn(),
+  transform: vi.fn(),
+  beginPath: vi.fn(),
+  moveTo: vi.fn(),
+  lineTo: vi.fn(),
+  closePath: vi.fn(),
+  stroke: vi.fn(),
+  fill: vi.fn(),
+  measureText: vi.fn(() => ({ width: 0 })),
+  font: "",
+})) as any;

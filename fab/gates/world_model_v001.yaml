@@ -1,0 +1,43 @@
+# World Model Temporal Render Configuration v001
+# Category: world_model (PointWorld dataset generation)
+
+gate_config_id: world_model_v001
+category: world_model
+version: "1.0.0"
+
+render:
+  engine: CYCLES
+  device: CPU
+  resolution: [768, 512]
+  samples: 64
+  seed: 1337
+  denoise: false
+  output:
+    format: PNG
+    color_depth: 16
+    color_mode: RGBA
+  threads: 4
+
+  exposure: 0.0
+  exposure_bracket:
+    enabled: false
+    brackets: [-0.5, 0.0, 0.5]
+    selection_mode: best
+
+  temporal:
+    enabled: true
+    mode: trajectory # turntable | scene | trajectory
+    fps: 24
+    frame_start: 1
+    frame_end: 240
+    frame_step: 1
+    depth: true
+    normal: true
+    render_static: false
+    trajectory_path: "" # override at runtime
+    video:
+      enabled: true
+      format: mp4
+      codec: libx264
+      crf: 18
+      preset: medium

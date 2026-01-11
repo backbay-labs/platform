@@ -187,25 +187,70 @@ class SleeptimeOrchestrator:
         logger.info("Starting sleeptime consolidation")
 
         try:
-            # Import skills (lazy to avoid circular imports)
-            import sys
+            from cyntra.skills.runner import SkillRunner
+            from cyntra.skills.trace import TraceRecorder
 
-            skills_path = self.repo_root / "skills" / "sleeptime"
-            if str(skills_path) not in sys.path:
-                sys.path.insert(0, str(skills_path))
+            runner = SkillRunner()
+            trace_recorder = TraceRecorder(self.repo_root / ".cyntra" / "logs" / "psn")
 
-            from history_ingester import HistoryIngester
-            from memory_block_writer import MemoryBlockWriter
-            from pattern_distiller import PatternDistiller
-            from trap_detector import TrapDetector
+            # PSN canary: run strict example tests for backbone skills and persist
+            # InvocationTraces to MemoryDB so the backlog builder can mint issues.
+            try:
+                canary_run = runner.run(
+                    "sleeptime:psn-skill-canary",
+                    inputs={
+                        # Week-1 hardening: keep canary scoped to the backbone set.
+                        # Non-backbone can be enabled later once examples are audited
+                        # for safety (e.g. Blender/Godot dependencies).
+                        "include_non_backbone": False,
+                        "max_non_backbone_skills": 0,
+                    },
+                    recorder=trace_recorder,
+                    workcell_id="sleeptime",
+                    raise_on_error=False,
+                )
+                canary_result = canary_run.output if isinstance(canary_run.output, dict) else None
+                if isinstance(canary_result, dict) and not canary_result.get("skipped", False):
+                    failures_total = canary_result.get("failures_total")
+                    traces_ingested = canary_result.get("traces_ingested")
+                    logger.info(
+                        f"PSN canary ran: failures={failures_total} traces_ingested={traces_ingested}"
+                    )
+            except Exception:
+                # Never fail sleeptime consolidation on canary runs.
+                pass
 
             # 1. Ingest history
-            ingester = HistoryIngester(
-                runs_dir=self.runs_dir,
-                watermark_path=self.sleeptime_state_dir / "ingester_watermark.json",
+            ingest_run = runner.run(
+                "sleeptime:history-ingester",
+                inputs={
+                    "since_timestamp": None,
+                    "include_only": "all",
+                    "max_runs": self.config.max_runs_per_batch,
+                },
+                recorder=trace_recorder,
+                workcell_id="sleeptime",
+                raise_on_error=False,
             )
-            ingest_result = ingester.ingest(max_runs=self.config.max_runs_per_batch)
+            ingest_result = ingest_run.output if isinstance(ingest_run.output, dict) else {}
             runs_processed = len(ingest_result.get("run_summaries", []))
+
+            # PSN loop: convert failed InvocationTraces → Beads repair backlog.
+            try:
+                psn_run = runner.run(
+                    "sleeptime:psn-backlog-builder",
+                    inputs={"dry_run": False, "max_issues": 5},
+                    recorder=trace_recorder,
+                    workcell_id="sleeptime",
+                    raise_on_error=False,
+                )
+                psn_result = psn_run.output if isinstance(psn_run.output, dict) else None
+                created = psn_result.get("issues_created") if isinstance(psn_result, dict) else None
+                if isinstance(created, list) and created:
+                    logger.info(f"PSN backlog created {len(created)} issue(s)")
+            except Exception:
+                # Never fail sleeptime consolidation on PSN backlog creation.
+                pass
 
             if runs_processed < self.config.min_runs_for_patterns:
                 logger.info(f"Only {runs_processed} runs, skipping pattern extraction")
@@ -217,59 +262,89 @@ class SleeptimeOrchestrator:
                 )
 
             # 2. Distill patterns
-            distiller = PatternDistiller(min_frequency=self.config.pattern_min_frequency)
-            patterns_result = distiller.distill(ingest_result["run_summaries"])
+            distill_run = runner.run(
+                "sleeptime:pattern-distiller",
+                inputs={
+                    "run_summaries": ingest_result.get("run_summaries", []),
+                    "min_frequency": self.config.pattern_min_frequency,
+                },
+                recorder=trace_recorder,
+                workcell_id="sleeptime",
+                raise_on_error=False,
+            )
+            patterns_result = distill_run.output if isinstance(distill_run.output, dict) else {}
             patterns = patterns_result.get("patterns", [])
             anti_patterns = patterns_result.get("anti_patterns", [])
 
             # 3. Detect traps
-            detector = TrapDetector(
-                dynamics_db_path=self.repo_root / ".cyntra/dynamics/transitions.db",
+            traps_run = runner.run(
+                "sleeptime:trap-detector",
+                inputs={
+                    "dynamics_db_path": str(self.repo_root / ".cyntra/dynamics/transitions.db"),
+                },
+                recorder=trace_recorder,
+                workcell_id="sleeptime",
+                raise_on_error=False,
             )
-            traps_result = detector.detect()
+            traps_result = traps_run.output if isinstance(traps_run.output, dict) else {}
             traps = traps_result.get("traps", [])
 
             # 4. Update memory blocks
-            writer = MemoryBlockWriter(
-                blocks_dir=self.learned_context_dir,
-                history_dir=self.learned_context_dir / ".history",
-                max_block_size=self.config.blocks.max_size,
-            )
-
             blocks_updated = []
 
             # Write successful patterns
             if patterns:
                 successful = [p for p in patterns if p.get("confidence", 0) > 0.7]
                 if successful:
-                    writer.write(
-                        block_name="successful_patterns",
-                        new_content={
-                            "section": "Recommended Tool Chains",
-                            "entries": successful[:10],
+                    runner.run(
+                        "sleeptime:memory-block-writer",
+                        inputs={
+                            "block_name": "successful_patterns",
+                            "new_content": {
+                                "section": "Recommended Tool Chains",
+                                "entries": successful[:10],
+                            },
+                            "max_block_size": self.config.blocks.max_size,
                         },
+                        recorder=trace_recorder,
+                        workcell_id="sleeptime",
+                        raise_on_error=False,
                     )
                     blocks_updated.append("successful_patterns")
 
             # Write failure modes
             if anti_patterns:
-                writer.write(
-                    block_name="failure_modes",
-                    new_content={
-                        "section": "Common Failures",
-                        "entries": anti_patterns[:10],
+                runner.run(
+                    "sleeptime:memory-block-writer",
+                    inputs={
+                        "block_name": "failure_modes",
+                        "new_content": {
+                            "section": "Common Failures",
+                            "entries": anti_patterns[:10],
+                        },
+                        "max_block_size": self.config.blocks.max_size,
                     },
+                    recorder=trace_recorder,
+                    workcell_id="sleeptime",
+                    raise_on_error=False,
                 )
                 blocks_updated.append("failure_modes")
 
             # Write trap signatures
             if traps:
-                writer.write(
-                    block_name="trap_signatures",
-                    new_content={
-                        "section": "Confirmed Traps",
-                        "entries": traps[:10],
+                runner.run(
+                    "sleeptime:memory-block-writer",
+                    inputs={
+                        "block_name": "trap_signatures",
+                        "new_content": {
+                            "section": "Confirmed Traps",
+                            "entries": traps[:10],
+                        },
+                        "max_block_size": self.config.blocks.max_size,
                     },
+                    recorder=trace_recorder,
+                    workcell_id="sleeptime",
+                    raise_on_error=False,
                 )
                 blocks_updated.append("trap_signatures")
 

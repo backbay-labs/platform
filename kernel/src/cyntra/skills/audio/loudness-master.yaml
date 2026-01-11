@@ -1,0 +1,132 @@
+name: loudness-master
+version: 1.0.0
+description: |
+  Wraps LoudnessMaster for broadcast-compliant mastering.
+  Provides loudness measurement (EBU R128/ITU-R BS.1770),
+  normalization to target LUFS, dynamic range compression,
+  and true peak limiting.
+category: audio
+priority: high
+phase: 2
+
+inputs:
+  - name: action
+    type: string
+    description: "Action: measure, normalize, limit, compress, full_master, get_status"
+    required: true
+    enum: [measure, normalize, limit, compress, full_master, get_status]
+  - name: buffer_name
+    type: string
+    description: Name of source audio buffer
+    required: false
+  - name: output_buffer
+    type: string
+    description: Name for output buffer (required for processing actions)
+    required: false
+  - name: standard
+    type: string
+    description: "Loudness standard: streaming (-14 LUFS), podcast (-16), ebu_r128 (-23), film (-27)"
+    required: false
+    default: streaming
+    enum: [streaming, podcast, ebu_r128, film]
+  - name: target_lufs
+    type: number
+    description: Custom target LUFS (overrides standard)
+    required: false
+  - name: ceiling_db
+    type: number
+    description: Limiter ceiling in dBFS
+    required: false
+    default: -1.0
+  - name: limiter_mode
+    type: string
+    description: "Limiter mode: brickwall, soft_knee, lookahead"
+    required: false
+    default: lookahead
+    enum: [brickwall, soft_knee, lookahead]
+  - name: threshold_db
+    type: number
+    description: Compressor threshold in dB
+    required: false
+    default: -20.0
+  - name: ratio
+    type: number
+    description: Compression ratio (e.g., 4.0 = 4:1)
+    required: false
+    default: 4.0
+  - name: attack_ms
+    type: number
+    description: Compressor attack time in milliseconds
+    required: false
+    default: 10.0
+  - name: release_ms
+    type: number
+    description: Compressor release time in milliseconds
+    required: false
+    default: 100.0
+  - name: makeup_gain_db
+    type: number
+    description: Makeup gain after compression
+    required: false
+    default: 0.0
+  - name: apply_limiter
+    type: boolean
+    description: Apply true peak limiter after normalization
+    required: false
+    default: true
+
+outputs:
+  - name: success
+    type: boolean
+    description: Whether the operation succeeded
+  - name: integrated_lufs
+    type: number
+    description: Integrated loudness in LUFS
+  - name: short_term_lufs
+    type: number
+    description: Short-term loudness in LUFS
+  - name: momentary_lufs
+    type: number
+    description: Momentary loudness in LUFS
+  - name: loudness_range
+    type: number
+    description: Loudness range (LRA) in LU
+  - name: true_peak_dbtp
+    type: number
+    description: True peak level in dBTP
+  - name: sample_peak_db
+    type: number
+    description: Sample peak level in dB
+  - name: output_buffer
+    type: string
+    description: Name of output buffer if created
+  - name: error
+    type: string
+    description: Error message if operation failed
+
+examples:
+  - description: Measure loudness of a buffer
+    inputs:
+      action: measure
+      buffer_name: "my_audio"
+    outputs:
+      success: true
+      integrated_lufs: -18.5
+      loudness_range: 8.2
+      true_peak_dbtp: -3.2
+
+  - description: Normalize to streaming standard
+    inputs:
+      action: normalize
+      buffer_name: "my_audio"
+      output_buffer: "normalized_audio"
+      standard: streaming
+    outputs:
+      success: true
+      output_buffer: "normalized_audio"
+      before_lufs: -18.5
+      after_lufs: -14.0
+
+implementation:
+  type: python
+  path: loudness-master.py

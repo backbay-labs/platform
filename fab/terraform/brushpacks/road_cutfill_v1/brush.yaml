@@ -1,0 +1,81 @@
+schema_version: "1.0"
+brush_id: road_cutfill_v1
+brush_type: spline
+version: "1.0.0"
+
+display_name: "Road Cut/Fill"
+description: |
+  Creates road beds through terrain with proper cut-and-fill
+  engineering. Handles mountain switchbacks, valley crossings,
+  and gradual grade transitions. Includes embankment slopes.
+author: "Cyntra Team"
+license: CC0-1.0
+
+tags:
+  - road
+  - highway
+  - infrastructure
+  - spline
+  - urban
+
+stamp:
+  file: stamp_height.tif
+  mask: stamp_mask.png
+  size_m: [16.0, 16.0]
+  height_range_m: [-4.0, 4.0]
+  bit_depth: 16
+  signed: true
+
+defaults:
+  radius_m: 8.0
+  strength: 1.0
+  falloff: linear
+  blend_mode: blend
+  rotation_deg: 0.0
+
+spline:
+  width_m: 10.0
+  width_falloff: linear
+  cut_enabled: true
+  cut_depth_m: 0.3
+  fill_enabled: true
+  fill_height_m: 0.2
+  bank_angle_deg: 20.0
+  smoothing_iterations: 2
+
+biome_rules:
+  - layer: road
+    slope_min_deg: 0.0
+    slope_max_deg: 8.0
+    weight: 1.0
+  - layer: gravel
+    slope_min_deg: 8.0
+    slope_max_deg: 35.0
+    weight: 0.9
+    noise_scale: 0.03
+    noise_strength: 0.1
+  - layer: grass
+    slope_min_deg: 15.0
+    slope_max_deg: 35.0
+    weight: 0.5
+    noise_scale: 0.1
+    noise_strength: 0.2
+
+scatter_rules:
+  - prefab: infrastructure/road_marker_01.glb
+    density_per_m2: 0.001
+    slope_max_deg: 10.0
+    min_spacing_m: 50.0
+    scale_range: [1.0, 1.0]
+    rotation_randomize: false
+    layer_mask:
+      - road
+  - prefab: vegetation/roadside_grass.glb
+    density_per_m2: 0.05
+    slope_max_deg: 25.0
+    min_spacing_m: 1.0
+    scale_range: [0.7, 1.2]
+    rotation_randomize: true
+    layer_mask:
+      - grass
+      - gravel

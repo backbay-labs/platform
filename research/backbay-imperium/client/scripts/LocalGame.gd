@@ -45,6 +45,7 @@ func _ready() -> void:
 	map_view.tile_clicked.connect(_on_tile_clicked)
 	map_view.unit_action_requested.connect(_on_unit_action_requested)
 	map_view.city_action_requested.connect(_on_city_action_requested)
+	map_view.selection_cleared.connect(_on_selection_cleared)
 	map_view.set_use_authoritative_visibility(true)
 
 	# Wire up 3D unit layer
@@ -654,6 +655,14 @@ func _on_unit_selected(unit_id: int) -> void:
 	_play_sound("unit_select")
 	_refresh_unit_panel(unit_id)
 	_sync_unit_overlays(unit_id)
+
+
+func _on_selection_cleared() -> void:
+	hud.hide_city_panel()
+	hud.hide_unit_panel()
+	_last_path_preview_unit_id = -1
+	_last_path_preview_dest = Vector2i(-999, -999)
+	_last_path_preview = {}
 
 
 func _refresh_unit_panel(unit_id: int) -> void:

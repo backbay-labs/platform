@@ -1,0 +1,210 @@
+name: audio-scene-builder
+version: 1.0.0
+description: |
+  High-level orchestration skill that composes audio sub-skills to build complete
+  audio scenes. Coordinates music, spatial audio, sound effects, voice, and
+  loudness management into cohesive, production-ready audio environments.
+category: audio
+priority: critical
+phase: orchestration
+
+inputs:
+  - name: action
+    type: string
+    description: Action to perform
+    required: true
+    enum: [build_scene, build_from_manifest, export_scene, preview_scene, analyze_scene, update_scene]
+  - name: scene_id
+    type: string
+    description: Unique identifier for the audio scene
+    required: true
+  - name: scene_manifest
+    type: string
+    description: Path to scene manifest YAML
+    required: false
+  - name: output_dir
+    type: string
+    description: Directory for scene outputs
+    required: false
+  - name: scene_type
+    type: string
+    description: Type of scene being built
+    required: false
+    enum: [gameplay, cutscene, menu, ambient, combat, dialogue, exploration]
+  - name: music_config
+    type: object
+    description: Music configuration (style, mood, adaptive layers)
+    required: false
+  - name: ambience_config
+    type: object
+    description: Ambience configuration (environment type, layers)
+    required: false
+  - name: sfx_config
+    type: object
+    description: Sound effects configuration (event types, variations)
+    required: false
+  - name: voice_config
+    type: object
+    description: Voice/dialogue configuration (characters, lines)
+    required: false
+  - name: spatial_config
+    type: object
+    description: Spatial audio configuration (room type, reverb, listener)
+    required: false
+  - name: loudness_target
+    type: string
+    description: Target loudness standard
+    required: false
+    enum: [streaming, broadcast, cinema, game]
+    default: game
+  - name: duration_seconds
+    type: integer
+    description: Target scene duration
+    required: false
+  - name: export_format
+    type: string
+    description: Export format for final mix
+    required: false
+    enum: [wav, flac, ogg, wwise, fmod]
+    default: wav
+  - name: include_stems
+    type: boolean
+    description: Export individual stems alongside mix
+    required: false
+    default: true
+  - name: seed
+    type: integer
+    description: Random seed for reproducibility
+    required: false
+    default: 42
+
+outputs:
+  - name: scene_id
+    type: string
+    description: Scene identifier
+  - name: output_dir
+    type: string
+    description: Directory containing scene outputs
+  - name: mix_path
+    type: string
+    description: Path to final mixed audio
+  - name: stem_paths
+    type: object
+    description: Paths to individual stems by category
+  - name: manifest_path
+    type: string
+    description: Path to generated scene manifest
+  - name: duration_seconds
+    type: number
+    description: Final scene duration
+  - name: loudness_report
+    type: object
+    description: Loudness measurements for final mix
+  - name: asset_inventory
+    type: array
+    description: List of all generated/used audio assets
+  - name: spatial_map
+    type: object
+    description: Spatial audio source placement map
+  - name: cue_sheet
+    type: array
+    description: Timing cue sheet for audio events
+
+preconditions:
+  - condition: scene_manifest_exists
+    description: Scene manifest must exist (for build_from_manifest)
+    skip_for_actions: [build_scene, analyze_scene]
+  - condition: audio_engine_initialized
+    description: Audio engine must be running for preview
+    skip_for_actions: [build_scene, build_from_manifest, export_scene, analyze_scene]
+  - condition: output_dir_writable
+    description: Output directory must be writable
+
+postconditions:
+  - condition: all_assets_generated
+    description: All specified audio assets exist
+  - condition: mix_meets_loudness
+    description: Final mix meets target loudness standard
+  - condition: manifest_complete
+    description: Scene manifest accurately reflects all assets
+
+calls:
+  - skill: audio-buffer-manager
+    reason: Manage all audio file I/O operations
+  - skill: adaptive-music-orchestrator
+    reason: Configure and generate adaptive music cues
+  - skill: spatial-audio-mixer
+    reason: Set up 3D audio positioning and room acoustics
+  - skill: loudness-master
+    reason: Measure and normalize final output levels
+  - skill: music-theory-composer
+    reason: Generate musical structure for scene music
+  - skill: procedural-sfx-generator
+    reason: Generate sound effects for scene events
+  - skill: voice-generator
+    reason: Generate character dialogue and voices
+  - skill: music-generator
+    reason: Generate background music tracks
+
+examples:
+  - name: Build forest exploration scene
+    inputs:
+      action: build_scene
+      scene_id: forest_exploration_01
+      scene_type: exploration
+      output_dir: audio/scenes/forest_01/
+      music_config:
+        style: ambient
+        mood: peaceful
+        adaptive_layers: [base, tension, discovery]
+        tempo_bpm: 80
+      ambience_config:
+        environment: forest_day
+        layers: [wind_light, birds, leaves, distant_water]
+      sfx_config:
+        footstep_surface: grass
+        variation_count: 8
+      spatial_config:
+        reverb_preset: outdoor
+        listener_height: 1.7
+      duration_seconds: 120
+      seed: 42
+  - name: Build combat scene from manifest
+    inputs:
+      action: build_from_manifest
+      scene_id: boss_fight_01
+      scene_manifest: audio/manifests/boss_fight_01.yaml
+      output_dir: audio/scenes/boss_fight_01/
+      loudness_target: game
+  - name: Build dialogue cutscene
+    inputs:
+      action: build_scene
+      scene_id: intro_cutscene
+      scene_type: cutscene
+      output_dir: audio/scenes/intro/
+      voice_config:
+        dialogue_script:
+          - character: narrator
+            voice_id: narrator_deep
+            text: "In the age of shadows, a hero emerged..."
+          - character: hero
+            voice_id: hero_male_01
+            text: "I will not let darkness consume this land."
+      music_config:
+        style: cinematic
+        mood: mysterious
+        key: Dm
+      spatial_config:
+        reverb_preset: large_hall
+      duration_seconds: 45
+  - name: Export scene for game engine
+    inputs:
+      action: export_scene
+      scene_id: forest_exploration_01
+      export_format: wwise
+      include_stems: true
+      output_dir: audio/export/forest_01/
+
+implementation:
+  type: python
+  path: audio-scene-builder.py
