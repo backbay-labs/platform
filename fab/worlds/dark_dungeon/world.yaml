@@ -139,6 +139,27 @@ stages:
     requires: [lighting]
     outputs: ["render/beauty/*.png", "render/depth/*.png"]
 
+  - id: audio
+    type: audio
+    requires: [lighting]
+    optional: true
+    outputs:
+      - audio/world_audio.wav
+      - audio/stems/ambience.wav
+      - audio/stems/music.wav
+      - audio/audio_manifest.json
+    settings:
+      duration_seconds: 180
+      format: wav
+      include_stems: true
+    audio_config:
+      # Dark dungeon atmosphere
+      ambience_layers: [drips, echo, chains, distant_rumble, torches]
+      music_style: dark_ambient
+      music_mood: mysterious
+      reverb_preset: cave
+      tempo_bpm: 60
+
   - id: render_temporal
     type: blender
     script: ../_shared/blender/stages/render_temporal.py

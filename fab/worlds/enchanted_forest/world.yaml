@@ -137,6 +137,25 @@ stages:
     requires: [lighting]
     outputs: ["render/beauty/*.png", "render/depth/*.png"]
 
+  - id: audio
+    type: audio
+    requires: [lighting]
+    optional: true
+    outputs:
+      - audio/world_audio.wav
+      - audio/stems/ambience.wav
+      - audio/stems/music.wav
+      - audio/audio_manifest.json
+    settings:
+      duration_seconds: 120
+      format: wav
+      include_stems: true
+    audio_config:
+      # Override defaults for enchanted forest
+      ambience_layers: [wind_light, birds, leaves, distant_water, insects]
+      music_style: ambient
+      music_mood: peaceful
+
   - id: render_temporal
     type: blender
     script: ../_shared/blender/stages/render_temporal.py

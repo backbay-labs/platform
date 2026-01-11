@@ -1319,6 +1319,627 @@ def _resolve_comfyui_workflow_path(
     return None
 
 
+# World type to audio preset mapping
+WORLD_TYPE_AUDIO_PRESETS: dict[str, dict[str, Any]] = {
+    "exterior_nature": {
+        "scene_type": "exploration",
+        "music_style": "ambient",
+        "music_mood": "peaceful",
+        "reverb_preset": "outdoor",
+        "ambience_layers": ["wind_light", "birds", "leaves", "insects"],
+        "tempo_bpm": 80,
+    },
+    "interior_underground": {
+        "scene_type": "exploration",
+        "music_style": "dark_ambient",
+        "music_mood": "mysterious",
+        "reverb_preset": "cave",
+        "ambience_layers": ["drips", "echo", "distant_rumble", "stones"],
+        "tempo_bpm": 60,
+    },
+    "interior_dungeon": {
+        "scene_type": "combat",
+        "music_style": "orchestral",
+        "music_mood": "tense",
+        "reverb_preset": "large_hall",
+        "ambience_layers": ["torches", "chains", "distant_screams", "wind_draft"],
+        "tempo_bpm": 100,
+    },
+    "exterior_urban": {
+        "scene_type": "exploration",
+        "music_style": "cinematic",
+        "music_mood": "neutral",
+        "reverb_preset": "outdoor",
+        "ambience_layers": ["city_distant", "footsteps", "wind_moderate"],
+        "tempo_bpm": 90,
+    },
+    "interior_scifi": {
+        "scene_type": "exploration",
+        "music_style": "electronic",
+        "music_mood": "neutral",
+        "reverb_preset": "small_room",
+        "ambience_layers": ["hum", "machinery", "ventilation", "beeps"],
+        "tempo_bpm": 110,
+    },
+    "exterior_desert": {
+        "scene_type": "exploration",
+        "music_style": "ambient",
+        "music_mood": "contemplative",
+        "reverb_preset": "outdoor",
+        "ambience_layers": ["wind_strong", "sand", "distant_wildlife"],
+        "tempo_bpm": 70,
+    },
+    "exterior_ocean": {
+        "scene_type": "exploration",
+        "music_style": "ambient",
+        "music_mood": "peaceful",
+        "reverb_preset": "outdoor",
+        "ambience_layers": ["waves", "seagulls", "wind_light", "boat_creak"],
+        "tempo_bpm": 75,
+    },
+}
+
+
+def execute_audio_stage(
+    stage: dict[str, Any],
+    world_config,
+    run_dir: Path,
+    stage_dir: Path,
+    inputs: Mapping[str, Path],
+    params: dict[str, Any],
+    manifest,
+) -> dict[str, Any]:
+    """
+    Execute an audio generation stage.
+
+    Generates procedural audio for a world including:
+    - Ambient soundscapes based on world type
+    - Background music matching mood and atmosphere
+    - Optional sound effects for events
+
+    Args:
+        stage: Stage configuration dict. Expected keys:
+            - id: Stage identifier
+            - audio_config: Optional audio configuration overrides
+            - settings: Optional settings (duration, format, etc.)
+        world_config: World configuration object
+        run_dir: Root run directory
+        stage_dir: This stage's output directory
+        inputs: Map of {stage_id: stage_dir} for dependencies
+        params: Resolved parameters from world config
+        manifest: World manifest with determinism settings
+
+    Returns:
+        Stage execution result with success, outputs, metadata, errors
+    """
+    errors: list[str] = []
+    metadata: dict[str, Any] = {}
+    outputs: list[str] = []
+
+    stage_id = stage.get("id", "audio")
+    audio_config = stage.get("audio_config") or {}
+    settings = stage.get("settings") or {}
+
+    # Get deterministic seed from manifest
+    determinism = manifest.data.get("determinism") if hasattr(manifest, "data") else {}
+    seed = int(determinism.get("seed", 42)) if isinstance(determinism, dict) else 42
+
+    # Get world type for preset selection
+    world_type = getattr(world_config, "world_type", None)
+    if world_type is None:
+        # Try to get from raw config
+        raw_config = getattr(world_config, "raw_config", {}) or {}
+        world_type = raw_config.get("world_type", "exterior_nature")
+
+    # Get duration from settings or default
+    duration_seconds = int(settings.get("duration_seconds", 120))
+    output_format = str(settings.get("format", "wav"))
+    include_stems = bool(settings.get("include_stems", True))
+
+    print(f"\n{'=' * 60}")
+    print(f"Executing Audio stage: {stage_id}")
+    print(f"World type: {world_type}")
+    print(f"Duration: {duration_seconds}s")
+    print(f"Seed: {seed}")
+    print(f"{'=' * 60}\n")
+
+    # Ensure stage directory exists
+    stage_dir.mkdir(parents=True, exist_ok=True)
+    audio_dir = stage_dir / "audio"
+    audio_dir.mkdir(parents=True, exist_ok=True)
+
+    # Get audio preset for world type
+    preset = WORLD_TYPE_AUDIO_PRESETS.get(world_type, WORLD_TYPE_AUDIO_PRESETS["exterior_nature"])
+
+    # Merge with explicit audio config overrides
+    merged_config = {**preset, **audio_config}
+
+    # Apply atmosphere parameters if available
+    atmosphere_params = params.get("atmosphere", {})
+    if atmosphere_params and "time_of_day" in atmosphere_params:
+        time_of_day = atmosphere_params["time_of_day"]
+        # Adjust mood based on time
+        if time_of_day in ["night", "dusk"]:
+            merged_config["music_mood"] = "mysterious"
+        elif time_of_day in ["dawn", "golden_hour"]:
+            merged_config["music_mood"] = "peaceful"
+
+    start_time = time.time()
+
+    try:
+        # Try to import audio generation components
+        try:
+            from cyntra.universe.loudness_master import (
+                LoudnessStandard,
+                create_loudness_master,
+            )
+
+            audio_available = True
+        except ImportError as e:
+            audio_available = False
+            errors.append(f"Audio modules not available: {e}")
+
+        if not audio_available:
+            # Fall back to generating metadata-only output
+            return _generate_audio_metadata_only(
+                stage_id=stage_id,
+                stage_dir=stage_dir,
+                audio_dir=audio_dir,
+                merged_config=merged_config,
+                duration_seconds=duration_seconds,
+                seed=seed,
+                world_type=world_type,
+                errors=errors,
+            )
+
+        # Check for numpy/scipy (required for actual audio generation)
+        try:
+            import numpy as np
+            from scipy.io import wavfile
+
+            numpy_scipy_available = True
+        except ImportError:
+            numpy_scipy_available = False
+            np = None  # type: ignore[assignment]
+            wavfile = None  # type: ignore[assignment]
+
+        if not numpy_scipy_available:
+            return _generate_audio_metadata_only(
+                stage_id=stage_id,
+                stage_dir=stage_dir,
+                audio_dir=audio_dir,
+                merged_config=merged_config,
+                duration_seconds=duration_seconds,
+                seed=seed,
+                world_type=world_type,
+                errors=["numpy/scipy not available for audio synthesis"],
+            )
+
+        # Initialize audio systems
+        sample_rate = 44100
+        np.random.seed(seed)
+
+        # Create loudness master
+        master = create_loudness_master(
+            sample_rate=sample_rate,
+            target_standard=LoudnessStandard.GAME,
+        )
+
+        # Generate ambient soundscape
+        print("Generating ambient soundscape...")
+        ambience_layers = merged_config.get("ambience_layers", [])
+        ambience_audio = _generate_ambient_soundscape(
+            layers=ambience_layers,
+            duration_seconds=duration_seconds,
+            sample_rate=sample_rate,
+            seed=seed,
+            reverb_preset=merged_config.get("reverb_preset", "outdoor"),
+        )
+
+        # Generate background music
+        print("Generating background music...")
+        music_audio = _generate_background_music(
+            style=merged_config.get("music_style", "ambient"),
+            mood=merged_config.get("music_mood", "peaceful"),
+            tempo_bpm=merged_config.get("tempo_bpm", 80),
+            duration_seconds=duration_seconds,
+            sample_rate=sample_rate,
+            seed=seed + 1,
+        )
+
+        # Mix stems
+        print("Mixing audio stems...")
+        # Simple mix: ambience at 60%, music at 40%
+        ambience_level = 0.6
+        music_level = 0.4
+
+        # Ensure same length
+        target_samples = duration_seconds * sample_rate
+        if len(ambience_audio) < target_samples:
+            ambience_audio = np.pad(ambience_audio, (0, target_samples - len(ambience_audio)))
+        else:
+            ambience_audio = ambience_audio[:target_samples]
+
+        if len(music_audio) < target_samples:
+            music_audio = np.pad(music_audio, (0, target_samples - len(music_audio)))
+        else:
+            music_audio = music_audio[:target_samples]
+
+        # Mix
+        mixed_audio = (ambience_audio * ambience_level) + (music_audio * music_level)
+
+        # Apply loudness mastering
+        print("Applying loudness mastering...")
+        master_result = master.process(mixed_audio)
+        final_audio = master_result.audio
+
+        # Write output files
+        mix_path = audio_dir / f"world_audio.{output_format}"
+        if output_format == "wav":
+            # Normalize to int16
+            audio_int16 = (final_audio * 32767).astype(np.int16)
+            wavfile.write(str(mix_path), sample_rate, audio_int16)
+        outputs.append(str(mix_path))
+
+        # Write stems if requested
+        if include_stems:
+            stems_dir = audio_dir / "stems"
+            stems_dir.mkdir(parents=True, exist_ok=True)
+
+            # Ambience stem
+            ambience_path = stems_dir / f"ambience.{output_format}"
+            ambience_int16 = (ambience_audio * 32767).astype(np.int16)
+            wavfile.write(str(ambience_path), sample_rate, ambience_int16)
+            outputs.append(str(ambience_path))
+
+            # Music stem
+            music_path = stems_dir / f"music.{output_format}"
+            music_int16 = (music_audio * 32767).astype(np.int16)
+            wavfile.write(str(music_path), sample_rate, music_int16)
+            outputs.append(str(music_path))
+
+            metadata["stems"] = {
+                "ambience": str(ambience_path),
+                "music": str(music_path),
+            }
+
+        # Write audio manifest
+        import json as json_module
+
+        audio_manifest = {
+            "world_type": world_type,
+            "scene_type": merged_config.get("scene_type"),
+            "duration_seconds": duration_seconds,
+            "sample_rate": sample_rate,
+            "seed": seed,
+            "config": merged_config,
+            "loudness": {
+                "integrated_lufs": float(master_result.integrated_lufs),
+                "loudness_range_lu": float(master_result.loudness_range_lu),
+                "true_peak_dbtp": float(master_result.true_peak_dbtp),
+            },
+            "outputs": {
+                "mix": str(mix_path),
+                "stems_dir": str(stems_dir) if include_stems else None,
+            },
+        }
+
+        manifest_path = audio_dir / "audio_manifest.json"
+        manifest_path.write_text(
+            json_module.dumps(audio_manifest, indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+        outputs.append(str(manifest_path))
+
+        duration_ms = int((time.time() - start_time) * 1000)
+        metadata["duration_ms"] = duration_ms
+        metadata["loudness"] = audio_manifest["loudness"]
+        metadata["audio_duration_seconds"] = duration_seconds
+        metadata["sample_rate"] = sample_rate
+
+        print(f"✓ Audio stage complete: {len(outputs)} outputs in {duration_ms}ms")
+
+        return {
+            "success": True,
+            "outputs": outputs,
+            "metadata": metadata,
+            "errors": [],
+        }
+
+    except Exception as e:
+        import traceback
+
+        duration_ms = int((time.time() - start_time) * 1000)
+        errors.append(f"Audio generation failed: {e}")
+        errors.append(traceback.format_exc())
+
+        return {
+            "success": False,
+            "outputs": outputs,
+            "metadata": {"duration_ms": duration_ms},
+            "errors": errors,
+        }
+
+
+def _generate_audio_metadata_only(
+    stage_id: str,
+    stage_dir: Path,
+    audio_dir: Path,
+    merged_config: dict[str, Any],
+    duration_seconds: int,
+    seed: int,
+    world_type: str,
+    errors: list[str],
+) -> dict[str, Any]:
+    """Generate metadata-only output when audio synthesis isn't available."""
+    import json
+
+    audio_manifest = {
+        "world_type": world_type,
+        "scene_type": merged_config.get("scene_type"),
+        "duration_seconds": duration_seconds,
+        "seed": seed,
+        "config": merged_config,
+        "status": "metadata_only",
+        "reason": "Audio synthesis dependencies not available",
+        "recommended_assets": _get_recommended_audio_assets(world_type, merged_config),
+    }
+
+    manifest_path = audio_dir / "audio_manifest.json"
+    manifest_path.write_text(
+        json.dumps(audio_manifest, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+
+    return {
+        "success": True,
+        "outputs": [str(manifest_path)],
+        "metadata": {
+            "status": "metadata_only",
+            "world_type": world_type,
+            "duration_seconds": duration_seconds,
+        },
+        "errors": errors,
+    }
+
+
+def _get_recommended_audio_assets(world_type: str, config: dict[str, Any]) -> dict[str, list[str]]:
+    """Get recommended audio asset references for a world type."""
+    ambience_layers = config.get("ambience_layers", [])
+
+    return {
+        "ambience": [f"audio/ambience/{layer}.wav" for layer in ambience_layers],
+        "music": [
+            f"audio/music/{config.get('music_style', 'ambient')}/"
+            f"{config.get('music_mood', 'neutral')}_loop.wav"
+        ],
+        "sfx": [
+            "audio/sfx/footsteps/grass.wav",
+            "audio/sfx/ui/menu_select.wav",
+        ],
+    }
+
+
+def _generate_ambient_soundscape(
+    layers: list[str],
+    duration_seconds: int,
+    sample_rate: int,
+    seed: int,
+    reverb_preset: str,
+) -> Any:
+    """Generate ambient soundscape using procedural synthesis."""
+    import numpy as np
+
+    np.random.seed(seed)
+    total_samples = duration_seconds * sample_rate
+    audio = np.zeros(total_samples, dtype=np.float32)
+
+    for i, layer in enumerate(layers):
+        layer_seed = seed + i + 100
+        np.random.seed(layer_seed)
+
+        if "wind" in layer:
+            # Wind: filtered noise with slow modulation
+            noise = np.random.randn(total_samples) * 0.1
+            # Apply low-pass-like smoothing
+            window_size = int(sample_rate * 0.01)
+            kernel = np.ones(window_size) / window_size
+            smoothed = np.convolve(noise, kernel, mode="same")
+            # Modulate amplitude
+            mod_freq = 0.1 + np.random.rand() * 0.2
+            mod = 0.5 + 0.5 * np.sin(2 * np.pi * mod_freq * np.arange(total_samples) / sample_rate)
+            audio += smoothed * mod * 0.3
+
+        elif "birds" in layer:
+            # Birds: sparse chirps
+            num_chirps = int(duration_seconds * 2)
+            for _ in range(num_chirps):
+                start = int(np.random.rand() * (total_samples - sample_rate))
+                chirp_duration = int(0.1 * sample_rate + np.random.rand() * 0.2 * sample_rate)
+                freq = 2000 + np.random.rand() * 2000
+                t = np.arange(chirp_duration) / sample_rate
+                chirp = np.sin(2 * np.pi * freq * t) * np.exp(-t * 10) * 0.15
+                audio[start : start + chirp_duration] += chirp[
+                    : len(audio[start : start + chirp_duration])
+                ]
+
+        elif "drips" in layer:
+            # Drips: random plops
+            num_drips = int(duration_seconds * 3)
+            for _ in range(num_drips):
+                start = int(np.random.rand() * (total_samples - sample_rate // 4))
+                drip_duration = int(0.05 * sample_rate)
+                freq = 500 + np.random.rand() * 500
+                t = np.arange(drip_duration) / sample_rate
+                drip = np.sin(2 * np.pi * freq * t) * np.exp(-t * 40) * 0.2
+                audio[start : start + drip_duration] += drip[
+                    : len(audio[start : start + drip_duration])
+                ]
+
+        elif "waves" in layer:
+            # Waves: slow filtered noise with rhythmic amplitude
+            noise = np.random.randn(total_samples) * 0.15
+            window_size = int(sample_rate * 0.02)
+            kernel = np.ones(window_size) / window_size
+            smoothed = np.convolve(noise, kernel, mode="same")
+            # Wave rhythm
+            wave_freq = 0.08 + np.random.rand() * 0.04
+            mod = 0.3 + 0.7 * (
+                0.5 + 0.5 * np.sin(2 * np.pi * wave_freq * np.arange(total_samples) / sample_rate)
+            )
+            audio += smoothed * mod * 0.4
+
+        elif any(x in layer for x in ["hum", "machinery", "ventilation"]):
+            # Mechanical hum: low frequency drone
+            freq = 60 + np.random.rand() * 40
+            t = np.arange(total_samples) / sample_rate
+            hum = np.sin(2 * np.pi * freq * t) * 0.05
+            hum += np.sin(2 * np.pi * freq * 2 * t) * 0.02  # Harmonic
+            audio += hum
+
+        else:
+            # Generic ambient layer: filtered noise
+            noise = np.random.randn(total_samples) * 0.05
+            window_size = int(sample_rate * 0.005)
+            kernel = np.ones(window_size) / window_size
+            audio += np.convolve(noise, kernel, mode="same")
+
+    # Apply reverb approximation based on preset
+    reverb_amount = {
+        "outdoor": 0.1,
+        "cave": 0.4,
+        "large_hall": 0.3,
+        "small_room": 0.15,
+    }.get(reverb_preset, 0.1)
+
+    if reverb_amount > 0:
+        # Simple delay-based reverb approximation
+        delay_samples = int(0.05 * sample_rate)
+        reverb = np.zeros_like(audio)
+        reverb[delay_samples:] = audio[:-delay_samples] * reverb_amount
+        audio = audio + reverb
+
+    # Normalize
+    max_val = np.max(np.abs(audio))
+    if max_val > 0:
+        audio = audio / max_val * 0.8
+
+    return audio
+
+
+def _generate_background_music(
+    style: str,
+    mood: str,
+    tempo_bpm: int,
+    duration_seconds: int,
+    sample_rate: int,
+    seed: int,
+) -> Any:
+    """Generate background music using procedural synthesis."""
+    import numpy as np
+
+    np.random.seed(seed)
+    total_samples = duration_seconds * sample_rate
+    audio = np.zeros(total_samples, dtype=np.float32)
+
+    # Determine key/scale based on mood
+    if mood in ["peaceful", "contemplative"]:
+        root_freq = 261.63  # C4
+        scale_intervals = [0, 2, 4, 5, 7, 9, 11]  # Major scale
+    elif mood in ["mysterious", "tense"]:
+        root_freq = 220.0  # A3
+        scale_intervals = [0, 2, 3, 5, 7, 8, 10]  # Natural minor
+    else:
+        root_freq = 261.63
+        scale_intervals = [0, 2, 4, 5, 7, 9, 11]
+
+    # Calculate note frequencies
+    scale_freqs = [root_freq * (2 ** (interval / 12)) for interval in scale_intervals]
+
+    # Generate based on style
+    beat_samples = int(60 / tempo_bpm * sample_rate)
+
+    if style == "ambient":
+        # Ambient: slow evolving pads
+        num_notes = int(duration_seconds / 4)
+        for i in range(num_notes):
+            start = i * beat_samples * 4
+            if start >= total_samples:
+                break
+            note_duration = min(beat_samples * 8, total_samples - start)
+            freq = np.random.choice(scale_freqs[:5])  # Use lower notes
+            t = np.arange(note_duration) / sample_rate
+            # Pad sound: sine with slow attack/release
+            envelope = np.minimum(t / 2, 1) * np.minimum((note_duration / sample_rate - t) / 2, 1)
+            note = np.sin(2 * np.pi * freq * t) * envelope * 0.15
+            note += np.sin(2 * np.pi * freq * 2 * t) * envelope * 0.05  # Overtone
+            audio[start : start + note_duration] += note[
+                : len(audio[start : start + note_duration])
+            ]
+
+    elif style == "dark_ambient":
+        # Dark ambient: drone with dissonance
+        drone_freq = root_freq / 2  # Bass drone
+        t = np.arange(total_samples) / sample_rate
+        drone = np.sin(2 * np.pi * drone_freq * t) * 0.1
+        drone += np.sin(2 * np.pi * drone_freq * 1.5 * t) * 0.03  # Dissonant 5th
+        # Slow modulation
+        mod = 0.5 + 0.5 * np.sin(2 * np.pi * 0.02 * t)
+        audio += drone * mod
+
+    elif style in ["orchestral", "cinematic"]:
+        # Orchestral: strings-like sustained notes
+        num_notes = int(duration_seconds / 2)
+        for i in range(num_notes):
+            start = i * beat_samples * 2
+            if start >= total_samples:
+                break
+            note_duration = min(beat_samples * 4, total_samples - start)
+            freq = np.random.choice(scale_freqs)
+            t = np.arange(note_duration) / sample_rate
+            # String-like: attack + sustain + release
+            attack = np.minimum(t / 0.3, 1)
+            release = np.minimum((note_duration / sample_rate - t) / 0.5, 1)
+            envelope = attack * release
+            # Multiple harmonics for richness
+            note = np.sin(2 * np.pi * freq * t) * 0.12
+            note += np.sin(2 * np.pi * freq * 2 * t) * 0.06
+            note += np.sin(2 * np.pi * freq * 3 * t) * 0.03
+            audio[start : start + note_duration] += (note * envelope)[
+                : len(audio[start : start + note_duration])
+            ]
+
+    elif style == "electronic":
+        # Electronic: synth arpeggios
+        arp_speed = beat_samples // 4
+        for arp_index, start in enumerate(range(0, total_samples, arp_speed)):
+            if start >= total_samples:
+                break
+            note_duration = min(arp_speed, total_samples - start)
+            freq = scale_freqs[arp_index % len(scale_freqs)]
+            t = np.arange(note_duration) / sample_rate
+            # Synth: quick attack, exponential decay
+            envelope = np.exp(-t * 8)
+            note = np.sin(2 * np.pi * freq * t) * envelope * 0.1
+            audio[start : start + note_duration] += note[
+                : len(audio[start : start + note_duration])
+            ]
+
+    else:
+        # Default: gentle pad
+        t = np.arange(total_samples) / sample_rate
+        pad = np.sin(2 * np.pi * root_freq * t) * 0.1
+        mod = 0.5 + 0.5 * np.sin(2 * np.pi * 0.05 * t)
+        audio += pad * mod
+
+    # Normalize
+    max_val = np.max(np.abs(audio))
+    if max_val > 0:
+        audio = audio / max_val * 0.7
+
+    return audio
+
+
 def execute_stage(
     stage: dict[str, Any],
     world_config,
@@ -1377,6 +1998,18 @@ def execute_stage(
     elif stage_type == "comfyui":
         # ComfyUI image generation stage
         return execute_comfyui_stage(
+            stage=stage,
+            world_config=world_config,
+            run_dir=run_dir,
+            stage_dir=stage_dir,
+            inputs=inputs,
+            params=params,
+            manifest=manifest,
+        )
+
+    elif stage_type == "audio":
+        # Audio generation stage
+        return execute_audio_stage(
             stage=stage,
             world_config=world_config,
             run_dir=run_dir,
