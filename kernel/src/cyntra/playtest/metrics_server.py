@@ -22,11 +22,13 @@ Protocol:
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
+import logging
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from pathlib import Path
-from typing import Any, Callable, TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import structlog
 
@@ -34,6 +36,10 @@ if TYPE_CHECKING:
     from cyntra.playtest.autonomous_loop import AutonomousPlaytestLoop
 
 logger = structlog.get_logger(__name__)
+
+# Suppress noisy websockets handshake errors (e.g., from health checks, nc probes)
+# These are expected when non-WebSocket clients connect briefly
+logging.getLogger("websockets.server").setLevel(logging.ERROR)
 
 
 @dataclass
@@ -187,10 +193,13 @@ class MetricsWebSocketServer:
 
         if subscription:
             subscription.channels.add(channel)
-            await self._send(client_id, {
-                "type": "subscribed",
-                "channel": channel,
-            })
+            await self._send(
+                client_id,
+                {
+                    "type": "subscribed",
+                    "channel": channel,
+                },
+            )
 
             # Send current state immediately
             if channel == "metrics" and self.loop_ref:
@@ -205,10 +214,13 @@ class MetricsWebSocketServer:
 
         if subscription and channel in subscription.channels:
             subscription.channels.remove(channel)
-            await self._send(client_id, {
-                "type": "unsubscribed",
-                "channel": channel,
-            })
+            await self._send(
+                client_id,
+                {
+                    "type": "unsubscribed",
+                    "channel": channel,
+                },
+            )
 
     async def _handle_command(self, client_id: str, data: dict) -> None:
         """Handle control command."""
@@ -272,10 +284,13 @@ class MetricsWebSocketServer:
             await self._send(client_id, {"type": "state", "state": "disconnected"})
             return
 
-        await self._send(client_id, {
-            "type": "state",
-            "state": self.loop_ref.state.value,
-        })
+        await self._send(
+            client_id,
+            {
+                "type": "state",
+                "state": self.loop_ref.state.value,
+            },
+        )
 
     async def _send_episodes_list(self, client_id: str) -> None:
         """Send list of collected episodes."""
@@ -294,16 +309,20 @@ class MetricsWebSocketServer:
                         try:
                             with open(metadata_path) as f:
                                 metadata = json.load(f)
-                            episodes.append({
-                                "id": ep_dir.name,
-                                "path": str(ep_dir),
-                                **metadata,
-                            })
+                            episodes.append(
+                                {
+                                    "id": ep_dir.name,
+                                    "path": str(ep_dir),
+                                    **metadata,
+                                }
+                            )
                         except Exception:
-                            episodes.append({
-                                "id": ep_dir.name,
-                                "path": str(ep_dir),
-                            })
+                            episodes.append(
+                                {
+                                    "id": ep_dir.name,
+                                    "path": str(ep_dir),
+                                }
+                            )
 
         await self._send(client_id, {"type": "response", "to": "episodes", "data": episodes})
 
@@ -314,19 +333,22 @@ class MetricsWebSocketServer:
             return
 
         config = self.loop_ref.config
-        await self._send(client_id, {
-            "type": "response",
-            "to": "config",
-            "data": {
-                "world_dir": str(config.world_dir),
-                "episodes_per_batch": config.episodes_per_batch,
-                "episode_duration_s": config.episode_duration_s,
-                "train_after_episodes": config.train_after_episodes,
-                "max_cycles": config.max_cycles,
-                "capture_fps": config.capture_fps,
-                "capture_resolution": config.capture_resolution,
+        await self._send(
+            client_id,
+            {
+                "type": "response",
+                "to": "config",
+                "data": {
+                    "world_dir": str(config.world_dir),
+                    "episodes_per_batch": config.episodes_per_batch,
+                    "episode_duration_s": config.episode_duration_s,
+                    "train_after_episodes": config.train_after_episodes,
+                    "max_cycles": config.max_cycles,
+                    "capture_fps": config.capture_fps,
+                    "capture_resolution": config.capture_resolution,
+                },
             },
-        })
+        )
 
     async def _send_coverage_map(self, client_id: str) -> None:
         """Send coverage map data."""
@@ -340,11 +362,14 @@ class MetricsWebSocketServer:
             tracker = self.loop_ref._packager.coverage_tracker
             coverage_data = tracker.to_dict()
 
-        await self._send(client_id, {
-            "type": "response",
-            "to": "coverage_map",
-            "data": coverage_data,
-        })
+        await self._send(
+            client_id,
+            {
+                "type": "response",
+                "to": "coverage_map",
+                "data": coverage_data,
+            },
+        )
 
     async def broadcast_metrics(self) -> None:
         """Broadcast metrics to all subscribed clients."""
@@ -415,10 +440,8 @@ class MetricsBroadcaster:
         self._running = False
         if self._task:
             self._task.cancel()
-            try:
+            with contextlib.suppress(asyncio.CancelledError):
                 await self._task
-            except asyncio.CancelledError:
-                pass
             self._task = None
 
     async def _broadcast_loop(self) -> None:
