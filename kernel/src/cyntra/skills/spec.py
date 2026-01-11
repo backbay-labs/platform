@@ -46,6 +46,69 @@ class SkillExampleSpec(BaseModel):
     expected_outputs: dict[str, Any] | None = None
 
 
+class SkillDisclosureLevelSpec(BaseModel):
+    """Progressive disclosure level configuration."""
+
+    model_config = ConfigDict(extra="allow")
+
+    description: str
+    context: str | None = None
+    max_iterations: int | None = None
+    fast_iterations: int | None = None
+    review_depth: str | None = None
+    exploration_depth: str | None = None
+    critique_rounds: int | None = None
+
+
+class SkillDisclosureSpec(BaseModel):
+    """Progressive disclosure configuration for skills."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    level_1: SkillDisclosureLevelSpec | None = None
+    level_2: SkillDisclosureLevelSpec | None = None
+    level_3: SkillDisclosureLevelSpec | None = None
+
+
+class SkillWorkflowPhaseSpec(BaseModel):
+    """Workflow phase definition for multi-phase skills."""
+
+    model_config = ConfigDict(extra="allow")
+
+    name: str
+    instructions: str | None = None
+    outputs: dict[str, str] | list[str] | None = None
+    model: str | None = None
+
+
+class SkillWorkflowSpec(BaseModel):
+    """Workflow specification with named phases."""
+
+    model_config = ConfigDict(extra="allow")
+
+    # Allow arbitrary phase names
+    def __init__(self, **data: Any) -> None:
+        super().__init__(**data)
+        for key, value in data.items():
+            if isinstance(value, dict):
+                setattr(self, key, SkillWorkflowPhaseSpec.model_validate(value))
+
+
+class SkillImplementationExtendedSpec(BaseModel):
+    """Extended implementation spec supporting prompts and two-stage workflows."""
+
+    model_config = ConfigDict(extra="allow")
+
+    type: Literal["python", "prompt", "two_stage"] = "python"
+    path: str | None = None
+    model_preference: str | None = None
+    temperature: float | None = None
+    max_tokens: int | None = None
+    system_context: str | None = None
+    stage_1: dict[str, Any] | None = None
+    stage_2: dict[str, Any] | None = None
+
+
 class SkillPredicateSpec(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -88,6 +151,7 @@ class SkillSpec(BaseModel):
     Canonical representation of a Cyntra skill YAML spec.
 
     This is a superset of the existing schema, with optional PSN extensions.
+    Supports progressive disclosure via the `disclosure` field.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -104,11 +168,16 @@ class SkillSpec(BaseModel):
     trigger: dict[str, Any] | None = None
     state: dict[str, Any] | None = None
 
+    # Progressive disclosure (optional, inspired by superpowers)
+    disclosure: SkillDisclosureSpec | None = None
+    workflow: dict[str, Any] | None = None  # Flexible workflow phases
+    integration: dict[str, Any] | None = None  # Integration notes
+
     # Interface
     inputs: list[SkillInputSpec]
     outputs: list[SkillOutputSpec]
     examples: list[SkillExampleSpec] | None = None
-    implementation: SkillImplementationSpec
+    implementation: SkillImplementationSpec | SkillImplementationExtendedSpec
 
     # PSN extensions (optional)
     preconditions: list[SkillPredicateSpec] | None = None
@@ -141,4 +210,3 @@ def load_skill_spec(yaml_path: Path) -> SkillSpec:
     if not isinstance(data, dict):
         raise ValueError(f"Invalid skill YAML (expected object): {yaml_path}")
     return SkillSpec.model_validate(data)
-

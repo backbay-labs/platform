@@ -11,16 +11,23 @@ Responsibilities:
 
 from __future__ import annotations
 
+import contextlib
+import logging
 from collections import defaultdict, deque
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 from cyntra.control.exploration_controller import ExplorationController
 
 if TYPE_CHECKING:
+    from cyntra.dynamics.transition_db import TransitionDB
     from cyntra.kernel.config import KernelConfig
+    from cyntra.memory.bridge import KernelMemoryBridge
     from cyntra.state.models import BeadsGraph, Issue
+
+logger = logging.getLogger(__name__)
 
 
 def _utc_now() -> datetime:
@@ -33,6 +40,21 @@ SIZE_TO_HOURS = {"XS": 1, "S": 2, "M": 4, "L": 8, "XL": 16}
 
 
 @dataclass
+class PriorityAdjustment:
+    """Adjustment to issue priority based on memory/dynamics signals."""
+
+    issue_id: str
+    base_priority: int
+    adjusted_priority: int
+    adjustments: list[tuple[str, float]]  # (source, delta)
+    reason: str
+
+    @property
+    def total_delta(self) -> float:
+        return sum(d for _, d in self.adjustments)
+
+
+@dataclass
 class ScheduleResult:
     """Result of a scheduling cycle."""
 
@@ -42,6 +64,7 @@ class ScheduleResult:
     speculate_issues: list[Issue]
     skipped_issues: list[Issue] = field(default_factory=list)
     reasons: dict[str, str] = field(default_factory=dict)
+    priority_adjustments: list[PriorityAdjustment] = field(default_factory=list)
 
     @property
     def total_estimated_tokens(self) -> int:
@@ -50,11 +73,15 @@ class ScheduleResult:
 
     def summary(self) -> str:
         """Human-readable summary."""
+        adjustments = (
+            f", Adjustments: {len(self.priority_adjustments)}" if self.priority_adjustments else ""
+        )
         return (
             f"Ready: {len(self.ready_issues)}, "
             f"Scheduled: {len(self.scheduled_lanes)}, "
             f"Speculate: {len(self.speculate_issues)}, "
             f"Tokens: {self.total_estimated_tokens:,}"
+            f"{adjustments}"
         )
 
 
@@ -68,6 +95,8 @@ class Scheduler:
     3. Prioritizes critical path items
     4. Packs into parallel lanes respecting resource constraints
     5. Identifies candidates for speculate+vote mode
+    6. Applies memory-informed priority adjustments
+    7. Deprioritizes issues in known trap states
     """
 
     def __init__(
@@ -75,20 +104,47 @@ class Scheduler:
         config: KernelConfig,
         running_tasks: set[str] | None = None,
         controller: ExplorationController | None = None,
+        *,
+        memory_bridge: KernelMemoryBridge | None = None,
+        transition_db: TransitionDB | None = None,
+        learned_context_dir: Path | None = None,
     ) -> None:
         self.config = config
         self.running_tasks = running_tasks or set()
         self.controller = controller or ExplorationController(config)
+
+        # Memory/dynamics integration (optional, graceful degradation)
+        self.memory_bridge = memory_bridge
+        self.transition_db = transition_db
+        self.learned_context_dir = learned_context_dir
+
+        # Cache for priority weights (loaded from sleeptime)
+        self._priority_weights: dict[str, float] = {}
+        self._trap_state_ids: set[str] = set()
+        self._anti_patterns: list[dict[str, Any]] = []
+        self._success_patterns: list[dict[str, Any]] = []
+        self._last_context_load = 0.0
 
     def schedule(self, graph: BeadsGraph) -> ScheduleResult:
         """
         Run a full scheduling cycle.
 
         Returns ready issues, critical path, and scheduled lanes.
+        Incorporates memory and dynamics signals for priority adjustment.
         """
+        # Refresh context caches periodically
+        self._refresh_context()
+
         ready_set = self.compute_ready_set(graph)
         critical_path = self.compute_critical_path(graph)
         ready_set = self.prevent_starvation(ready_set)
+
+        # Compute priority adjustments from memory/dynamics
+        priority_adjustments = self._compute_priority_adjustments(ready_set)
+
+        # Apply adjustments to ready set ordering
+        ready_set = self._apply_priority_adjustments(ready_set, priority_adjustments)
+
         scheduled, skipped, reasons = self.pack_lanes(ready_set, critical_path)
         speculate = [i for i in scheduled if self.should_speculate(i, critical_path)]
 
@@ -99,6 +155,7 @@ class Scheduler:
             speculate_issues=speculate,
             skipped_issues=skipped,
             reasons=reasons,
+            priority_adjustments=priority_adjustments,
         )
 
     def compute_ready_set(self, graph: BeadsGraph) -> list[Issue]:
@@ -364,3 +421,263 @@ class Scheduler:
     def update_running_tasks(self, task_ids: set[str]) -> None:
         """Update the set of currently running task IDs."""
         self.running_tasks = task_ids
+
+    # -------------------------------------------------------------------------
+    # Memory/Dynamics Integration (Phase 5 Full-Scale Ralph)
+    # -------------------------------------------------------------------------
+
+    def _refresh_context(self, force: bool = False) -> None:
+        """Refresh cached memory/dynamics context periodically."""
+        import time
+
+        now = time.time()
+        if not force and now - self._last_context_load < 60:  # Cache for 60s
+            return
+
+        self._last_context_load = now
+
+        # Load trap state IDs from transition_db
+        if self.transition_db:
+            try:
+                self._trap_state_ids = self.transition_db.get_trap_state_ids()
+                logger.debug("Loaded %d trap state IDs", len(self._trap_state_ids))
+            except Exception as e:
+                logger.warning("Failed to load trap states: %s", e)
+
+        # Load learned patterns from context dir
+        if self.learned_context_dir and self.learned_context_dir.exists():
+            self._load_learned_patterns()
+
+        # Load priority weights from sleeptime
+        self._load_priority_weights()
+
+    def _load_learned_patterns(self) -> None:
+        """Load anti-patterns and success patterns from learned context."""
+        if not self.learned_context_dir:
+            return
+
+        self._anti_patterns = []
+        self._success_patterns = []
+
+        # Load anti-patterns
+        anti_pattern_file = self.learned_context_dir / "anti_patterns.md"
+        if anti_pattern_file.exists():
+            try:
+                content = anti_pattern_file.read_text(encoding="utf-8")
+                self._anti_patterns = self._parse_patterns(content, "anti")
+            except Exception as e:
+                logger.warning("Failed to load anti-patterns: %s", e)
+
+        # Load success patterns
+        success_pattern_file = self.learned_context_dir / "success_patterns.md"
+        if success_pattern_file.exists():
+            try:
+                content = success_pattern_file.read_text(encoding="utf-8")
+                self._success_patterns = self._parse_patterns(content, "success")
+            except Exception as e:
+                logger.warning("Failed to load success patterns: %s", e)
+
+    def _parse_patterns(self, content: str, pattern_type: str) -> list[dict[str, Any]]:
+        """Parse patterns from markdown content."""
+        patterns = []
+        current_pattern: dict[str, Any] = {}
+
+        for line in content.split("\n"):
+            line = line.strip()
+            if line.startswith("## "):
+                if current_pattern:
+                    patterns.append(current_pattern)
+                current_pattern = {
+                    "name": line[3:].strip(),
+                    "type": pattern_type,
+                    "keywords": [],
+                    "weight": 0.5,
+                }
+            elif line.startswith("- **Keywords**:") or line.startswith("- Keywords:"):
+                keywords_str = line.split(":", 1)[1].strip()
+                current_pattern["keywords"] = [
+                    k.strip() for k in keywords_str.split(",") if k.strip()
+                ]
+            elif line.startswith("- **Weight**:") or line.startswith("- Weight:"):
+                with contextlib.suppress(ValueError):
+                    current_pattern["weight"] = float(line.split(":", 1)[1].strip())
+
+        if current_pattern:
+            patterns.append(current_pattern)
+
+        return patterns
+
+    def _load_priority_weights(self) -> None:
+        """Load priority weights from sleeptime rebalancer output."""
+        if not self.learned_context_dir:
+            return
+
+        weights_file = self.learned_context_dir / "priority_weights.json"
+        if weights_file.exists():
+            import json
+
+            try:
+                self._priority_weights = json.loads(weights_file.read_text(encoding="utf-8"))
+            except Exception as e:
+                logger.warning("Failed to load priority weights: %s", e)
+
+    def _compute_priority_adjustments(self, ready_set: list[Issue]) -> list[PriorityAdjustment]:
+        """
+        Compute priority adjustments for each issue based on memory/dynamics.
+
+        Adjustment sources:
+        1. Trap detection: Issues in known trap states get deprioritized
+        2. Anti-pattern match: Issues matching failure patterns get deprioritized
+        3. Success pattern match: Issues matching success patterns get boosted
+        4. Priority weights: Pre-computed weights from sleeptime rebalancer
+        """
+        adjustments: list[PriorityAdjustment] = []
+
+        for issue in ready_set:
+            base_priority = self._priority_to_int(issue.dk_priority)
+            issue_adjustments: list[tuple[str, float]] = []
+            reasons: list[str] = []
+
+            # 1. Trap detection (from dynamics)
+            trap_adjustment = self._check_trap_state(issue)
+            if trap_adjustment != 0:
+                issue_adjustments.append(("trap_state", trap_adjustment))
+                reasons.append(f"trap_state({trap_adjustment:+.1f})")
+
+            # 2. Anti-pattern match (from memory)
+            anti_adjustment = self._check_anti_patterns(issue)
+            if anti_adjustment != 0:
+                issue_adjustments.append(("anti_pattern", anti_adjustment))
+                reasons.append(f"anti_pattern({anti_adjustment:+.1f})")
+
+            # 3. Success pattern match (from memory)
+            success_adjustment = self._check_success_patterns(issue)
+            if success_adjustment != 0:
+                issue_adjustments.append(("success_pattern", success_adjustment))
+                reasons.append(f"success_pattern({success_adjustment:+.1f})")
+
+            # 4. Priority weights (from sleeptime rebalancer)
+            weight_adjustment = self._check_priority_weights(issue)
+            if weight_adjustment != 0:
+                issue_adjustments.append(("weight", weight_adjustment))
+                reasons.append(f"weight({weight_adjustment:+.1f})")
+
+            if issue_adjustments:
+                total_delta = sum(d for _, d in issue_adjustments)
+                adjusted = max(0, min(4, base_priority + int(total_delta)))
+                adjustments.append(
+                    PriorityAdjustment(
+                        issue_id=issue.id,
+                        base_priority=base_priority,
+                        adjusted_priority=adjusted,
+                        adjustments=issue_adjustments,
+                        reason="; ".join(reasons),
+                    )
+                )
+
+        return adjustments
+
+    def _check_trap_state(self, issue: Issue) -> float:
+        """Check if issue is in a known trap state and return adjustment."""
+        if not self._trap_state_ids:
+            return 0.0
+
+        # Use issue ID as a proxy for state ID (simplified)
+        # In practice, you'd compute the T1 hash from issue features
+        if issue.id in self._trap_state_ids:
+            return 1.0  # Deprioritize (higher P number = lower priority)
+
+        # Also check by title/description keywords
+        issue_text = f"{issue.title} {issue.description or ''}".lower()
+        for trap_id in self._trap_state_ids:
+            if trap_id.lower() in issue_text:
+                return 0.5  # Partial match
+        return 0.0
+
+    def _check_anti_patterns(self, issue: Issue) -> float:
+        """Check if issue matches learned anti-patterns."""
+        if not self._anti_patterns:
+            return 0.0
+
+        issue_text = f"{issue.title} {issue.description or ''}".lower()
+        max_adjustment = 0.0
+
+        for pattern in self._anti_patterns:
+            keywords = pattern.get("keywords", [])
+            weight = pattern.get("weight", 0.5)
+
+            # Count keyword matches
+            matches = sum(1 for kw in keywords if kw.lower() in issue_text)
+            if matches > 0:
+                # More matches = stronger adjustment
+                adjustment = weight * min(1.0, matches / max(1, len(keywords)))
+                max_adjustment = max(max_adjustment, adjustment)
+
+        return max_adjustment  # Deprioritize anti-pattern matches
+
+    def _check_success_patterns(self, issue: Issue) -> float:
+        """Check if issue matches learned success patterns."""
+        if not self._success_patterns:
+            return 0.0
+
+        issue_text = f"{issue.title} {issue.description or ''}".lower()
+        max_adjustment = 0.0
+
+        for pattern in self._success_patterns:
+            keywords = pattern.get("keywords", [])
+            weight = pattern.get("weight", 0.5)
+
+            # Count keyword matches
+            matches = sum(1 for kw in keywords if kw.lower() in issue_text)
+            if matches > 0:
+                # More matches = stronger adjustment
+                adjustment = weight * min(1.0, matches / max(1, len(keywords)))
+                max_adjustment = max(max_adjustment, adjustment)
+
+        return -max_adjustment  # Boost success pattern matches (lower priority number)
+
+    def _check_priority_weights(self, issue: Issue) -> float:
+        """Check for pre-computed priority weights from sleeptime."""
+        if not self._priority_weights:
+            return 0.0
+
+        # Check by issue ID
+        if issue.id in self._priority_weights:
+            return self._priority_weights[issue.id]
+
+        # Check by tag
+        for tag in issue.tags or []:
+            if tag in self._priority_weights:
+                return self._priority_weights[tag]
+
+        return 0.0
+
+    def _apply_priority_adjustments(
+        self, ready_set: list[Issue], adjustments: list[PriorityAdjustment]
+    ) -> list[Issue]:
+        """Apply priority adjustments to ready set ordering."""
+        if not adjustments:
+            return ready_set
+
+        # Build adjustment map
+        adj_map = {a.issue_id: a for a in adjustments}
+
+        def sort_key(issue: Issue) -> tuple[int, str]:
+            base_priority = self._priority_to_int(issue.dk_priority)
+            if issue.id in adj_map:
+                adjusted = adj_map[issue.id].adjusted_priority
+                return (adjusted, issue.id)
+            return (base_priority, issue.id)
+
+        return sorted(ready_set, key=sort_key)
+
+    def _priority_to_int(self, priority: str | None) -> int:
+        """Convert priority string (P0-P4) to integer."""
+        if not priority:
+            return 2  # Default to P2
+        if priority.startswith("P") and len(priority) == 2:
+            try:
+                return int(priority[1])
+            except ValueError:
+                pass
+        return 2

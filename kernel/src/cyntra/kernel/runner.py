@@ -31,6 +31,7 @@ from cyntra.kernel.config import KernelConfig
 from cyntra.kernel.dispatcher import Dispatcher, DispatchResult
 from cyntra.kernel.memory_integration import KernelMemoryBridge
 from cyntra.kernel.planner_integration import KernelPlannerIntegration
+from cyntra.kernel.ralph import RalphConfig, RalphIntegration
 from cyntra.kernel.scheduler import Scheduler, ScheduleResult
 from cyntra.kernel.strategy_integration import StrategyIntegration
 from cyntra.kernel.verifier import Verifier
@@ -118,16 +119,32 @@ class KernelRunner:
         # Initialize components
         self.state_manager = StateManager(self.config)
         self.controller = ExplorationController(self.config)
-        self.scheduler = Scheduler(self.config, self._running_tasks, controller=self.controller)
+
+        # Memory integration (claude-mem pattern) - created early for scheduler
+        self.memory_bridge = KernelMemoryBridge(
+            db_path=self.config.repo_root / ".cyntra" / "memory" / "cyntra-mem.db"
+        )
+
+        # Dynamics transition DB for routing improvement - created early for scheduler
+        dynamics_db_path = self.config.repo_root / ".cyntra" / "dynamics" / "cyntra.db"
+        self.transition_db = TransitionDB(dynamics_db_path)
+        self.strategy_integration = StrategyIntegration(self.transition_db)
+
+        # Scheduler with memory/dynamics integration (Phase 5 Full-Scale Ralph)
+        learned_context_dir = self.config.repo_root / ".cyntra" / "learned_context"
+        self.scheduler = Scheduler(
+            self.config,
+            self._running_tasks,
+            controller=self.controller,
+            memory_bridge=self.memory_bridge,
+            transition_db=self.transition_db,
+            learned_context_dir=learned_context_dir,
+        )
+
         self.dispatcher = Dispatcher(self.config, controller=self.controller)
         self.verifier = Verifier(self.config)
         self.planner_integration = KernelPlannerIntegration(self.config)
         self.workcell_manager = WorkcellManager(self.config, self.config.repo_root)
-
-        # Memory integration (claude-mem pattern)
-        self.memory_bridge = KernelMemoryBridge(
-            db_path=self.config.repo_root / ".cyntra" / "memory" / "cyntra-mem.db"
-        )
 
         # Sleeptime orchestrator for background consolidation
         sleeptime_config = SleeptimeConfig()
@@ -138,10 +155,16 @@ class KernelRunner:
             repo_root=self.config.repo_root,
         )
 
-        # Dynamics transition DB for routing improvement
-        dynamics_db_path = self.config.repo_root / ".cyntra" / "dynamics" / "cyntra.db"
-        self.transition_db = TransitionDB(dynamics_db_path)
-        self.strategy_integration = StrategyIntegration(self.transition_db)
+        # Ralph integration for autonomous loop features (Full-Scale Ralph)
+        ralph_config = RalphConfig()
+        if hasattr(self.config, "ralph") and self.config.ralph:
+            ralph_config = RalphConfig.from_dict(self.config.ralph)
+        self.ralph = RalphIntegration(
+            config=ralph_config,
+            repo_root=self.config.repo_root,
+            memory_bridge=self.memory_bridge,
+            transition_db=self.transition_db,
+        )
 
         # Track from_state for each workcell
         self._workcell_from_states: dict[str, dict] = {}
@@ -208,6 +231,7 @@ class KernelRunner:
         except KeyboardInterrupt:
             console.print("\n[yellow]Interrupted[/yellow]")
             self._running = False
+            self.ralph.on_interrupt()
 
         self._display_summary()
 
@@ -322,6 +346,24 @@ class KernelRunner:
         history_candidates: list[dict[str, Any]],
     ) -> None:
         """Dispatch a single workcell for an issue asynchronously."""
+        # Ralph: check circuit breaker and rate limits before dispatch
+        toolchain_hint = self.dispatcher._route_toolchain(issue)
+        ralph_decision = self.ralph.before_dispatch(issue, toolchain_hint)
+        if not ralph_decision.allow:
+            if ralph_decision.should_exit:
+                console.print(f"[yellow]Ralph exit:[/yellow] {ralph_decision.exit_reason}")
+                self._running = False
+                return
+            if ralph_decision.wait_seconds > 0:
+                from cyntra.kernel.rate_limiter import format_wait_time
+
+                console.print(
+                    f"[yellow]Rate limited:[/yellow] {ralph_decision.reason} "
+                    f"(wait {format_wait_time(ralph_decision.wait_seconds)})"
+                )
+                await asyncio.sleep(min(ralph_decision.wait_seconds, 60))
+                return
+
         console.print(f"\n[cyan]Dispatching[/cyan] #{issue.id}: {issue.title}")
 
         # Track as running
@@ -485,19 +527,66 @@ class KernelRunner:
                     await self._handle_success(issue, result, workcell_path)
                     # Memory: end session as success
                     self.memory_bridge.on_workcell_end(workcell_id, "success")
+                    # Ralph: record success and analyze response (Full-Scale Ralph)
+                    tokens_used = 0
+                    if result.proof and result.proof.metadata:
+                        tokens_used = int(result.proof.metadata.get("tokens_used") or 0)
+                    # Get state_id and session_id for dynamics/memory integration
+                    from_state = self._workcell_from_states.get(workcell_id, {})
+                    state_id = from_state.get("state_id")
+                    session_id = self.memory_bridge._active_sessions.get(workcell_id)
+                    self.ralph.after_dispatch(
+                        issue=issue,
+                        toolchain=result.toolchain,
+                        success=True,
+                        tokens_used=tokens_used,
+                        state_id=state_id,
+                        session_id=session_id,
+                    )
+                    self.ralph.on_success(issue)
                     # Sleeptime: notify completion and possibly consolidate
                     consolidation_result = self.sleeptime.on_workcell_complete(success=True)
                     if consolidation_result and consolidation_result.success:
                         # Reload controller's dynamics report after consolidation
                         self.controller._report = self.controller._load_report()
+                        # Full-Scale Ralph: notify of consolidation for pattern/trap refresh
+                        self.sleeptime.notify_ralph(self.ralph, consolidation_result)
                 else:
                     await self._handle_failure(issue, result, workcell_path)
                     # Memory: end session as failed
                     self.memory_bridge.on_workcell_end(workcell_id, "failed")
+                    # Ralph: record failure (Full-Scale Ralph)
+                    error_msg = None
+                    tokens_used = 0
+                    if result.proof:
+                        error_msg = (
+                            result.proof.metadata.get("error") if result.proof.metadata else None
+                        )
+                        tokens_used = (
+                            int(result.proof.metadata.get("tokens_used") or 0)
+                            if result.proof.metadata
+                            else 0
+                        )
+                    # Get state_id and session_id for dynamics/memory integration
+                    from_state = self._workcell_from_states.get(workcell_id, {})
+                    state_id = from_state.get("state_id")
+                    session_id = self.memory_bridge._active_sessions.get(workcell_id)
+                    self.ralph.after_dispatch(
+                        issue=issue,
+                        toolchain=result.toolchain,
+                        success=False,
+                        error=error_msg,
+                        tokens_used=tokens_used,
+                        state_id=state_id,
+                        session_id=session_id,
+                    )
+                    self.ralph.on_failure(issue, error_msg)
                     # Sleeptime: notify failure and possibly consolidate
                     consolidation_result = self.sleeptime.on_workcell_complete(success=False)
                     if consolidation_result and consolidation_result.success:
                         self.controller._report = self.controller._load_report()
+                        # Full-Scale Ralph: notify of consolidation for pattern/trap refresh
+                        self.sleeptime.notify_ralph(self.ralph, consolidation_result)
             else:
                 # Strategy telemetry: if we have a proof (even failed/timeout), store as failed.
                 if result.proof is not None:
@@ -513,10 +602,31 @@ class KernelRunner:
                 # Memory: end session as failed
                 if workcell_id:
                     self.memory_bridge.on_workcell_end(workcell_id, "failed")
+                # Ralph: record failure (dispatch did not succeed) - Full-Scale Ralph
+                error_msg = result.error
+                if not error_msg and result.proof and result.proof.metadata:
+                    error_msg = result.proof.metadata.get("error")
+                # Get state_id and session_id for dynamics/memory integration
+                from_state = self._workcell_from_states.get(workcell_id, {}) if workcell_id else {}
+                state_id = from_state.get("state_id")
+                session_id = (
+                    self.memory_bridge._active_sessions.get(workcell_id) if workcell_id else None
+                )
+                self.ralph.after_dispatch(
+                    issue=issue,
+                    toolchain=result.toolchain,
+                    success=False,
+                    error=error_msg,
+                    state_id=state_id,
+                    session_id=session_id,
+                )
+                self.ralph.on_failure(issue, error_msg)
                 # Sleeptime: notify failure and possibly consolidate
                 consolidation_result = self.sleeptime.on_workcell_complete(success=False)
                 if consolidation_result and consolidation_result.success:
                     self.controller._report = self.controller._load_report()
+                    # Full-Scale Ralph: notify of consolidation for pattern/trap refresh
+                    self.sleeptime.notify_ralph(self.ralph, consolidation_result)
 
         finally:
             self._running_tasks.discard(issue.id)
@@ -793,12 +903,16 @@ class KernelRunner:
                 consolidation_result = self.sleeptime.on_workcell_complete(success=True)
                 if consolidation_result and consolidation_result.success:
                     self.controller._report = self.controller._load_report()
+                    # Full-Scale Ralph: notify of consolidation for pattern/trap refresh
+                    self.sleeptime.notify_ralph(self.ralph, consolidation_result)
             else:
                 await self._handle_failure(issue, winner_result, winner_path)
                 self.memory_bridge.on_workcell_end(winner_workcell_id, "failed")
                 consolidation_result = self.sleeptime.on_workcell_complete(success=False)
                 if consolidation_result and consolidation_result.success:
                     self.controller._report = self.controller._load_report()
+                    # Full-Scale Ralph: notify of consolidation for pattern/trap refresh
+                    self.sleeptime.notify_ralph(self.ralph, consolidation_result)
 
             # Cleanup non-winners (keep logs only for the chosen candidate).
             for _, _, path in workcells:
@@ -1201,6 +1315,20 @@ class KernelRunner:
                 title="Run Summary",
             )
             console.print(summary)
+
+        # Display Ralph status if enabled
+        if self.ralph.config.enabled:
+            ralph_status = self.ralph.get_status()
+            cb = ralph_status.get("circuit_breaker", {})
+            rl = ralph_status.get("rate_limiter", {}).get("hourly", {})
+            exit_det = ralph_status.get("exit_detection", {})
+
+            ralph_summary = (
+                f"[dim]Circuit:[/dim] {cb.get('state', 'unknown')}  "
+                f"[dim]Calls:[/dim] {rl.get('calls', 0)}/{rl.get('calls_limit', 100)}/hr  "
+                f"[dim]Done signals:[/dim] {exit_det.get('consecutive_done_signals', 0)}"
+            )
+            console.print(f"[dim]Ralph:[/dim] {ralph_summary}")
 
     def stop(self) -> None:
         """Stop the kernel loop."""
