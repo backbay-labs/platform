@@ -260,3 +260,101 @@ observability:
     │   └── logs/
     └── wc-43-20250115T144000Z/
 ```
+
+## Full-Scale Ralph Metrics
+
+The kernel provides comprehensive metrics for the Ralph autonomous execution features.
+
+### Ralph Event Types
+
+```python
+RALPH_EVENT_TYPES = [
+    "ralph_circuit_breaker_trip",
+    "ralph_circuit_breaker_recovery",
+    "ralph_rate_limit_wait",
+    "ralph_exit_signal",
+    "ralph_trap_detected",
+    "ralph_pattern_match",
+    "ralph_session_start",
+    "ralph_session_complete",
+    "ralph_ensemble_evaluation",
+]
+```
+
+### Ralph Metrics Collection
+
+```python
+from cyntra.kernel.ralph_metrics import RalphMetricsCollector
+
+# Initialize collector with Ralph integration
+collector = RalphMetricsCollector(ralph)
+
+# Collect current metrics
+metrics = collector.collect()
+
+# Export to file
+collector.export_to_file(Path(".cyntra/metrics/ralph.json"))
+
+# Get Prometheus-format metrics
+prom_metrics = collector.to_prometheus()
+
+# Get dashboard summary
+summary = collector.get_summary()
+```
+
+### Key Metrics
+
+| Metric                              | Type      | Description                                   |
+| ----------------------------------- | --------- | --------------------------------------------- |
+| `ralph_circuit_breaker_state`       | gauge     | Current state (0=closed, 1=open, 2=half_open) |
+| `ralph_circuit_breaker_trips_total` | counter   | Total circuit breaker trips                   |
+| `ralph_rate_limiter_calls_total`    | counter   | Total API calls                               |
+| `ralph_rate_limiter_tokens_total`   | counter   | Total tokens consumed                         |
+| `ralph_sessions_active`             | gauge     | Current active sessions                       |
+| `ralph_integration_available`       | gauge     | Integration health (per component)            |
+| `ralph_traps_loaded`                | gauge     | Known trap states from dynamics               |
+| `ralph_ensemble_exit_confidence`    | histogram | Exit detection confidence distribution        |
+
+### Dashboard Configuration
+
+The Ralph dashboard is defined in `src/cyntra/kernel/dashboards/ralph_dashboard.yaml`:
+
+```yaml
+# Key widgets
+widgets:
+  - ralph_status: Overall health indicator
+  - circuit_breaker_state: State machine visualization
+  - integrations_health: Memory/Dynamics availability
+  - api_calls: Rate limiter utilization
+  - confidence_histogram: Response analysis distribution
+  - exit_confidence: Ensemble exit detection gauge
+
+# Alerts
+alerts:
+  - circuit_breaker_open: Warning when circuit is OPEN
+  - high_trip_rate: Multiple trips detected
+  - rate_limit_approaching: Near API limits
+```
+
+### Prometheus Integration
+
+Expose Ralph metrics for Prometheus scraping:
+
+```yaml
+# .cyntra/config.yaml
+observability:
+  ralph_metrics:
+    enabled: true
+    scrape_endpoint: "/metrics/ralph"
+    collection_interval_seconds: 10
+```
+
+### Mission Control Integration
+
+The desktop app displays Ralph metrics in the Kernel Monitor panel:
+
+- Circuit breaker state with trip history
+- Rate limiter utilization graphs
+- Active sessions list
+- Integration health indicators
+- Exit detection ensemble signals

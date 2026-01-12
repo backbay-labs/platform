@@ -143,6 +143,53 @@ Build a local, deterministic orchestration system where **Beads** is the canonic
    └─► Loop until graph empty or human abort
 ```
 
+## Full-Scale Ralph Integration
+
+The kernel includes Full-Scale Ralph autonomous execution features that provide intelligent loop control and monitoring.
+
+### Ralph Components
+
+| Component                  | Purpose                                                                              |
+| -------------------------- | ------------------------------------------------------------------------------------ |
+| **Circuit Breaker**        | Prevents stuck loops by detecting stagnation, repeated errors, and known trap states |
+| **Response Analyzer**      | Analyzes agent outputs for completion signals and stuck loop patterns                |
+| **Rate Limiter**           | Manages API quotas with per-toolchain limits and burst control                       |
+| **Session Manager**        | Maintains context continuity with `--continue` flag support                          |
+| **Ensemble Exit Detector** | Combines multiple signals for robust exit decisions                                  |
+
+### Feedback Loop Integration
+
+Ralph integrates with the Sleeptime and Dynamics layers:
+
+```
+┌─────────────────────────────────────────────────────────────────────┐
+│                      FULL-SCALE RALPH                               │
+│                                                                      │
+│  Memory Layer ────► Circuit Breaker ◄──── Dynamics Layer            │
+│       │                    │                    │                    │
+│       │        ┌───────────┼───────────┐        │                    │
+│       ▼        ▼           ▼           ▼        ▼                    │
+│  ┌──────────────────────────────────────────────────┐               │
+│  │           ENSEMBLE EXIT DETECTOR                  │               │
+│  │  analyzer(35%) + circuit(20%) + trap(15%) + ...  │               │
+│  └──────────────────────────────────────────────────┘               │
+│                            │                                         │
+│                            ▼                                         │
+│                  Exit Decision (confidence > 0.7)                    │
+└─────────────────────────────────────────────────────────────────────┘
+```
+
+### Sleeptime Feedback
+
+The Sleeptime layer learns from completed runs and feeds back to Ralph:
+
+1. **Pattern Distillation**: Extracts anti-patterns from failed trajectories
+2. **Trap Detection**: Identifies states that lead to stuck loops
+3. **Priority Rebalancing**: Adjusts toolchain routing based on success rates
+4. **Context Consolidation**: Compresses historical context for future runs
+
+See [RALPH_FULL_SCALE_ARCHITECTURE.md](../RALPH_FULL_SCALE_ARCHITECTURE.md) for detailed implementation.
+
 ## Related Documents
 
 ### Core Kernel
@@ -153,6 +200,7 @@ Build a local, deterministic orchestration system where **Beads** is the canonic
 - [Quality Gates](./quality-gates.md) - Verification and gates
 - [Security & Safety](./security.md) - Sandboxing, guardrails
 - [Failure Handling](./failure-handling.md) - Self-healing, escalation
+- [Observability](./observability.md) - Events, audit logs, Ralph metrics
 
 ### Fab (Asset Creation & Realism Gate)
 
