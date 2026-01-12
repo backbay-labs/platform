@@ -49,6 +49,7 @@ import type {
   CockpitKnowledgeBaseResourceNode,
   CockpitSkillNetworkResourceNode,
 } from "@/shell/cockpits/types";
+import { useIntegrations } from "@/features/integrations/context";
 
 // =============================================================================
 // Context Types
@@ -157,6 +158,19 @@ export function KernelProvider({ children }: KernelProviderProps) {
   const activeProject = useActiveProject();
   const projectRoot = activeProject?.root ?? null;
   const cockpits = useCockpits();
+  const integrations = useIntegrations();
+
+  // Anthropic API key from integrations - for kernel toolchain auth
+  const [anthropicApiKey, setAnthropicApiKey] = useState<string | null>(null);
+  useEffect(() => {
+    let mounted = true;
+    integrations.getCredential("anthropic", "apiKey").then((key) => {
+      if (mounted && key) {
+        setAnthropicApiKey(key);
+      }
+    });
+    return () => { mounted = false; };
+  }, [integrations]);
 
   const dashboardCockpit = useMemo(() => cockpits.getEffectiveCockpit("dashboard"), [cockpits]);
 
@@ -255,8 +269,13 @@ export function KernelProvider({ children }: KernelProviderProps) {
       env.CYNTRA_SKILLS_SOURCE = activeSkillNetwork.config.source;
     }
 
+    // Anthropic API key from integrations - for Claude toolchain auth
+    if (anthropicApiKey) {
+      env.ANTHROPIC_API_KEY = anthropicApiKey;
+    }
+
     return Object.keys(env).length > 0 ? env : undefined;
-  }, [activeKernelProfile, activeWorkcellPool, dashboardCockpit, activeModelProfile, activeKnowledgeBase, activeSkillNetwork]);
+  }, [activeKernelProfile, activeWorkcellPool, dashboardCockpit, activeModelProfile, activeKnowledgeBase, activeSkillNetwork, anthropicApiKey]);
 
   // Avoid stale closure issues: allow refreshKernel() to always use the latest pool root.
   const workcellsRootRef = useRef<string | null>(null);
