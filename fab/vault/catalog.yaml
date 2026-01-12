@@ -210,7 +210,7 @@ templates:
   godot_min: '4.3'
   version: 1.2.0
   upstream: null
-  sha256: 6c2bdff16491f678a0945ae2fe33878dd9e7b14133bb308b4a85a985219f55ae
+  sha256: d027ca548da10c3722d2cda1c243b6a3f4344ed6ae840e81c3d9d9e7f6e81002
   why: Fab-compatible template with FabLevelLoader, Cogito integration, NPC/item spawning,
     audio zones, navigation, performance testing, and generic NPC scene.
 - id: maaack_game_template
