@@ -16,11 +16,9 @@ Based on common practice harmony with extensions for film/game scoring.
 
 from __future__ import annotations
 
-import random
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from enum import Enum, IntEnum
-from typing import Iterator
-
 
 # =============================================================================
 # Core Pitch Classes
@@ -29,6 +27,7 @@ from typing import Iterator
 
 class PitchClass(IntEnum):
     """The 12 pitch classes (semitones from C)."""
+
     C = 0
     Cs = Db = 1
     D = 2
@@ -49,10 +48,27 @@ PITCH_NAMES_FLAT = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", 
 
 # Parse pitch names to semitones
 PITCH_NAME_TO_SEMITONE = {
-    "C": 0, "C#": 1, "Db": 1, "D": 2, "D#": 3, "Eb": 3,
-    "E": 4, "Fb": 4, "E#": 5, "F": 5, "F#": 6, "Gb": 6,
-    "G": 7, "G#": 8, "Ab": 8, "A": 9, "A#": 10, "Bb": 10,
-    "B": 11, "Cb": 11, "B#": 0,
+    "C": 0,
+    "C#": 1,
+    "Db": 1,
+    "D": 2,
+    "D#": 3,
+    "Eb": 3,
+    "E": 4,
+    "Fb": 4,
+    "E#": 5,
+    "F": 5,
+    "F#": 6,
+    "Gb": 6,
+    "G": 7,
+    "G#": 8,
+    "Ab": 8,
+    "A": 9,
+    "A#": 10,
+    "Bb": 10,
+    "B": 11,
+    "Cb": 11,
+    "B#": 0,
 }
 
 
@@ -64,7 +80,7 @@ class Note:
     octave: int = 4  # MIDI octave (middle C = C4 = 60)
 
     @classmethod
-    def from_name(cls, name: str) -> "Note":
+    def from_name(cls, name: str) -> Note:
         """Parse note from string like 'C4', 'F#5', 'Bb3'."""
         # Extract pitch and octave
         if len(name) >= 2 and name[-1].isdigit():
@@ -85,7 +101,7 @@ class Note:
         return cls(pitch_class=pitch_class, octave=octave)
 
     @classmethod
-    def from_midi(cls, midi_note: int) -> "Note":
+    def from_midi(cls, midi_note: int) -> Note:
         """Create note from MIDI note number."""
         return cls(pitch_class=midi_note % 12, octave=midi_note // 12 - 1)
 
@@ -99,7 +115,7 @@ class Note:
         """Get frequency in Hz (A4 = 440Hz)."""
         return 440.0 * (2 ** ((self.midi - 69) / 12))
 
-    def transpose(self, semitones: int) -> "Note":
+    def transpose(self, semitones: int) -> Note:
         """Transpose by semitones."""
         new_midi = self.midi + semitones
         return Note.from_midi(new_midi)
@@ -123,6 +139,7 @@ class Note:
 
 class Interval(IntEnum):
     """Musical intervals in semitones."""
+
     UNISON = P1 = 0
     MINOR_SECOND = m2 = 1
     MAJOR_SECOND = M2 = 2
@@ -148,10 +165,28 @@ class Interval(IntEnum):
 
 
 INTERVAL_NAMES = {
-    0: "P1", 1: "m2", 2: "M2", 3: "m3", 4: "M3", 5: "P4",
-    6: "TT", 7: "P5", 8: "m6", 9: "M6", 10: "m7", 11: "M7",
-    12: "P8", 13: "m9", 14: "M9", 15: "m10", 16: "M10", 17: "P11",
-    18: "#11", 19: "P12", 20: "m13", 21: "M13",
+    0: "P1",
+    1: "m2",
+    2: "M2",
+    3: "m3",
+    4: "M3",
+    5: "P4",
+    6: "TT",
+    7: "P5",
+    8: "m6",
+    9: "M6",
+    10: "m7",
+    11: "M7",
+    12: "P8",
+    13: "m9",
+    14: "M9",
+    15: "m10",
+    16: "M10",
+    17: "P11",
+    18: "#11",
+    19: "P12",
+    20: "m13",
+    21: "M13",
 }
 
 
@@ -162,6 +197,7 @@ INTERVAL_NAMES = {
 
 class ScaleType(str, Enum):
     """Common scale types."""
+
     MAJOR = "major"
     NATURAL_MINOR = "natural_minor"
     HARMONIC_MINOR = "harmonic_minor"
@@ -195,7 +231,6 @@ SCALE_INTERVALS: dict[ScaleType, tuple[int, ...]] = {
     ScaleType.NATURAL_MINOR: (0, 2, 3, 5, 7, 8, 10),
     ScaleType.HARMONIC_MINOR: (0, 2, 3, 5, 7, 8, 11),
     ScaleType.MELODIC_MINOR: (0, 2, 3, 5, 7, 9, 11),
-
     ScaleType.IONIAN: (0, 2, 4, 5, 7, 9, 11),
     ScaleType.DORIAN: (0, 2, 3, 5, 7, 9, 10),
     ScaleType.PHRYGIAN: (0, 1, 3, 5, 7, 8, 10),
@@ -203,12 +238,9 @@ SCALE_INTERVALS: dict[ScaleType, tuple[int, ...]] = {
     ScaleType.MIXOLYDIAN: (0, 2, 4, 5, 7, 9, 10),
     ScaleType.AEOLIAN: (0, 2, 3, 5, 7, 8, 10),
     ScaleType.LOCRIAN: (0, 1, 3, 5, 6, 8, 10),
-
     ScaleType.MAJOR_PENTATONIC: (0, 2, 4, 7, 9),
     ScaleType.MINOR_PENTATONIC: (0, 3, 5, 7, 10),
-
     ScaleType.BLUES: (0, 3, 5, 6, 7, 10),
-
     ScaleType.WHOLE_TONE: (0, 2, 4, 6, 8, 10),
     ScaleType.DIMINISHED: (0, 1, 3, 4, 6, 7, 9, 10),
     ScaleType.CHROMATIC: tuple(range(12)),
@@ -223,7 +255,7 @@ class Scale:
     scale_type: ScaleType
 
     @classmethod
-    def from_name(cls, name: str) -> "Scale":
+    def from_name(cls, name: str) -> Scale:
         """Parse scale from string like 'C major', 'F# minor'."""
         parts = name.split()
         root_name = parts[0]
@@ -246,8 +278,8 @@ class Scale:
         if scale_type is None:
             try:
                 scale_type = ScaleType(scale_name)
-            except ValueError:
-                raise ValueError(f"Unknown scale type: {scale_name}")
+            except ValueError as e:
+                raise ValueError(f"Unknown scale type: {scale_name}") from e
 
         return cls(root=root, scale_type=scale_type)
 
@@ -278,23 +310,23 @@ class Scale:
         interval = self.intervals[n - 1]
         return Note(pitch_class=(self.root + interval) % 12, octave=octave)
 
-    def relative_minor(self) -> "Scale":
+    def relative_minor(self) -> Scale:
         """Get relative minor (if major)."""
         if self.scale_type == ScaleType.MAJOR:
             return Scale(root=(self.root + 9) % 12, scale_type=ScaleType.NATURAL_MINOR)
         raise ValueError("Relative minor only defined for major scales")
 
-    def relative_major(self) -> "Scale":
+    def relative_major(self) -> Scale:
         """Get relative major (if minor)."""
         if self.scale_type == ScaleType.NATURAL_MINOR:
             return Scale(root=(self.root + 3) % 12, scale_type=ScaleType.MAJOR)
         raise ValueError("Relative major only defined for natural minor scales")
 
-    def parallel_minor(self) -> "Scale":
+    def parallel_minor(self) -> Scale:
         """Get parallel minor (same root)."""
         return Scale(root=self.root, scale_type=ScaleType.NATURAL_MINOR)
 
-    def parallel_major(self) -> "Scale":
+    def parallel_major(self) -> Scale:
         """Get parallel major (same root)."""
         return Scale(root=self.root, scale_type=ScaleType.MAJOR)
 
@@ -314,6 +346,7 @@ class Scale:
 
 class ChordQuality(str, Enum):
     """Chord qualities."""
+
     MAJOR = "maj"
     MINOR = "min"
     DIMINISHED = "dim"
@@ -349,7 +382,6 @@ CHORD_INTERVALS: dict[ChordQuality, tuple[int, ...]] = {
     ChordQuality.MINOR: (0, 3, 7),
     ChordQuality.DIMINISHED: (0, 3, 6),
     ChordQuality.AUGMENTED: (0, 4, 8),
-
     ChordQuality.MAJOR_SEVENTH: (0, 4, 7, 11),
     ChordQuality.MINOR_SEVENTH: (0, 3, 7, 10),
     ChordQuality.DOMINANT_SEVENTH: (0, 4, 7, 10),
@@ -357,16 +389,13 @@ CHORD_INTERVALS: dict[ChordQuality, tuple[int, ...]] = {
     ChordQuality.HALF_DIMINISHED: (0, 3, 6, 10),
     ChordQuality.MINOR_MAJOR_SEVENTH: (0, 3, 7, 11),
     ChordQuality.AUGMENTED_MAJOR_SEVENTH: (0, 4, 8, 11),
-
     ChordQuality.NINTH: (0, 4, 7, 10, 14),
     ChordQuality.MAJOR_NINTH: (0, 4, 7, 11, 14),
     ChordQuality.MINOR_NINTH: (0, 3, 7, 10, 14),
     ChordQuality.ELEVENTH: (0, 4, 7, 10, 14, 17),
     ChordQuality.THIRTEENTH: (0, 4, 7, 10, 14, 17, 21),
-
     ChordQuality.SUS2: (0, 2, 7),
     ChordQuality.SUS4: (0, 5, 7),
-
     ChordQuality.POWER: (0, 7),
 }
 
@@ -381,7 +410,7 @@ class Chord:
     additions: tuple[int, ...] = ()  # Added notes
 
     @classmethod
-    def from_name(cls, name: str) -> "Chord":
+    def from_name(cls, name: str) -> Chord:
         """Parse chord from string like 'Cmaj7', 'F#m', 'Bb7'."""
         # Handle slash chords
         bass = None
@@ -450,6 +479,11 @@ class Chord:
             notes.insert(0, bass_note)
         return notes
 
+    # Alias for compatibility
+    def get_notes(self, octave: int = 4) -> list[Note]:
+        """Alias for notes() method."""
+        return self.notes(octave)
+
     def pitch_classes(self) -> list[int]:
         """Get pitch classes in chord."""
         pcs = [(self.root + i) % 12 for i in self.intervals]
@@ -461,9 +495,12 @@ class Chord:
     def is_major(self) -> bool:
         """Check if chord is major quality."""
         return self.quality in (
-            ChordQuality.MAJOR, ChordQuality.MAJOR_SEVENTH,
-            ChordQuality.DOMINANT_SEVENTH, ChordQuality.NINTH,
-            ChordQuality.MAJOR_NINTH, ChordQuality.ELEVENTH,
+            ChordQuality.MAJOR,
+            ChordQuality.MAJOR_SEVENTH,
+            ChordQuality.DOMINANT_SEVENTH,
+            ChordQuality.NINTH,
+            ChordQuality.MAJOR_NINTH,
+            ChordQuality.ELEVENTH,
             ChordQuality.THIRTEENTH,
         )
 
@@ -471,15 +508,18 @@ class Chord:
     def is_minor(self) -> bool:
         """Check if chord is minor quality."""
         return self.quality in (
-            ChordQuality.MINOR, ChordQuality.MINOR_SEVENTH,
-            ChordQuality.MINOR_NINTH, ChordQuality.MINOR_MAJOR_SEVENTH,
+            ChordQuality.MINOR,
+            ChordQuality.MINOR_SEVENTH,
+            ChordQuality.MINOR_NINTH,
+            ChordQuality.MINOR_MAJOR_SEVENTH,
         )
 
     @property
     def is_diminished(self) -> bool:
         """Check if chord is diminished."""
         return self.quality in (
-            ChordQuality.DIMINISHED, ChordQuality.DIMINISHED_SEVENTH,
+            ChordQuality.DIMINISHED,
+            ChordQuality.DIMINISHED_SEVENTH,
             ChordQuality.HALF_DIMINISHED,
         )
 
@@ -505,6 +545,7 @@ class Chord:
 
 class HarmonicFunction(str, Enum):
     """Harmonic function in tonal music."""
+
     TONIC = "T"
     SUBDOMINANT = "S"
     DOMINANT = "D"
@@ -524,7 +565,7 @@ class RomanNumeral:
     secondary: int | None = None  # For secondary dominants (V/V)
 
     @classmethod
-    def from_str(cls, s: str) -> "RomanNumeral":
+    def from_str(cls, s: str) -> RomanNumeral:
         """Parse from string like 'I', 'ii', 'V7', 'viio'."""
         # Determine if major or minor from case
         is_upper = s[0].isupper()
@@ -596,7 +637,7 @@ class ChordProgression:
         numerals: list[str],
         key: Scale,
         durations: list[float] | None = None,
-    ) -> "ChordProgression":
+    ) -> ChordProgression:
         """Create from roman numerals in a key."""
         roman = [RomanNumeral.from_str(n) for n in numerals]
         chords = [r.to_chord(key) for r in roman]
@@ -609,7 +650,7 @@ class ChordProgression:
         cls,
         names: list[str],
         durations: list[float] | None = None,
-    ) -> "ChordProgression":
+    ) -> ChordProgression:
         """Create from chord names."""
         chords = [Chord.from_name(n) for n in names]
         if durations is None:
@@ -620,7 +661,7 @@ class ChordProgression:
         """Total duration in beats."""
         return sum(self.durations)
 
-    def transpose(self, semitones: int) -> "ChordProgression":
+    def transpose(self, semitones: int) -> ChordProgression:
         """Transpose entire progression."""
         new_chords = [
             Chord(root=(c.root + semitones) % 12, quality=c.quality, bass=c.bass)
@@ -632,7 +673,7 @@ class ChordProgression:
         return ChordProgression(chords=new_chords, durations=self.durations.copy(), key=new_key)
 
     def __iter__(self) -> Iterator[tuple[Chord, float]]:
-        return zip(self.chords, self.durations)
+        return iter(zip(self.chords, self.durations, strict=False))
 
     def __len__(self) -> int:
         return len(self.chords)
@@ -646,6 +687,7 @@ class ChordProgression:
 @dataclass
 class TensionPoint:
     """A point on a tension curve."""
+
     time: float  # 0.0 to 1.0 (normalized position)
     tension: float  # 0.0 (calm) to 1.0 (maximum tension)
     label: str = ""  # Optional description
@@ -657,8 +699,21 @@ class TensionCurve:
 
     points: list[TensionPoint] = field(default_factory=list)
 
+    # Alternative constructor parameters (for simple linear curves)
+    start_tension: float | None = field(default=None, repr=False)
+    end_tension: float | None = field(default=None, repr=False)
+    duration_bars: int | None = field(default=None, repr=False)
+
+    def __post_init__(self):
+        """Initialize from start/end tension if points not provided."""
+        if not self.points and self.start_tension is not None and self.end_tension is not None:
+            self.points = [
+                TensionPoint(0.0, self.start_tension),
+                TensionPoint(1.0, self.end_tension),
+            ]
+
     @classmethod
-    def from_arc(cls, arc_type: str) -> "TensionCurve":
+    def from_arc(cls, arc_type: str) -> TensionCurve:
         """Create from common arc types."""
         arcs = {
             "rising": [
@@ -729,6 +784,24 @@ class TensionCurve:
                 return p1.tension + ratio * (p2.tension - p1.tension)
 
         return self.points[-1].tension
+
+    # Alias for compatibility
+    get_tension_at = tension_at
+
+    @classmethod
+    def from_endpoints(
+        cls,
+        start_tension: float,
+        end_tension: float,
+        duration_bars: int = 8,
+    ) -> TensionCurve:
+        """Create a simple linear tension curve from start to end values."""
+        return cls(
+            points=[
+                TensionPoint(0.0, start_tension),
+                TensionPoint(1.0, end_tension),
+            ]
+        )
 
 
 # =============================================================================
@@ -805,7 +878,11 @@ class ProgressionGenerator:
         elif tension < 0.7:
             # Building - dominant area
             degrees = [5, 7, 2]
-            qualities = [ChordQuality.DOMINANT_SEVENTH, ChordQuality.HALF_DIMINISHED, ChordQuality.MINOR_SEVENTH]
+            qualities = [
+                ChordQuality.DOMINANT_SEVENTH,
+                ChordQuality.HALF_DIMINISHED,
+                ChordQuality.MINOR_SEVENTH,
+            ]
         else:
             # High tension - dominant, altered chords
             degrees = [5, 7, 5]
@@ -869,6 +946,7 @@ class ProgressionGenerator:
 
 class ThemeTransform(str, Enum):
     """Transformations that can be applied to themes."""
+
     ORIGINAL = "original"
     INVERSION = "inversion"  # Flip intervals
     RETROGRADE = "retrograde"  # Reverse order
@@ -888,7 +966,7 @@ class MelodicFragment:
     durations: list[float]  # In beats
     name: str = ""
 
-    def transpose(self, semitones: int) -> "MelodicFragment":
+    def transpose(self, semitones: int) -> MelodicFragment:
         """Transpose the fragment."""
         return MelodicFragment(
             notes=[n.transpose(semitones) for n in self.notes],
@@ -896,7 +974,7 @@ class MelodicFragment:
             name=f"{self.name}_T{semitones}",
         )
 
-    def invert(self, axis: Note | None = None) -> "MelodicFragment":
+    def invert(self, axis: Note | None = None) -> MelodicFragment:
         """Invert intervals around an axis."""
         if not self.notes:
             return MelodicFragment([], [], f"{self.name}_inv")
@@ -916,7 +994,7 @@ class MelodicFragment:
             name=f"{self.name}_inv",
         )
 
-    def retrograde(self) -> "MelodicFragment":
+    def retrograde(self) -> MelodicFragment:
         """Reverse the fragment."""
         return MelodicFragment(
             notes=list(reversed(self.notes)),
@@ -924,7 +1002,7 @@ class MelodicFragment:
             name=f"{self.name}_ret",
         )
 
-    def augment(self, factor: float = 2.0) -> "MelodicFragment":
+    def augment(self, factor: float = 2.0) -> MelodicFragment:
         """Augment (slow down) the fragment."""
         return MelodicFragment(
             notes=self.notes.copy(),
@@ -932,7 +1010,7 @@ class MelodicFragment:
             name=f"{self.name}_aug",
         )
 
-    def diminish(self, factor: float = 2.0) -> "MelodicFragment":
+    def diminish(self, factor: float = 2.0) -> MelodicFragment:
         """Diminish (speed up) the fragment."""
         return MelodicFragment(
             notes=self.notes.copy(),
@@ -940,7 +1018,7 @@ class MelodicFragment:
             name=f"{self.name}_dim",
         )
 
-    def to_minor(self) -> "MelodicFragment":
+    def to_minor(self) -> MelodicFragment:
         """Convert to minor mode (lower 3rd, 6th, 7th)."""
         # Simple heuristic: lower major 3rds to minor
         # This is a simplified version
@@ -950,7 +1028,7 @@ class MelodicFragment:
             name=f"{self.name}_min",
         )
 
-    def fragment(self, start: int = 0, end: int | None = None) -> "MelodicFragment":
+    def fragment(self, start: int = 0, end: int | None = None) -> MelodicFragment:
         """Extract a portion of the theme."""
         end = end or len(self.notes)
         return MelodicFragment(
@@ -967,7 +1045,7 @@ class MelodicFragment:
         """Convert to (midi_note, start_time, duration) tuples."""
         result = []
         time = 0.0
-        for note, dur in zip(self.notes, self.durations):
+        for note, dur in zip(self.notes, self.durations, strict=False):
             result.append((note.midi, time, dur))
             time += dur
         return result
@@ -1072,11 +1150,7 @@ class LeitmotifManager:
         method: str = "sequence",
     ) -> MelodicFragment | None:
         """Combine multiple themes."""
-        themes = [
-            self.leitmotifs[tid].theme
-            for tid in theme_ids
-            if tid in self.leitmotifs
-        ]
+        themes = [self.leitmotifs[tid].theme for tid in theme_ids if tid in self.leitmotifs]
 
         if not themes:
             return None
@@ -1095,6 +1169,237 @@ class LeitmotifManager:
             )
 
         return themes[0]
+
+
+class LeitmotifGenerator:
+    """Generate leitmotifs for characters, locations, and concepts."""
+
+    # Melodic contours by emotion
+    CONTOURS = {
+        "heroic": [0, 4, 7, 12, 7, 4],  # Rising arpeggio
+        "tragic": [12, 11, 9, 7, 5, 4],  # Falling steps
+        "mysterious": [0, 1, 5, 6, 1, 0],  # Chromatic, ambiguous
+        "romantic": [0, 4, 7, 5, 4, 2, 0],  # Lyrical arch
+        "menacing": [0, 1, 0, -1, 0, 3],  # Minor 2nds, tritone
+        "triumphant": [0, 7, 12, 14, 12, 7],  # Bold leaps
+        "melancholy": [7, 5, 4, 2, 0, -1],  # Descending with sighs
+        "playful": [0, 2, 4, 2, 0, 4, 7],  # Bouncy intervals
+        "tense": [0, 1, 0, 6, 5, 6],  # Semitones and tritones
+        "peaceful": [0, 2, 4, 5, 4, 2, 0],  # Stepwise, gentle
+    }
+
+    # Rhythm patterns by style
+    RHYTHMS = {
+        "heroic": [1.0, 0.5, 0.5, 2.0, 0.5, 0.5],
+        "tragic": [2.0, 1.0, 1.0, 1.0, 1.0, 2.0],
+        "mysterious": [1.5, 0.5, 1.0, 1.0, 0.5, 1.5],
+        "romantic": [1.0, 1.0, 2.0, 1.0, 0.5, 0.5, 2.0],
+        "menacing": [0.5, 0.5, 0.5, 0.5, 1.0, 1.0],
+        "triumphant": [1.0, 1.0, 2.0, 1.0, 1.0, 2.0],
+        "melancholy": [2.0, 1.0, 1.0, 1.0, 2.0, 1.0],
+        "playful": [0.5, 0.5, 0.5, 0.5, 1.0, 0.5, 0.5],
+        "tense": [0.5, 0.5, 1.0, 0.5, 0.5, 1.0],
+        "peaceful": [1.0, 1.0, 2.0, 1.0, 1.0, 1.0, 2.0],
+    }
+
+    def __init__(self, key: Scale):
+        self.key = key
+
+    def generate_for_character(
+        self,
+        character_id: str,
+        character_name: str,
+        emotion: str = "heroic",
+        num_notes: int = 8,
+    ) -> Leitmotif:
+        """Generate a leitmotif for a character based on emotion."""
+        # Get contour and rhythm for this emotion
+        contour = self.CONTOURS.get(emotion, self.CONTOURS["heroic"])
+        rhythm = self.RHYTHMS.get(emotion, self.RHYTHMS["heroic"])
+
+        # Extend or truncate to desired length
+        while len(contour) < num_notes:
+            contour = contour + contour
+        contour = contour[:num_notes]
+
+        while len(rhythm) < num_notes:
+            rhythm = rhythm + rhythm
+        rhythm = rhythm[:num_notes]
+
+        # Generate notes based on key and contour
+        root_note = self.key.degree(1)
+        notes = []
+        for interval in contour:
+            midi = root_note.midi + interval
+            notes.append(Note.from_midi(midi))
+
+        # Create the melodic fragment
+        theme = MelodicFragment(
+            notes=notes,
+            durations=rhythm,
+            name=f"{character_name}_theme",
+        )
+
+        # Create leitmotif
+        return Leitmotif(
+            id=f"leit_{character_id}",
+            name=f"{character_name}'s Theme",
+            description=f"A {emotion} theme for {character_name}",
+            theme=theme,
+            character_id=character_id,
+            base_mood=emotion,
+            base_tension=0.5 if emotion in ["peaceful", "romantic"] else 0.7,
+        )
+
+    def generate_for_location(
+        self,
+        location_id: str,
+        location_name: str,
+        atmosphere: str = "mysterious",
+        num_notes: int = 6,
+    ) -> Leitmotif:
+        """Generate a leitmotif for a location."""
+        return self.generate_for_character(
+            character_id=location_id,
+            character_name=location_name,
+            emotion=atmosphere,
+            num_notes=num_notes,
+        )
+
+    def generate_for_concept(
+        self,
+        concept_id: str,
+        concept_name: str,
+        mood: str = "tense",
+        num_notes: int = 4,
+    ) -> Leitmotif:
+        """Generate a short motif for an abstract concept."""
+        leitmotif = self.generate_for_character(
+            character_id=concept_id,
+            character_name=concept_name,
+            emotion=mood,
+            num_notes=num_notes,
+        )
+        leitmotif.concept = concept_name
+        leitmotif.character_id = None
+        return leitmotif
+
+
+class VoiceLeading:
+    """Analyze and optimize voice leading in chord progressions."""
+
+    # Voice leading rules (lower = better)
+    MAX_VOICE_JUMP = 7  # Semitones; larger jumps are less smooth
+
+    def __init__(self):
+        pass
+
+    def analyze_quality(self, chord_symbols: list[str]) -> float:
+        """
+        Analyze voice leading quality of a chord progression.
+
+        Returns a score from 0.0 (poor) to 1.0 (excellent).
+        """
+        if not chord_symbols or len(chord_symbols) < 2:
+            return 1.0  # Single chord or empty = perfect by default
+
+        total_score = 0.0
+        comparisons = 0
+
+        for i in range(len(chord_symbols) - 1):
+            current = chord_symbols[i]
+            next_chord = chord_symbols[i + 1]
+
+            # Analyze the transition
+            score = self._analyze_transition(current, next_chord)
+            total_score += score
+            comparisons += 1
+
+        return total_score / comparisons if comparisons > 0 else 1.0
+
+    def _analyze_transition(self, from_chord: str, to_chord: str) -> float:
+        """Analyze a single chord transition."""
+        # Simple heuristic based on root movement
+        # In a full implementation, this would analyze actual voice parts
+
+        # Parse root notes (simplified - just look at first char)
+        from_root = self._parse_root(from_chord)
+        to_root = self._parse_root(to_chord)
+
+        if from_root is None or to_root is None:
+            return 0.5  # Unknown chords get neutral score
+
+        # Calculate interval (simplified as pitch class distance)
+        interval = abs(to_root - from_root)
+        if interval > 6:
+            interval = 12 - interval  # Use smaller interval
+
+        # Score based on common voice leading preferences
+        # Perfect 4ths/5ths (5,7 semitones) = common, good
+        # Steps (1,2 semitones) = smooth, excellent
+        # Thirds (3,4 semitones) = common, good
+        # Tritone (6 semitones) = tension, acceptable
+        if interval in [1, 2]:
+            return 0.95  # Stepwise = excellent
+        elif interval in [3, 4]:
+            return 0.85  # Thirds = good
+        elif interval in [5, 7]:
+            return 0.80  # 4ths/5ths = common
+        elif interval == 0:
+            return 0.70  # Same chord = neutral
+        else:
+            return 0.60  # Other intervals = acceptable
+
+    def _parse_root(self, chord_symbol: str) -> int | None:
+        """Parse root pitch class from chord symbol."""
+        if not chord_symbol or chord_symbol == "?":
+            return None
+
+        # Handle accidentals
+        if len(chord_symbol) >= 2 and chord_symbol[1] in "#b":
+            root_name = chord_symbol[:2]
+        else:
+            root_name = chord_symbol[0]
+
+        return PITCH_NAME_TO_SEMITONE.get(root_name)
+
+    def suggest_voicing(
+        self,
+        chord: Chord,
+        previous_voicing: list[int] | None = None,
+    ) -> list[int]:
+        """Suggest MIDI notes for a chord voicing."""
+        # Get chord tones
+        intervals = CHORD_INTERVALS.get(chord.quality, [0, 4, 7])
+        base_midi = 48 + chord.root  # Start around C3
+
+        if previous_voicing is None:
+            # Default close voicing
+            return [base_midi + i for i in intervals]
+
+        # Try to minimize movement from previous voicing
+        voicing = []
+        for i, interval in enumerate(intervals):
+            target = base_midi + interval
+
+            if i < len(previous_voicing):
+                prev = previous_voicing[i]
+                # Find octave that minimizes distance
+                best = target
+                best_dist = abs(target - prev)
+
+                for octave_shift in [-12, 0, 12]:
+                    candidate = target + octave_shift
+                    dist = abs(candidate - prev)
+                    if dist < best_dist:
+                        best = candidate
+                        best_dist = dist
+
+                voicing.append(best)
+            else:
+                voicing.append(target)
+
+        return voicing
 
 
 # =============================================================================
@@ -1121,9 +1426,7 @@ def analyze_key(notes: list[Note]) -> Scale | None:
             scale = Scale(root=root, scale_type=scale_type)
             scale_pcs = set(scale.pitch_classes())
 
-            score = sum(
-                pitch_counts[pc] for pc in scale_pcs
-            )
+            score = sum(pitch_counts[pc] for pc in scale_pcs)
 
             if score > best_score:
                 best_score = score

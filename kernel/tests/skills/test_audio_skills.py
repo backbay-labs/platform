@@ -647,7 +647,7 @@ class TestMusicTheoryComposer:
         if "Music theory module not available" in result.get("error", ""):
             pytest.skip("music_theory module not available")
         assert result.get("success")
-        assert "tension_values" in result or "bars" in result
+        assert "tension_values" in result or "tension_curve" in result or "bars" in result
 
     def test_execute_invalid_action(self, skill_module):
         """Test that invalid action returns error."""

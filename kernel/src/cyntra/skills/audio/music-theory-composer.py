@@ -94,10 +94,10 @@ CHORD_QUALITIES = {
     "minor": ChordQuality.MINOR if MUSIC_THEORY_AVAILABLE else "minor",
     "dim": ChordQuality.DIMINISHED if MUSIC_THEORY_AVAILABLE else "dim",
     "aug": ChordQuality.AUGMENTED if MUSIC_THEORY_AVAILABLE else "aug",
-    "maj7": ChordQuality.MAJOR_7 if MUSIC_THEORY_AVAILABLE else "maj7",
-    "min7": ChordQuality.MINOR_7 if MUSIC_THEORY_AVAILABLE else "min7",
-    "dom7": ChordQuality.DOMINANT_7 if MUSIC_THEORY_AVAILABLE else "dom7",
-    "dim7": ChordQuality.DIMINISHED_7 if MUSIC_THEORY_AVAILABLE else "dim7",
+    "maj7": ChordQuality.MAJOR_SEVENTH if MUSIC_THEORY_AVAILABLE else "maj7",
+    "min7": ChordQuality.MINOR_SEVENTH if MUSIC_THEORY_AVAILABLE else "min7",
+    "dom7": ChordQuality.DOMINANT_SEVENTH if MUSIC_THEORY_AVAILABLE else "dom7",
+    "dim7": ChordQuality.DIMINISHED_SEVENTH if MUSIC_THEORY_AVAILABLE else "dim7",
     "sus2": ChordQuality.SUS2 if MUSIC_THEORY_AVAILABLE else "sus2",
     "sus4": ChordQuality.SUS4 if MUSIC_THEORY_AVAILABLE else "sus4",
 }
@@ -158,7 +158,7 @@ def _create_chord(
 
         chord = Chord(root=root, quality=quality)
         notes = chord.get_notes()
-        note_names = [Note(n).name for n in notes]
+        note_names = [n.name() for n in notes]
 
         return {
             "success": True,
@@ -167,7 +167,7 @@ def _create_chord(
             "quality": chord_type,
             "notes_midi": notes,
             "notes_names": note_names,
-            "intervals": chord.get_intervals(),
+            "intervals": list(chord.intervals),
         }
 
     except Exception as e:
@@ -215,11 +215,11 @@ def _create_progression(
         # Build chord symbols
         chord_symbols = []
         for chord, _duration in progression:
-            note_name = Note(chord.root).name
+            note_name = Note(chord.root).name()
             quality_str = (
                 chord.quality.value if hasattr(chord.quality, "value") else str(chord.quality)
             )
-            symbol = f"{note_name}{quality_str}" if quality_str != "major" else note_name
+            symbol = f"{note_name}{quality_str}" if quality_str != "maj" else note_name
             chord_symbols.append(symbol)
 
         # Calculate durations in seconds
@@ -289,7 +289,7 @@ def _create_leitmotif(
 
         # Extract melody data
         melody_notes = [n.midi for n in leitmotif.theme.notes]
-        melody_names = [n.name for n in leitmotif.theme.notes]
+        melody_names = [n.name() for n in leitmotif.theme.notes]
 
         return {
             "success": True,
@@ -357,11 +357,11 @@ def _create_tension_curve(
             t = curve.get_tension_at(i / duration_bars)
             tension_values.append(round(t, 3))
 
-            note_name = Note(chord.root).name
+            note_name = Note(chord.root).name()
             quality_str = (
                 chord.quality.value if hasattr(chord.quality, "value") else str(chord.quality)
             )
-            symbol = f"{note_name}{quality_str}" if quality_str != "major" else note_name
+            symbol = f"{note_name}{quality_str}" if quality_str != "maj" else note_name
             chord_symbols.append(symbol)
 
         return {
@@ -419,7 +419,7 @@ def _harmonize_melody(
                         best_chord = chord
 
             if best_chord:
-                note_name = Note(best_chord.root).name
+                note_name = Note(best_chord.root).name()
                 quality_str = (
                     best_chord.quality.value
                     if hasattr(best_chord.quality, "value")
@@ -479,7 +479,7 @@ def _analyze_harmony(
         diatonic_roots = [n % 12 for n in key.get_scale_notes()]
         for chord in progression.chords:
             if chord.root not in diatonic_roots:
-                analysis["borrowed_chords"].append(Note(chord.root).name)
+                analysis["borrowed_chords"].append(Note(chord.root).name())
 
             # Determine function (simplified)
             degree = (chord.root - root) % 12
