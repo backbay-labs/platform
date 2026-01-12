@@ -1,0 +1,172 @@
+name: loudness-master
+version: 1.0.0
+description: |
+  Audio mastering and loudness normalization.
+  Analyzes and adjusts audio to target loudness standards (EBU R128, ITU-R BS.1770).
+  Features dynamics processing, limiting, and true peak control.
+category: audio
+priority: medium
+phase: 5
+
+inputs:
+  - name: action
+    type: string
+    description: "Action to perform"
+    required: true
+    enum: [analyze, master, loudness_normalize, batch_normalize]
+  - name: input_path
+    type: string
+    description: Path to input audio file
+    required: false
+  - name: output_path
+    type: string
+    description: Path to write output audio file
+    required: false
+  - name: target_lufs
+    type: number
+    description: Target integrated loudness in LUFS
+    required: false
+    default: -14.0
+  - name: target_true_peak
+    type: number
+    description: Target true peak in dBTP
+    required: false
+    default: -1.0
+  - name: loudness_range_target
+    type: number
+    description: Target loudness range in LU
+    required: false
+  - name: standard
+    type: string
+    description: Loudness standard to follow
+    required: false
+    default: "ebu_r128"
+    enum: [ebu_r128, itu_bs1770, atsc_a85, youtube, spotify, apple_music, game_audio]
+  - name: enable_limiter
+    type: boolean
+    description: Enable brickwall limiter
+    required: false
+    default: true
+  - name: limiter_release
+    type: number
+    description: Limiter release time in ms
+    required: false
+    default: 100.0
+  - name: enable_compression
+    type: boolean
+    description: Enable dynamics compression
+    required: false
+    default: false
+  - name: compression_ratio
+    type: number
+    description: Compression ratio (e.g., 4 for 4:1)
+    required: false
+    default: 4.0
+  - name: compression_threshold
+    type: number
+    description: Compression threshold in dB
+    required: false
+    default: -20.0
+  - name: enable_eq
+    type: boolean
+    description: Enable corrective EQ
+    required: false
+    default: false
+  - name: low_cut_hz
+    type: number
+    description: High-pass filter frequency
+    required: false
+    default: 30.0
+  - name: high_cut_hz
+    type: number
+    description: Low-pass filter frequency
+    required: false
+    default: 18000.0
+  - name: batch_inputs
+    type: array
+    description: Array of input paths for batch processing
+    required: false
+  - name: batch_output_dir
+    type: string
+    description: Output directory for batch processing
+    required: false
+  - name: preserve_dynamics
+    type: boolean
+    description: Prioritize preserving dynamics over loudness target
+    required: false
+    default: false
+
+outputs:
+  - name: success
+    type: boolean
+    description: Whether the operation succeeded
+  - name: output_path
+    type: string
+    description: Path to processed audio file
+  - name: input_loudness
+    type: object
+    description: "Input loudness measurements {integrated, range, true_peak}"
+  - name: output_loudness
+    type: object
+    description: "Output loudness measurements {integrated, range, true_peak}"
+  - name: gain_applied
+    type: number
+    description: Gain adjustment applied in dB
+  - name: clipping_prevented
+    type: boolean
+    description: Whether limiting prevented clipping
+  - name: batch_results
+    type: array
+    description: Results for each file in batch
+  - name: error
+    type: string
+    description: Error message if operation failed
+
+examples:
+  - description: Analyze audio loudness
+    inputs:
+      action: analyze
+      input_path: "/audio/track.wav"
+    outputs:
+      success: true
+      input_loudness:
+        integrated: -18.5
+        range: 12.3
+        true_peak: -0.5
+        short_term_max: -12.1
+        momentary_max: -8.2
+
+  - description: Master to streaming standard
+    inputs:
+      action: master
+      input_path: "/audio/raw_mix.wav"
+      output_path: "/audio/mastered.wav"
+      standard: spotify
+      target_lufs: -14.0
+      enable_limiter: true
+      enable_compression: true
+    outputs:
+      success: true
+      output_path: "/audio/mastered.wav"
+      output_loudness:
+        integrated: -14.0
+        true_peak: -1.0
+      gain_applied: 4.5
+      clipping_prevented: true
+
+  - description: Normalize for game audio
+    inputs:
+      action: loudness_normalize
+      input_path: "/audio/sfx.wav"
+      output_path: "/audio/sfx_normalized.wav"
+      standard: game_audio
+      target_lufs: -18.0
+      preserve_dynamics: true
+    outputs:
+      success: true
+      output_path: "/audio/sfx_normalized.wav"
+      gain_applied: 2.1
+
+implementation:
+  type: python
+  path: ../kernel/src/cyntra/skills/audio/loudness-master.py

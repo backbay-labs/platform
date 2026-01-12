@@ -1,0 +1,142 @@
+name: music-generator
+version: 1.0.0
+description: |
+  AI-powered music generation with multiple providers.
+  Supports MusicGen, Replicate, and procedural fallback.
+  Generates full tracks, stems, variations, and loop-compatible audio.
+category: audio
+priority: high
+phase: 5
+
+inputs:
+  - name: action
+    type: string
+    description: "Action to perform"
+    required: true
+    enum: [generate, generate_stems, extend, create_variation, list_styles]
+  - name: prompt
+    type: string
+    description: Text description of desired music
+    required: false
+  - name: provider
+    type: string
+    description: "Provider to use: auto, musicgen, replicate, procedural"
+    required: false
+    default: "auto"
+    enum: [auto, musicgen, replicate, procedural]
+  - name: output_path
+    type: string
+    description: Path to write output audio file
+    required: false
+  - name: duration_seconds
+    type: integer
+    description: Duration of generated audio in seconds
+    required: false
+    default: 30
+  - name: style
+    type: string
+    description: Music style preset
+    required: false
+    default: "ambient"
+    enum: [ambient, electronic, orchestral, rock, jazz, cinematic, lo-fi, synthwave, acoustic, world]
+  - name: mood
+    type: string
+    description: Emotional mood
+    required: false
+    default: "neutral"
+    enum: [neutral, happy, sad, tense, relaxed, epic, mysterious, playful, dark, hopeful]
+  - name: tempo_bpm
+    type: integer
+    description: Target tempo in beats per minute
+    required: false
+  - name: key
+    type: string
+    description: Musical key (e.g., C, Am, F#m)
+    required: false
+  - name: loop_compatible
+    type: boolean
+    description: Generate loop-compatible audio with seamless endings
+    required: false
+    default: false
+  - name: model_size
+    type: string
+    description: Model size for generation quality vs speed
+    required: false
+    default: "medium"
+    enum: [small, medium, large]
+  - name: seed
+    type: integer
+    description: Random seed for reproducibility
+    required: false
+  - name: stems
+    type: array
+    description: "Stem types for generate_stems action"
+    required: false
+  - name: original_path
+    type: string
+    description: Path to original audio for extend/variation actions
+    required: false
+  - name: extension_seconds
+    type: integer
+    description: Duration to extend audio by
+    required: false
+  - name: variation_strength
+    type: number
+    description: How different the variation should be (0-1)
+    required: false
+
+outputs:
+  - name: success
+    type: boolean
+    description: Whether the operation succeeded
+  - name: output_path
+    type: string
+    description: Path to generated audio file
+  - name: duration
+    type: number
+    description: Actual duration of generated audio
+  - name: provider
+    type: string
+    description: Provider that was used
+  - name: stems
+    type: object
+    description: Map of stem type to file path (for generate_stems)
+  - name: styles
+    type: array
+    description: Available style presets (for list_styles)
+  - name: error
+    type: string
+    description: Error message if operation failed
+
+examples:
+  - description: Generate ambient background music
+    inputs:
+      action: generate
+      prompt: "Calm ambient music with soft synth pads"
+      style: ambient
+      mood: relaxed
+      duration_seconds: 60
+      loop_compatible: true
+    outputs:
+      success: true
+      output_path: "/tmp/ambient_001.wav"
+      duration: 60.0
+      provider: musicgen
+
+  - description: Generate stems for layered mixing
+    inputs:
+      action: generate_stems
+      prompt: "Epic orchestral battle music"
+      stems: [drums, bass, melody, strings]
+      duration_seconds: 30
+    outputs:
+      success: true
+      stems:
+        drums: "/tmp/stems/drums.wav"
+        bass: "/tmp/stems/bass.wav"
+        melody: "/tmp/stems/melody.wav"
+        strings: "/tmp/stems/strings.wav"
+
+implementation:
+  type: python
+  path: ../kernel/src/cyntra/skills/audio/music-generator.py

@@ -1,0 +1,147 @@
+name: procedural-sfx-generator
+version: 1.0.0
+description: |
+  Procedural sound effect generation using synthesis techniques.
+  Generates footsteps, impacts, whooshes, ambience, UI sounds, explosions,
+  magic spells, and creature vocalizations without AI dependencies.
+category: audio
+priority: high
+phase: 5
+
+inputs:
+  - name: action
+    type: string
+    description: "Action to perform"
+    required: true
+    enum: [generate, preview, batch_generate, create_variation]
+  - name: sfx_type
+    type: string
+    description: Type of sound effect to generate
+    required: false
+    enum: [footstep, impact, whoosh, ambience, ui_click, explosion, magic_spell, creature_vocalization]
+  - name: output_path
+    type: string
+    description: Path to write output audio file
+    required: false
+  - name: duration_seconds
+    type: number
+    description: Duration of sound effect
+    required: false
+    default: 1.0
+  - name: intensity
+    type: number
+    description: Intensity/power of the effect (0-1)
+    required: false
+    default: 0.5
+  - name: material
+    type: string
+    description: "Material type for footsteps/impacts"
+    required: false
+    default: "wood"
+    enum: [wood, metal, stone, grass, water, snow, sand, gravel, carpet, concrete]
+  - name: pitch_variation
+    type: number
+    description: Random pitch variation amount (0-1)
+    required: false
+    default: 0.1
+  - name: reverb_amount
+    type: number
+    description: Reverb wet/dry mix (0-1)
+    required: false
+    default: 0.2
+  - name: seed
+    type: integer
+    description: Random seed for reproducibility
+    required: false
+  - name: batch_config
+    type: array
+    description: "Array of configs for batch_generate"
+    required: false
+  - name: original_path
+    type: string
+    description: Original audio path for create_variation
+    required: false
+  - name: variation_amount
+    type: number
+    description: How different the variation should be (0-1)
+    required: false
+    default: 0.3
+  - name: magic_element
+    type: string
+    description: Element type for magic spells
+    required: false
+    enum: [fire, ice, lightning, wind, earth, arcane, holy, dark]
+  - name: creature_type
+    type: string
+    description: Creature type for vocalizations
+    required: false
+    enum: [growl, roar, screech, hiss, howl, chirp, grunt, whisper]
+
+outputs:
+  - name: success
+    type: boolean
+    description: Whether the operation succeeded
+  - name: output_path
+    type: string
+    description: Path to generated audio file
+  - name: duration
+    type: number
+    description: Actual duration of generated audio
+  - name: preview_data
+    type: string
+    description: Base64 encoded preview audio (for preview action)
+  - name: batch_outputs
+    type: array
+    description: Paths to generated files (for batch_generate)
+  - name: parameters
+    type: object
+    description: Synthesis parameters used
+  - name: error
+    type: string
+    description: Error message if operation failed
+
+examples:
+  - description: Generate footstep on stone
+    inputs:
+      action: generate
+      sfx_type: footstep
+      material: stone
+      intensity: 0.6
+      reverb_amount: 0.4
+    outputs:
+      success: true
+      output_path: "/tmp/footstep_stone_001.wav"
+      duration: 0.3
+
+  - description: Generate explosion with high intensity
+    inputs:
+      action: generate
+      sfx_type: explosion
+      intensity: 0.9
+      duration_seconds: 2.0
+      reverb_amount: 0.6
+    outputs:
+      success: true
+      output_path: "/tmp/explosion_001.wav"
+      duration: 2.0
+
+  - description: Batch generate UI sounds
+    inputs:
+      action: batch_generate
+      batch_config:
+        - sfx_type: ui_click
+          intensity: 0.3
+        - sfx_type: ui_click
+          intensity: 0.5
+        - sfx_type: ui_click
+          intensity: 0.7
+    outputs:
+      success: true
+      batch_outputs:
+        - "/tmp/ui_click_001.wav"
+        - "/tmp/ui_click_002.wav"
+        - "/tmp/ui_click_003.wav"
+
+implementation:
+  type: python
+  path: ../kernel/src/cyntra/skills/audio/procedural-sfx-generator.py
