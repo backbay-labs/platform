@@ -1,5 +1,7 @@
 """
 Data models for Beads integration.
+
+Includes optimistic locking via version field for concurrent modification detection.
 """
 
 from __future__ import annotations
@@ -12,6 +14,29 @@ from typing import Any
 def _utc_now() -> datetime:
     """Get current UTC time as timezone-aware datetime."""
     return datetime.now(UTC)
+
+
+class VersionConflictError(Exception):
+    """
+    Raised when an optimistic locking version conflict is detected.
+
+    This indicates that the issue was modified by another process between
+    the time it was read and the time of the attempted update.
+    """
+
+    def __init__(
+        self,
+        issue_id: str,
+        expected_version: int,
+        actual_version: int,
+    ) -> None:
+        self.issue_id = issue_id
+        self.expected_version = expected_version
+        self.actual_version = actual_version
+        super().__init__(
+            f"Version conflict for issue {issue_id}: "
+            f"expected version {expected_version}, found {actual_version}"
+        )
 
 
 def _parse_bool(value: Any, default: bool) -> bool:
@@ -67,6 +92,10 @@ class Issue:
     # Tracking
     ready_since: datetime | None = None
 
+    # Optimistic locking version - incremented on each update
+    # Used to detect concurrent modifications
+    version: int = 0
+
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Issue:
         """Create Issue from Beads JSON data."""
@@ -112,6 +141,7 @@ class Issue:
             if isinstance(data.get("dk_sampling") or data.get("sampling"), dict)
             else {},
             ready_since=ready_since,
+            version=int(data.get("version", 0)),
         )
 
     @staticmethod
@@ -157,6 +187,7 @@ class Issue:
             "dk_prompt_genome_id": self.dk_prompt_genome_id,
             "dk_quality_gates": self.dk_quality_gates,
             "dk_sampling": self.dk_sampling,
+            "version": self.version,
         }
 
 

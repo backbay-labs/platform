@@ -8,13 +8,13 @@
  * - Keyboard shortcuts (Cmd+F to focus)
  */
 
-import { useState, useCallback, useMemo, useRef, useEffect } from "react";
+import { useState, useCallback, useMemo, useRef, useEffect, type RefObject } from "react";
 
 // =============================================================================
 // Types
 // =============================================================================
 
-export interface SearchState<T> {
+export interface SearchState {
   query: string;
   filters: Record<string, string[]>;
   sortBy: string;
@@ -52,7 +52,7 @@ export interface UseSearchReturn<T> {
   // Helpers
   filterItems: (items: T[]) => T[];
   hasActiveFilters: boolean;
-  inputRef: React.RefObject<HTMLInputElement | null>;
+  inputRef: RefObject<HTMLInputElement | null>;
   focusSearch: () => void;
 }
 

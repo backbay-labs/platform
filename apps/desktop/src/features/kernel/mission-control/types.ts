@@ -9,6 +9,7 @@
  */
 
 import type { BeadsIssue, KernelWorkcell } from "@/types";
+import type { KernelChatState } from "../chat/types";
 
 // =============================================================================
 // Lens Types (Topology)
@@ -182,9 +183,13 @@ export interface SwimlaneNode {
   type: "issue" | "workcell";
   issue: BeadsIssue;
   workcell?: KernelWorkcell;
+  workcellCount?: number;
+  workcellIds?: string[];
   lane: SwimlaneLane;
   toolchain: string | null;
   progress: number;
+  stage?: string | null;
+  lastActivityMs?: number | null;
 }
 
 // =============================================================================
@@ -222,3 +227,108 @@ export type MissionControlAction =
   | { type: "ADD_WIDGET"; widget: WidgetConfig }
   | { type: "REMOVE_WIDGET"; widgetId: string }
   | { type: "RESET" };
+
+// =============================================================================
+// Kernel Session Types
+// =============================================================================
+
+/**
+ * Run history entry for a kernel session
+ */
+export interface KernelSessionRun {
+  runId: string;
+  startedAt: number;
+  completedAt?: number;
+  status: "running" | "completed" | "failed";
+  issueCount: number;
+  issueIds?: string[];
+}
+
+/**
+ * Filter state that persists per-session
+ */
+export interface KernelSessionFilters {
+  searchQuery: string;
+  onlyReady: boolean;
+  onlyActiveIssues: boolean;
+  eventsForSelectedIssue: boolean;
+  focusFilter: string | null; // "ready" | "running" | "attention" | null
+}
+
+/**
+ * Cockpit overrides stored per-session
+ */
+export interface KernelSessionCockpit {
+  parallelism: Parallelism;
+  speculateEnabled: boolean;
+  autoRetry: boolean;
+}
+
+/**
+ * Data stored in Session.data for kernel sessions
+ */
+export interface KernelSessionData {
+  // Version for migrations
+  version: 1;
+
+  // UI Filter State (persisted across reloads)
+  filters: KernelSessionFilters;
+
+  // Selection State
+  selectedIssueId: string | null;
+  selectedWorkcellId: string | null;
+
+  // Current lens/view
+  currentLens: LensId;
+
+  // Cockpit settings (per-session overrides)
+  cockpit: KernelSessionCockpit;
+
+  // Run history for this session
+  runs: KernelSessionRun[];
+
+  // Stats for display
+  totalIssuesProcessed: number;
+  lastActiveAt: number | null;
+
+  // Agent chat state
+  chat: KernelChatState;
+}
+
+/**
+ * Default values for a new kernel session
+ */
+export const DEFAULT_KERNEL_SESSION_DATA: KernelSessionData = {
+  version: 1,
+  filters: {
+    searchQuery: "",
+    onlyReady: false,
+    onlyActiveIssues: false,
+    eventsForSelectedIssue: false,
+    focusFilter: null,
+  },
+  selectedIssueId: null,
+  selectedWorkcellId: null,
+  currentLens: "operations",
+  cockpit: {
+    parallelism: 3,
+    speculateEnabled: true,
+    autoRetry: true,
+  },
+  runs: [],
+  totalIssuesProcessed: 0,
+  lastActiveAt: null,
+  chat: {
+    messages: [],
+    enabled: true,
+  },
+};
+
+/**
+ * Type guard to check if session data is KernelSessionData
+ */
+export function isKernelSessionData(data: unknown): data is KernelSessionData {
+  if (!data || typeof data !== "object") return false;
+  const d = data as Record<string, unknown>;
+  return d.version === 1 && typeof d.filters === "object" && typeof d.currentLens === "string";
+}

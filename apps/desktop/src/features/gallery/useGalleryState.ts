@@ -32,6 +32,9 @@ export interface GalleryState {
   drawerPinned: boolean;
   activeTab: GalleryInspectorTab;
 
+  // Viewer modal
+  viewerModalOpen: boolean;
+
   // Loading
   stageLoading: boolean;
 }
@@ -89,6 +92,8 @@ type GalleryAction =
   | { type: "PIN_DRAWER"; pinned: boolean }
   | { type: "SET_TAB"; tab: GalleryInspectorTab }
   | { type: "SET_STAGE_LOADING"; loading: boolean }
+  | { type: "OPEN_VIEWER_MODAL" }
+  | { type: "CLOSE_VIEWER_MODAL" }
   | { type: "ESCAPE" };
 
 // ============================================================================
@@ -106,6 +111,7 @@ const initialState: GalleryState = {
   drawerOpen: false,
   drawerPinned: false,
   activeTab: "asset",
+  viewerModalOpen: false,
   stageLoading: false,
 };
 
@@ -223,7 +229,17 @@ function galleryReducer(state: GalleryState, action: GalleryAction): GalleryStat
     case "SET_STAGE_LOADING":
       return { ...state, stageLoading: action.loading };
 
+    case "OPEN_VIEWER_MODAL":
+      return { ...state, viewerModalOpen: true };
+
+    case "CLOSE_VIEWER_MODAL":
+      return { ...state, viewerModalOpen: false };
+
     case "ESCAPE":
+      // Close viewer modal first, then clear selection
+      if (state.viewerModalOpen) {
+        return { ...state, viewerModalOpen: false };
+      }
       // Clear selection and close drawer (unless pinned)
       return {
         ...state,
@@ -482,6 +498,14 @@ export function useGalleryState(assets: GalleryAsset[]) {
     dispatch({ type: "SET_STAGE_LOADING", loading });
   }, []);
 
+  const openViewerModal = useCallback(() => {
+    dispatch({ type: "OPEN_VIEWER_MODAL" });
+  }, []);
+
+  const closeViewerModal = useCallback(() => {
+    dispatch({ type: "CLOSE_VIEWER_MODAL" });
+  }, []);
+
   const escape = useCallback(() => {
     dispatch({ type: "ESCAPE" });
   }, []);
@@ -555,6 +579,8 @@ export function useGalleryState(assets: GalleryAsset[]) {
     pinDrawer,
     setTab,
     setStageLoading,
+    openViewerModal,
+    closeViewerModal,
     escape,
     navigateGrid,
   };

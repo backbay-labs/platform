@@ -9,10 +9,42 @@ Modules:
     init        - Kernel initialization
     escalation  - Escalation logic
     status      - Status display
+    sentinel    - Periodic background agents for system health
 """
 
 from cyntra.kernel.dispatcher import Dispatcher
 from cyntra.kernel.scheduler import Scheduler
+from cyntra.kernel.sentinel import (
+    BaseSentinel,
+    BeadGardenerConfig,
+    BeadGardenerSentinel,
+    DocSyncConfig,
+    DocSyncSentinel,
+    MemoryGardenerSentinel,
+    SecurityConfig,
+    SecuritySentinel,
+    SentinelConfig,
+    SentinelSchedule,
+    SentinelScheduler,
+    create_sentinel_scheduler_from_config,
+)
 from cyntra.kernel.verifier import Verifier
 
-__all__ = ["Scheduler", "Dispatcher", "Verifier"]
+__all__ = [
+    "Scheduler",
+    "Dispatcher",
+    "Verifier",
+    # Sentinel system
+    "BaseSentinel",
+    "SentinelConfig",
+    "SentinelSchedule",
+    "SentinelScheduler",
+    "BeadGardenerConfig",
+    "BeadGardenerSentinel",
+    "DocSyncConfig",
+    "DocSyncSentinel",
+    "SecurityConfig",
+    "SecuritySentinel",
+    "MemoryGardenerSentinel",
+    "create_sentinel_scheduler_from_config",
+]

@@ -38,9 +38,13 @@ mise current
 ```bash
 mise run dev      # Start desktop app in dev mode
 mise run kernel   # Run cyntra kernel once
+mise run kernel-py      # Run cyntra kernel once (Python)
+mise run kernel-py-watch # Run cyntra kernel (Python) in watch mode
 mise run test     # Run all tests
 mise run godot-qa # Run Godot headless QA tests + script validation
 mise run backbay-qa # Run Backbay Imperium Godot QA tests + script validation
+mise run psn-issue-factory-dry # Run PSN canary + preview repair issues
+mise run psn-issue-factory     # Run PSN canary + mint repair issues
 ```
 
 ### Desktop App
@@ -77,7 +81,7 @@ pip install -e ".[dev]"     # With dev dependencies
 pip install -e ".[dev,fab]" # With fab/ML dependencies
 
 # Run kernel (Python)
-python -m cyntra run --once
+python -m cyntra.cli run --once
 ```
 
 ### Testing & Quality

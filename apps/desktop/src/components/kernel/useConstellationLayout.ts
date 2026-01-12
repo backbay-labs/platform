@@ -1,5 +1,11 @@
 import { useMemo, useRef, useEffect } from "react";
-import { forceSimulation, forceLink, forceManyBody, forceCenter, forceCollide } from "d3-force-3d";
+import {
+  forceSimulation,
+  forceLink,
+  forceManyBody,
+  forceCenter,
+  forceCollide,
+} from "d3-force-3d";
 import type { ConstellationNode, ConstellationEdge } from "./useConstellationState";
 
 interface LayoutNode {
@@ -26,6 +32,23 @@ export interface NodePosition {
   x: number;
   y: number;
   z: number;
+}
+
+function forceFlattenZ(strength: number = 0.2) {
+  let nodes: LayoutNode[] = [];
+
+  const force = () => {
+    for (const node of nodes) {
+      const z = node.z ?? 0;
+      node.vz = (node.vz ?? 0) + (0 - z) * strength;
+    }
+  };
+
+  force.initialize = (newNodes: LayoutNode[]) => {
+    nodes = newNodes;
+  };
+
+  return force;
 }
 
 /**
@@ -82,7 +105,7 @@ export function useConstellationLayout(
       const rnd = mulberry32(hashString(node.id));
       const angle = rnd() * Math.PI * 2;
       const radius = 2 + rnd() * 2;
-      const height = (rnd() - 0.5) * 4;
+      const height = (rnd() - 0.5) * 0.5;
 
       return {
         id: node.id,
@@ -114,6 +137,7 @@ export function useConstellationLayout(
       .force("charge", forceManyBody().strength(-50).distanceMax(15))
       .force("center", forceCenter(0, 0, 0))
       .force("collide", forceCollide().radius(0.8).strength(0.7))
+      .force("flattenZ", forceFlattenZ(0.15))
       .stop();
 
     // Run simulation for fixed iterations

@@ -13,13 +13,13 @@ interface GameConsoleProps {
 function getLevelIcon(level: ConsoleEntry["level"]): string {
   switch (level) {
     case "error":
-      return "✖";
+      return "x";
     case "warn":
-      return "⚠";
+      return "!";
     case "debug":
-      return "🐛";
+      return "~";
     default:
-      return "ℹ";
+      return "-";
   }
 }
 
@@ -68,7 +68,7 @@ export const GameConsole = memo(function GameConsole({
     <div className={`game-console ${isOpen ? "open" : "collapsed"}`}>
       <div className="game-console-header">
         <button className="game-console-toggle" onClick={onToggle}>
-          <span className="game-console-toggle-icon">{isOpen ? "▼" : "▲"}</span>
+          <span className="game-console-toggle-icon">{isOpen ? "v" : "^"}</span>
           <span className="game-console-title">Console</span>
           {!isOpen && (errorCount > 0 || warnCount > 0) && (
             <span className="game-console-badges">

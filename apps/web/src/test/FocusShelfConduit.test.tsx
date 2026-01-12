@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -42,5 +42,35 @@ describe("FocusShelf conduit seam", () => {
     rerender(<FocusShelf {...baseProps} state={{ isOpen: true, mode: "signals" }} />);
     expect(screen.getByTestId("focus-shelf-conduit")).toBeTruthy();
   });
-});
 
+  it("pops signals into compact, minimized capsules by default", () => {
+    const onPopToCapsule = vi.fn();
+    render(
+      <FocusShelf
+        {...baseProps}
+        state={{ isOpen: true, mode: "signals" }}
+        notifications={[
+          {
+            id: "sig-1",
+            kind: "system",
+            title: "Alert Feed",
+            preview: "Heads up",
+            createdAt: "now",
+            unread: true,
+          },
+        ]}
+        onPopToCapsule={onPopToCapsule}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /pop out/i }));
+
+    expect(onPopToCapsule).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "signal",
+        viewMode: "compact",
+        isMinimized: true,
+      })
+    );
+  });
+});

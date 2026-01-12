@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { useCockpits } from "@/shell/cockpits";
+import type { CockpitWorkcellPoolResourceNode } from "@/shell/cockpits/types";
 
 function asString(value: unknown): string {
   if (typeof value === "string") return value;
@@ -54,6 +56,19 @@ type WorkcellDetailProps = {
 };
 
 export function WorkcellDetail({ projectRoot, workcellId, onClose }: WorkcellDetailProps) {
+  const cockpits = useCockpits();
+  const dashboardCockpit = cockpits.getEffectiveCockpit("dashboard");
+  const activeWorkcellPool = React.useMemo(() => {
+    if (!dashboardCockpit) return null;
+    const pools = dashboardCockpit.resources.nodes.filter(
+      (n): n is CockpitWorkcellPoolResourceNode => n.kind === "workcellPool"
+    );
+    const activeId = dashboardCockpit.bindings.activeWorkcellPoolId;
+    return pools.find((p) => p.id === activeId) ?? pools[0] ?? null;
+  }, [dashboardCockpit]);
+
+  const workcellsRoot = activeWorkcellPool?.config.root;
+
   const [info, setInfo] = useState<WorkcellInfo | null>(null);
   const [events, setEvents] = useState<TelemetryEvent[]>([]);
   const [loading, setLoading] = useState(true);
@@ -67,12 +82,14 @@ export function WorkcellDetail({ projectRoot, workcellId, onClose }: WorkcellDet
           params: {
             projectRoot,
             workcellId,
+            workcellsRoot,
           },
         }),
         invoke<TelemetryEvent[]>("workcell_get_telemetry", {
           params: {
             projectRoot,
             workcellId,
+            workcellsRoot,
             offset: 0,
             limit: 500,
           },
@@ -88,7 +105,7 @@ export function WorkcellDetail({ projectRoot, workcellId, onClose }: WorkcellDet
     } finally {
       setLoading(false);
     }
-  }, [projectRoot, workcellId]);
+  }, [projectRoot, workcellId, workcellsRoot]);
 
   useEffect(() => {
     fetchData();

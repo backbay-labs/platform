@@ -102,7 +102,7 @@ export const useHudStore = create<HudStore>((set) => ({
   restoreCapsule: (id) =>
     set((state) => ({
       dockCapsules: state.dockCapsules.map((capsule) =>
-        capsule.id === id ? { ...capsule, isMinimized: false, viewMode: "expanded" } : capsule,
+        capsule.id === id ? { ...capsule, isMinimized: false } : capsule,
       ),
     })),
 }));

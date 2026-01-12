@@ -19,12 +19,12 @@ interface IntegrationCardProps {
 }
 
 const STATUS_COLORS: Record<ConnectionStatus, string> = {
-  connected: 'var(--color-success)',
-  disconnected: 'var(--color-muted)',
-  error: 'var(--color-error)',
-  expired: 'var(--color-warning)',
-  checking: 'var(--color-info)',
-  pending: 'var(--color-info)',
+  connected: 'var(--signal-success)',
+  disconnected: 'var(--text-tertiary)',
+  error: 'var(--signal-error)',
+  expired: 'var(--signal-warning)',
+  checking: 'var(--signal-active)',
+  pending: 'var(--signal-active)',
 };
 
 const STATUS_LABELS: Record<ConnectionStatus, string> = {

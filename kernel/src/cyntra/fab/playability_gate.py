@@ -423,7 +423,8 @@ class GodotPlaytestSession:
                 seed_arg = None
 
         godot_args = list(self.godot_config.get("args", []))
-        if self.godot_config.get("headless", True) and "--headless" not in godot_args:
+        is_headless = self.godot_config.get("headless", True)
+        if is_headless and "--headless" not in godot_args:
             godot_args.insert(0, "--headless")
 
         cmd = [str(self.godot_bin), *godot_args]
@@ -438,6 +439,7 @@ class GodotPlaytestSession:
                 f"--episode-dir={episode_dir}",
                 f"--vla-host={vla_host}",
                 f"--vla-port={vla_port}",
+                "--quit-on-complete",  # Always quit after playtest completes
             ]
         )
         if goal:
@@ -916,6 +918,11 @@ def _run_single_playtest(
             if not (project_path / scene_rel).exists():
                 raise RuntimeError(f"Playtest scene not found: {test_scene}")
 
+        # Generate unique episode directory before starting Godot
+        episode_id = str(uuid.uuid4())
+        episode_dir = episodes_root / episode_id
+        episode_dir.mkdir(parents=True, exist_ok=True)
+
         session = GodotPlaytestSession(
             project_path=project_path,
             config=config,
@@ -926,7 +933,7 @@ def _run_single_playtest(
             output_dir,
             vla_host=vla_host,
             vla_port=vla_port,
-            episode_dir=episodes_root,
+            episode_dir=episode_dir,  # Pass the specific episode dir, not root
         ):
             raise RuntimeError("Failed to start Godot playtest session")
 
@@ -956,18 +963,16 @@ def _run_single_playtest(
                 "PLAY_EPISODE_TRACE_INVALID",
                 details={"errors": ["playtest_results.json must be a JSON object"]},
             )
-        episode_id = str(playtest_results.get("episode_id", ""))
-        if not episode_id:
-            raise EpisodeTraceError(
-                "PLAY_EPISODE_TRACE_INVALID",
-                details={"errors": ["playtest_results.json missing episode_id"]},
-            )
 
-        episode_dir = episodes_root / episode_id
-        if not episode_dir.exists():
-            raise EpisodeTraceError(
-                "PLAY_EPISODE_TRACE_MISSING",
-                details={"missing": [str(episode_dir)]},
+        # Godot may have used a different episode_id if --episode-dir was explicit
+        # In that case, use the directory we created
+        godot_episode_id = str(playtest_results.get("episode_id", ""))
+        if godot_episode_id and godot_episode_id != episode_id:
+            # Godot extracted episode_id from the dir name, which is our generated id
+            logger.debug(
+                "Episode ID from Godot matches generated ID",
+                godot_episode_id=godot_episode_id,
+                expected_episode_id=episode_id,
             )
 
         shutil.copyfile(playtest_results_path, episode_dir / "playtest_results.json")

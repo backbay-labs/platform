@@ -176,25 +176,44 @@
   }
 
   .world-item-icon {
-    width: 20px;
-    text-align: center;
+    width: 24px;
+    height: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-mono);
     font-size: var(--text-sm);
+    font-weight: 500;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.03);
+    flex-shrink: 0;
   }
 
   .world-item.status-ready .world-item-icon {
     color: var(--success);
+    background: rgba(34, 197, 94, 0.1);
   }
   .world-item.status-building .world-item-icon {
     color: var(--accent-primary);
+    background: rgba(212, 165, 116, 0.1);
+    animation: building-pulse 1.5s ease-in-out infinite;
   }
   .world-item.status-failed .world-item-icon {
     color: var(--error);
+    background: rgba(239, 68, 68, 0.1);
   }
   .world-item.status-complete .world-item-icon {
     color: var(--text-secondary);
+    background: rgba(255, 255, 255, 0.05);
   }
   .world-item.status-idle .world-item-icon {
     color: var(--text-tertiary);
+    background: rgba(255, 255, 255, 0.02);
+  }
+
+  @keyframes building-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.5; }
   }
 
   .world-item-info {
@@ -293,7 +312,15 @@
   }
 
   .stage-control-icon {
-    font-size: var(--text-base);
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    font-weight: 500;
+    letter-spacing: -0.02em;
+  }
+
+  .stage-control-btn.restart .stage-control-icon,
+  .stage-control-btn.fullscreen .stage-control-icon {
+    font-size: var(--text-xs);
   }
 
   .stage-controls-status {
@@ -784,26 +811,61 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: var(--space-3);
+    gap: var(--space-4);
     color: var(--text-tertiary);
     text-align: center;
-    max-width: 300px;
+    max-width: 320px;
+    padding: var(--space-6);
+    background: linear-gradient(
+      135deg,
+      rgba(212, 165, 116, 0.03) 0%,
+      transparent 50%,
+      rgba(212, 165, 116, 0.02) 100%
+    );
+    border: 1px solid rgba(212, 165, 116, 0.08);
+    border-radius: 12px;
   }
 
-  .game-frame-placeholder-icon {
-    font-size: 48px;
-    opacity: 0.4;
+  .game-frame-placeholder-glyph {
+    font-size: 32px;
+    font-family: var(--font-mono);
+    font-weight: 300;
+    color: var(--accent-primary);
+    opacity: 0.6;
+    letter-spacing: 0.1em;
   }
 
   .game-frame-placeholder-text {
-    font-size: var(--text-lg);
+    font-size: var(--text-base);
     font-weight: var(--font-medium);
-    color: var(--text-secondary);
+    color: var(--text-primary);
+    letter-spacing: -0.01em;
   }
 
   .game-frame-placeholder-hint {
     font-size: var(--text-sm);
     color: var(--text-tertiary);
+    line-height: 1.5;
+  }
+
+  .game-frame-ready .game-frame-placeholder {
+    border-color: rgba(34, 197, 94, 0.15);
+    background: linear-gradient(
+      135deg,
+      rgba(34, 197, 94, 0.04) 0%,
+      transparent 50%,
+      rgba(34, 197, 94, 0.02) 100%
+    );
+  }
+
+  .game-frame-ready .game-frame-placeholder-glyph {
+    color: var(--success);
+    animation: pulse-glow 2s ease-in-out infinite;
+  }
+
+  @keyframes pulse-glow {
+    0%, 100% { opacity: 0.6; }
+    50% { opacity: 1; }
   }
 
   .game-frame-loading {
@@ -836,25 +898,46 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: var(--space-3);
-    color: var(--error);
+    gap: var(--space-4);
     text-align: center;
-    max-width: 300px;
+    max-width: 320px;
+    padding: var(--space-6);
+    background: linear-gradient(
+      135deg,
+      rgba(239, 68, 68, 0.05) 0%,
+      transparent 50%,
+      rgba(239, 68, 68, 0.03) 100%
+    );
+    border: 1px solid rgba(239, 68, 68, 0.15);
+    border-radius: 12px;
   }
 
-  .game-frame-error-icon {
-    font-size: 48px;
-    opacity: 0.7;
+  .game-frame-error-glyph {
+    width: 48px;
+    height: 48px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 24px;
+    font-family: var(--font-mono);
+    font-weight: 600;
+    color: var(--error);
+    background: rgba(239, 68, 68, 0.1);
+    border: 1px solid rgba(239, 68, 68, 0.2);
+    border-radius: 50%;
   }
 
   .game-frame-error-message {
     font-size: var(--text-sm);
     font-weight: var(--font-medium);
+    color: var(--error);
+    line-height: 1.4;
   }
 
   .game-frame-error-hint {
     font-size: var(--text-xs);
     color: var(--text-tertiary);
+    line-height: 1.5;
   }
 
   /* ═══════════════════════════════════════════════════════════════

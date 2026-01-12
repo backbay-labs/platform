@@ -8,11 +8,11 @@ interface WorldSelectorProps {
 }
 
 function getStatusIcon(world: StageWorld): string {
-  if (world.status === "building") return "⏳";
-  if (world.status === "failed") return "✖";
-  if (world.hasGameBuild) return "▶";
-  if (world.status === "complete") return "✔";
-  return "○";
+  if (world.status === "building") return "...";
+  if (world.status === "failed") return "x";
+  if (world.hasGameBuild) return ">";
+  if (world.status === "complete") return "+";
+  return "-";
 }
 
 function getStatusClass(world: StageWorld): string {
@@ -92,13 +92,18 @@ export const WorldSelector = memo(function WorldSelector({
             <span className="world-selector-section-title">Other Runtimes</span>
             <div className="world-list world-list-muted">
               {otherWorlds.map((world) => (
-                <div key={world.id} className="world-item disabled">
-                  <span className="world-item-icon">○</span>
+                <button
+                  key={world.id}
+                  className="world-item status-idle"
+                  disabled
+                  title={`${world.runtime} runtime not supported for playtest`}
+                >
+                  <span className="world-item-icon">-</span>
                   <div className="world-item-info">
                     <span className="world-item-name">{world.name}</span>
                     <span className="world-item-meta">{world.runtime}</span>
                   </div>
-                </div>
+                </button>
               ))}
             </div>
           </div>

@@ -1,17 +1,30 @@
 """Tests for the Scheduler."""
 
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
 
 from cyntra.kernel.config import KernelConfig, SpeculationConfig
-from cyntra.kernel.scheduler import Scheduler, ScheduleResult
+from cyntra.kernel.scheduler import SchedulePlan, Scheduler, SchedulingSignals
 from cyntra.state.models import BeadsGraph, Dep, Issue
 
 
 def _now() -> datetime:
     """Get current UTC time."""
     return datetime.now(UTC)
+
+
+def make_signals(
+    *,
+    running_task_ids: set[str] | None = None,
+    now: datetime | None = None,
+) -> SchedulingSignals:
+    """Helper to build minimal scheduling signals."""
+    return SchedulingSignals.empty(
+        now=now or _now(),
+        running_task_ids=running_task_ids or set(),
+    )
 
 
 def make_issue(
@@ -75,7 +88,7 @@ class TestComputeReadySet:
             deps=[],
         )
 
-        ready = scheduler.compute_ready_set(graph)
+        ready = scheduler.compute_ready_set(graph, set())
 
         assert len(ready) == 2
         assert {i.id for i in ready} == {"1", "2"}
@@ -91,7 +104,7 @@ class TestComputeReadySet:
             deps=[],
         )
 
-        ready = scheduler.compute_ready_set(graph)
+        ready = scheduler.compute_ready_set(graph, set())
 
         assert len(ready) == 1
         assert ready[0].id == "2"
@@ -107,7 +120,7 @@ class TestComputeReadySet:
             deps=[make_dep("1", "2", "blocks")],
         )
 
-        ready = scheduler.compute_ready_set(graph)
+        ready = scheduler.compute_ready_set(graph, set())
 
         assert len(ready) == 1
         assert ready[0].id == "1"
@@ -123,14 +136,14 @@ class TestComputeReadySet:
             deps=[make_dep("1", "2", "blocks")],
         )
 
-        ready = scheduler.compute_ready_set(graph)
+        ready = scheduler.compute_ready_set(graph, set())
 
         assert len(ready) == 1
         assert ready[0].id == "2"
 
     def test_excludes_running_tasks(self, config: KernelConfig) -> None:
         """Issues already running are excluded."""
-        scheduler = Scheduler(config, running_tasks={"1"})
+        scheduler = Scheduler(config)
         graph = BeadsGraph(
             issues=[
                 make_issue("1", status="open"),
@@ -139,7 +152,7 @@ class TestComputeReadySet:
             deps=[],
         )
 
-        ready = scheduler.compute_ready_set(graph)
+        ready = scheduler.compute_ready_set(graph, {"1"})
 
         assert len(ready) == 1
         assert ready[0].id == "2"
@@ -152,7 +165,7 @@ class TestComputeReadySet:
 
         graph = BeadsGraph(issues=[issue], deps=[])
 
-        ready = scheduler.compute_ready_set(graph)
+        ready = scheduler.compute_ready_set(graph, set())
 
         assert len(ready) == 0
 
@@ -247,11 +260,12 @@ class TestPackLanes:
 
         issues = [make_issue(str(i)) for i in range(5)]
 
-        scheduled, skipped, reasons = scheduler.pack_lanes(issues, [])
+        signals = make_signals()
+        scheduled, skipped, _ = scheduler.pack_lanes(issues, [], signals, [])
 
         assert len(scheduled) == 2
         assert len(skipped) == 3
-        assert all(reasons[i.id] == "no_slots" for i in skipped)
+        assert all(i.skip_reason == "no_slots" for i in skipped)
 
     def test_respects_token_limit(self, config: KernelConfig) -> None:
         """Should not exceed max_concurrent_tokens."""
@@ -262,7 +276,8 @@ class TestPackLanes:
         for issue in issues:
             issue.dk_estimated_tokens = 40_000
 
-        scheduled, skipped, reasons = scheduler.pack_lanes(issues, [])
+        signals = make_signals()
+        scheduled, skipped, _ = scheduler.pack_lanes(issues, [], signals, [])
 
         assert len(scheduled) == 2  # 2 * 40k = 80k < 100k
         assert len(skipped) == 3
@@ -280,9 +295,10 @@ class TestPackLanes:
 
         config.max_concurrent_workcells = 1
 
-        scheduled, _, _ = scheduler.pack_lanes(issues, critical_path)
+        signals = make_signals()
+        scheduled, _, _ = scheduler.pack_lanes(issues, critical_path, signals, [])
 
-        assert scheduled[0].id == "3"  # Critical path first
+        assert scheduled[0].issue_id == "3"  # Critical path first
 
 
 class TestShouldSpeculate:
@@ -341,8 +357,52 @@ class TestSchedule:
             deps=[make_dep("3", "1", "blocks")],
         )
 
-        result = scheduler.schedule(graph)
+        result = scheduler.schedule(graph, make_signals())
 
-        assert isinstance(result, ScheduleResult)
-        assert len(result.ready_issues) == 2
-        assert len(result.scheduled_lanes) <= config.max_concurrent_workcells
+        assert isinstance(result, SchedulePlan)
+        assert len(result.ready_issue_ids) == 2
+        assert len(result.scheduled) <= config.max_concurrent_workcells
+
+    def test_budgets_reflect_parallelism(self, config: KernelConfig) -> None:
+        """Budgets should account for per-issue parallelism."""
+        scheduler = Scheduler(config)
+        issue_spec = make_issue("1", priority="P1", speculate=True)
+        issue_spec.dk_estimated_tokens = 50_000
+        issue_single = make_issue("2", priority="P2", speculate=False)
+        issue_single.dk_estimated_tokens = 50_000
+        graph = BeadsGraph(issues=[issue_spec, issue_single], deps=[])
+
+        signals = replace(
+            make_signals(),
+            speculate_parallelism={"1": 2},
+        )
+
+        result = scheduler.schedule(graph, signals)
+        used_slots = sum(i.parallelism for i in result.scheduled)
+        used_tokens = sum(i.parallelism * i.estimated_tokens for i in result.scheduled)
+
+        assert result.budgets["used_slots"] == used_slots
+        assert result.budgets["used_tokens"] == used_tokens
+        spec_plan = next((i for i in result.scheduled if i.issue_id == "1"), None)
+        assert spec_plan is not None
+        assert spec_plan.parallelism == 2
+
+    def test_ready_issue_order_matches_pack_order(self, config: KernelConfig) -> None:
+        """Ready issue ordering should match lane packing priority order."""
+        scheduler = Scheduler(config)
+        issue_a = make_issue("1", priority="P2", risk="low")
+        issue_b = make_issue("2", priority="P1", risk="low")
+        issue_c = make_issue("3", priority="P3", risk="high")
+        issue_d = make_issue("4", priority="P3", risk="low")
+        graph = BeadsGraph(
+            issues=[issue_a, issue_b, issue_c, issue_d],
+            deps=[make_dep("3", "4", "blocks")],
+        )
+        signals = replace(
+            make_signals(),
+            priority_ranks={"1": 1, "2": 0, "3": 0, "4": 0},
+        )
+
+        result = scheduler.schedule(graph, signals)
+
+        assert result.ready_issue_ids == ["3", "2", "1"]

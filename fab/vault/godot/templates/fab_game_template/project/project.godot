@@ -1,11 +1,18 @@
-; Minimal Godot 4 template project for Fab.
-; Prefer editing project settings via the Godot editor.
+; Engine configuration file.
+; It's best edited using the editor UI and not directly,
+; since the parameters that go here are not all obvious.
+;
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
+
 config_version=5
 
 [application]
 
 config/name="FabGameTemplate"
 run/main_scene="res://scenes/Main.tscn"
+config/features=PackedStringArray("4.5")
 
 [autoload]
 
@@ -18,9 +25,3 @@ FabController="*res://scripts/FabController.gd"
 window/size/viewport_width=1280
 window/size/viewport_height=720
 window/size/mode=2
-
-[rendering]
-
-; Forward+ required for depth buffer post-processing (used by GameWorld training)
-; Web exports need "gl_compatibility" (WebGL), but depth capture requires Forward+
-renderer/rendering_method="forward_plus"

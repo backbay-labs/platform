@@ -2145,6 +2145,7 @@ def search_runs(
 
     issue_id = _arg_str(args, "issue_id") or _arg_str(args, "related_issue_id")
     toolchain = _arg_str(args, "toolchain")
+    project_root = _arg_str(args, "project_root")
 
     query_vector = text_to_embedding.eval(query_text)
     started = time.perf_counter()
@@ -2158,6 +2159,9 @@ def search_runs(
                 if join_archive
                 else ""
             )
+            run_meta_join = (
+                f"JOIN {run_meta_table} rm ON rm.run_id = c.run_id" if project_root else ""
+            )
             archive_filters: list[str] = []
             params_hits: list[Any] = [query_vector]
             if issue_id:
@@ -2166,9 +2170,16 @@ def search_runs(
             if toolchain:
                 archive_filters.append("amf.toolchain = %s")
                 params_hits.append(toolchain)
+            run_meta_filters: list[str] = []
+            if project_root:
+                run_meta_filters.append("rm.project_root = %s")
+                params_hits.append(project_root)
             archive_where = ""
             if archive_filters:
                 archive_where = " AND " + " AND ".join(archive_filters)
+            run_meta_where = ""
+            if run_meta_filters:
+                run_meta_where = " AND " + " AND ".join(run_meta_filters)
             params_hits.append(query_vector)
 
             cur.execute(
@@ -2179,7 +2190,8 @@ def search_runs(
                     1.0 - (c.embedding <=> %s) AS score
                   FROM {chunks_table} c
                   {archive_join}
-                  WHERE c.run_id IS NOT NULL{archive_where}
+                  {run_meta_join}
+                  WHERE c.run_id IS NOT NULL{archive_where}{run_meta_where}
                   ORDER BY c.embedding <=> %s
                   LIMIT %s
                 ),
@@ -2196,6 +2208,7 @@ def search_runs(
                   rm.label,
                   rm.command,
                   rm.started_ms,
+                  rm.project_root,
                   jr.exit_code,
                   jr.ended_ms,
                   am.issue_id,
@@ -2233,24 +2246,25 @@ def search_runs(
                         "label": row[2],
                         "command": row[3],
                         "started_ms": row[4],
-                        "exit_code": row[5],
-                        "ended_ms": row[6],
-                        "issue_id": row[7],
-                        "issue_title": row[8],
-                        "toolchain": row[9],
-                        "job_type": row[10],
-                        "speculate_mode": row[11],
-                        "speculate_tag": row[12],
-                        "telemetry_toolchain": row[13],
-                        "telemetry_model": row[14],
-                        "telemetry_status": row[15],
-                        "telemetry_duration_ms": row[16],
-                        "total_cost_usd": row[17],
-                        "input_tokens": row[18],
-                        "output_tokens": row[19],
-                        "world_id": row[20],
-                        "world_config_id": row[21],
-                        "world_version": row[22],
+                        "project_root": row[5],
+                        "exit_code": row[6],
+                        "ended_ms": row[7],
+                        "issue_id": row[8],
+                        "issue_title": row[9],
+                        "toolchain": row[10],
+                        "job_type": row[11],
+                        "speculate_mode": row[12],
+                        "speculate_tag": row[13],
+                        "telemetry_toolchain": row[14],
+                        "telemetry_model": row[15],
+                        "telemetry_status": row[16],
+                        "telemetry_duration_ms": row[17],
+                        "total_cost_usd": row[18],
+                        "input_tokens": row[19],
+                        "output_tokens": row[20],
+                        "world_id": row[21],
+                        "world_config_id": row[22],
+                        "world_version": row[23],
                     }
                 )
 
@@ -2259,6 +2273,9 @@ def search_runs(
         query_len=len(query_text),
         k=k,
         per_chunk_k=per_chunk_k,
+        issue_id=issue_id,
+        toolchain=toolchain,
+        project_root=project_root,
         results=len(results),
         ms=int((time.perf_counter() - started) * 1000),
     )
@@ -2429,6 +2446,7 @@ def search_memories(query: str, k: int = TOP_K_DEFAULT, per_chunk_k: int = 200) 
     visibility_arg = _arg_str(args, "visibility")
     status = _arg_str(args, "status")
     related_issue_id = _arg_str(args, "related_issue_id") or _arg_str(args, "issue_id")
+    repo_path_prefix = _arg_str(args, "repo_path_prefix")
 
     visibility_db: str | None = None
     if visibility_arg == "shared":
@@ -2459,6 +2477,9 @@ def search_memories(query: str, k: int = TOP_K_DEFAULT, per_chunk_k: int = 200) 
                 if related_issue_id:
                     where.append("%s = ANY(related_issue_ids)")
                     params.append(related_issue_id)
+                if repo_path_prefix:
+                    where.append("repo_path LIKE %s")
+                    params.append(repo_path_prefix.rstrip("/") + "/%")
 
                 where_sql = ("WHERE " + " AND ".join(where)) if where else ""
                 cur.execute(
@@ -2516,6 +2537,9 @@ def search_memories(query: str, k: int = TOP_K_DEFAULT, per_chunk_k: int = 200) 
             if related_issue_id:
                 filters.append("%s = ANY(m.related_issue_ids)")
                 params.append(related_issue_id)
+            if repo_path_prefix:
+                filters.append("m.repo_path LIKE %s")
+                params.append(repo_path_prefix.rstrip("/") + "/%")
 
             where_sql = ("WHERE " + " AND ".join(filters)) if filters else ""
             params.append(query_vector)
@@ -2627,6 +2651,7 @@ def search_memories(query: str, k: int = TOP_K_DEFAULT, per_chunk_k: int = 200) 
         visibility=visibility_arg,
         status=status,
         related_issue_id=related_issue_id,
+        repo_path_prefix=repo_path_prefix,
         results=len(results),
         ms=int((time.perf_counter() - started) * 1000),
     )

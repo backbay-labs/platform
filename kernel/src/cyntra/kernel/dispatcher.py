@@ -27,6 +27,7 @@ from cyntra.adapters.base import PatchProof
 from cyntra.control.exploration_controller import ExplorationController
 from cyntra.hooks import HookContext, HookRunner, HookTrigger
 from cyntra.kernel.routing import ordered_toolchain_candidates
+from cyntra.state.manager import FileLock
 
 if TYPE_CHECKING:
     from cyntra.kernel.config import KernelConfig
@@ -449,46 +450,139 @@ class Dispatcher:
 
     def apply_patch(self, proof: PatchProof, workcell_path: Path) -> bool:
         """Apply the workcell's patch to main."""
-        try:
-            branch = proof.patch.get("branch", "")
-            if not branch:
-                # Get branch from workcell
-                result = subprocess.run(
-                    ["git", "rev-parse", "--abbrev-ref", "HEAD"],
-                    cwd=workcell_path,
+        lock_path = self.config.repo_root / ".cyntra" / "locks" / "merge.lock"
+        lock = FileLock(lock_path, timeout=120.0)
+        with lock.locked(exclusive=True) as acquired:
+            if not acquired:
+                self._set_merge_metadata(proof, status="failed", error="merge_lock_timeout")
+                logger.error("Merge lock timeout", path=str(lock_path))
+                return False
+
+            try:
+                branch = proof.patch.get("branch", "")
+                if not branch:
+                    result = subprocess.run(
+                        ["git", "rev-parse", "--abbrev-ref", "HEAD"],
+                        cwd=workcell_path,
+                        capture_output=True,
+                        text=True,
+                    )
+                    branch = result.stdout.strip()
+
+                if not branch:
+                    self._set_merge_metadata(proof, status="failed", error="missing_branch")
+                    logger.error("No branch to merge")
+                    return False
+
+                if not self._repo_is_clean(self.config.repo_root):
+                    self._set_merge_metadata(
+                        proof, status="failed", error="repo_dirty_pre_merge", branch=branch
+                    )
+                    logger.error("Repo dirty before merge", branch=branch)
+                    return False
+
+                current_branch = self._get_current_branch(self.config.repo_root)
+
+                checkout = subprocess.run(
+                    ["git", "checkout", "main"],
+                    cwd=self.config.repo_root,
                     capture_output=True,
                     text=True,
                 )
-                branch = result.stdout.strip()
+                if checkout.returncode != 0:
+                    self._set_merge_metadata(
+                        proof,
+                        status="failed",
+                        error=f"checkout_main_failed: {checkout.stderr.strip()}",
+                        branch=branch,
+                    )
+                    logger.error("Failed to checkout main", error=checkout.stderr)
+                    return False
 
-            if not branch:
-                logger.error("No branch to merge")
+                merge = subprocess.run(
+                    ["git", "merge", branch, "--no-ff", "-m", f"Merge {branch}"],
+                    cwd=self.config.repo_root,
+                    capture_output=True,
+                    text=True,
+                )
+
+                if merge.returncode != 0:
+                    subprocess.run(
+                        ["git", "merge", "--abort"],
+                        cwd=self.config.repo_root,
+                        capture_output=True,
+                        text=True,
+                    )
+                    if current_branch and current_branch != "main":
+                        subprocess.run(
+                            ["git", "checkout", current_branch],
+                            cwd=self.config.repo_root,
+                            capture_output=True,
+                            text=True,
+                        )
+                    error_summary = merge.stderr.strip() or "merge_failed"
+                    self._set_merge_metadata(
+                        proof,
+                        status="failed",
+                        error=error_summary,
+                        branch=branch,
+                    )
+                    logger.error("Failed to merge", error=error_summary, branch=branch)
+                    return False
+
+                if current_branch and current_branch != "main":
+                    subprocess.run(
+                        ["git", "checkout", current_branch],
+                        cwd=self.config.repo_root,
+                        capture_output=True,
+                        text=True,
+                    )
+
+                self._set_merge_metadata(proof, status="success", branch=branch)
+                logger.info("Patch applied", branch=branch)
+                return True
+
+            except Exception as e:
+                self._set_merge_metadata(proof, status="failed", error=str(e))
+                logger.error("Failed to apply patch", error=str(e))
                 return False
 
-            # Checkout main and merge
-            subprocess.run(
-                ["git", "checkout", "main"],
-                cwd=self.config.repo_root,
-                capture_output=True,
-            )
+    def _repo_is_clean(self, repo_root: Path) -> bool:
+        result = subprocess.run(
+            ["git", "status", "--porcelain"],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+        )
+        return result.returncode == 0 and result.stdout.strip() == ""
 
-            result = subprocess.run(
-                ["git", "merge", branch, "--no-ff", "-m", f"Merge {branch}"],
-                cwd=self.config.repo_root,
-                capture_output=True,
-                text=True,
-            )
+    def _get_current_branch(self, repo_root: Path) -> str | None:
+        result = subprocess.run(
+            ["git", "rev-parse", "--abbrev-ref", "HEAD"],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+        )
+        if result.returncode != 0:
+            return None
+        branch = result.stdout.strip()
+        return branch or None
 
-            if result.returncode != 0:
-                logger.error("Failed to merge", error=result.stderr)
-                return False
-
-            logger.info("Patch applied", branch=branch)
-            return True
-
-        except Exception as e:
-            logger.error("Failed to apply patch", error=str(e))
-            return False
+    def _set_merge_metadata(
+        self,
+        proof: PatchProof,
+        *,
+        status: str,
+        error: str | None = None,
+        branch: str | None = None,
+    ) -> None:
+        patch = proof.patch or {}
+        patch["merge_status"] = status
+        if branch:
+            patch["merge_branch"] = branch
+        if error:
+            patch["merge_error"] = error
+        proof.patch = patch
 
     def _route_toolchain(self, issue: Issue) -> str:
         """Route issue to appropriate toolchain based on rules."""

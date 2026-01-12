@@ -134,7 +134,7 @@ export function IntegrationModal({
               rel="noopener noreferrer"
               className="integration-modal__docs-link"
             >
-              📖 View documentation →
+              View documentation
             </a>
           )}
 
@@ -157,7 +157,7 @@ export function IntegrationModal({
                 className="integration-modal__advanced-toggle"
                 onClick={() => setShowAdvanced(!showAdvanced)}
               >
-                {showAdvanced ? '▼' : '▶'} Settings ({optionalFields.length})
+                {showAdvanced ? '[-]' : '[+]'} Settings ({optionalFields.length})
               </button>
 
               {showAdvanced && (
@@ -181,7 +181,7 @@ export function IntegrationModal({
                 testResult.success ? 'integration-modal__test-result--success' : 'integration-modal__test-result--error'
               }`}
             >
-              <span>{testResult.success ? '✓' : '✗'}</span>
+              <span>{testResult.success ? 'OK' : 'FAIL'}</span>
               <span>{testResult.message}</span>
               {testResult.latencyMs && <span>({testResult.latencyMs}ms)</span>}
             </div>
@@ -291,7 +291,7 @@ function FormField({ field, value, onChange }: FormFieldProps) {
             onClick={() => setShowPassword(!showPassword)}
             title={showPassword ? 'Hide' : 'Show'}
           >
-            {showPassword ? '👁️' : '👁️‍🗨️'}
+            {showPassword ? 'HIDE' : 'SHOW'}
           </button>
         </div>
       )}

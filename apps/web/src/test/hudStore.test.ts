@@ -48,4 +48,31 @@ describe("hudStore", () => {
     useHudStore.getState().minimizeCapsule("cap-1");
     expect(useHudStore.getState().dockCapsules[0]?.isMinimized).toBe(true);
   });
+
+  it("restores a capsule without forcing view mode", () => {
+    useHudStore.setState(
+      (prev: HudStore) => ({
+        ...prev,
+        dockCapsules: [
+          {
+            id: "cap-2",
+            kind: "signal",
+            title: "Signal",
+            badgeCount: 1,
+            anchor: "right",
+            sourceId: "sig-2",
+            viewMode: "compact",
+            isMinimized: true,
+            isPinned: true,
+          },
+        ],
+      }),
+      true
+    );
+
+    useHudStore.getState().restoreCapsule("cap-2");
+    const capsule = useHudStore.getState().dockCapsules[0];
+    expect(capsule?.isMinimized).toBe(false);
+    expect(capsule?.viewMode).toBe("compact");
+  });
 });

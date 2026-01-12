@@ -1,0 +1,675 @@
+/**
+ * Realm - Immersive Personal Universe
+ *
+ * Full-screen 3D experience with minimal UI overlay
+ */
+
+/* =============================================================================
+   LAYOUT
+   ============================================================================= */
+
+.realm-universe {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: #050505;
+  overflow: hidden;
+}
+
+/* =============================================================================
+   LOADING STATE
+   ============================================================================= */
+
+.realm-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-4);
+  background: #050505;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  z-index: 50;
+}
+
+.realm-loading-spinner {
+  width: 48px;
+  height: 48px;
+  border: 2px solid oklch(20% 0 0);
+  border-top-color: var(--accent-primary);
+  border-radius: 50%;
+  animation: realm-spin 1s linear infinite;
+}
+
+@keyframes realm-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* =============================================================================
+   HUD - Minimal UI Overlay
+   ============================================================================= */
+
+.realm-hud {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.realm-hud > * {
+  pointer-events: auto;
+}
+
+/* Mode panel - top center */
+.realm-mode-panel {
+  position: absolute;
+  top: var(--space-3);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: oklch(10% 0 0 / 0.7);
+  border: 1px solid oklch(25% 0 0);
+  border-radius: 18px;
+  backdrop-filter: blur(12px);
+}
+
+.realm-mode-switch {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.realm-mode-btn {
+  padding: 6px 12px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  border-radius: 999px;
+  border: 1px solid oklch(25% 0 0);
+  background: transparent;
+  color: var(--text-secondary);
+  transition: all var(--transition-fast);
+}
+
+.realm-mode-btn.active {
+  color: var(--text-primary);
+  border-color: oklch(72% 0.16 145);
+  box-shadow: 0 0 12px oklch(72% 0.16 145 / 0.3);
+}
+
+.realm-crystallize {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.realm-crystallize input {
+  width: 160px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid oklch(25% 0 0);
+  background: oklch(12% 0 0 / 0.8);
+  color: var(--text-primary);
+  font-size: 12px;
+}
+
+.realm-crystallize button {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid oklch(72% 0.16 145);
+  background: oklch(72% 0.16 145 / 0.15);
+  color: var(--text-primary);
+  font-size: 12px;
+  letter-spacing: 0.02em;
+}
+
+.realm-live {
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid oklch(25% 0 0);
+  color: var(--text-secondary);
+}
+
+.realm-live.online {
+  color: oklch(72% 0.16 145);
+  border-color: oklch(72% 0.16 145 / 0.6);
+}
+
+.realm-live.offline {
+  color: oklch(65% 0.18 30);
+  border-color: oklch(65% 0.18 30 / 0.6);
+}
+
+/* User identity - top right */
+.realm-identity {
+  position: absolute;
+  top: var(--space-3);
+  right: var(--space-3);
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-2);
+  background: oklch(10% 0 0 / 0.8);
+  border: 1px solid oklch(25% 0 0);
+  border-radius: var(--radius-full);
+  backdrop-filter: blur(12px);
+}
+
+.realm-identity-avatar {
+  position: relative;
+  width: 32px;
+  height: 32px;
+  background: linear-gradient(135deg, oklch(78% 0.12 65) 0%, oklch(60% 0.1 65) 100%);
+  border-radius: 50%;
+  overflow: hidden;
+}
+
+.realm-identity-glow {
+  position: absolute;
+  inset: -4px;
+  background: radial-gradient(
+    circle,
+    oklch(78% 0.12 65 / 0.4) 0%,
+    transparent 70%
+  );
+  animation: realm-avatar-pulse 3s ease-in-out infinite;
+}
+
+@keyframes realm-avatar-pulse {
+  0%, 100% {
+    opacity: 0.5;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+}
+
+.realm-identity-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.realm-identity-name {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.realm-identity-status {
+  font-size: 10px;
+  color: oklch(72% 0.16 145);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+/* Snapshot panel */
+.realm-snapshot-panel {
+  position: absolute;
+  top: var(--space-3);
+  left: var(--space-3);
+  min-width: 200px;
+  max-width: 260px;
+  padding: var(--space-3);
+  background: oklch(10% 0 0 / 0.8);
+  border: 1px solid oklch(25% 0 0);
+  border-radius: var(--radius-lg);
+  backdrop-filter: blur(12px);
+}
+
+.realm-snapshot-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-secondary);
+  margin-bottom: var(--space-2);
+}
+
+.realm-snapshot-count {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.realm-snapshot-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.realm-snapshot-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
+  border: 1px solid oklch(20% 0 0);
+  background: oklch(12% 0 0 / 0.8);
+}
+
+.realm-snapshot-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.realm-snapshot-time {
+  font-size: 10px;
+  color: var(--text-tertiary);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.realm-snapshot-empty {
+  font-size: 11px;
+  color: var(--text-tertiary);
+  padding: var(--space-2);
+}
+
+/* Quick stats - bottom right (above dock bar) */
+.realm-quick-stats {
+  position: absolute;
+  bottom: 64px;
+  right: var(--space-4);
+  display: flex;
+  gap: var(--space-2);
+}
+
+.realm-quick-stat {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: oklch(10% 0 0 / 0.8);
+  border: 1px solid oklch(25% 0 0);
+  border-radius: var(--radius-full);
+  backdrop-filter: blur(12px);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.realm-quick-stat:hover {
+  background: oklch(15% 0 0 / 0.9);
+  border-color: oklch(35% 0 0);
+}
+
+.realm-stat-icon {
+  font-size: var(--text-base);
+  color: var(--accent-primary);
+}
+
+.realm-stat-num {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* =============================================================================
+   REALM ORB (Mode Rail Button)
+   ============================================================================= */
+
+.realm-orb {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  transition: all var(--transition-normal);
+}
+
+.realm-orb-glow {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 60px;
+  height: 60px;
+  transform: translate(-50%, -60%);
+  background: radial-gradient(
+    circle,
+    oklch(78% 0.15 65 / 0.4) 0%,
+    oklch(78% 0.15 65 / 0.1) 40%,
+    transparent 70%
+  );
+  border-radius: 50%;
+  filter: blur(8px);
+  animation: realm-orb-pulse 4s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes realm-orb-pulse {
+  0%,
+  100% {
+    opacity: 0.6;
+    transform: translate(-50%, -60%) scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: translate(-50%, -60%) scale(1.1);
+  }
+}
+
+.realm-orb-visual {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(
+    135deg,
+    oklch(20% 0.05 65) 0%,
+    oklch(13% 0.02 65) 100%
+  );
+  border: 1px solid oklch(35% 0.08 65);
+  border-radius: 50%;
+  box-shadow:
+    0 0 20px oklch(78% 0.12 65 / 0.2),
+    inset 0 1px 0 oklch(100% 0 0 / 0.1);
+  transition: all var(--transition-normal);
+}
+
+.realm-orb:hover .realm-orb-visual {
+  transform: scale(1.05);
+  border-color: oklch(50% 0.1 65);
+  box-shadow:
+    0 0 30px oklch(78% 0.12 65 / 0.4),
+    inset 0 1px 0 oklch(100% 0 0 / 0.15);
+}
+
+.realm-orb.active .realm-orb-visual {
+  background: linear-gradient(
+    135deg,
+    oklch(30% 0.08 65) 0%,
+    oklch(18% 0.04 65) 100%
+  );
+  border-color: oklch(60% 0.12 65);
+}
+
+.realm-orb-icon {
+  color: var(--accent-primary);
+  filter: drop-shadow(0 0 4px oklch(78% 0.12 65 / 0.5));
+}
+
+.realm-orb-label {
+  font-size: 9px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--text-tertiary);
+  transition: color var(--transition-fast);
+}
+
+.realm-orb:hover .realm-orb-label,
+.realm-orb.active .realm-orb-label {
+  color: var(--accent-primary);
+}
+
+/* Presence dot indicator */
+.realm-orb-presence {
+  position: absolute;
+  top: 8px;
+  right: 12px;
+  width: 10px;
+  height: 10px;
+  background: var(--signal-success);
+  border: 2px solid var(--void);
+  border-radius: 50%;
+  animation: realm-presence-pulse 2s ease-in-out infinite;
+}
+
+@keyframes realm-presence-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 oklch(72% 0.16 145 / 0.5);
+  }
+  50% {
+    box-shadow: 0 0 0 4px oklch(72% 0.16 145 / 0);
+  }
+}
+
+.realm-presence-label {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid oklch(30% 0 0);
+  background: oklch(12% 0 0 / 0.85);
+  color: var(--text-primary);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  box-shadow: 0 0 12px oklch(72% 0.16 145 / 0.2);
+  backdrop-filter: blur(8px);
+}
+
+/* =============================================================================
+   REALM DIVIDER (below orb in rail)
+   ============================================================================= */
+
+.realm-divider {
+  width: 32px;
+  height: 1px;
+  margin: var(--space-2) auto;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    oklch(30% 0.05 65) 50%,
+    transparent 100%
+  );
+}
+
+/* =============================================================================
+   SELECTION INFO PANEL
+   ============================================================================= */
+
+.realm-selection-info {
+  position: absolute;
+  bottom: var(--space-3);
+  left: var(--space-3);
+  min-width: 240px;
+  max-width: 320px;
+  padding: var(--space-3);
+  background: oklch(10% 0 0 / 0.9);
+  border: 1px solid oklch(25% 0 0);
+  border-radius: var(--radius-lg);
+  backdrop-filter: blur(16px);
+  animation: realm-selection-enter 0.2s ease-out;
+}
+
+@keyframes realm-selection-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.realm-selection-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-2);
+}
+
+.realm-selection-type {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--accent-primary);
+  padding: 2px 8px;
+  background: oklch(78% 0.12 65 / 0.15);
+  border-radius: var(--radius-full);
+}
+
+.realm-selection-close {
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  color: var(--text-tertiary);
+  font-size: 16px;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+  transition: all var(--transition-fast);
+}
+
+.realm-selection-close:hover {
+  background: oklch(25% 0 0);
+  color: var(--text-primary);
+}
+
+.realm-selection-name {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-base);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.realm-selection-desc {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.realm-selection-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  font-size: 10px;
+  color: var(--text-tertiary);
+}
+
+.realm-selection-meta span {
+  padding: 2px 6px;
+  background: oklch(15% 0 0);
+  border-radius: var(--radius-sm);
+}
+
+/* =============================================================================
+   COMPANION BADGES (Working companions panel)
+   ============================================================================= */
+
+.realm-companions-mini {
+  position: absolute;
+  top: var(--space-3);
+  left: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.realm-companion-badge {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: oklch(10% 0 0 / 0.8);
+  border: 1px solid oklch(25% 0 0);
+  border-radius: var(--radius-full);
+  backdrop-filter: blur(12px);
+  cursor: pointer;
+  overflow: hidden;
+  transition: all var(--transition-fast);
+}
+
+.realm-companion-badge:hover {
+  background: oklch(15% 0 0 / 0.9);
+  border-color: oklch(35% 0 0);
+}
+
+.realm-companion-icon {
+  font-size: var(--text-base);
+  color: var(--accent-primary);
+  animation: realm-companion-work 2s ease-in-out infinite;
+}
+
+@keyframes realm-companion-work {
+  0%, 100% {
+    opacity: 0.8;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.realm-companion-name {
+  font-size: var(--text-xs);
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.realm-companion-progress {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  background: linear-gradient(
+    90deg,
+    oklch(72% 0.16 145) 0%,
+    oklch(78% 0.12 65) 100%
+  );
+  transition: width 0.3s ease;
+}
+
+/* =============================================================================
+   STRUCTURE TYPE COLORS
+   ============================================================================= */
+
+.realm-selection-type[data-type="nexus"] { color: oklch(78% 0.12 65); background: oklch(78% 0.12 65 / 0.15); }
+.realm-selection-type[data-type="spire"] { color: oklch(68% 0.15 240); background: oklch(68% 0.15 240 / 0.15); }
+.realm-selection-type[data-type="garden"] { color: oklch(72% 0.16 145); background: oklch(72% 0.16 145 / 0.15); }
+.realm-selection-type[data-type="crystal"] { color: oklch(70% 0.15 280); background: oklch(70% 0.15 280 / 0.15); }
+.realm-selection-type[data-type="beacon"] { color: oklch(75% 0.15 50); background: oklch(75% 0.15 50 / 0.15); }
+.realm-selection-type[data-type="monument"] { color: oklch(78% 0.12 65); background: oklch(78% 0.12 65 / 0.15); }
+
+/* =============================================================================
+   RESPONSIVE ADJUSTMENTS
+   ============================================================================= */
+
+@media (max-width: 768px) {
+  .realm-selection-info {
+    left: var(--space-2);
+    right: var(--space-2);
+    bottom: var(--space-2);
+    max-width: none;
+  }
+
+  .realm-quick-stats {
+    right: var(--space-2);
+    bottom: auto;
+    top: 60px;
+    flex-direction: column;
+  }
+
+  .realm-companions-mini {
+    top: auto;
+    bottom: 100px;
+  }
+}

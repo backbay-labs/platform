@@ -16,6 +16,11 @@ interface WorkcellConstellationCanvasProps {
   onHoverNode?: (id: string | null) => void;
 }
 
+function truncate(text: string, maxLength: number): string {
+  if (text.length <= maxLength) return text;
+  return text.slice(0, maxLength - 1) + "…";
+}
+
 // ============================================================================
 // Ambient Glow (empty state)
 // ============================================================================
@@ -137,6 +142,11 @@ function CameraController({
       maxDistance={35}
       dampingFactor={0.12}
       rotateSpeed={0.5}
+      mouseButtons={{
+        LEFT: THREE.MOUSE.PAN,
+        MIDDLE: THREE.MOUSE.DOLLY,
+        RIGHT: THREE.MOUSE.ROTATE,
+      }}
     />
   );
 }
@@ -196,11 +206,8 @@ function ConstellationNodeMesh({
 
   // Node color based on status
   const nodeColor = useMemo(() => {
-    if (node.status === "success") return "#22c55e";
-    if (node.status === "failed") return "#ef4444";
-    if (node.status === "running") return node.color;
     return node.color;
-  }, [node.status, node.color]);
+  }, [node.color]);
 
   // Emissive intensity
   const emissiveIntensity = useMemo(() => {
@@ -208,6 +215,12 @@ function ConstellationNodeMesh({
     if (isSelected) return 0.8;
     return node.brightness * 0.5;
   }, [isHovered, isSelected, node.brightness]);
+
+  const statusAccent = useMemo(() => {
+    if (node.status === "success") return "#22c55e";
+    if (node.status === "failed") return "#ef4444";
+    return null;
+  }, [node.status]);
 
   return (
     <group position={[position.x, position.y, position.z]}>
@@ -255,6 +268,14 @@ function ConstellationNodeMesh({
           </mesh>
         )}
 
+        {/* Status ring (keeps toolchain color while conveying success/fail) */}
+        {statusAccent && (
+          <mesh rotation={[Math.PI / 2, 0, 0]}>
+            <torusGeometry args={[0.62, 0.025, 8, 32]} />
+            <meshBasicMaterial color={statusAccent} transparent opacity={0.55} />
+          </mesh>
+        )}
+
         {/* Selection/hover glow */}
         <mesh ref={glowRef} scale={0}>
           <sphereGeometry args={[0.5, 16, 16]} />
@@ -288,6 +309,9 @@ function ConstellationNodeMesh({
             }}
           >
             <div className="constellation-tooltip">
+              <span className="constellation-tooltip-title">
+                {truncate(node.issueTitle ?? node.issueId, 32)}
+              </span>
               <span className="constellation-tooltip-id">{node.id.slice(-8)}</span>
               <span className="constellation-tooltip-status">{node.status}</span>
               {node.toolchain && (
@@ -383,15 +407,68 @@ function ConstellationScene({
   onSelectNode?: (id: string | null) => void;
   onHoverNode?: (id: string | null) => void;
 }) {
+  const focusId = hoveredId ?? selectedId;
+
   // Determine which edges to highlight (connected to selected/hovered node)
   const highlightedEdges = useMemo(() => {
-    const focusId = hoveredId ?? selectedId;
     if (!focusId) return new Set<string>();
 
     return new Set(
       edges.filter((e) => e.source === focusId || e.target === focusId).map((e) => e.id)
     );
-  }, [edges, selectedId, hoveredId]);
+  }, [edges, focusId]);
+
+  // Reduce clutter: show only same-issue edges by default,
+  // and reveal dependency/speculate links when a node is hovered/selected.
+  const visibleEdges = useMemo(() => {
+    if (!focusId) {
+      return edges.filter((e) => e.type === "same_issue");
+    }
+
+    return edges.filter((e) => {
+      if (e.type === "same_issue") return true;
+      return e.source === focusId || e.target === focusId;
+    });
+  }, [edges, focusId]);
+
+  // Issue labels (centroid per issue) to make the constellation scannable.
+  const activeIssueId = useMemo(() => {
+    if (!focusId) return null;
+    return nodes.find((n) => n.id === focusId)?.issueId ?? null;
+  }, [nodes, focusId]);
+
+  const issueLabels = useMemo(() => {
+    const byIssue = new Map<string, { title: string; sum: NodePosition; count: number }>();
+
+    for (const node of nodes) {
+      const pos = positions.get(node.id);
+      if (!pos) continue;
+
+      const title = node.issueTitle ?? node.issueId;
+      const existing = byIssue.get(node.issueId);
+      if (!existing) {
+        byIssue.set(node.issueId, { title, sum: { ...pos }, count: 1 });
+        continue;
+      }
+
+      existing.sum.x += pos.x;
+      existing.sum.y += pos.y;
+      existing.sum.z += pos.z;
+      existing.count += 1;
+    }
+
+    const labels = Array.from(byIssue.entries()).map(([issueId, data]) => ({
+      issueId,
+      title: data.title,
+      x: data.sum.x / data.count,
+      y: data.sum.y / data.count,
+      z: data.sum.z / data.count,
+      count: data.count,
+    }));
+
+    labels.sort((a, b) => b.count - a.count);
+    return labels;
+  }, [nodes, positions]);
 
   // Empty state
   if (nodes.length === 0) {
@@ -409,13 +486,37 @@ function ConstellationScene({
       <Stars radius={60} depth={60} count={800} factor={2.5} saturation={0.1} fade speed={0.2} />
 
       {/* Edges (render first, behind nodes) */}
-      {edges.map((edge) => (
+      {visibleEdges.map((edge) => (
         <ConstellationEdgeLine
           key={edge.id}
           edge={edge}
           positions={positions}
           isHighlighted={highlightedEdges.has(edge.id)}
         />
+      ))}
+
+      {/* Issue labels (render above edges, below hover tooltips) */}
+      {issueLabels.map((label) => (
+        <Html
+          key={label.issueId}
+          position={[label.x, label.y + 1.1, label.z]}
+          center
+          distanceFactor={8}
+          style={{ pointerEvents: "none", whiteSpace: "nowrap" }}
+        >
+          <div
+            className={`constellation-issue-label ${
+              activeIssueId === label.issueId ? "active" : ""
+            }`}
+          >
+            <span className="constellation-issue-label-title">
+              {truncate(label.title, 26)}
+            </span>
+            {label.count > 1 && (
+              <span className="constellation-issue-label-count">{label.count}</span>
+            )}
+          </div>
+        </Html>
       ))}
 
       {/* Nodes */}

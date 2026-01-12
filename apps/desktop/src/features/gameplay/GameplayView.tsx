@@ -247,6 +247,16 @@ export function GameplayView({ worldPath, onNavigate }: GameplayViewProps) {
           <SigilIcon name="gameplay" size={48} className="gameplay-empty-icon" />
           <h3>No Gameplay Config</h3>
           <p>Select a world to edit its gameplay definition</p>
+          {!worldPath && onNavigate && (
+            <div className="gameplay-empty-actions">
+              <button
+                className="gameplay-action-btn gameplay-action-btn--primary"
+                onClick={() => onNavigate("stage")}
+              >
+                ← Select world in Stage
+              </button>
+            </div>
+          )}
           {worldPath && (
             <div className="gameplay-empty-actions">
               <button

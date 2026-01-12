@@ -12,6 +12,7 @@
 @import "./styles/projects.css";
 @import "./styles/runs.css";
 @import "./styles/search.css";
+@import "./styles/archive.css";
 @import "./styles/building.css";
 @import "./styles/nav-sigils.css";
 @import "./styles/stage.css";
@@ -24,8 +25,15 @@
 @import "./styles/toast.css";
 @import "./styles/workflows.css";
 @import "./styles/playtest.css";
+@import "./styles/forge.css";
 @import "./styles/mission-control.css";
+@import "./styles/kernel-chat.css";
 @import "./styles/integrations.css";
+@import "./styles/season-pass.css";
+@import "./styles/cost.css";
+@import "./styles/sync.css";
+@import "./styles/onboarding.css";
+@import "./styles/studio.css";
 
 /* Legacy styles for gradual migration */
 @import "./app.css" layer(legacy);
@@ -41,6 +49,27 @@
     --text: var(--text-primary);
     --muted: var(--text-secondary);
     --accent: var(--accent-primary);
+  }
+
+  /* Prevent elastic overscroll/bounce on macOS */
+  html,
+  body {
+    overscroll-behavior: none;
+    overflow: hidden;
+    position: fixed;
+    inset: 0;
+  }
+
+  body {
+    display: flex;
+    flex-direction: column;
+  }
+
+  #root {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
   }
 }
 

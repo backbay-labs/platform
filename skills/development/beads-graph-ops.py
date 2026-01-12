@@ -59,7 +59,8 @@ def execute(
             }
 
         try:
-            issue = state_mgr.get_issue(issue_id)
+            graph = state_mgr.load_beads_graph()
+            issue = graph.get_issue(issue_id)
             if issue is None:
                 return {
                     "success": False,
@@ -68,7 +69,7 @@ def execute(
 
             return {
                 "success": True,
-                "issues": [issue.model_dump()],
+                "issues": [issue.to_dict()],
                 "validation_errors": [],
                 "updated": False,
             }
@@ -92,22 +93,21 @@ def execute(
             }
 
         try:
-            issue = state_mgr.get_issue(issue_id)
+            graph = state_mgr.load_beads_graph()
+            issue = graph.get_issue(issue_id)
             if issue is None:
                 return {
                     "success": False,
                     "error": f"Issue not found: {issue_id}",
                 }
 
-            # Apply updates
-            issue_dict = issue.model_dump()
-            issue_dict.update(updates)
-
-            # Create updated issue
-            updated_issue = Issue(**issue_dict)
+            update_payload = dict(updates)
+            status = update_payload.pop("status", None)
+            tags = update_payload.pop("tags", None)
+            expected_version = update_payload.pop("expected_version", None)
 
             # Validate status transition if status changed
-            if "status" in updates and updates["status"] != issue.status:
+            if status is not None and status != issue.status:
                 # Basic validation - could be more sophisticated
                 valid_statuses = [
                     "open",
@@ -116,18 +116,37 @@ def execute(
                     "blocked",
                     "archived",
                 ]
-                if updates["status"] not in valid_statuses:
+                if status not in valid_statuses:
                     return {
                         "success": False,
-                        "error": f"Invalid status: {updates['status']}",
+                        "error": f"Invalid status: {status}",
                     }
 
             # Update in state manager
-            state_mgr.update_issue(updated_issue)
+            updated = state_mgr.update_issue(
+                issue_id,
+                status=status,
+                tags=tags,
+                expected_version=expected_version,
+                **update_payload,
+            )
+            if not updated:
+                return {
+                    "success": False,
+                    "error": f"Failed to update issue: {issue_id}",
+                }
+
+            graph = state_mgr.load_beads_graph()
+            updated_issue = graph.get_issue(issue_id)
+            if updated_issue is None:
+                return {
+                    "success": False,
+                    "error": f"Failed to reload issue: {issue_id}",
+                }
 
             return {
                 "success": True,
-                "issues": [updated_issue.model_dump()],
+                "issues": [updated_issue.to_dict()],
                 "validation_errors": [],
                 "updated": True,
             }
@@ -140,7 +159,8 @@ def execute(
 
     elif operation == "list":
         try:
-            all_issues = state_mgr.list_issues()
+            graph = state_mgr.load_beads_graph()
+            all_issues = graph.issues
 
             # Apply filters if provided
             if filters:
@@ -166,7 +186,7 @@ def execute(
 
             return {
                 "success": True,
-                "issues": [issue.model_dump() for issue in all_issues],
+                "issues": [issue.to_dict() for issue in all_issues],
                 "validation_errors": [],
                 "updated": False,
             }
@@ -179,7 +199,8 @@ def execute(
 
     elif operation == "validate-deps":
         try:
-            all_issues = state_mgr.list_issues()
+            graph = state_mgr.load_beads_graph()
+            all_issues = graph.issues
             validation_errors = []
 
             # Build ID set for quick lookup

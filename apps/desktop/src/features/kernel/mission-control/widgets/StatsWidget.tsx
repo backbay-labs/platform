@@ -3,7 +3,7 @@
  *
  * Shows:
  * - Total issues count
- * - Ready/Running/Done/Failed counts
+ * - Lane breakdown (Ready/Running/Verifying/Attention/Done)
  * - Workcell utilization
  */
 
@@ -16,18 +16,33 @@ interface StatsWidgetProps {
   className?: string;
 }
 
+type LaneKey = "ready" | "running" | "verifying" | "attention" | "done" | "other";
+
+function normalizeStatus(status: string | null | undefined): string {
+  return (status ?? "open").trim().toLowerCase();
+}
+
 export function StatsWidget({ issues, workcells, className = "" }: StatsWidgetProps) {
   const stats = React.useMemo(() => {
     const byStatus: Record<string, number> = {};
     for (const issue of issues) {
-      const status = issue.status ?? "open";
+      const status = normalizeStatus(issue.status);
       byStatus[status] = (byStatus[status] ?? 0) + 1;
     }
 
     const ready = (byStatus["ready"] ?? 0) + (byStatus["open"] ?? 0);
-    const running = byStatus["running"] ?? 0;
-    const done = byStatus["done"] ?? 0;
-    const failed = byStatus["failed"] ?? 0;
+    const running = (byStatus["running"] ?? 0) + (byStatus["assigned"] ?? 0);
+    const verifying = (byStatus["verifying"] ?? 0) + (byStatus["reviewing"] ?? 0);
+    const done =
+      (byStatus["done"] ?? 0) + (byStatus["closed"] ?? 0) + (byStatus["merged"] ?? 0);
+    const attention =
+      (byStatus["failed"] ?? 0) +
+      (byStatus["blocked"] ?? 0) +
+      (byStatus["error"] ?? 0) +
+      (byStatus["escalated"] ?? 0);
+
+    const accounted = ready + running + verifying + done + attention;
+    const other = Math.max(0, issues.length - accounted);
 
     const activeWorkcells = workcells.filter((w) => w.proofStatus === "running").length;
     const idleWorkcells = workcells.length - activeWorkcells;
@@ -36,43 +51,70 @@ export function StatsWidget({ issues, workcells, className = "" }: StatsWidgetPr
       total: issues.length,
       ready,
       running,
+      verifying,
+      attention,
       done,
-      failed,
+      other,
       workcells: workcells.length,
       activeWorkcells,
       idleWorkcells,
     };
   }, [issues, workcells]);
 
+  const lanes = React.useMemo(
+    () =>
+      [
+        { key: "ready", label: "Ready", count: stats.ready, color: "var(--lane-ready)" },
+        { key: "running", label: "Running", count: stats.running, color: "var(--lane-running)" },
+        {
+          key: "verifying",
+          label: "Verifying",
+          count: stats.verifying,
+          color: "var(--lane-verifying)",
+        },
+        {
+          key: "attention",
+          label: "Attention",
+          count: stats.attention,
+          color: "var(--lane-failed)",
+        },
+        { key: "done", label: "Done", count: stats.done, color: "var(--lane-done)" },
+        { key: "other", label: "Other", count: stats.other, color: "var(--mc-text-tertiary)" },
+      ] satisfies { key: LaneKey; label: string; count: number; color: string }[],
+    [stats]
+  );
+
   return (
     <div className={`widget stats-widget ${className}`}>
       <div className="widget-header">
         <span className="widget-title">Stats</span>
+        <span className="widget-count">{stats.total}</span>
       </div>
       <div className="widget-content">
-        <div className="stats-grid">
-          <div className="stat-item">
-            <span className="stat-value">{stats.total}</span>
-            <span className="stat-label">Total</span>
-          </div>
-          <div className="stat-item ready">
-            <span className="stat-value">{stats.ready}</span>
-            <span className="stat-label">Ready</span>
-          </div>
-          <div className="stat-item running">
-            <span className="stat-value">{stats.running}</span>
-            <span className="stat-label">Running</span>
-          </div>
-          <div className="stat-item done">
-            <span className="stat-value">{stats.done}</span>
-            <span className="stat-label">Done</span>
-          </div>
-          {stats.failed > 0 && (
-            <div className="stat-item failed">
-              <span className="stat-value">{stats.failed}</span>
-              <span className="stat-label">Failed</span>
-            </div>
-          )}
+        <div className="stats-breakdown">
+          {lanes
+            .filter((lane) => lane.key !== "other" || lane.count > 0)
+            .map((lane) => {
+              const pct = stats.total > 0 ? lane.count / stats.total : 0;
+              return (
+                <div key={lane.key} className={`stats-row stats-row-${lane.key}`}>
+                  <span className="stats-row-label">
+                    <span className="stats-row-dot" style={{ background: lane.color }} />
+                    {lane.label}
+                  </span>
+                  <span className="stats-row-count">{lane.count}</span>
+                  <span className="stats-row-bar" aria-hidden="true">
+                    <span
+                      className="stats-row-bar-fill"
+                      style={{
+                        width: `${Math.max(0, Math.min(1, pct)) * 100}%`,
+                        background: lane.color,
+                      }}
+                    />
+                  </span>
+                </div>
+              );
+            })}
         </div>
 
         <div className="stats-divider" />

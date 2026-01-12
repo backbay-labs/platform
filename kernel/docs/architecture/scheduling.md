@@ -2,13 +2,70 @@
 
 ## Overview
 
-The scheduler is responsible for:
+The scheduling loop is split into two phases:
 
-1. Computing which issues are ready to work on
-2. Finding the critical path through the dependency graph
-3. Packing ready issues into parallel execution lanes
-4. Triggering speculate+vote mode for high-risk tasks
-5. Preventing starvation of long-waiting tasks
+1. **SchedulingSignalsBuilder** (runner-side) builds a read-only snapshot of runtime
+   signals (running tasks, memory/dynamics patterns, controller decisions).
+2. **Scheduler** (pure core) consumes the snapshot and returns a **SchedulePlan**
+   describing exactly what to run (including speculate parallelism and budgets).
+
+This keeps the scheduling decision deterministic and makes dispatch a direct
+execution of the plan.
+
+The runner may cap `signals.speculate_parallelism` based on planner guidance and
+available toolchains before scheduling, so the plan reflects the parallelism that
+will actually execute.
+
+## Signals + Plan Split
+
+```python
+signals = SchedulingSignalsBuilder(...).build(graph, running_task_ids)
+plan = Scheduler(config).schedule(graph, signals)
+```
+
+### SchedulingSignals (snapshot)
+
+```python
+@dataclass(frozen=True)
+class SchedulingSignals:
+    cycle_started_at: datetime
+    running_task_ids: set[str]
+    priority_ranks: dict[str, int]
+    speculate_parallelism: dict[str, int]
+    trap_state_ids: set[str]
+    anti_patterns: list[dict[str, Any]]
+    success_patterns: list[dict[str, Any]]
+    priority_weights: dict[str, float]
+```
+
+### SchedulePlan (output)
+
+```python
+@dataclass(frozen=True)
+class IssuePlan:
+    issue_id: str
+    run_mode: RunMode  # "single" | "speculate"
+    parallelism: int
+    estimated_tokens: int
+    priority_score: float
+    base_priority: int
+    adjusted_priority: int
+    is_critical_path: bool
+    admission_reason: str
+    skip_reason: str | None = None
+
+@dataclass(frozen=True)
+class SchedulePlan:
+    ready_issue_ids: list[str]
+    critical_path_ids: list[str]
+    scheduled: list[IssuePlan]
+    skipped: list[IssuePlan]
+    budgets: dict[str, int]
+    priority_adjustments: list[PriorityAdjustment]
+```
+
+Note: `ready_issue_ids` follows the same ordering used for lane packing (critical
+path first, then adjusted priority/rank/risk).
 
 ## Ready Set Computation
 
@@ -20,14 +77,13 @@ An issue is ready if:
 4. Attempts < max_attempts
 
 ```python
-def compute_ready_set(graph: BeadsGraph) -> List[Issue]:
+def compute_ready_set(graph: BeadsGraph, running_task_ids: set[str]) -> List[Issue]:
     ready = []
-    running_ids = get_running_workcell_tasks()
 
     for issue in graph.issues:
         if issue.status not in ('open', 'ready'):
             continue
-        if issue.id in running_ids:
+        if issue.id in running_task_ids:
             continue
         if issue.dk_attempts >= issue.dk_max_attempts:
             continue
@@ -53,17 +109,22 @@ def compute_critical_path(graph: BeadsGraph) -> List[Issue]:
     """
     SIZE_TO_HOURS = {'XS': 1, 'S': 2, 'M': 4, 'L': 8, 'XL': 16}
 
+    eligible = [i for i in graph.issues if i.status in ("open", "ready", "running")]
+    eligible_ids = {i.id for i in eligible}
+
     # Build adjacency list (A blocks B means edge A→B)
     adj = defaultdict(list)
     in_degree = defaultdict(int)
 
-    for issue in graph.issues:
-        for dep in graph.get_deps(issue.id, type='blocks'):
-            adj[dep.id].append(issue.id)
-            in_degree[issue.id] += 1
+    for dep in graph.deps:
+        if dep.dep_type != "blocks":
+            continue
+        if dep.from_id in eligible_ids and dep.to_id in eligible_ids:
+            adj[dep.from_id].append(dep.to_id)
+            in_degree[dep.to_id] += 1
 
     # Topological sort
-    queue = deque([i for i in graph.issues if in_degree[i.id] == 0])
+    queue = deque([i for i in eligible if in_degree[i.id] == 0])
     topo_order = []
     while queue:
         node = queue.popleft()
@@ -74,8 +135,8 @@ def compute_critical_path(graph: BeadsGraph) -> List[Issue]:
                 queue.append(graph.get_issue(neighbor_id))
 
     # DP: longest path ending at each node
-    dist = {i.id: SIZE_TO_HOURS.get(i.dk_size, 4) for i in graph.issues}
-    parent = {i.id: None for i in graph.issues}
+    dist = {i.id: SIZE_TO_HOURS.get(i.dk_size, 4) for i in eligible}
+    parent = {i.id: None for i in eligible}
 
     for node in topo_order:
         for neighbor_id in adj[node.id]:
@@ -132,8 +193,9 @@ Size mapping: XS=1h, S=2h, M=4h, L=8h, XL=16h
 def pack_lanes(
     ready_set: List[Issue],
     critical_path: List[Issue],
-    config: KernelConfig
-) -> List[List[Issue]]:
+    signals: SchedulingSignals,
+    config: KernelConfig,
+) -> Tuple[List[IssuePlan], List[IssuePlan], dict]:
     """
     Pack ready issues into parallel lanes respecting:
     - max_concurrent_workcells
@@ -141,36 +203,51 @@ def pack_lanes(
     - Critical path priority (always include CP items first)
     """
     lanes = []
+    skipped = []
     remaining_slots = config.max_concurrent_workcells
     remaining_tokens = config.max_concurrent_tokens
 
     # Priority 1: Critical path items that are ready
-    cp_ready = [i for i in critical_path if i in ready_set]
+    cp_ids = {i.id for i in critical_path}
+    cp_ready = [i for i in ready_set if i.id in cp_ids]
 
     # Priority 2: High priority items
     high_pri = sorted(
-        [i for i in ready_set if i not in cp_ready],
-        key=lambda x: (x.dk_priority, -x.dk_risk_score)
+        [i for i in ready_set if i.id not in cp_ids],
+        key=lambda x: (x.dk_priority, -{"low": 0, "medium": 1, "high": 2}.get(x.dk_risk, 1))
     )
 
     # Pack into lanes
     for issue in cp_ready + high_pri:
         est_tokens = issue.dk_estimated_tokens or 50000
 
-        if remaining_slots > 0 and remaining_tokens >= est_tokens:
-            lanes.append(issue)
-            remaining_slots -= 1
-            remaining_tokens -= est_tokens
+        # Decide run mode and planned parallelism
+        run_mode = "speculate" if should_speculate(issue, critical_path) else "single"
+        parallelism = 1
+        if run_mode == "speculate":
+            desired = signals.speculate_parallelism.get(issue.id, 1)
+            parallelism = min(desired, remaining_slots, remaining_tokens // est_tokens)
 
-            # If speculate mode, reserve additional slots
-            if issue.dk_speculate:
-                speculate_count = min(2, remaining_slots)
-                for _ in range(speculate_count):
-                    if remaining_slots > 0 and remaining_tokens >= est_tokens:
-                        remaining_slots -= 1
-                        remaining_tokens -= est_tokens
+        if remaining_slots >= parallelism and remaining_tokens >= est_tokens * parallelism:
+            lanes.append(IssuePlan(
+                issue_id=issue.id,
+                run_mode=run_mode,
+                parallelism=parallelism,
+                estimated_tokens=est_tokens,
+                # other fields omitted for brevity
+            ))
+            remaining_slots -= parallelism
+            remaining_tokens -= est_tokens * parallelism
+        else:
+            skipped.append(IssuePlan(
+                issue_id=issue.id,
+                run_mode=run_mode,
+                parallelism=parallelism,
+                estimated_tokens=est_tokens,
+                # other fields omitted for brevity
+            ))
 
-    return lanes
+    return lanes, skipped, {"used_slots": used_slots, "used_tokens": used_tokens}
 ```
 
 ## Speculate + Vote Triggering
@@ -182,7 +259,7 @@ def should_speculate(issue: Issue, config: KernelConfig) -> bool:
     1. Issue has dk_speculate: true
     2. Issue is on critical path AND has dk_risk >= 'high'
     3. Config has force_speculate enabled
-    4. We have spare capacity (at least 2 extra slots)
+    4. SchedulePlan can allocate parallelism within remaining capacity
     """
     return (
         issue.dk_speculate or
@@ -191,14 +268,15 @@ def should_speculate(issue: Issue, config: KernelConfig) -> bool:
         config.force_speculate
     )
 
-def dispatch_speculate(issue: Issue, config: KernelConfig) -> List[Workcell]:
+def dispatch_speculate(issue: Issue, plan: IssuePlan) -> List[Workcell]:
     """
-    Spawn multiple workcells for same task with different toolchains
+    Spawn multiple workcells for same task with different toolchains.
+    Parallelism is taken from the IssuePlan.
     """
     toolchains = ['codex', 'claude', 'opencode']
     workcells = []
 
-    for i, tool in enumerate(toolchains[:config.speculate_parallelism]):
+    for i, tool in enumerate(toolchains[:plan.parallelism]):
         wc = create_workcell(
             issue=issue,
             toolchain=tool,
@@ -212,20 +290,20 @@ def dispatch_speculate(issue: Issue, config: KernelConfig) -> List[Workcell]:
 ## Starvation Prevention
 
 ```python
-def prevent_starvation(ready_set: List[Issue], history: RunHistory) -> List[Issue]:
+def prevent_starvation(ready_set: List[Issue], now: datetime) -> List[Issue]:
     """
     Boost priority of issues that have been ready but unscheduled for too long
     """
     now = datetime.utcnow()
 
     for issue in ready_set:
-        ready_since = history.get_ready_timestamp(issue.id)
+        ready_since = issue.ready_since
         if ready_since:
             wait_hours = (now - ready_since).total_seconds() / 3600
 
             # After 4 hours waiting, boost priority
-            if wait_hours > 4:
-                issue.dk_priority = max('P0', chr(ord(issue.dk_priority[1]) - 1))
+            if wait_hours > 4 and issue.dk_priority.startswith("P"):
+                issue.dk_priority = f"P{max(0, int(issue.dk_priority[1]) - 1)}"
 
             # After 24 hours, force to front
             if wait_hours > 24:

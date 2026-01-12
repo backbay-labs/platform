@@ -1,5 +1,5 @@
 import { useEffect, useCallback, useState, useRef } from "react";
-import type { ProjectInfo, ServerInfo, Nav, RuntimeState } from "@/types";
+import type { ProjectInfo, ServerInfo, Nav, RuntimeState, StageWorld } from "@/types";
 import { useStageState } from "./useStageState";
 import { StageLayout, WorldSelector, GameFrame, GameConsole, StageControls } from "./components";
 import { GameplayOverlay } from "./GameplayOverlay";
@@ -10,7 +10,7 @@ interface StageViewProps {
   serverInfo?: ServerInfo | null;
   onNavigate?: (nav: Nav) => void;
   initialWorldId?: string | null;
-  onWorldSelected?: (worldId: string | null) => void;
+  onWorldSelected?: (world: StageWorld | null) => void;
 }
 
 /**
@@ -48,8 +48,8 @@ export function StageView({
 
   // Keep selected world in sync with App-level selection
   useEffect(() => {
-    onWorldSelected?.(state.selectedWorldId);
-  }, [state.selectedWorldId, onWorldSelected]);
+    onWorldSelected?.(state.selectedWorld);
+  }, [state.selectedWorld, onWorldSelected]);
 
   useEffect(() => {
     if (!initialWorldId) return;

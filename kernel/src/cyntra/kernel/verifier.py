@@ -762,6 +762,7 @@ class Verifier:
                 "typecheck": self.config.gates.typecheck_command,
                 "lint": self.config.gates.lint_command,
             },
+            parallel=self.config.gates.parallel,
         )
 
         # Convert to dict format

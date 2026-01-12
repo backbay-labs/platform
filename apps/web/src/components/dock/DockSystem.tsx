@@ -224,8 +224,8 @@ export function FocusShelf({
         badgeCount: item.unread ? 1 : 0,
         anchor: "right",
         sourceId: item.id,
-        viewMode: "expanded",
-        isMinimized: false,
+        viewMode: "compact",
+        isMinimized: true,
         isPinned: true,
       });
     },

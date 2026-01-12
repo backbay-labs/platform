@@ -188,3 +188,44 @@ gates:
   build_command: null
   timeout_seconds: 900
   retry_flaky: 1
+
+# ============================================
+# RALPH - Autonomous Loop Features
+# ============================================
+# Inspired by https://github.com/frankbria/ralph-claude-code
+# Provides circuit breaker, rate limiting, session continuity,
+# and intelligent exit detection for autonomous kernel operation.
+ralph:
+  enabled: true
+
+  # Circuit breaker: prevents runaway loops and stagnation
+  circuit_breaker:
+    no_progress_threshold: 3        # Open after N cycles with no file changes
+    same_error_threshold: 5         # Open after N cycles with same error
+    consecutive_failure_threshold: 3 # Open after N consecutive failures
+    recovery_timeout_seconds: 300   # Time before trying half-open (5 min)
+    half_open_success_threshold: 2  # Successes needed to close
+
+  # Rate limiter: API quota management
+  rate_limiter:
+    max_calls_per_hour: 100
+    max_tokens_per_hour: 500000
+    max_burst: 10                   # Max concurrent calls
+    burst_window_seconds: 60
+    five_hour_limit_detection: true # Detect Claude's 5-hour limit
+    five_hour_wait_minutes: 60      # Wait time when limit hit
+
+  # Session manager: context continuity across retries
+  session:
+    expiration_seconds: 86400       # 24 hours
+    idle_timeout_seconds: 3600      # 1 hour
+    reset_on_circuit_breaker: true  # Reset sessions when circuit opens
+    reset_on_interrupt: true        # Pause sessions on Ctrl+C
+    reset_on_completion: true       # Clear sessions when issue done
+
+  # Exit detection: intelligent completion signals
+  completion_confidence_threshold: 0.7
+  auto_exit_on_done: false          # Exit kernel when all tasks done
+  max_consecutive_done_signals: 2   # Exit after N consecutive "done" signals
+  max_consecutive_test_loops: 3     # Exit after N test-only loops
+  test_percentage_threshold: 0.3    # Exit if 30%+ loops are test-only

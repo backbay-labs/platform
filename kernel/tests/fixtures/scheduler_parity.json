@@ -1,0 +1,30 @@
+{
+  "config": {
+    "max_concurrent_workcells": 1,
+    "max_concurrent_tokens": 100000,
+    "speculation_enabled": false
+  },
+  "issues": [
+    {
+      "id": "1",
+      "title": "Large issue",
+      "status": "open",
+      "dk_size": "L",
+      "dk_estimated_tokens": 40000,
+      "dk_risk": "medium"
+    },
+    {
+      "id": "2",
+      "title": "Small issue",
+      "status": "open",
+      "dk_size": "S",
+      "dk_estimated_tokens": 40000,
+      "dk_risk": "medium"
+    }
+  ],
+  "expected": {
+    "ready_ids": ["1", "2"],
+    "scheduled_ids": ["1"],
+    "speculate_ids": []
+  }
+}

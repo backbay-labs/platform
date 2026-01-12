@@ -1182,6 +1182,21 @@ fn workcells_dir_for_project(project_root: &str) -> PathBuf {
   PathBuf::from(project_root).join(".workcells")
 }
 
+fn workcells_dir_for_project_with_root(project_root: &str, workcells_root: Option<&str>) -> PathBuf {
+  if let Some(root) = workcells_root {
+    let trimmed = root.trim();
+    if trimmed.is_empty() {
+      return workcells_dir_for_project(project_root);
+    }
+    let p = PathBuf::from(trimmed);
+    if p.is_absolute() {
+      return p;
+    }
+    return PathBuf::from(project_root).join(trimmed);
+  }
+  workcells_dir_for_project(project_root)
+}
+
 fn utc_now_rfc3339() -> String {
   OffsetDateTime::now_utc()
     .format(&Rfc3339)
@@ -1308,6 +1323,8 @@ struct KernelSnapshotParams {
   project_root: String,
   #[serde(default)]
   limit_events: Option<usize>,
+  #[serde(default)]
+  workcells_root: Option<String>,
 }
 
 fn parse_string(v: Option<&serde_json::Value>) -> Option<String> {
@@ -1510,8 +1527,8 @@ fn compute_workcell_progress(wc_path: &std::path::Path) -> (f32, String) {
   (0.05, "created".to_string())
 }
 
-fn load_workcells(project_root: &str) -> Vec<KernelWorkcell> {
-  let dir = workcells_dir_for_project(project_root);
+fn load_workcells(project_root: &str, workcells_root: Option<&str>) -> Vec<KernelWorkcell> {
+  let dir = workcells_dir_for_project_with_root(project_root, workcells_root);
   if !dir.is_dir() {
     return Vec::new();
   }
@@ -1625,7 +1642,7 @@ fn kernel_snapshot(params: KernelSnapshotParams) -> CommandResult<KernelSnapshot
   let beads_present = beads_dir.is_dir();
   let issues = load_beads_issues(&params.project_root);
   let deps = load_beads_deps(&params.project_root);
-  let workcells = load_workcells(&params.project_root);
+  let workcells = load_workcells(&params.project_root, params.workcells_root.as_deref());
   let limit_events = params.limit_events.unwrap_or(200);
   let events = load_events(&params.project_root, limit_events);
 
@@ -3163,6 +3180,8 @@ fn pty_list(state: State<'_, Arc<PtyState>>) -> CommandResult<Vec<PtySessionInfo
 struct WorkcellTelemetryParams {
   project_root: String,
   workcell_id: String,
+  #[serde(default)]
+  workcells_root: Option<String>,
   offset: Option<usize>,
   limit: Option<usize>,
 }
@@ -3179,7 +3198,10 @@ struct TelemetryEvent {
 fn workcell_get_telemetry(
   params: WorkcellTelemetryParams,
 ) -> CommandResult<Vec<TelemetryEvent>> {
-  let workcells_dir = workcells_dir_for_project(&params.project_root);
+  let workcells_dir = workcells_dir_for_project_with_root(
+    &params.project_root,
+    params.workcells_root.as_deref(),
+  );
   let workcell_path = workcells_dir.join(&params.workcell_id);
   let telemetry_path = workcell_path.join("telemetry.jsonl");
 
@@ -3250,11 +3272,16 @@ struct WorkcellInfo {
 struct WorkcellInfoParams {
   project_root: String,
   workcell_id: String,
+  #[serde(default)]
+  workcells_root: Option<String>,
 }
 
 #[tauri::command]
 fn workcell_get_info(params: WorkcellInfoParams) -> CommandResult<WorkcellInfo> {
-  let workcells_dir = workcells_dir_for_project(&params.project_root);
+  let workcells_dir = workcells_dir_for_project_with_root(
+    &params.project_root,
+    params.workcells_root.as_deref(),
+  );
   let workcell_path = workcells_dir.join(&params.workcell_id);
 
   if !workcell_path.is_dir() {
@@ -3419,6 +3446,31 @@ fn delete_immersa_presentation(params: LoadImmersaPresentationParams) -> Command
   let file_path = PathBuf::from(&params.project_root)
     .join(format!(".cyntra/immersa/presentations/{}.json", params.id));
   fs::remove_file(&file_path).map_err(|e| e.to_string())
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ArchiveCollectionsParams {
+  project_root: String,
+  payload: String,
+}
+
+#[tauri::command]
+fn archive_load_collections(project_root: String) -> CommandResult<Option<String>> {
+  let file_path = PathBuf::from(&project_root).join(".cyntra/archive/collections.json");
+  if !file_path.exists() {
+    return Ok(None);
+  }
+  fs::read_to_string(&file_path).map(Some).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn archive_save_collections(params: ArchiveCollectionsParams) -> CommandResult<()> {
+  let base_dir = PathBuf::from(&params.project_root).join(".cyntra/archive");
+  fs::create_dir_all(&base_dir).map_err(|e| e.to_string())?;
+  let file_path = base_dir.join("collections.json");
+  fs::write(&file_path, &params.payload).map_err(|e| e.to_string())?;
+  Ok(())
 }
 
 // ---------------------------------------------
@@ -3750,6 +3802,9 @@ fn get_patrol_paths(params: GlbPathParams) -> CommandResult<Vec<String>> {
 }
 
 fn main() {
+  let initial_deeplink = std::env::args()
+    .find(|arg| arg.starts_with("cyntra://"));
+
   let roots = Arc::new(RwLock::new(WebRoots::default()));
   let server = Arc::new(start_local_server(roots.clone()).expect("start local server"));
 
@@ -3779,6 +3834,7 @@ fn main() {
     .manage(event_watcher_state)
     .manage(viewport_manager)
     .manage(membrane_state)
+    .plugin(tauri_plugin_deep_link::init())
     .invoke_handler(tauri::generate_handler![
       get_server_info,
       get_global_env,
@@ -3811,6 +3867,8 @@ fn main() {
       load_immersa_presentation,
       list_immersa_presentations,
       delete_immersa_presentation,
+      archive_load_collections,
+      archive_save_collections,
       // Gameplay commands
       load_gameplay,
       save_gameplay,
@@ -3842,6 +3900,12 @@ fn main() {
       clear_wallet_session,
       update_last_synced,
     ])
+    .setup(move |app| {
+      if let Some(url) = initial_deeplink.clone() {
+        let _ = app.emit("cyntra://open", url);
+      }
+      Ok(())
+    })
     .run(tauri::generate_context!())
     .expect("error while running Glia Fab Desktop");
 }

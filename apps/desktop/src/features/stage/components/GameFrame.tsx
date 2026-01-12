@@ -50,7 +50,7 @@ export const GameFrame = memo(function GameFrame({
     return (
       <div className="game-frame game-frame-empty">
         <div className="game-frame-placeholder">
-          <div className="game-frame-placeholder-icon">🎮</div>
+          <div className="game-frame-placeholder-glyph">[  ]</div>
           <div className="game-frame-placeholder-text">Select a world to playtest</div>
           <div className="game-frame-placeholder-hint">
             Choose a world with a Godot build from the sidebar
@@ -65,7 +65,7 @@ export const GameFrame = memo(function GameFrame({
     return (
       <div className="game-frame game-frame-error">
         <div className="game-frame-error-content">
-          <div className="game-frame-error-icon">⚠</div>
+          <div className="game-frame-error-glyph">!</div>
           <div className="game-frame-error-message">{error}</div>
           <div className="game-frame-error-hint">
             Try rebuilding the world or check the console for details.
@@ -80,9 +80,9 @@ export const GameFrame = memo(function GameFrame({
     return (
       <div className="game-frame game-frame-ready">
         <div className="game-frame-placeholder">
-          <div className="game-frame-placeholder-icon">▶</div>
+          <div className="game-frame-placeholder-glyph">&gt;</div>
           <div className="game-frame-placeholder-text">Ready to play</div>
-          <div className="game-frame-placeholder-hint">Click Play to start the game</div>
+          <div className="game-frame-placeholder-hint">Press Enter or click Play</div>
         </div>
       </div>
     );

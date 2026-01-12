@@ -7,6 +7,7 @@ Loaded from YAML config file with environment variable override support.
 from __future__ import annotations
 
 import contextlib
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -61,6 +62,7 @@ class GatesConfig:
     build_command: str | None = None
     timeout_seconds: int = 300
     retry_flaky: int = 2
+    parallel: bool = True  # Run gates concurrently for ~3x speedup
 
 
 @dataclass
@@ -73,6 +75,7 @@ class SpeculationConfig:
     vote_threshold: float = 0.7
     auto_trigger_on_critical_path: bool = True
     auto_trigger_risk_levels: list[str] = field(default_factory=lambda: ["high", "critical"])
+    early_terminate: bool = True  # Stop as soon as first candidate passes verification
 
 
 @dataclass
@@ -132,6 +135,36 @@ class PlannerConfig:
     mode: str = "off"
     bundle_dir: Path | None = None
     confidence_threshold: float = 0.2
+
+
+@dataclass
+class SentinelScheduleConfig:
+    """Schedule configuration for a sentinel (from YAML)."""
+
+    interval_seconds: int = 3600
+    run_on_startup: bool = False
+    only_during_idle: bool = True
+    min_idle_seconds: int = 60
+    jitter_seconds: int = 30
+
+
+@dataclass
+class SentinelsConfig:
+    """Configuration for the sentinel system."""
+
+    enabled: bool = True
+
+    # Per-sentinel overrides (keys are sentinel names)
+    # Each value can have: enabled, schedule, config
+    bead_gardener: dict[str, Any] = field(default_factory=dict)
+    doc_sync: dict[str, Any] = field(default_factory=dict)
+    security: dict[str, Any] = field(default_factory=dict)
+    memory_gardener: dict[str, Any] = field(default_factory=dict)
+
+    # Global sentinel settings
+    dry_run: bool = False  # All sentinels run in dry-run mode
+    max_runtime_seconds: int = 300
+    max_changes_per_run: int = 10
 
 
 @dataclass
@@ -215,8 +248,28 @@ class KernelConfig:
     post_execution_hooks: PostExecutionHooksConfig = field(default_factory=PostExecutionHooksConfig)
     planner: PlannerConfig = field(default_factory=PlannerConfig)
     strategy: StrategyConfig = field(default_factory=StrategyConfig)
+    sentinels: SentinelsConfig = field(default_factory=SentinelsConfig)
     # Raw sleeptime config dict (parsed by SleeptimeConfig.from_dict in runner).
     sleeptime: dict[str, Any] | None = None
+
+    # Ralph config dict (parsed by RalphConfig.from_dict in runner).
+    # Enables Ralph-style autonomous loop features:
+    # - circuit_breaker: stagnation detection
+    # - rate_limiter: API quota management
+    # - session: context continuity across retries
+    # - completion detection and auto-exit
+    ralph: dict[str, Any] | None = None
+
+    # Model override (from cockpit resources, affects default toolchain selection)
+    model_provider: str | None = None
+    model_name: str | None = None
+    model_endpoint: str | None = None
+
+    # Knowledge base source (from cockpit resources, for context injection)
+    kb_source: str | None = None
+
+    # Skill network source (from cockpit resources, for PSN)
+    skills_source: str | None = None
 
     # Runtime overrides
     force_speculate: bool = False
@@ -254,7 +307,9 @@ class KernelConfig:
         control_data = data.get("control") or {}
         planner_data = data.get("planner") or {}
         strategy_data = data.get("strategy") or {}
+        sentinels_data = data.get("sentinels") or {}
         sleeptime_data = data.get("sleeptime")
+        ralph_data = data.get("ralph")
 
         # Back-compat: allow flat keys at top-level (tests + older configs).
         max_concurrent_workcells = scheduling_data.get(
@@ -477,6 +532,21 @@ class KernelConfig:
         if isinstance(sleeptime_data, dict):
             sleeptime_cfg = dict(sleeptime_data)
 
+        ralph_cfg: dict[str, Any] | None = None
+        if isinstance(ralph_data, dict):
+            ralph_cfg = dict(ralph_data)
+
+        # Build sentinels config
+        sentinels_kwargs = _filter_keys(
+            dict(sentinels_data) if isinstance(sentinels_data, dict) else {},
+            {"enabled", "dry_run", "max_runtime_seconds", "max_changes_per_run"},
+        )
+        # Extract per-sentinel configs
+        for sentinel_name in ("bead_gardener", "doc_sync", "security", "memory_gardener"):
+            sentinel_cfg = sentinels_data.get(sentinel_name)
+            if isinstance(sentinel_cfg, dict):
+                sentinels_kwargs[sentinel_name] = dict(sentinel_cfg)
+
         # Build main config
         config = cls(
             max_concurrent_workcells=int(max_concurrent_workcells),
@@ -501,11 +571,79 @@ class KernelConfig:
             )
             if strategy_kwargs or strategy_routing_kwargs
             else StrategyConfig(),
+            sentinels=SentinelsConfig(**sentinels_kwargs)
+            if sentinels_kwargs
+            else SentinelsConfig(),
             sleeptime=sleeptime_cfg,
+            ralph=ralph_cfg,
         )
 
         if config_path:
             config._apply_config_path(config_path)
+
+        # Optional path overrides from config (flat or nested under `paths:`)
+        paths_data = data.get("paths") if isinstance(data.get("paths"), dict) else {}
+
+        def _path_value(key: str) -> str | None:
+            value = paths_data.get(key) or data.get(key)
+            if isinstance(value, Path):
+                return str(value)
+            if isinstance(value, str) and value.strip():
+                return value.strip()
+            return None
+
+        beads_path_value = _path_value("beads_path")
+        if beads_path_value:
+            config.beads_path = Path(beads_path_value)
+
+        workcells_dir_value = _path_value("workcells_dir")
+        if workcells_dir_value:
+            config.workcells_dir = Path(workcells_dir_value)
+
+        archives_dir_value = _path_value("archives_dir")
+        if archives_dir_value:
+            config.archives_dir = Path(archives_dir_value)
+
+        # Environment overrides (per-job, set by the desktop cockpit bindings)
+        beads_env = os.environ.get("CYNTRA_BEADS_PATH")
+        if beads_env and beads_env.strip():
+            config.beads_path = Path(beads_env.strip())
+
+        workcells_env = os.environ.get("CYNTRA_WORKCELLS_DIR")
+        if workcells_env and workcells_env.strip():
+            config.workcells_dir = Path(workcells_env.strip())
+
+        archives_env = os.environ.get("CYNTRA_ARCHIVES_DIR")
+        if archives_env and archives_env.strip():
+            config.archives_dir = Path(archives_env.strip())
+
+        max_wc_env = os.environ.get("CYNTRA_MAX_CONCURRENT_WORKCELLS")
+        if max_wc_env and max_wc_env.strip():
+            with contextlib.suppress(Exception):
+                config.max_concurrent_workcells = int(max_wc_env.strip())
+
+        # Model override from cockpit resources
+        model_provider_env = os.environ.get("CYNTRA_MODEL_PROVIDER")
+        if model_provider_env and model_provider_env.strip():
+            config.model_provider = model_provider_env.strip()
+
+        model_name_env = os.environ.get("CYNTRA_MODEL_NAME")
+        if model_name_env and model_name_env.strip():
+            config.model_name = model_name_env.strip()
+
+        model_endpoint_env = os.environ.get("CYNTRA_MODEL_ENDPOINT")
+        if model_endpoint_env and model_endpoint_env.strip():
+            config.model_endpoint = model_endpoint_env.strip()
+
+        # Knowledge base source from cockpit resources
+        kb_source_env = os.environ.get("CYNTRA_KB_SOURCE")
+        if kb_source_env and kb_source_env.strip():
+            config.kb_source = kb_source_env.strip()
+
+        # Skill network source from cockpit resources
+        skills_source_env = os.environ.get("CYNTRA_SKILLS_SOURCE")
+        if skills_source_env and skills_source_env.strip():
+            config.skills_source = skills_source_env.strip()
 
         config._normalize_paths()
         return config
@@ -638,4 +776,5 @@ class KernelConfig:
                 "confidence_threshold": self.planner.confidence_threshold,
             },
             "sleeptime": self.sleeptime,
+            "ralph": self.ralph,
         }

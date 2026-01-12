@@ -5,10 +5,12 @@ from pathlib import Path
 
 import pytest
 
+from cyntra.adapters.base import PatchProof
 from cyntra.kernel.config import KernelConfig
-from cyntra.kernel.dispatcher import Dispatcher
+from cyntra.kernel.dispatcher import DispatchResult, Dispatcher
+from cyntra.kernel.planner_integration import PlannerSelection
 from cyntra.kernel.runner import KernelRunner
-from cyntra.kernel.scheduler import Scheduler
+from cyntra.kernel.scheduler import Scheduler, SchedulingSignals
 from cyntra.state.manager import StateManager
 
 
@@ -60,14 +62,14 @@ class TestScheduling:
         scheduler = Scheduler(config)
 
         graph = state_manager.load_graph()
-        result = scheduler.schedule(graph)
+        result = scheduler.schedule(graph, SchedulingSignals.empty())
 
         # Issue 1 is open with no blockers
         # Issue 2 is done
         # Issue 3 depends on 2 (done) -> ready
         # Issue 4 depends on 3 (open) -> not ready
         # Issue 5 depends on 3 and 4 (both open) -> not ready
-        ready_ids = {i.id for i in result.ready_issues}
+        ready_ids = set(result.ready_issue_ids)
 
         assert "1" in ready_ids  # No blockers
         assert "3" in ready_ids  # Blocker (2) is done
@@ -82,10 +84,10 @@ class TestScheduling:
         scheduler = Scheduler(config)
 
         graph = state_manager.load_graph()
-        result = scheduler.schedule(graph)
+        result = scheduler.schedule(graph, SchedulingSignals.empty())
 
         # Longest path: 2 -> 3 -> 4 -> 5
-        path_ids = [i.id for i in result.critical_path]
+        path_ids = list(result.critical_path_ids)
 
         assert len(path_ids) >= 2
         # Path should contain some of the chain
@@ -100,9 +102,9 @@ class TestScheduling:
         scheduler = Scheduler(config)
 
         graph = state_manager.load_graph()
-        result = scheduler.schedule(graph)
+        result = scheduler.schedule(graph, SchedulingSignals.empty())
 
-        assert len(result.scheduled_lanes) <= 1
+        assert len(result.scheduled) <= 1
 
     def test_respects_token_limit(self, mock_beads_repo: Path) -> None:
         """Should not schedule more than max_concurrent_tokens."""
@@ -114,10 +116,9 @@ class TestScheduling:
         scheduler = Scheduler(config)
 
         graph = state_manager.load_graph()
-        result = scheduler.schedule(graph)
+        result = scheduler.schedule(graph, SchedulingSignals.empty())
 
-        total_tokens = sum(i.dk_estimated_tokens or 50000 for i in result.scheduled_lanes)
-        assert total_tokens <= 50000
+        assert result.total_estimated_tokens <= 50000
 
 
 class TestDryRun:
@@ -248,14 +249,104 @@ class TestSpeculateMode:
         scheduler = Scheduler(config)
 
         graph = state_manager.load_graph()
-        result = scheduler.schedule(graph)
+        result = scheduler.schedule(graph, SchedulingSignals.empty())
 
         # Issue 1 is high risk, may be on critical path
-        spec_ids = {i.id for i in result.speculate_issues}
+        spec_ids = {i.issue_id for i in result.scheduled if i.run_mode == "speculate"}
         assert all(isinstance(issue_id, str) for issue_id in spec_ids)
 
         # At least some speculate decisions should be made
         # (depends on critical path computation)
+
+
+class TestSpeculateDispatch:
+    """Tests for speculate+vote dispatch behavior."""
+
+    @pytest.mark.asyncio
+    async def test_speculate_parallelism_respects_plan(
+        self,
+        mock_beads_repo: Path,
+        mock_adapter,
+        mock_workcell_manager,
+        monkeypatch,
+        tmp_path: Path,
+    ) -> None:
+        config_path = mock_beads_repo / ".cyntra" / "config.yaml"
+        runner = KernelRunner(
+            config_path=config_path,
+            single_cycle=True,
+            dry_run=False,
+        )
+        runner.config.speculation.enabled = True
+        runner.config.speculation.early_terminate = False
+
+        graph = runner.state_manager.load_beads_graph()
+        issue = graph.get_issue("1")
+        assert issue is not None
+
+        candidates = ["codex", "claude"]
+        monkeypatch.setattr(
+            "cyntra.kernel.routing.speculate_toolchains",
+            lambda config, issue: candidates,
+        )
+        monkeypatch.setattr(runner.dispatcher, "get_available_toolchains", lambda: candidates)
+
+        selection = PlannerSelection(
+            planner_input={},
+            planner_action={},
+            max_candidates_executed=2,
+            timeout_seconds_override=None,
+            fallback_applied=True,
+            fallback_reason="test",
+        )
+        monkeypatch.setattr(
+            runner.planner_integration,
+            "decide",
+            lambda **kwargs: selection,
+        )
+
+        async def fake_dispatch_async(
+            issue,
+            workcell_path,
+            speculate_tag=None,
+            toolchain_override=None,
+            **kwargs,
+        ):
+            proof = PatchProof(
+                schema_version="1",
+                workcell_id=workcell_path.name,
+                issue_id=issue.id,
+                status="success",
+                patch={},
+                verification={"all_passed": True},
+                metadata={"toolchain": toolchain_override or "codex"},
+                confidence=0.9,
+            )
+            return DispatchResult(
+                success=True,
+                proof=proof,
+                workcell_id=workcell_path.name,
+                issue_id=issue.id,
+                toolchain=toolchain_override or "codex",
+                speculate_tag=speculate_tag,
+            )
+
+        monkeypatch.setattr(runner.dispatcher, "dispatch_async", fake_dispatch_async)
+        monkeypatch.setattr(runner.verifier, "verify", lambda proof, path: True)
+        monkeypatch.setattr(runner.verifier, "vote", lambda proofs: proofs[0] if proofs else None)
+        monkeypatch.setattr(runner, "_maybe_store_strategy_profile", lambda **kwargs: None)
+
+        workcells_dir = tmp_path / ".workcells"
+        assert list(workcells_dir.iterdir()) == []
+
+        await runner._dispatch_speculate_async(
+            issue,
+            parallelism=2,
+            history_candidates=[],
+        )
+
+        workcells = [path for path in workcells_dir.iterdir() if path.is_dir()]
+        assert len(workcells) == 2
 
 
 class TestDispatcher:

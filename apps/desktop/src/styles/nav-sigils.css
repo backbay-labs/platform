@@ -71,11 +71,9 @@
   opacity: 0.4;
 }
 
-/* Active state - full visibility with gold and glow */
+/* Active state - hide the diamond frame, rely on sigil color + backdrop glow */
 .diamond-frame--active .diamond-frame-rect {
-  opacity: 1;
-  stroke: var(--accent-primary);
-  filter: drop-shadow(0 0 6px var(--accent-glow));
+  opacity: 0;
 }
 
 /* ==========================================================================
@@ -92,9 +90,10 @@
   color: var(--text-secondary);
 }
 
-/* Active state */
+/* Active state - glowing sigil */
 .nav-tile--active .nav-tile-sigil {
   color: var(--accent-primary);
+  filter: drop-shadow(0 0 6px var(--accent-glow)) drop-shadow(0 0 12px color-mix(in srgb, var(--accent-primary) 40%, transparent));
 }
 
 /* Disabled state */
@@ -117,21 +116,109 @@
   transform: scale(1.05);
 }
 
-/* Active state - left accent rail via pseudo-element for consistent alignment */
+/* Active state - ethereal aura effect */
 .nav-tile--active {
   border-radius: var(--radius-md);
 }
 
-.nav-tile--active::before {
+/* Multi-layered ethereal glow */
+.nav-tile--active::before,
+.nav-tile--active::after {
   content: "";
   position: absolute;
-  left: 0;
-  top: 4px;
-  bottom: 4px;
-  width: 3px;
-  background: var(--accent-primary);
-  border-radius: 0 2px 2px 0;
-  box-shadow: 0 0 8px var(--accent-glow);
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+/* Inner core bloom - intense gold */
+.nav-tile--active::before {
+  inset: 4px;
+  background: radial-gradient(
+    circle at center,
+    color-mix(in srgb, var(--accent-primary) 25%, transparent) 0%,
+    color-mix(in srgb, var(--accent-primary) 12%, transparent) 40%,
+    transparent 70%
+  );
+  animation: aura-pulse 3s ease-in-out infinite;
+}
+
+/* Outer ambient haze - wider, softer */
+.nav-tile--active::after {
+  inset: -8px;
+  background: radial-gradient(
+    circle at center,
+    color-mix(in srgb, var(--accent-primary) 8%, transparent) 0%,
+    color-mix(in srgb, var(--accent-primary) 4%, transparent) 30%,
+    transparent 60%
+  );
+  animation: aura-breathe 4s ease-in-out infinite;
+  animation-delay: -1s;
+}
+
+/* Aura animations */
+@keyframes aura-pulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.8;
+    transform: scale(1.05);
+  }
+}
+
+@keyframes aura-breathe {
+  0%, 100% {
+    opacity: 0.6;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+}
+
+/* ==========================================================================
+   Floating Pedestal
+   ========================================================================== */
+
+.nav-tile-pedestal {
+  position: absolute;
+  bottom: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 20px;
+  height: 2px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--accent-primary) 20%,
+    var(--accent-primary) 80%,
+    transparent 100%
+  );
+  border-radius: 1px;
+  box-shadow:
+    0 0 8px var(--accent-glow),
+    0 0 16px color-mix(in srgb, var(--accent-primary) 50%, transparent),
+    0 2px 12px color-mix(in srgb, var(--accent-primary) 30%, transparent);
+  animation: pedestal-glow 2s ease-in-out infinite;
+}
+
+@keyframes pedestal-glow {
+  0%, 100% {
+    opacity: 0.9;
+    box-shadow:
+      0 0 8px var(--accent-glow),
+      0 0 16px color-mix(in srgb, var(--accent-primary) 50%, transparent),
+      0 2px 12px color-mix(in srgb, var(--accent-primary) 30%, transparent);
+  }
+  50% {
+    opacity: 1;
+    box-shadow:
+      0 0 12px var(--accent-glow),
+      0 0 24px color-mix(in srgb, var(--accent-primary) 60%, transparent),
+      0 2px 16px color-mix(in srgb, var(--accent-primary) 40%, transparent);
+  }
 }
 
 /* ==========================================================================
@@ -203,9 +290,7 @@
   }
 }
 
-.nav-tile--active .nav-tile-diamond {
-  animation: diamond-breathe 4s ease-in-out infinite;
-}
+/* Diamond hidden on active, no animation needed */
 
 /* Orbit dot - running status animation */
 @keyframes orbit-dot {
@@ -250,16 +335,24 @@
    ========================================================================== */
 
 @media (prefers-reduced-motion: reduce) {
-  .nav-tile--active .nav-tile-diamond,
+  .nav-tile--active::before,
+  .nav-tile--active::after,
+  .nav-tile-pedestal,
   .status-orbit-dot,
   .status-pulse-ring,
   .cursor-blink {
     animation: none;
   }
 
-  /* Static glow for active state */
-  .nav-tile--active .diamond-frame-rect {
-    filter: drop-shadow(0 0 8px var(--accent-glow));
+  /* Static aura for reduced motion */
+  .nav-tile--active::before {
+    opacity: 1;
+  }
+  .nav-tile--active::after {
+    opacity: 0.7;
+  }
+  .nav-tile-pedestal {
+    opacity: 1;
   }
 
   /* Static position for running dot */

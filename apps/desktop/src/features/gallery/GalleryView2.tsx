@@ -6,6 +6,7 @@ import { HolodeckStage } from "@/components/gallery/HolodeckStage";
 import { LensRail } from "@/components/gallery/LensRail";
 import { AssetStrip } from "@/components/gallery/AssetStrip";
 import { GalleryInspector } from "@/components/gallery/GalleryInspector";
+import { ViewerModal } from "@/components/gallery/ViewerModal";
 
 // ============================================================================
 // Mock Data (Phase A - will be replaced with real data source)
@@ -172,6 +173,26 @@ const MOCK_ASSETS: GalleryAsset[] = [
     criticScores: { geometry: 0.5, realism: 0.42, alignment: 0.44 },
     gateVerdict: "fail",
   },
+  {
+    id: "asset-home-realm",
+    name: "Home Realm Level",
+    type: "structure",
+    world: "home_realm",
+    tags: ["realm", "fantasy", "level", "magical", "generated"],
+    fitness: 0.94,
+    passed: true,
+    generation: 1,
+    thumbnailUrl: undefined,
+    modelUrl: "/models/home_realm_level.glb",
+    has3D: true,
+    vertices: 145000,
+    materials: ["Stone", "Wood", "Crystal", "Nature", "Metal"],
+    dimensions: { x: 40, y: 5, z: 40 },
+    createdAt: "2026-01-12T03:30:00Z",
+    updatedAt: "2026-01-12T03:40:00Z",
+    criticScores: { geometry: 0.95, realism: 0.92, alignment: 0.94 },
+    gateVerdict: "pass",
+  },
 ];
 
 // Generate more mock assets for virtualization testing
@@ -305,10 +326,9 @@ export function GalleryView2({ activeProject: _activeProject }: GalleryView2Prop
   }, [stageMode, featuredAssets.length, nextFeatured]);
 
   // Action handlers
-  const handleOpenAsset = useCallback((asset: GalleryAsset) => {
-    console.log("Open asset:", asset.id);
-    // TODO: Implement full viewer modal
-  }, []);
+  const handleOpenAsset = useCallback((_asset: GalleryAsset) => {
+    state.openViewerModal();
+  }, [state]);
 
   const handleExportAsset = useCallback((asset: GalleryAsset) => {
     console.log("Export asset:", asset.id);
@@ -368,6 +388,13 @@ export function GalleryView2({ activeProject: _activeProject }: GalleryView2Prop
             onExportAsset={handleExportAsset}
           />
         }
+      />
+
+      {/* Fullscreen viewer modal */}
+      <ViewerModal
+        asset={state.selectedAsset}
+        isOpen={state.viewerModalOpen}
+        onClose={state.closeViewerModal}
       />
     </div>
   );

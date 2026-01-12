@@ -17,14 +17,13 @@ from collections import defaultdict, deque
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 from cyntra.control.exploration_controller import ExplorationController
 
 if TYPE_CHECKING:
     from cyntra.dynamics.transition_db import TransitionDB
     from cyntra.kernel.config import KernelConfig
-    from cyntra.memory.bridge import KernelMemoryBridge
     from cyntra.state.models import BeadsGraph, Issue
 
 logger = logging.getLogger(__name__)
@@ -37,6 +36,8 @@ def _utc_now() -> datetime:
 
 # Size to hours mapping for critical path calculation
 SIZE_TO_HOURS = {"XS": 1, "S": 2, "M": 4, "L": 8, "XL": 16}
+
+RunMode = Literal["single", "speculate"]
 
 
 @dataclass
@@ -54,22 +55,66 @@ class PriorityAdjustment:
         return sum(d for _, d in self.adjustments)
 
 
-@dataclass
-class ScheduleResult:
+@dataclass(frozen=True)
+class SchedulingSignals:
+    """Read-only snapshot of runtime signals used for scheduling."""
+
+    cycle_started_at: datetime
+    running_task_ids: set[str] = field(default_factory=set)
+    priority_ranks: dict[str, int] = field(default_factory=dict)
+    speculate_parallelism: dict[str, int] = field(default_factory=dict)
+    trap_state_ids: set[str] = field(default_factory=set)
+    anti_patterns: list[dict[str, Any]] = field(default_factory=list)
+    success_patterns: list[dict[str, Any]] = field(default_factory=list)
+    priority_weights: dict[str, float] = field(default_factory=dict)
+
+    @property
+    def cycle_started_at_ms(self) -> int:
+        return int(self.cycle_started_at.timestamp() * 1000)
+
+    @classmethod
+    def empty(
+        cls,
+        *,
+        now: datetime | None = None,
+        running_task_ids: set[str] | None = None,
+    ) -> "SchedulingSignals":
+        return cls(
+            cycle_started_at=now or _utc_now(),
+            running_task_ids=set(running_task_ids or set()),
+        )
+
+
+@dataclass(frozen=True)
+class IssuePlan:
+    issue_id: str
+    run_mode: RunMode
+    parallelism: int
+    estimated_tokens: int
+    priority_score: float
+    base_priority: int
+    adjusted_priority: int
+    is_critical_path: bool
+    admission_reason: str
+    skip_reason: str | None = None
+
+
+@dataclass(frozen=True)
+class SchedulePlan:
     """Result of a scheduling cycle."""
 
-    ready_issues: list[Issue]
-    critical_path: list[Issue]
-    scheduled_lanes: list[Issue]
-    speculate_issues: list[Issue]
-    skipped_issues: list[Issue] = field(default_factory=list)
-    reasons: dict[str, str] = field(default_factory=dict)
+    cycle_started_at_ms: int
+    ready_issue_ids: list[str]
+    critical_path_ids: list[str]
+    scheduled: list[IssuePlan]
+    skipped: list[IssuePlan]
+    budgets: dict[str, int]
     priority_adjustments: list[PriorityAdjustment] = field(default_factory=list)
 
     @property
     def total_estimated_tokens(self) -> int:
         """Total estimated tokens for scheduled work."""
-        return sum(i.dk_estimated_tokens or 50000 for i in self.scheduled_lanes)
+        return sum(i.estimated_tokens * i.parallelism for i in self.scheduled)
 
     def summary(self) -> str:
         """Human-readable summary."""
@@ -77,9 +122,9 @@ class ScheduleResult:
             f", Adjustments: {len(self.priority_adjustments)}" if self.priority_adjustments else ""
         )
         return (
-            f"Ready: {len(self.ready_issues)}, "
-            f"Scheduled: {len(self.scheduled_lanes)}, "
-            f"Speculate: {len(self.speculate_issues)}, "
+            f"Ready: {len(self.ready_issue_ids)}, "
+            f"Scheduled: {len(self.scheduled)}, "
+            f"Speculate: {len([i for i in self.scheduled if i.run_mode == 'speculate'])}, "
             f"Tokens: {self.total_estimated_tokens:,}"
             f"{adjustments}"
         )
@@ -99,66 +144,53 @@ class Scheduler:
     7. Deprioritizes issues in known trap states
     """
 
-    def __init__(
-        self,
-        config: KernelConfig,
-        running_tasks: set[str] | None = None,
-        controller: ExplorationController | None = None,
-        *,
-        memory_bridge: KernelMemoryBridge | None = None,
-        transition_db: TransitionDB | None = None,
-        learned_context_dir: Path | None = None,
-    ) -> None:
+    def __init__(self, config: KernelConfig) -> None:
         self.config = config
-        self.running_tasks = running_tasks or set()
-        self.controller = controller or ExplorationController(config)
 
-        # Memory/dynamics integration (optional, graceful degradation)
-        self.memory_bridge = memory_bridge
-        self.transition_db = transition_db
-        self.learned_context_dir = learned_context_dir
-
-        # Cache for priority weights (loaded from sleeptime)
-        self._priority_weights: dict[str, float] = {}
-        self._trap_state_ids: set[str] = set()
-        self._anti_patterns: list[dict[str, Any]] = []
-        self._success_patterns: list[dict[str, Any]] = []
-        self._last_context_load = 0.0
-
-    def schedule(self, graph: BeadsGraph) -> ScheduleResult:
+    def schedule(self, graph: BeadsGraph, signals: SchedulingSignals) -> SchedulePlan:
         """
         Run a full scheduling cycle.
 
-        Returns ready issues, critical path, and scheduled lanes.
-        Incorporates memory and dynamics signals for priority adjustment.
+        Returns a SchedulePlan built from ready issues and runtime signals.
         """
-        # Refresh context caches periodically
-        self._refresh_context()
-
-        ready_set = self.compute_ready_set(graph)
+        ready_set = self.compute_ready_set(graph, signals.running_task_ids)
         critical_path = self.compute_critical_path(graph)
-        ready_set = self.prevent_starvation(ready_set)
+        ready_set = self.prevent_starvation(ready_set, signals.cycle_started_at)
 
         # Compute priority adjustments from memory/dynamics
-        priority_adjustments = self._compute_priority_adjustments(ready_set)
+        priority_adjustments = self._compute_priority_adjustments(ready_set, signals)
 
         # Apply adjustments to ready set ordering
         ready_set = self._apply_priority_adjustments(ready_set, priority_adjustments)
+        ordered_ready_set = self._order_ready_set(
+            ready_set,
+            critical_path,
+            signals,
+            priority_adjustments,
+        )
 
-        scheduled, skipped, reasons = self.pack_lanes(ready_set, critical_path)
-        speculate = [i for i in scheduled if self.should_speculate(i, critical_path)]
+        scheduled, skipped, budgets = self.pack_lanes(
+            ordered_ready_set,
+            critical_path,
+            signals,
+            priority_adjustments,
+        )
 
-        return ScheduleResult(
-            ready_issues=ready_set,
-            critical_path=critical_path,
-            scheduled_lanes=scheduled,
-            speculate_issues=speculate,
-            skipped_issues=skipped,
-            reasons=reasons,
+        return SchedulePlan(
+            cycle_started_at_ms=signals.cycle_started_at_ms,
+            ready_issue_ids=[i.id for i in ordered_ready_set],
+            critical_path_ids=[i.id for i in critical_path],
+            scheduled=scheduled,
+            skipped=skipped,
+            budgets=budgets,
             priority_adjustments=priority_adjustments,
         )
 
-    def compute_ready_set(self, graph: BeadsGraph) -> list[Issue]:
+    def compute_ready_set(
+        self,
+        graph: BeadsGraph,
+        running_task_ids: set[str],
+    ) -> list[Issue]:
         """
         Compute which issues are ready to work on.
 
@@ -183,7 +215,7 @@ class Scheduler:
                 continue
 
             # Check if already running
-            if issue.id in self.running_tasks:
+            if issue.id in running_task_ids:
                 continue
 
             # Check attempts
@@ -204,28 +236,29 @@ class Scheduler:
         Critical path = longest chain weighted by estimated effort.
         Uses topological sort + dynamic programming.
         """
-        if not graph.issues:
+        eligible = [i for i in graph.issues if i.status in ("open", "ready", "running")]
+        if not eligible:
             return []
 
         # Build adjacency list (A blocks B means edge A→B)
         adj: dict[str, list[str]] = defaultdict(list)
         in_degree: dict[str, int] = defaultdict(int)
-        issue_map = {i.id: i for i in graph.issues}
+        issue_map = {i.id: i for i in eligible}
 
-        for issue in graph.issues:
-            # Find all issues that this issue blocks
-            for dep in graph.deps:
-                if dep.from_id == issue.id and dep.dep_type == "blocks":
-                    adj[issue.id].append(dep.to_id)
-                    in_degree[dep.to_id] += 1
+        for dep in graph.deps:
+            if dep.dep_type != "blocks":
+                continue
+            if dep.from_id in issue_map and dep.to_id in issue_map:
+                adj[dep.from_id].append(dep.to_id)
+                in_degree[dep.to_id] += 1
 
         # Initialize in_degree for all issues
-        for issue in graph.issues:
+        for issue in eligible:
             if issue.id not in in_degree:
                 in_degree[issue.id] = 0
 
         # Topological sort using Kahn's algorithm
-        queue = deque([i for i in graph.issues if in_degree[i.id] == 0])
+        queue = deque([i for i in eligible if in_degree[i.id] == 0])
         topo_order: list[Issue] = []
 
         while queue:
@@ -242,8 +275,8 @@ class Scheduler:
             return []
 
         # DP: longest path ending at each node
-        dist = {i.id: SIZE_TO_HOURS.get(i.dk_size, 4) for i in graph.issues}
-        parent: dict[str, str | None] = {i.id: None for i in graph.issues}
+        dist = {i.id: SIZE_TO_HOURS.get(i.dk_size, 4) for i in eligible}
+        parent: dict[str, str | None] = {i.id: None for i in eligible}
 
         for node in topo_order:
             for neighbor_id in adj[node.id]:
@@ -271,75 +304,169 @@ class Scheduler:
         self,
         ready_set: list[Issue],
         critical_path: list[Issue],
-    ) -> tuple[list[Issue], list[Issue], dict[str, str]]:
+        signals: SchedulingSignals,
+        priority_adjustments: list[PriorityAdjustment],
+    ) -> tuple[list[IssuePlan], list[IssuePlan], dict[str, int]]:
         """
         Pack ready issues into parallel lanes respecting:
         - max_concurrent_workcells
         - max_concurrent_tokens
         - Critical path priority
 
-        Returns (scheduled, skipped, reasons)
+        Returns (scheduled, skipped, budgets)
         """
-        lanes: list[Issue] = []
-        skipped: list[Issue] = []
-        reasons: dict[str, str] = {}
+        lanes: list[IssuePlan] = []
+        skipped: list[IssuePlan] = []
 
         remaining_slots = self.config.max_concurrent_workcells
         remaining_tokens = self.config.max_concurrent_tokens
 
-        # Priority 1: Critical path items that are ready
-        cp_ids = {i.id for i in critical_path}
-        cp_ready = [i for i in ready_set if i.id in cp_ids]
-
-        # Priority 2: High priority items (sorted by priority, then risk)
-        other_ready = sorted(
-            [i for i in ready_set if i.id not in cp_ids],
-            key=lambda x: (
-                self.controller.decide(x).priority_rank,
-                x.dk_priority or "P2",
-                -{"low": 0, "medium": 1, "high": 2, "critical": 3}.get(x.dk_risk, 1),
-            ),
+        ordered_ready_set = self._order_ready_set(
+            ready_set,
+            critical_path,
+            signals,
+            priority_adjustments,
         )
 
+        # Priority 1: Critical path items that are ready
+        cp_ids = {i.id for i in critical_path}
+        adjustment_map = {a.issue_id: a for a in priority_adjustments}
+
+        def adjusted_priority(issue: Issue) -> int:
+            adjustment = adjustment_map.get(issue.id)
+            if adjustment:
+                return adjustment.adjusted_priority
+            return self._priority_to_int(issue.dk_priority)
+
         # Pack into lanes (critical path first, then others)
-        for issue in cp_ready + other_ready:
+        for issue in ordered_ready_set:
             est_tokens = issue.dk_estimated_tokens or 50000
+            run_mode = "speculate" if self.should_speculate(issue, critical_path) else "single"
+            is_critical = issue.id in cp_ids
+            admission_reason = "critical_path" if is_critical else "priority"
+            if getattr(issue, "dk_starved", False):
+                admission_reason = "starvation"
+            base_priority = self._priority_to_int(issue.dk_priority)
+            adjusted = adjusted_priority(issue)
+            risk_rank = {"low": 0, "medium": 1, "high": 2, "critical": 3}.get(
+                issue.dk_risk, 1
+            )
+            priority_score = adjusted + (signals.priority_ranks.get(issue.id, 0) * 0.1) - (
+                risk_rank * 0.01
+            )
 
             # Check slot availability
             if remaining_slots <= 0:
-                skipped.append(issue)
-                reasons[issue.id] = "no_slots"
+                skipped.append(
+                    IssuePlan(
+                        issue_id=issue.id,
+                        run_mode=run_mode,
+                        parallelism=1,
+                        estimated_tokens=est_tokens,
+                        priority_score=float(priority_score),
+                        base_priority=base_priority,
+                        adjusted_priority=adjusted,
+                        is_critical_path=is_critical,
+                        admission_reason=admission_reason,
+                        skip_reason="no_slots",
+                    )
+                )
                 continue
 
             # Check token budget
             if remaining_tokens < est_tokens:
-                skipped.append(issue)
-                reasons[issue.id] = "token_limit"
+                skipped.append(
+                    IssuePlan(
+                        issue_id=issue.id,
+                        run_mode=run_mode,
+                        parallelism=1,
+                        estimated_tokens=est_tokens,
+                        priority_score=float(priority_score),
+                        base_priority=base_priority,
+                        adjusted_priority=adjusted,
+                        is_critical_path=is_critical,
+                        admission_reason=admission_reason,
+                        skip_reason="token_limit",
+                    )
+                )
                 continue
 
+            parallelism = 1
+
             # Schedule this issue
-            lanes.append(issue)
-            remaining_slots -= 1
-            remaining_tokens -= est_tokens
+            if run_mode == "speculate":
+                from cyntra.kernel.routing import speculate_parallelism as routing_parallelism
 
-            # If speculate mode, reserve additional slots for parallel attempts
-            if self.should_speculate(issue, critical_path):
-                from cyntra.kernel.routing import speculate_parallelism
+                desired_parallelism = signals.speculate_parallelism.get(issue.id)
+                if desired_parallelism is None:
+                    desired_parallelism = routing_parallelism(self.config, issue)
+                desired_parallelism = max(1, int(desired_parallelism))
+                max_by_tokens = remaining_tokens // est_tokens
+                max_by_slots = remaining_slots
+                parallelism = max(1, min(desired_parallelism, max_by_tokens, max_by_slots))
 
-                desired_parallelism = self.controller.speculate_parallelism(
-                    issue,
-                    speculate_parallelism(self.config, issue),
+            lanes.append(
+                IssuePlan(
+                    issue_id=issue.id,
+                    run_mode=run_mode,
+                    parallelism=parallelism,
+                    estimated_tokens=est_tokens,
+                    priority_score=float(priority_score),
+                    base_priority=base_priority,
+                    adjusted_priority=adjusted,
+                    is_critical_path=is_critical,
+                    admission_reason=admission_reason,
                 )
-                extra_slots = min(
-                    max(0, desired_parallelism - 1),
-                    remaining_slots,
-                )
-                for _ in range(extra_slots):
-                    if remaining_slots > 0 and remaining_tokens >= est_tokens:
-                        remaining_slots -= 1
-                        remaining_tokens -= est_tokens
+            )
+            remaining_slots -= parallelism
+            remaining_tokens -= est_tokens * parallelism
 
-        return lanes, skipped, reasons
+        budgets = {
+            "max_slots": self.config.max_concurrent_workcells,
+            "max_tokens": self.config.max_concurrent_tokens,
+            "used_slots": self.config.max_concurrent_workcells - remaining_slots,
+            "used_tokens": self.config.max_concurrent_tokens - remaining_tokens,
+        }
+
+        return lanes, skipped, budgets
+
+    def _order_ready_set(
+        self,
+        ready_set: list[Issue],
+        critical_path: list[Issue],
+        signals: SchedulingSignals,
+        priority_adjustments: list[PriorityAdjustment],
+    ) -> list[Issue]:
+        """Order ready issues using the same priority key as lane packing."""
+        if not ready_set:
+            return []
+
+        cp_ids = {i.id for i in critical_path}
+        adjustment_map = {a.issue_id: a for a in priority_adjustments}
+
+        def adjusted_priority(issue: Issue) -> int:
+            adjustment = adjustment_map.get(issue.id)
+            if adjustment:
+                return adjustment.adjusted_priority
+            return self._priority_to_int(issue.dk_priority)
+
+        def priority_key(issue: Issue) -> tuple[int, int, int, str]:
+            risk_rank = {"low": 0, "medium": 1, "high": 2, "critical": 3}.get(
+                issue.dk_risk, 1
+            )
+            return (
+                adjusted_priority(issue),
+                signals.priority_ranks.get(issue.id, 0),
+                -risk_rank,
+                issue.id,
+            )
+
+        cp_ready = sorted([i for i in ready_set if i.id in cp_ids], key=priority_key)
+        other_ready = sorted(
+            [i for i in ready_set if i.id not in cp_ids],
+            key=priority_key,
+        )
+        return cp_ready + other_ready
 
     def should_speculate(self, issue: Issue, critical_path: list[Issue]) -> bool:
         """
@@ -378,18 +505,19 @@ class Scheduler:
 
         return False
 
-    def prevent_starvation(self, ready_set: list[Issue]) -> list[Issue]:
+    def prevent_starvation(self, ready_set: list[Issue], now: datetime) -> list[Issue]:
         """
         Boost priority of issues that have been ready but unscheduled for too long.
 
         This prevents lower-priority issues from being starved indefinitely.
         """
-        now = _utc_now()
-
         for issue in ready_set:
-            if issue.ready_since:
+            ready_since = issue.ready_since
+            if not ready_since:
+                ready_since = issue.updated
+
+            if ready_since:
                 # Handle timezone-aware vs naive datetimes
-                ready_since = issue.ready_since
                 if ready_since.tzinfo is None:
                     # Assume UTC if naive
                     ready_since = ready_since.replace(tzinfo=UTC)
@@ -418,13 +546,233 @@ class Scheduler:
             key=lambda x: (x.dk_priority or "P2", not getattr(x, "dk_starved", False)),
         )
 
-    def update_running_tasks(self, task_ids: set[str]) -> None:
-        """Update the set of currently running task IDs."""
-        self.running_tasks = task_ids
+    def _compute_priority_adjustments(
+        self,
+        ready_set: list[Issue],
+        signals: SchedulingSignals,
+    ) -> list[PriorityAdjustment]:
+        """
+        Compute priority adjustments for each issue based on memory/dynamics.
 
-    # -------------------------------------------------------------------------
-    # Memory/Dynamics Integration (Phase 5 Full-Scale Ralph)
-    # -------------------------------------------------------------------------
+        Adjustment sources:
+        1. Trap detection: Issues in known trap states get deprioritized
+        2. Anti-pattern match: Issues matching failure patterns get deprioritized
+        3. Success pattern match: Issues matching success patterns get boosted
+        4. Priority weights: Pre-computed weights from sleeptime rebalancer
+        """
+        adjustments: list[PriorityAdjustment] = []
+
+        for issue in ready_set:
+            base_priority = self._priority_to_int(issue.dk_priority)
+            issue_adjustments: list[tuple[str, float]] = []
+            reasons: list[str] = []
+
+            # 1. Trap detection (from dynamics)
+            trap_adjustment = self._check_trap_state(issue, signals.trap_state_ids)
+            if trap_adjustment != 0:
+                issue_adjustments.append(("trap_state", trap_adjustment))
+                reasons.append(f"trap_state({trap_adjustment:+.1f})")
+
+            # 2. Anti-pattern match (from memory)
+            anti_adjustment = self._check_anti_patterns(issue, signals.anti_patterns)
+            if anti_adjustment != 0:
+                issue_adjustments.append(("anti_pattern", anti_adjustment))
+                reasons.append(f"anti_pattern({anti_adjustment:+.1f})")
+
+            # 3. Success pattern match (from memory)
+            success_adjustment = self._check_success_patterns(issue, signals.success_patterns)
+            if success_adjustment != 0:
+                issue_adjustments.append(("success_pattern", success_adjustment))
+                reasons.append(f"success_pattern({success_adjustment:+.1f})")
+
+            # 4. Priority weights (from sleeptime rebalancer)
+            weight_adjustment = self._check_priority_weights(issue, signals.priority_weights)
+            if weight_adjustment != 0:
+                issue_adjustments.append(("weight", weight_adjustment))
+                reasons.append(f"weight({weight_adjustment:+.1f})")
+
+            if issue_adjustments:
+                total_delta = sum(d for _, d in issue_adjustments)
+                adjusted = max(0, min(4, base_priority + int(total_delta)))
+                adjustments.append(
+                    PriorityAdjustment(
+                        issue_id=issue.id,
+                        base_priority=base_priority,
+                        adjusted_priority=adjusted,
+                        adjustments=issue_adjustments,
+                        reason="; ".join(reasons),
+                    )
+                )
+
+        return adjustments
+
+    def _check_trap_state(self, issue: Issue, trap_state_ids: set[str]) -> float:
+        """Check if issue is in a known trap state and return adjustment."""
+        if not trap_state_ids:
+            return 0.0
+
+        # Use issue ID as a proxy for state ID (simplified)
+        # In practice, you'd compute the T1 hash from issue features
+        if issue.id in trap_state_ids:
+            return 1.0  # Deprioritize (higher P number = lower priority)
+
+        # Also check by title/description keywords
+        issue_text = f"{issue.title} {issue.description or ''}".lower()
+        for trap_id in trap_state_ids:
+            if trap_id.lower() in issue_text:
+                return 0.5  # Partial match
+        return 0.0
+
+    def _check_anti_patterns(self, issue: Issue, anti_patterns: list[dict[str, Any]]) -> float:
+        """Check if issue matches learned anti-patterns."""
+        if not anti_patterns:
+            return 0.0
+
+        issue_text = f"{issue.title} {issue.description or ''}".lower()
+        max_adjustment = 0.0
+
+        for pattern in anti_patterns:
+            keywords = pattern.get("keywords", [])
+            weight = pattern.get("weight", 0.5)
+
+            # Count keyword matches
+            matches = sum(1 for kw in keywords if kw.lower() in issue_text)
+            if matches > 0:
+                # More matches = stronger adjustment
+                adjustment = weight * min(1.0, matches / max(1, len(keywords)))
+                max_adjustment = max(max_adjustment, adjustment)
+
+        return max_adjustment  # Deprioritize anti-pattern matches
+
+    def _check_success_patterns(
+        self, issue: Issue, success_patterns: list[dict[str, Any]]
+    ) -> float:
+        """Check if issue matches learned success patterns."""
+        if not success_patterns:
+            return 0.0
+
+        issue_text = f"{issue.title} {issue.description or ''}".lower()
+        max_adjustment = 0.0
+
+        for pattern in success_patterns:
+            keywords = pattern.get("keywords", [])
+            weight = pattern.get("weight", 0.5)
+
+            # Count keyword matches
+            matches = sum(1 for kw in keywords if kw.lower() in issue_text)
+            if matches > 0:
+                # More matches = stronger adjustment
+                adjustment = weight * min(1.0, matches / max(1, len(keywords)))
+                max_adjustment = max(max_adjustment, adjustment)
+
+        return -max_adjustment  # Boost success pattern matches (lower priority number)
+
+    def _check_priority_weights(self, issue: Issue, priority_weights: dict[str, float]) -> float:
+        """Check for pre-computed priority weights from sleeptime."""
+        if not priority_weights:
+            return 0.0
+
+        # Check by issue ID
+        if issue.id in priority_weights:
+            return priority_weights[issue.id]
+
+        # Check by tag
+        for tag in issue.tags or []:
+            if tag in priority_weights:
+                return priority_weights[tag]
+
+        return 0.0
+
+    def _apply_priority_adjustments(
+        self, ready_set: list[Issue], adjustments: list[PriorityAdjustment]
+    ) -> list[Issue]:
+        """Apply priority adjustments to ready set ordering."""
+        if not adjustments:
+            return ready_set
+
+        # Build adjustment map
+        adj_map = {a.issue_id: a for a in adjustments}
+
+        def sort_key(issue: Issue) -> tuple[int, str]:
+            base_priority = self._priority_to_int(issue.dk_priority)
+            if issue.id in adj_map:
+                adjusted = adj_map[issue.id].adjusted_priority
+                return (adjusted, issue.id)
+            return (base_priority, issue.id)
+
+        return sorted(ready_set, key=sort_key)
+
+    def _priority_to_int(self, priority: str | None) -> int:
+        """Convert priority string (P0-P4) to integer."""
+        if not priority:
+            return 2  # Default to P2
+        if priority.startswith("P") and len(priority) == 2:
+            try:
+                return int(priority[1])
+            except ValueError:
+                pass
+        return 2
+
+
+class SchedulingSignalsBuilder:
+    """Builds SchedulingSignals by refreshing memory/dynamics and caching decisions."""
+
+    def __init__(
+        self,
+        config: KernelConfig,
+        controller: ExplorationController | None = None,
+        *,
+        transition_db: TransitionDB | None = None,
+        learned_context_dir: Path | None = None,
+    ) -> None:
+        self.config = config
+        self.controller = controller or ExplorationController(config)
+        self.transition_db = transition_db
+        self.learned_context_dir = learned_context_dir
+
+        # Cache for priority weights (loaded from sleeptime)
+        self._priority_weights: dict[str, float] = {}
+        self._trap_state_ids: set[str] = set()
+        self._anti_patterns: list[dict[str, Any]] = []
+        self._success_patterns: list[dict[str, Any]] = []
+        self._last_context_load = 0.0
+
+    def build(
+        self,
+        *,
+        graph: BeadsGraph,
+        running_task_ids: set[str],
+        cycle_started_at: datetime | None = None,
+    ) -> SchedulingSignals:
+        self._refresh_context()
+        cycle_started_at = cycle_started_at or _utc_now()
+
+        from cyntra.kernel.routing import speculate_parallelism as routing_parallelism
+
+        priority_ranks: dict[str, int] = {}
+        speculate_parallelism: dict[str, int] = {}
+
+        for issue in graph.issues:
+            if issue.status not in ("open", "ready", "running"):
+                continue
+            decision = self.controller.decide(issue)
+            priority_ranks[issue.id] = int(decision.priority_rank)
+            desired = routing_parallelism(self.config, issue)
+            if decision.speculate_parallelism is None:
+                speculate_parallelism[issue.id] = int(desired)
+            else:
+                speculate_parallelism[issue.id] = int(decision.speculate_parallelism)
+
+        return SchedulingSignals(
+            cycle_started_at=cycle_started_at,
+            running_task_ids=set(running_task_ids),
+            priority_ranks=priority_ranks,
+            speculate_parallelism=speculate_parallelism,
+            trap_state_ids=set(self._trap_state_ids),
+            anti_patterns=list(self._anti_patterns),
+            success_patterns=list(self._success_patterns),
+            priority_weights=dict(self._priority_weights),
+        )
 
     def _refresh_context(self, force: bool = False) -> None:
         """Refresh cached memory/dynamics context periodically."""
@@ -520,164 +868,3 @@ class Scheduler:
                 self._priority_weights = json.loads(weights_file.read_text(encoding="utf-8"))
             except Exception as e:
                 logger.warning("Failed to load priority weights: %s", e)
-
-    def _compute_priority_adjustments(self, ready_set: list[Issue]) -> list[PriorityAdjustment]:
-        """
-        Compute priority adjustments for each issue based on memory/dynamics.
-
-        Adjustment sources:
-        1. Trap detection: Issues in known trap states get deprioritized
-        2. Anti-pattern match: Issues matching failure patterns get deprioritized
-        3. Success pattern match: Issues matching success patterns get boosted
-        4. Priority weights: Pre-computed weights from sleeptime rebalancer
-        """
-        adjustments: list[PriorityAdjustment] = []
-
-        for issue in ready_set:
-            base_priority = self._priority_to_int(issue.dk_priority)
-            issue_adjustments: list[tuple[str, float]] = []
-            reasons: list[str] = []
-
-            # 1. Trap detection (from dynamics)
-            trap_adjustment = self._check_trap_state(issue)
-            if trap_adjustment != 0:
-                issue_adjustments.append(("trap_state", trap_adjustment))
-                reasons.append(f"trap_state({trap_adjustment:+.1f})")
-
-            # 2. Anti-pattern match (from memory)
-            anti_adjustment = self._check_anti_patterns(issue)
-            if anti_adjustment != 0:
-                issue_adjustments.append(("anti_pattern", anti_adjustment))
-                reasons.append(f"anti_pattern({anti_adjustment:+.1f})")
-
-            # 3. Success pattern match (from memory)
-            success_adjustment = self._check_success_patterns(issue)
-            if success_adjustment != 0:
-                issue_adjustments.append(("success_pattern", success_adjustment))
-                reasons.append(f"success_pattern({success_adjustment:+.1f})")
-
-            # 4. Priority weights (from sleeptime rebalancer)
-            weight_adjustment = self._check_priority_weights(issue)
-            if weight_adjustment != 0:
-                issue_adjustments.append(("weight", weight_adjustment))
-                reasons.append(f"weight({weight_adjustment:+.1f})")
-
-            if issue_adjustments:
-                total_delta = sum(d for _, d in issue_adjustments)
-                adjusted = max(0, min(4, base_priority + int(total_delta)))
-                adjustments.append(
-                    PriorityAdjustment(
-                        issue_id=issue.id,
-                        base_priority=base_priority,
-                        adjusted_priority=adjusted,
-                        adjustments=issue_adjustments,
-                        reason="; ".join(reasons),
-                    )
-                )
-
-        return adjustments
-
-    def _check_trap_state(self, issue: Issue) -> float:
-        """Check if issue is in a known trap state and return adjustment."""
-        if not self._trap_state_ids:
-            return 0.0
-
-        # Use issue ID as a proxy for state ID (simplified)
-        # In practice, you'd compute the T1 hash from issue features
-        if issue.id in self._trap_state_ids:
-            return 1.0  # Deprioritize (higher P number = lower priority)
-
-        # Also check by title/description keywords
-        issue_text = f"{issue.title} {issue.description or ''}".lower()
-        for trap_id in self._trap_state_ids:
-            if trap_id.lower() in issue_text:
-                return 0.5  # Partial match
-        return 0.0
-
-    def _check_anti_patterns(self, issue: Issue) -> float:
-        """Check if issue matches learned anti-patterns."""
-        if not self._anti_patterns:
-            return 0.0
-
-        issue_text = f"{issue.title} {issue.description or ''}".lower()
-        max_adjustment = 0.0
-
-        for pattern in self._anti_patterns:
-            keywords = pattern.get("keywords", [])
-            weight = pattern.get("weight", 0.5)
-
-            # Count keyword matches
-            matches = sum(1 for kw in keywords if kw.lower() in issue_text)
-            if matches > 0:
-                # More matches = stronger adjustment
-                adjustment = weight * min(1.0, matches / max(1, len(keywords)))
-                max_adjustment = max(max_adjustment, adjustment)
-
-        return max_adjustment  # Deprioritize anti-pattern matches
-
-    def _check_success_patterns(self, issue: Issue) -> float:
-        """Check if issue matches learned success patterns."""
-        if not self._success_patterns:
-            return 0.0
-
-        issue_text = f"{issue.title} {issue.description or ''}".lower()
-        max_adjustment = 0.0
-
-        for pattern in self._success_patterns:
-            keywords = pattern.get("keywords", [])
-            weight = pattern.get("weight", 0.5)
-
-            # Count keyword matches
-            matches = sum(1 for kw in keywords if kw.lower() in issue_text)
-            if matches > 0:
-                # More matches = stronger adjustment
-                adjustment = weight * min(1.0, matches / max(1, len(keywords)))
-                max_adjustment = max(max_adjustment, adjustment)
-
-        return -max_adjustment  # Boost success pattern matches (lower priority number)
-
-    def _check_priority_weights(self, issue: Issue) -> float:
-        """Check for pre-computed priority weights from sleeptime."""
-        if not self._priority_weights:
-            return 0.0
-
-        # Check by issue ID
-        if issue.id in self._priority_weights:
-            return self._priority_weights[issue.id]
-
-        # Check by tag
-        for tag in issue.tags or []:
-            if tag in self._priority_weights:
-                return self._priority_weights[tag]
-
-        return 0.0
-
-    def _apply_priority_adjustments(
-        self, ready_set: list[Issue], adjustments: list[PriorityAdjustment]
-    ) -> list[Issue]:
-        """Apply priority adjustments to ready set ordering."""
-        if not adjustments:
-            return ready_set
-
-        # Build adjustment map
-        adj_map = {a.issue_id: a for a in adjustments}
-
-        def sort_key(issue: Issue) -> tuple[int, str]:
-            base_priority = self._priority_to_int(issue.dk_priority)
-            if issue.id in adj_map:
-                adjusted = adj_map[issue.id].adjusted_priority
-                return (adjusted, issue.id)
-            return (base_priority, issue.id)
-
-        return sorted(ready_set, key=sort_key)
-
-    def _priority_to_int(self, priority: str | None) -> int:
-        """Convert priority string (P0-P4) to integer."""
-        if not priority:
-            return 2  # Default to P2
-        if priority.startswith("P") and len(priority) == 2:
-            try:
-                return int(priority[1])
-            except ValueError:
-                pass
-        return 2

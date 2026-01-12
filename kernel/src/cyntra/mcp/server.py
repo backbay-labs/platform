@@ -54,7 +54,7 @@ except ImportError:
     stdio = None
 
 from cyntra.kernel.config import KernelConfig
-from cyntra.kernel.scheduler import Scheduler
+from cyntra.kernel.scheduler import Scheduler, SchedulingSignals
 from cyntra.observability.events import EventReader
 from cyntra.state.manager import StateManager
 
@@ -170,29 +170,44 @@ class CyntraMCPServer:
             """Get issues that are ready to work on."""
             self._ensure_initialized()
             graph = self._state_manager.load_graph()
-            result = self._scheduler.schedule(graph)
-            return [issue.to_dict() for issue in result.ready_issues]
+            signals = SchedulingSignals.empty()
+            plan = self._scheduler.schedule(graph, signals)
+            issue_by_id = {issue.id: issue for issue in graph.issues}
+            return [
+                issue_by_id[issue_id].to_dict()
+                for issue_id in plan.ready_issue_ids
+                if issue_id in issue_by_id
+            ]
 
         @self.server.tool("get_schedule")
         async def get_schedule() -> dict[str, Any]:
             """Get the current scheduling plan."""
             self._ensure_initialized()
             graph = self._state_manager.load_graph()
-            result = self._scheduler.schedule(graph)
+            signals = SchedulingSignals.empty()
+            plan = self._scheduler.schedule(graph, signals)
+            issue_by_id = {issue.id: issue for issue in graph.issues}
             return {
-                "ready_count": len(result.ready_issues),
-                "scheduled_count": len(result.scheduled_lanes),
-                "speculate_count": len(result.speculate_issues),
-                "critical_path": [i.id for i in result.critical_path],
+                "ready_count": len(plan.ready_issue_ids),
+                "scheduled_count": len(plan.scheduled),
+                "speculate_count": len([i for i in plan.scheduled if i.run_mode == "speculate"]),
+                "critical_path": list(plan.critical_path_ids),
                 "scheduled": [
                     {
-                        "id": i.id,
-                        "title": i.title,
-                        "priority": i.dk_priority,
-                        "risk": i.dk_risk,
-                        "speculate": i.id in {s.id for s in result.speculate_issues},
+                        "id": issue_plan.issue_id,
+                        "title": issue_by_id[issue_plan.issue_id].title
+                        if issue_plan.issue_id in issue_by_id
+                        else "",
+                        "priority": issue_by_id[issue_plan.issue_id].dk_priority
+                        if issue_plan.issue_id in issue_by_id
+                        else "P2",
+                        "risk": issue_by_id[issue_plan.issue_id].dk_risk
+                        if issue_plan.issue_id in issue_by_id
+                        else "medium",
+                        "speculate": issue_plan.run_mode == "speculate",
+                        "parallelism": issue_plan.parallelism,
                     }
-                    for i in result.scheduled_lanes
+                    for issue_plan in plan.scheduled
                 ],
             }
 

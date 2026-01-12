@@ -7,13 +7,15 @@
 import type { ConnectionTestResult, UsageStats } from './types';
 import { secureStorage } from './secureStorage';
 
+type FetchOptions = Parameters<typeof fetch>[1];
+
 // =============================================================================
 // Generic Test Helpers
 // =============================================================================
 
 async function fetchWithTimeout(
   url: string,
-  options: RequestInit,
+  options: FetchOptions,
   timeoutMs = 10000
 ): Promise<Response> {
   const controller = new AbortController();
@@ -399,7 +401,7 @@ export async function testMeshy(integrationId: string): Promise<ConnectionTestRe
 // Local Tool Testers
 // =============================================================================
 
-export async function testBlender(integrationId: string): Promise<ConnectionTestResult> {
+export async function testBlender(_integrationId: string): Promise<ConnectionTestResult> {
   // For local tools, we can't easily verify from the browser
   // This would need Tauri backend to check file existence
   return {
@@ -409,7 +411,7 @@ export async function testBlender(integrationId: string): Promise<ConnectionTest
   };
 }
 
-export async function testGodot(integrationId: string): Promise<ConnectionTestResult> {
+export async function testGodot(_integrationId: string): Promise<ConnectionTestResult> {
   return {
     success: true,
     message: 'Local installation (verify path manually)',

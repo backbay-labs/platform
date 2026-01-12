@@ -9,5 +9,6 @@ Modules:
 """
 
 from cyntra.state.manager import StateManager
+from cyntra.state.models import VersionConflictError
 
-__all__ = ["StateManager"]
+__all__ = ["StateManager", "VersionConflictError"]

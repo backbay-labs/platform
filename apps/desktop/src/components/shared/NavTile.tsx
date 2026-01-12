@@ -92,6 +92,9 @@ export function NavTile({
       {/* Sigil icon */}
       <SigilIcon name={sigil} size={24} className="nav-tile-sigil" />
 
+      {/* Floating pedestal - light beam under active sigil */}
+      {active && <span className="nav-tile-pedestal" aria-hidden="true" />}
+
       {/* Status indicator overlays */}
       {status === "running" && <StatusOrbitDot />}
       {status === "error" && <StatusFracture />}

@@ -31,7 +31,7 @@ from cyntra.kernel.ralph import (
     RalphIntegration,
 )
 from cyntra.kernel.response_analyzer import AnalysisResult, CompletionSignal, ResponseAnalyzer
-from cyntra.kernel.scheduler import Scheduler
+from cyntra.kernel.scheduler import Scheduler, SchedulingSignals, SchedulingSignalsBuilder
 from cyntra.state.models import BeadsGraph, Issue
 
 
@@ -482,66 +482,32 @@ class TestSchedulerPriorityEnrichment:
             speculation=SpeculationConfig(enabled=False),
         )
 
-    def test_scheduler_accepts_memory_bridge(self, config: KernelConfig) -> None:
-        """Scheduler should accept memory bridge for enrichment."""
-        memory_bridge = MockMemoryBridge()
+    def test_signals_builder_loads_learned_context(
+        self, config: KernelConfig, tmp_path: Path
+    ) -> None:
+        """Signals builder should load learned context for enrichment."""
+        learned_dir = tmp_path / "learned_context"
+        learned_dir.mkdir(parents=True, exist_ok=True)
+        (learned_dir / "anti_patterns.md").write_text(
+            "## Sample\n- Keywords: loop, retry\n- Weight: 0.8\n"
+        )
 
-        scheduler = Scheduler(config, memory_bridge=memory_bridge)
+        builder = SchedulingSignalsBuilder(config=config, learned_context_dir=learned_dir)
+        signals = builder.build(
+            graph=BeadsGraph(issues=[], deps=[]),
+            running_task_ids=set(),
+            cycle_started_at=datetime.now(UTC),
+        )
 
-        assert scheduler.memory_bridge is not None
+        assert signals.anti_patterns
 
-    def test_scheduler_accepts_transition_db(self, config: KernelConfig, tmp_path: Path) -> None:
-        """Scheduler should accept transition DB for enrichment."""
+    def test_signals_builder_accepts_transition_db(
+        self, config: KernelConfig, tmp_path: Path
+    ) -> None:
+        """Signals builder should accept transition DB for enrichment."""
         db_path = tmp_path / "dynamics.db"
         transition_db = TransitionDB(db_path)
 
-        scheduler = Scheduler(config, transition_db=transition_db)
-
-        assert scheduler.transition_db is not None
-
-        transition_db.close()
-
-    def test_scheduler_computes_priority_adjustments(
-        self, config: KernelConfig, tmp_path: Path
-    ) -> None:
-        """
-        Scheduler should compute priority adjustments based on
-        memory/dynamics signals.
-        """
-        # Create memory bridge with success history
-        memory_bridge = MockMemoryBridge(
-            observations=[
-                {"outcome": "passed", "domain": "code"},
-                {"outcome": "passed", "domain": "code"},
-                {"outcome": "failed", "domain": "code"},
-            ]
-        )
-
-        scheduler = Scheduler(config, memory_bridge=memory_bridge)
-
-        graph = BeadsGraph(
-            issues=[
-                make_issue("1", status="open"),
-                make_issue("2", status="open"),
-            ],
-            deps=[],
-        )
-
-        result = scheduler.schedule(graph)
-
-        # Should have computed some adjustments (may be empty if no signals)
-        assert hasattr(result, "priority_adjustments")
-
-    def test_scheduler_deprioritizes_trap_states(
-        self, config: KernelConfig, tmp_path: Path
-    ) -> None:
-        """
-        Scheduler should deprioritize issues in known trap states.
-        """
-        db_path = tmp_path / "dynamics.db"
-        transition_db = TransitionDB(db_path)
-
-        # Insert trap warning using proper API
         transition_db.insert_trap_warning(
             state_id="trap-state-code",
             trap_type="stagnation",
@@ -552,7 +518,46 @@ class TestSchedulerPriorityEnrichment:
             message="Stuck in trap",
         )
 
-        scheduler = Scheduler(config, transition_db=transition_db)
+        builder = SchedulingSignalsBuilder(config=config, transition_db=transition_db)
+        signals = builder.build(
+            graph=BeadsGraph(issues=[], deps=[]),
+            running_task_ids=set(),
+            cycle_started_at=datetime.now(UTC),
+        )
+
+        assert "trap-state-code" in signals.trap_state_ids
+
+        transition_db.close()
+
+    def test_scheduler_computes_priority_adjustments(self, config: KernelConfig) -> None:
+        """
+        Scheduler should compute priority adjustments based on
+        memory/dynamics signals.
+        """
+        scheduler = Scheduler(config)
+
+        graph = BeadsGraph(
+            issues=[
+                make_issue("1", status="open"),
+                make_issue("2", status="open"),
+            ],
+            deps=[],
+        )
+
+        signals = SchedulingSignals(
+            cycle_started_at=datetime.now(UTC),
+            priority_weights={"1": 1.0},
+        )
+        result = scheduler.schedule(graph, signals)
+
+        # Should have computed some adjustments (may be empty if no signals)
+        assert hasattr(result, "priority_adjustments")
+
+    def test_scheduler_deprioritizes_trap_states(self, config: KernelConfig) -> None:
+        """
+        Scheduler should deprioritize issues in known trap states.
+        """
+        scheduler = Scheduler(config)
 
         graph = BeadsGraph(
             issues=[
@@ -562,12 +567,17 @@ class TestSchedulerPriorityEnrichment:
             deps=[],
         )
 
-        # Schedule should complete without error
-        result = scheduler.schedule(graph)
-        assert len(result.ready_issues) >= 1
-
-        transition_db.close()
-
+        signals = SchedulingSignals(
+            cycle_started_at=datetime.now(UTC),
+            trap_state_ids={"2"},
+        )
+        result = scheduler.schedule(graph, signals)
+        assert len(result.ready_issue_ids) >= 1
+        trap_adjustment = next(
+            (a for a in result.priority_adjustments if a.issue_id == "2"),
+            None,
+        )
+        assert trap_adjustment is not None
 
 # =============================================================================
 # Test Suite 6: Full Integration Tests

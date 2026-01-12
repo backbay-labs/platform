@@ -315,6 +315,59 @@ export type RunState = "idle" | "running" | "paused";
 export type InspectorTab = "overview" | "genomeDiff" | "lineage" | "notes";
 
 // ============================================================================
+// EVOLUTION EXPERIMENT MANAGER TYPES - Decision-first experiment workflow
+// ============================================================================
+
+export type EvolutionRunStatus = "idle" | "running" | "paused" | "completed" | "failed";
+
+export interface EvolutionBudget {
+  maxGenerations?: number;
+  maxMinutes?: number;
+  maxUsd?: number;
+}
+
+export interface EvolutionRunSummary {
+  id: string;
+  name: string;
+  objective: string;
+  status: EvolutionRunStatus;
+  budget?: EvolutionBudget;
+  bestCandidateId?: string;
+  baselineCandidateId?: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export type EvolutionGateVerdict = "pass" | "fail" | "pending";
+
+export interface EvolutionGateCheck {
+  id: string;
+  label: string;
+  verdict: EvolutionGateVerdict;
+  score?: number; // 0-1
+  threshold?: number; // 0-1
+  message?: string;
+}
+
+export interface EvolutionCandidateSummary {
+  id: string;
+  runId: string;
+  label: string;
+  generation?: number;
+  fitness?: number;
+  thumbnailUrl?: string;
+  modelUrl?: string;
+  gateVerdict: EvolutionGateVerdict;
+  gateChecks: EvolutionGateCheck[];
+  criticScores?: Record<string, number>;
+}
+
+export interface EvolutionRunDetail {
+  run: EvolutionRunSummary;
+  candidates: EvolutionCandidateSummary[];
+}
+
+// ============================================================================
 // WORLD BUILDER TYPES - Home console and template system
 // ============================================================================
 

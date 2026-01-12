@@ -12,22 +12,21 @@
 import { useEffect, useState } from 'react';
 import {
   usePlaytestMetrics,
-  type PlaytestMetrics,
   type LoopState,
   type EpisodeInfo,
 } from '../../hooks/usePlaytestMetrics';
 
-// State badge colors
+// State badge colors (using OKLCH tokens from tokens.css)
 const STATE_COLORS: Record<LoopState, string> = {
-  idle: 'var(--color-neutral)',
-  collecting: 'var(--color-accent)',
-  packaging: 'var(--color-warning)',
-  training: 'var(--color-info)',
-  evaluating: 'var(--color-info)',
-  deploying: 'var(--color-success)',
-  paused: 'var(--color-warning)',
-  stopped: 'var(--color-error)',
-  disconnected: 'var(--color-neutral)',
+  idle: 'var(--slate)',
+  collecting: 'var(--signal-active)',
+  packaging: 'var(--signal-warning)',
+  training: 'var(--signal-info)',
+  evaluating: 'var(--signal-info)',
+  deploying: 'var(--signal-success)',
+  paused: 'var(--signal-warning)',
+  stopped: 'var(--signal-error)',
+  disconnected: 'var(--slate)',
 };
 
 interface MetricCardProps {

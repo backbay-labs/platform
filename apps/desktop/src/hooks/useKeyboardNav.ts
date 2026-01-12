@@ -8,7 +8,14 @@
  * - Focus restoration
  */
 
-import { useEffect, useCallback, useRef, type RefObject } from "react";
+import {
+  useEffect,
+  useCallback,
+  useRef,
+  type RefObject,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
+} from "react";
 
 // =============================================================================
 // Types
@@ -150,7 +157,7 @@ export function useRovingTabIndex<T>(
 ): {
   getItemProps: (item: T, index: number) => {
     tabIndex: number;
-    onKeyDown: (e: React.KeyboardEvent) => void;
+    onKeyDown: (e: ReactKeyboardEvent) => void;
     onFocus: () => void;
     "data-item-id": string;
   };
@@ -169,7 +176,7 @@ export function useRovingTabIndex<T>(
         ? getItemId(item) === getItemId(selectedItem)
         : index === 0;
 
-      const handleKeyDown = (e: React.KeyboardEvent) => {
+      const handleKeyDown = (e: ReactKeyboardEvent) => {
         const prevKey = orientation === "vertical" ? "ArrowUp" : "ArrowLeft";
         const nextKey = orientation === "vertical" ? "ArrowDown" : "ArrowRight";
 
@@ -266,12 +273,12 @@ export function useFocusManagement() {
 export function useSkipLink(mainContentId = "main-content"): {
   skipLinkProps: {
     href: string;
-    onClick: (e: React.MouseEvent) => void;
+    onClick: (e: ReactMouseEvent) => void;
     className: string;
   };
 } {
   const handleClick = useCallback(
-    (e: React.MouseEvent) => {
+    (e: ReactMouseEvent) => {
       e.preventDefault();
       const mainContent = document.getElementById(mainContentId);
       if (mainContent) {

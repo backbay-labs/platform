@@ -35,7 +35,16 @@ export function GraphTopology({
 }: GraphTopologyProps) {
   // Use constellation state for the 3D graph
   const constellationState = useConstellationState(snapshot);
-  const { selectWorkcell } = constellationState;
+  const {
+    selectWorkcell,
+    mode,
+    setMode,
+    filterToolchain,
+    setFilterToolchain,
+    escape,
+    nodes,
+    edges,
+  } = constellationState;
 
   // Sync external selection -> graph selection (for highlight + camera focus).
   const desiredWorkcellId = useMemo(() => {
@@ -113,6 +122,70 @@ export function GraphTopology({
 
   return (
     <div className={`graph-topology ${className}`}>
+      {/* Toolbar */}
+      <div className="graph-topology-toolbar">
+        <div className="graph-topology-segment">
+          <button
+            type="button"
+            className={`graph-topology-seg-btn ${mode === "browse" ? "active" : ""}`}
+            onClick={() => setMode("browse")}
+            title="Show all workcells"
+          >
+            All
+          </button>
+          <button
+            type="button"
+            className={`graph-topology-seg-btn ${mode === "watch" ? "active" : ""}`}
+            onClick={() => setMode("watch")}
+            title="Show running workcells"
+          >
+            Running
+          </button>
+          <button
+            type="button"
+            className={`graph-topology-seg-btn ${mode === "triage" ? "active" : ""}`}
+            onClick={() => setMode("triage")}
+            title="Show failed workcells"
+          >
+            Failures
+          </button>
+        </div>
+
+        <div className="graph-topology-controls">
+          <select
+            className="graph-topology-select"
+            value={filterToolchain ?? "all"}
+            onChange={(e) => setFilterToolchain(e.target.value === "all" ? null : e.target.value)}
+            title="Filter by toolchain"
+          >
+            <option value="all">All toolchains</option>
+            <option value="claude">Claude</option>
+            <option value="codex">Codex</option>
+            <option value="opencode">OpenCode</option>
+            <option value="crush">Crush</option>
+          </select>
+
+          <button
+            type="button"
+            className="graph-topology-clear"
+            onClick={() => {
+              escape();
+              onSelectWorkcell?.(null);
+              onSelectIssue?.(null);
+            }}
+            title="Clear selection"
+          >
+            Clear
+          </button>
+        </div>
+
+        <div className="graph-topology-stats" title="Visible nodes and links">
+          <span className="graph-topology-stat">{nodes.length} nodes</span>
+          <span className="graph-topology-stat-sep">·</span>
+          <span className="graph-topology-stat">{edges.length} links</span>
+        </div>
+      </div>
+
       <Suspense
         fallback={
           <div className="graph-topology-loading">
@@ -147,9 +220,25 @@ export function GraphTopology({
         </div>
       </div>
 
+      {/* Link legend */}
+      <div className="graph-topology-link-legend">
+        <div className="graph-legend-item">
+          <span className="graph-legend-line graph-legend-line--same" />
+          <span className="graph-legend-label">Same issue</span>
+        </div>
+        <div className="graph-legend-item">
+          <span className="graph-legend-line graph-legend-line--dep" />
+          <span className="graph-legend-label">Dependency</span>
+        </div>
+        <div className="graph-legend-item">
+          <span className="graph-legend-line graph-legend-line--spec" />
+          <span className="graph-legend-label">Speculate</span>
+        </div>
+      </div>
+
       {/* Controls hint */}
       <div className="graph-topology-hint">
-        <span>Scroll to zoom • Drag to rotate • Click node to select</span>
+        <span>Drag to pan • Scroll to zoom • Right-drag to rotate • Hover to reveal links</span>
       </div>
     </div>
   );

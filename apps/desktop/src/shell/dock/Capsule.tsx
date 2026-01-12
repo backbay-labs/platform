@@ -7,6 +7,9 @@
  * - artifact: Artifact preview
  * - inspector: Workcell/issue details
  * - terminal: Terminal session
+ * - action: Agent decision/question requiring user input
+ * - chat: Messaging capsule
+ * - social: Social/connections capsule
  */
 
 import React, { useState, useCallback, type ReactNode } from "react";
@@ -30,6 +33,11 @@ const kindStyles: Record<CapsuleKind, { accent: string; icon: string }> = {
   artifact: { accent: "var(--color-amber)", icon: "file" },
   inspector: { accent: "var(--color-violet)", icon: "inspect" },
   terminal: { accent: "var(--color-gold)", icon: "prompt" },
+  action: { accent: "var(--color-orange)", icon: "action" },
+  chat: { accent: "var(--color-blue)", icon: "chat" },
+  social: { accent: "var(--color-pink)", icon: "social" },
+  season_pass: { accent: "var(--accent-primary)", icon: "trophy" },
+  kernel_agent: { accent: "var(--accent-primary)", icon: "kernel" },
 };
 
 // =============================================================================
@@ -74,6 +82,48 @@ function CapsuleIcon({ kind, className }: { kind: CapsuleKind; className?: strin
         <svg className={baseClass} viewBox="0 0 16 16" fill="currentColor">
           <path d="M6 9a.5.5 0 0 1 .5-.5h3a.5.5 0 0 1 0 1h-3A.5.5 0 0 1 6 9zM3.854 4.146a.5.5 0 1 0-.708.708L4.793 6.5 3.146 8.146a.5.5 0 1 0 .708.708l2-2a.5.5 0 0 0 0-.708l-2-2z" />
           <path d="M2 1a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V3a2 2 0 0 0-2-2H2z" />
+        </svg>
+      );
+    case "action":
+      return (
+        <svg className={baseClass} viewBox="0 0 16 16" fill="currentColor">
+          <path d="M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM7.5 4h1v5h-1V4zm0 6.5h1V12h-1v-1.5z" />
+        </svg>
+      );
+    case "chat":
+      return (
+        <svg className={baseClass} viewBox="0 0 16 16" fill="currentColor">
+          <path d="M2 2.5A2.5 2.5 0 0 1 4.5 0h7A2.5 2.5 0 0 1 14 2.5v5A2.5 2.5 0 0 1 11.5 10H7.4L4 12.8V10H4.5A2.5 2.5 0 0 1 2 7.5v-5z" />
+        </svg>
+      );
+    case "social":
+      return (
+        <svg className={baseClass} viewBox="0 0 16 16" fill="currentColor">
+          <path d="M5.5 8a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5zm5 0a2 2 0 1 1 0-4 2 2 0 0 1 0 4z" />
+          <path d="M1 14c0-2.2 2.1-4 4.5-4S10 11.8 10 14v1H1v-1zm9.5-3c1.9 0 3.5 1.3 3.5 3v1h-3v-1c0-1.1-.4-2.1-1.1-2.9.2 0 .4-.1.6-.1z" />
+        </svg>
+      );
+    case "season_pass":
+      return (
+        <svg className={baseClass} viewBox="0 0 16 16" fill="currentColor">
+          <path d="M4 2h8v5a4 4 0 1 1-8 0V2z" />
+          <path d="M4 4H2a1 1 0 0 0-1 1v1a2 2 0 0 0 2 2h1" />
+          <path d="M12 4h2a1 1 0 0 1 1 1v1a2 2 0 0 1-2 2h-1" />
+          <path d="M6 14h4M8 11v3" />
+        </svg>
+      );
+    case "kernel_agent":
+      // Hexagonal kernel/AI icon
+      return (
+        <svg className={baseClass} viewBox="0 0 16 16" fill="currentColor">
+          <path d="M8 1l5.5 3.18v6.36L8 13.72l-5.5-3.18V4.18L8 1z" />
+          <circle cx="8" cy="7.5" r="2" fill="var(--bg-primary)" />
+        </svg>
+      );
+    default:
+      return (
+        <svg className={baseClass} viewBox="0 0 16 16" fill="currentColor">
+          <path d="M8 2l6 6-6 6-6-6z" />
         </svg>
       );
   }
@@ -137,10 +187,10 @@ export function Capsule({
 
   return (
     <motion.div
-      layout
-      initial={{ opacity: 0, scale: 0.94, y: 12 }}
+      layout="position"
+      initial={false}
       animate={{ opacity: 1, scale: 1, y: 0 }}
-      exit={{ opacity: 0, scale: 0.94, y: 12 }}
+      exit={{ opacity: 0, scale: 0.96, y: 8 }}
       transition={timing.spring}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
@@ -214,13 +264,13 @@ export function Capsule({
       </div>
 
       {/* Body (only when expanded) */}
-      <AnimatePresence>
+      <AnimatePresence initial={false}>
         {isExpanded && (
           <motion.div
             className="capsule-body"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            exit={{ opacity: 0, height: 0 }}
             transition={timing.fast}
           >
             {children}
@@ -248,14 +298,14 @@ export function CapsuleTab({ capsule, onRestore, onClose, isActive }: CapsuleTab
 
   return (
     <motion.div
-      initial={{ opacity: 0, scale: 0.92, y: 6 }}
+      initial={false}
       animate={{
         opacity: 1,
         scale: 1,
         y: isHovered ? -2 : 0,
       }}
-      exit={{ opacity: 0, scale: 0.92, y: 6 }}
-      transition={timing.spring}
+      exit={{ opacity: 0, scale: 0.95 }}
+      transition={timing.fast}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
       className={`capsule-tab ${isActive ? "active" : ""} ${isHovered ? "hovered" : ""}`}

@@ -14,6 +14,7 @@ import React, {
   useContext,
   useState,
   useEffect,
+  useRef,
   useCallback,
   useMemo,
   type ReactNode,
@@ -40,6 +41,14 @@ import {
 import { useInterval, useKernelEventStream, useEventStreamCallback, useKernelToasts, useCyntraSync } from "@/hooks";
 import { useActiveProject } from "./ProjectContext";
 import type { IssueDelta, SyncConflict, CloudProjectDto, ConflictResolution } from "@/types";
+import { useCockpits } from "@/shell/cockpits";
+import type {
+  CockpitKernelResourceNode,
+  CockpitWorkcellPoolResourceNode,
+  CockpitModelResourceNode,
+  CockpitKnowledgeBaseResourceNode,
+  CockpitSkillNetworkResourceNode,
+} from "@/shell/cockpits/types";
 
 // =============================================================================
 // Context Types
@@ -147,6 +156,113 @@ export function KernelProvider({ children }: KernelProviderProps) {
   // Get project from context
   const activeProject = useActiveProject();
   const projectRoot = activeProject?.root ?? null;
+  const cockpits = useCockpits();
+
+  const dashboardCockpit = useMemo(() => cockpits.getEffectiveCockpit("dashboard"), [cockpits]);
+
+  const activeKernelProfile = useMemo(() => {
+    if (!dashboardCockpit) return null;
+    const kernels = dashboardCockpit.resources.nodes.filter(
+      (n): n is CockpitKernelResourceNode => n.kind === "kernel"
+    );
+    const activeId = dashboardCockpit.bindings.activeKernelId;
+    return kernels.find((k) => k.id === activeId) ?? kernels[0] ?? null;
+  }, [dashboardCockpit]);
+
+  const activeWorkcellPool = useMemo(() => {
+    if (!dashboardCockpit) return null;
+    const pools = dashboardCockpit.resources.nodes.filter(
+      (n): n is CockpitWorkcellPoolResourceNode => n.kind === "workcellPool"
+    );
+    const activeId = dashboardCockpit.bindings.activeWorkcellPoolId;
+    return pools.find((p) => p.id === activeId) ?? pools[0] ?? null;
+  }, [dashboardCockpit]);
+
+  // Model resource - for default model/provider selection
+  const activeModelProfile = useMemo(() => {
+    if (!dashboardCockpit) return null;
+    const models = dashboardCockpit.resources.nodes.filter(
+      (n): n is CockpitModelResourceNode => n.kind === "model"
+    );
+    return models[0] ?? null; // First model (no binding selector yet)
+  }, [dashboardCockpit]);
+
+  // Knowledge base resource - for context injection
+  const activeKnowledgeBase = useMemo(() => {
+    if (!dashboardCockpit) return null;
+    const kbs = dashboardCockpit.resources.nodes.filter(
+      (n): n is CockpitKnowledgeBaseResourceNode => n.kind === "knowledgeBase"
+    );
+    const activeId = dashboardCockpit.bindings.defaultKnowledgeBaseId;
+    return kbs.find((k) => k.id === activeId) ?? kbs[0] ?? null;
+  }, [dashboardCockpit]);
+
+  // Skill network resource - for PSN skills
+  const activeSkillNetwork = useMemo(() => {
+    if (!dashboardCockpit) return null;
+    const skills = dashboardCockpit.resources.nodes.filter(
+      (n): n is CockpitSkillNetworkResourceNode => n.kind === "skillNetwork"
+    );
+    const activeId = dashboardCockpit.bindings.defaultSkillNetworkId;
+    return skills.find((s) => s.id === activeId) ?? skills[0] ?? null;
+  }, [dashboardCockpit]);
+
+  const kernelCommandBase = useMemo(() => {
+    const cmd = activeKernelProfile?.config.command?.trim();
+    return cmd && cmd.length > 0 ? cmd : "cyntra";
+  }, [activeKernelProfile?.config.command]);
+
+  const cockpitJobEnv = useMemo<Record<string, string> | undefined>(() => {
+    if (!dashboardCockpit && !activeKernelProfile && !activeWorkcellPool) return undefined;
+
+    const env: Record<string, string> = {};
+    if (dashboardCockpit) {
+      env.CYNTRA_COCKPIT_ID = dashboardCockpit.id;
+      env.CYNTRA_COCKPIT_MODE = "dashboard";
+      env.CYNTRA_COCKPIT_NODE_TYPE = dashboardCockpit.nodeType;
+    }
+    if (activeKernelProfile?.config.version) {
+      env.CYNTRA_KERNEL_VERSION = activeKernelProfile.config.version;
+    }
+    if (activeKernelProfile?.config.env) {
+      Object.assign(env, activeKernelProfile.config.env);
+    }
+    if (activeWorkcellPool?.config.root) {
+      env.CYNTRA_WORKCELLS_DIR = activeWorkcellPool.config.root;
+    }
+    if (typeof activeWorkcellPool?.config.maxConcurrent === "number") {
+      env.CYNTRA_MAX_CONCURRENT_WORKCELLS = String(activeWorkcellPool.config.maxConcurrent);
+    }
+
+    // Model resource - for LLM provider/model selection
+    if (activeModelProfile?.config.provider) {
+      env.CYNTRA_MODEL_PROVIDER = activeModelProfile.config.provider;
+    }
+    if (activeModelProfile?.config.model) {
+      env.CYNTRA_MODEL_NAME = activeModelProfile.config.model;
+    }
+    if (activeModelProfile?.config.endpoint) {
+      env.CYNTRA_MODEL_ENDPOINT = activeModelProfile.config.endpoint;
+    }
+
+    // Knowledge base resource - for context injection
+    if (activeKnowledgeBase?.config.source) {
+      env.CYNTRA_KB_SOURCE = activeKnowledgeBase.config.source;
+    }
+
+    // Skill network resource - for PSN skills
+    if (activeSkillNetwork?.config.source) {
+      env.CYNTRA_SKILLS_SOURCE = activeSkillNetwork.config.source;
+    }
+
+    return Object.keys(env).length > 0 ? env : undefined;
+  }, [activeKernelProfile, activeWorkcellPool, dashboardCockpit, activeModelProfile, activeKnowledgeBase, activeSkillNetwork]);
+
+  // Avoid stale closure issues: allow refreshKernel() to always use the latest pool root.
+  const workcellsRootRef = useRef<string | null>(null);
+  useEffect(() => {
+    workcellsRootRef.current = activeWorkcellPool?.config.root ?? null;
+  }, [activeWorkcellPool?.config.root]);
   // Core state
   const [snapshot, setSnapshot] = useState<KernelSnapshot | null>(null);
   const [selectedIssueId, setSelectedIssueId] = useState<string | null>(null);
@@ -348,7 +464,11 @@ export function KernelProvider({ children }: KernelProviderProps) {
   // Internal helpers
   async function refreshKernel(root: string) {
     try {
-      const snap = await kernelSnapshotService({ projectRoot: root, limitEvents: 200 });
+      const snap = await kernelSnapshotService({
+        projectRoot: root,
+        limitEvents: 200,
+        workcellsRoot: workcellsRootRef.current ?? undefined,
+      });
       setSnapshot(snap);
       if (snap.issues.length > 0) {
         setSelectedIssueId((prev) => {
@@ -403,8 +523,9 @@ export function KernelProvider({ children }: KernelProviderProps) {
     try {
       const job = await startJobService({
         projectRoot,
-        command: "cyntra run --once",
+        command: `${kernelCommandBase} run --once`,
         label: "cyntra_once",
+        env: cockpitJobEnv,
       });
       setCurrentJobId(job.jobId);
       setCurrentRunId(job.runId);
@@ -417,7 +538,7 @@ export function KernelProvider({ children }: KernelProviderProps) {
       setError(String(e));
       toastError(String(e), "Failed to Start");
     }
-  }, [projectRoot]);
+  }, [cockpitJobEnv, kernelCommandBase, projectRoot]);
 
   const runWatch = useCallback(async () => {
     if (!projectRoot) {
@@ -428,8 +549,9 @@ export function KernelProvider({ children }: KernelProviderProps) {
     try {
       const job = await startJobService({
         projectRoot,
-        command: "cyntra run --watch",
+        command: `${kernelCommandBase} run --watch`,
         label: "cyntra_watch",
+        env: cockpitJobEnv,
       });
       setCurrentJobId(job.jobId);
       setCurrentRunId(job.runId);
@@ -442,7 +564,7 @@ export function KernelProvider({ children }: KernelProviderProps) {
       setError(String(e));
       toastError(String(e), "Failed to Start");
     }
-  }, [projectRoot]);
+  }, [cockpitJobEnv, kernelCommandBase, projectRoot]);
 
   const stop = useCallback(async () => {
     if (!currentJobId) return;
@@ -466,8 +588,9 @@ export function KernelProvider({ children }: KernelProviderProps) {
       try {
         const job = await startJobService({
           projectRoot,
-          command: `cyntra run --once --issue ${issueId}`,
+          command: `${kernelCommandBase} run --once --issue ${issueId}`,
           label: `cyntra_issue_${issueId}`,
+          env: cockpitJobEnv,
         });
         setCurrentJobId(job.jobId);
         setCurrentRunId(job.runId);
@@ -483,7 +606,7 @@ export function KernelProvider({ children }: KernelProviderProps) {
         return null;
       }
     },
-    [projectRoot]
+    [cockpitJobEnv, kernelCommandBase, projectRoot]
   );
 
   const createIssueAction = useCallback(

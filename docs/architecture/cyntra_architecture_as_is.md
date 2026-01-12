@@ -107,10 +107,10 @@ Gate results are stored in `proof.verification.gates` with `passed`, `duration_m
 
 | Path | Role |
 |------|------|
-| `kernel/src/cyntra/kernel/scheduler.py` | Ready-set computation, critical path, lane packing |
+| `kernel/src/cyntra/kernel/scheduler.py` | Pure scheduler core; consumes `SchedulingSignals`, returns `SchedulePlan` |
 | `kernel/src/cyntra/kernel/dispatcher.py` | Workcell spawn, manifest write, toolchain routing |
 | `kernel/src/cyntra/kernel/verifier.py` | Gate runner, fab gate orchestration, vote selection |
-| `kernel/src/cyntra/kernel/runner.py` | Main kernel loop, parallel dispatch, dynamics tracking |
+| `kernel/src/cyntra/kernel/runner.py` | Main kernel loop; builds scheduling signals and dispatches `SchedulePlan` |
 | `kernel/src/cyntra/adapters/base.py` | `PatchProof` dataclass, `ToolchainAdapter` ABC |
 | `kernel/src/cyntra/state/models.py` | `Issue` dataclass with dk_* Cyntra extensions |
 | `kernel/src/cyntra/workcell/manager.py` | Git worktree create/cleanup |

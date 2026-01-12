@@ -32,7 +32,8 @@
         "vehicle",
         "props",
         "materials",
-        "product_showcase"
+        "product_showcase",
+        "asset_library"
       ]
     },
     "version": {
@@ -310,6 +311,21 @@
               "type": "integer"
             },
             "max_draw_calls_est": {
+              "type": "integer"
+            }
+          }
+        },
+        "export": {
+          "type": "object",
+          "description": "Export budgets for asset library worlds",
+          "properties": {
+            "max_glb_size_mb": {
+              "type": "number"
+            },
+            "max_materials": {
+              "type": "integer"
+            },
+            "target_poly_count": {
               "type": "integer"
             }
           }

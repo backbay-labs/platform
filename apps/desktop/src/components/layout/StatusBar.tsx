@@ -1,6 +1,8 @@
 import React from "react";
 import type { ServerInfo, KernelSnapshot } from "@/types";
 import { IntegrationsStatusIndicator } from "@/features/integrations";
+import { SeasonPassIndicator } from "@/features/money-moments/SeasonPassPanel";
+import { useDock } from "@/shell/dock";
 
 interface StatusBarProps {
   /** Server connection info */
@@ -28,7 +30,17 @@ export function StatusBar({
   fitness,
   metrics,
 }: StatusBarProps) {
+  const { openCapsule } = useDock();
   const isConnected = serverInfo !== null;
+
+  const handleOpenSeasonPass = () => {
+    openCapsule({
+      id: "season-pass",
+      kind: "season_pass",
+      title: "Season Pass",
+      sourceData: { isPremium: false },
+    });
+  };
   const workcellCount = kernelSnapshot?.workcells?.length ?? 0;
   const activeWorkcells =
     kernelSnapshot?.workcells?.filter(
@@ -109,6 +121,11 @@ export function StatusBar({
 
       {/* Spacer to push right items */}
       <div style={{ flex: 1 }} />
+
+      {/* Season Pass indicator */}
+      <SeasonPassIndicator onClick={handleOpenSeasonPass} />
+
+      <span className="status-bar-separator" />
 
       {/* Integrations status */}
       <IntegrationsStatusIndicator />

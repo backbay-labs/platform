@@ -1,0 +1,297 @@
+# fab/worlds/realm_assets/world.yaml
+#
+# Realm Asset Generation Pipeline
+#
+# Generates procedural 3D assets for user realms:
+# - Structures: spires, gardens, crystals, beacons, monuments, nexus
+# - Companions: sprite, creature, construct, elemental forms
+# - Terrain: floating islands, bridges, crystals, pillars
+
+schema_version: "1.0"
+
+world_id: realm_assets
+world_config_id: realm_assets_v001
+world_type: asset_library
+version: "0.1.0"
+
+generator:
+  name: Realm Asset Generator
+  description: |
+    Procedural generation pipeline for personal realm assets.
+    Creates low-poly stylized meshes suitable for real-time rendering.
+
+    Asset types:
+    - Structures: Monuments representing user work
+    - Companions: AI agent avatar forms
+    - Terrain: Floating island pieces and features
+
+    All assets are:
+    - Game-ready with optimized topology
+    - Styled for fantasy/mystical aesthetic
+    - Rigged for procedural animation where applicable
+    - Material-ready with UV maps
+  author: Cyntra Fab Pipeline
+  required_addons: []
+
+build:
+  template_blend: blender/template.blend
+  blender_version_min: "4.0.0"
+  determinism:
+    seed: 42
+    pythonhashseed: 0
+    cycles_seed: 42
+  blender:
+    args: ["--background", "--factory-startup"]
+    env:
+      CYCLES_DEVICE: "CPU"
+      PYTHONHASHSEED: "0"
+
+parameters:
+  defaults:
+    # Common settings
+    output:
+      format: glb
+      draco_compression: true
+      export_textures: false
+
+    # Asset type for AI generation
+    asset:
+      type: structure  # structure | companion | terrain
+
+    # Concept generation settings
+    concept:
+      backend: auto  # auto | openai | sdxl
+      seed: null  # null = random
+
+    # Mesh generation settings
+    mesh:
+      backend: auto  # auto | trellis | triposr
+      format: glb
+      quality: balanced  # fast | balanced | high
+
+    # Post-processing settings
+    process:
+      target_polys: null  # null = use asset type default
+      style: mystical
+      color_hue: 45
+
+    # Structure generation
+    structure:
+      type: spire  # spire | garden | crystal | beacon | monument | nexus | portal
+      style: mystical  # dark | light | mystical | technical | organic | abstract
+      complexity: 0.5  # 0-1 affects detail level
+      color_hue: 45  # 0-360 base hue
+      glow_intensity: 0.5  # 0-1
+      scale: 1.0
+      seed: 42
+
+    # Companion generation
+    companion:
+      form: sprite  # sprite | creature | construct | elemental
+      personality: curious  # diligent | curious | serene | playful | guardian
+      agent_type: claude
+      color_hue: 45
+      scale: 1.0
+      animate: true  # Include idle animation
+      seed: 42
+
+    # Terrain generation
+    terrain:
+      feature_type: island  # island | bridge | crystal_cluster | pillar | energy_well | rock
+      style: floating_islands  # floating_islands | crystalline | organic | ancient_ruins | digital
+      seed: 42
+      scale: 1.0
+      detail_level: medium  # low | medium | high
+
+  schema:
+    structure.type:
+      type: enum
+      values: [spire, garden, crystal, beacon, monument, nexus, portal, archive]
+    structure.style:
+      type: enum
+      values: [dark, light, mystical, technical, organic, abstract]
+    companion.form:
+      type: enum
+      values: [sprite, creature, construct, elemental]
+    companion.personality:
+      type: enum
+      values: [diligent, curious, serene, playful, guardian]
+    terrain.feature_type:
+      type: enum
+      values: [island, bridge, crystal_cluster, pillar, energy_well, rock]
+
+stages:
+  # ==========================================================================
+  # AI-Powered Generation Pipeline
+  # ==========================================================================
+  # Uses DALL-E 3 / SDXL for concept art, Trellis / TripoSR for mesh generation
+
+  # Step 1: Generate concept art from prompt
+  - id: ai_concept_generate
+    type: python
+    script: stages/concept_generate.py
+    params:
+      - "concept.backend"
+      - "concept.seed"
+      - "asset.type"
+      - "structure.type"
+      - "structure.style"
+      - "structure.name"
+      - "structure.tags"
+      - "companion.form"
+      - "companion.personality"
+      - "companion.agent_type"
+      - "terrain.feature_type"
+      - "terrain.style"
+    outputs: ["stages/ai_concept/"]
+
+  # Step 2: Generate 3D mesh from concept image
+  - id: ai_mesh_generate
+    type: python
+    script: stages/mesh_generate.py
+    requires: [ai_concept_generate]
+    params:
+      - "mesh.backend"
+      - "mesh.format"
+      - "mesh.quality"
+    outputs: ["stages/ai_mesh/"]
+
+  # Step 3: Post-process mesh in Blender (cleanup, decimate, UV, materials)
+  - id: ai_mesh_process
+    type: blender
+    script: blender/stages/mesh_process.py
+    requires: [ai_mesh_generate]
+    params:
+      - "asset.type"
+      - "process.target_polys"
+      - "process.style"
+      - "process.color_hue"
+      - "structure.style"
+      - "structure.color_hue"
+    outputs: ["stages/ai_processed/"]
+
+  # Step 4: Export processed mesh
+  - id: ai_export
+    type: blender
+    script: blender/stages/export_asset.py
+    requires: [ai_mesh_process]
+    params: ["output.format", "output.draco_compression"]
+    outputs: ["exports/ai_asset.glb"]
+
+  # Step 5: Quality validation
+  - id: ai_quality_gate
+    type: gate
+    requires: [ai_export]
+    gates: ["gates/realm_asset_quality.yaml"]
+    optional: true
+
+  # ==========================================================================
+  # Procedural Generation Pipeline (Fallback / No GPU Required)
+  # ==========================================================================
+
+  # Structure generation
+  - id: structure_generate
+    type: blender
+    script: blender/stages/structure_generate.py
+    params: [
+      "structure.type",
+      "structure.style",
+      "structure.complexity",
+      "structure.color_hue",
+      "structure.seed"
+    ]
+    outputs: ["stages/structure_generate/"]
+
+  - id: structure_export
+    type: blender
+    script: blender/stages/export_asset.py
+    requires: [structure_generate]
+    params: ["output.format", "output.draco_compression"]
+    outputs: ["exports/structure.glb"]
+
+  # Companion generation
+  - id: companion_generate
+    type: blender
+    script: blender/stages/companion_generate.py
+    params: [
+      "companion.form",
+      "companion.personality",
+      "companion.agent_type",
+      "companion.color_hue",
+      "companion.seed"
+    ]
+    outputs: ["stages/companion_generate/"]
+
+  - id: companion_animate
+    type: blender
+    script: blender/stages/companion_animate.py
+    requires: [companion_generate]
+    params: ["companion.form", "companion.personality"]
+    outputs: ["stages/companion_animate/"]
+    optional: true
+
+  - id: companion_export
+    type: blender
+    script: blender/stages/export_asset.py
+    requires: [companion_generate]
+    params: ["output.format"]
+    outputs: ["exports/companion.glb"]
+
+  # Terrain generation
+  - id: terrain_generate
+    type: blender
+    script: blender/stages/terrain_generate.py
+    params: [
+      "terrain.feature_type",
+      "terrain.style",
+      "terrain.seed",
+      "terrain.detail_level"
+    ]
+    outputs: ["stages/terrain_generate/"]
+
+  - id: terrain_export
+    type: blender
+    script: blender/stages/export_asset.py
+    requires: [terrain_generate]
+    params: ["output.format"]
+    outputs: ["exports/terrain.glb"]
+
+  # Batch generation (for multiple assets)
+  - id: batch_structures
+    type: blender
+    script: blender/stages/batch_structures.py
+    params: ["structure.style", "structure.complexity"]
+    outputs: ["exports/structures/"]
+    optional: true
+
+  - id: batch_companions
+    type: blender
+    script: blender/stages/batch_companions.py
+    params: ["companion.form"]
+    outputs: ["exports/companions/"]
+    optional: true
+
+  # Thumbnail renders
+  - id: thumbnail_render
+    type: blender
+    script: blender/stages/thumbnail_render.py
+    requires: [structure_export]
+    outputs: ["renders/thumbnail.png"]
+    optional: true
+
+budgets:
+  blender:
+    max_objects: 100
+    max_vertices: 50000
+  export:
+    max_glb_size_mb: 5
+    max_materials: 4
+    target_poly_count: 5000
+
+publish:
+  realm_library:
+    enabled: true
+    paths:
+      structures: realm/assets/structures/
+      companions: realm/assets/companions/
+      terrain: realm/assets/terrain/

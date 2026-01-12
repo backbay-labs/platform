@@ -5,6 +5,10 @@
  * - Cmd+Shift+1: Dashboard mode
  * - Cmd+Shift+2: Workshop mode
  * - Cmd+Shift+3: Library mode
+ * - Cmd+Shift+4: Syndicate mode
+ *
+ * Agent shortcuts:
+ * - Cmd+Shift+A: Open Kernel Agent chat capsule
  */
 import { useEffect, useCallback } from "react";
 import type { ShellMode } from "../modes/types";
@@ -20,6 +24,7 @@ const DASHBOARD_VIEW_KEYS: Record<string, string> = {
 export interface ShellShortcutHandlers {
   onNewSession?: () => void;
   onOpenPalette?: () => void;
+  onFocusNavigator?: (seed?: string) => void;
   onSelectSessionByIndex?: (index: number) => void;
   onNextApp?: () => void;
   onPrevApp?: () => void;
@@ -27,6 +32,8 @@ export interface ShellShortcutHandlers {
   onSelectApp?: (appId: string) => void;
   /** Mode switching (new mode rail) */
   onSwitchMode?: (mode: ShellMode) => void;
+  /** Open kernel agent chat capsule */
+  onOpenKernelAgent?: () => void;
 }
 
 export function useShellShortcuts(handlers: ShellShortcutHandlers) {
@@ -48,10 +55,28 @@ export function useShellShortcuts(handlers: ShellShortcutHandlers) {
         return;
       }
 
-      // Cmd+K or "/": Open command palette
-      if ((isMeta && key === "k") || (!isMeta && key === "/")) {
+      // Cmd+Shift+K: Open command palette directly
+      if (isMeta && e.shiftKey && key === "k") {
         e.preventDefault();
         handlers.onOpenPalette?.();
+        return;
+      }
+
+      // Cmd+Shift+A: Open kernel agent chat
+      if (isMeta && e.shiftKey && key === "a") {
+        e.preventDefault();
+        handlers.onOpenKernelAgent?.();
+        return;
+      }
+
+      // Cmd+K or "/": Focus navigator (fallback to command palette)
+      if ((isMeta && key === "k") || (!isMeta && key === "/")) {
+        e.preventDefault();
+        if (handlers.onFocusNavigator) {
+          handlers.onFocusNavigator(key === "/" ? "/" : undefined);
+        } else {
+          handlers.onOpenPalette?.();
+        }
         return;
       }
 
@@ -84,7 +109,7 @@ export function useShellShortcuts(handlers: ShellShortcutHandlers) {
         return;
       }
 
-      // Mode switching with Cmd+Shift+1/2/3
+      // Mode switching with Cmd+Shift+1/2/3/4
       if (isMeta && e.shiftKey && handlers.onSwitchMode) {
         const modeMap: Record<string, ShellMode> = {
           "1": "dashboard",
@@ -93,6 +118,8 @@ export function useShellShortcuts(handlers: ShellShortcutHandlers) {
           "@": "workshop", // Shift+2 = @ on US keyboards
           "3": "library",
           "#": "library", // Shift+3 = # on US keyboards
+          "4": "syndicate",
+          "$": "syndicate", // Shift+4 = $ on US keyboards
         };
         const mode = modeMap[e.key];
         if (mode) {

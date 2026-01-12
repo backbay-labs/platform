@@ -20,12 +20,10 @@ import type {
   ConnectionStatus,
   UsageStats,
   ConnectionTestResult,
-  IntegrationDefinition,
 } from './types';
 import {
   secureStorage,
   loadConnections,
-  saveConnections,
   updateConnection as persistConnection,
   removeConnection as persistRemoveConnection,
 } from './secureStorage';
@@ -68,41 +66,47 @@ function integrationsReducer(
       };
 
     case 'REMOVE_CONNECTION':
-      const { [action.payload]: _, ...remaining } = state.connections;
-      return { ...state, connections: remaining };
+      {
+        const { [action.payload]: _, ...remaining } = state.connections;
+        return { ...state, connections: remaining };
+      }
 
     case 'SET_ALL_CONNECTIONS':
       return { ...state, connections: action.payload };
 
     case 'UPDATE_STATUS':
-      const existing = state.connections[action.payload.id];
-      if (!existing) return state;
-      return {
-        ...state,
-        connections: {
-          ...state.connections,
-          [action.payload.id]: {
-            ...existing,
-            status: action.payload.status,
-            error: action.payload.error,
-            lastChecked: new Date().toISOString(),
+      {
+        const existing = state.connections[action.payload.id];
+        if (!existing) return state;
+        return {
+          ...state,
+          connections: {
+            ...state.connections,
+            [action.payload.id]: {
+              ...existing,
+              status: action.payload.status,
+              error: action.payload.error,
+              lastChecked: new Date().toISOString(),
+            },
           },
-        },
-      };
+        };
+      }
 
     case 'UPDATE_USAGE':
-      const conn = state.connections[action.payload.id];
-      if (!conn) return state;
-      return {
-        ...state,
-        connections: {
-          ...state.connections,
-          [action.payload.id]: {
-            ...conn,
-            usage: action.payload.usage,
+      {
+        const conn = state.connections[action.payload.id];
+        if (!conn) return state;
+        return {
+          ...state,
+          connections: {
+            ...state.connections,
+            [action.payload.id]: {
+              ...conn,
+              usage: action.payload.usage,
+            },
           },
-        },
-      };
+        };
+      }
 
     case 'SET_LAST_SYNC':
       return { ...state, lastSync: action.payload };

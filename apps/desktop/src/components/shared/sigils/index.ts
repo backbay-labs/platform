@@ -9,7 +9,7 @@
  * - currentColor inheritance
  */
 
-// Visible navigation sigils (7)
+// Visible navigation sigils (8)
 export { Cosmograph } from "./Cosmograph";
 export { Hexcore } from "./Hexcore";
 export { Helix } from "./Helix";
@@ -18,6 +18,7 @@ export { Prompt } from "./Prompt";
 export { Aperture } from "./Aperture";
 export { Cog } from "./Cog";
 export { Search } from "./Search";
+export { Syndicate } from "./Syndicate";
 
 // Reserved sigils for hidden routes (4)
 export { Flow } from "./Flow";
@@ -35,6 +36,7 @@ export type SigilName =
   | "aperture"
   | "cog"
   | "search"
+  | "syndicate"
   | "flow"
   | "viewport"
   | "stage"
@@ -56,4 +58,5 @@ export const ROUTE_SIGIL_MAP: Record<string, SigilName> = {
   immersa: "viewport",
   stage: "stage",
   gameplay: "gameplay",
+  marketplace: "syndicate",
 } as const;

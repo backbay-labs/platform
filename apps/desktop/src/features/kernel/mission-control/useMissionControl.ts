@@ -81,6 +81,7 @@ function missionControlReducer(
     case "SELECT_WORKCELL":
       return {
         ...state,
+        selectedIssueId: null,
         selectedWorkcellId: action.workcellId,
         inspectorOpen: action.workcellId !== null,
         inspectorTab: "workcell",
@@ -142,10 +143,28 @@ export interface UseMissionControlOptions {
   onStop?: () => void;
   /** Callback when an issue is run */
   onRunIssue?: (issueId: string) => void;
+  /** Initial lens (from session) */
+  initialLens?: LensId;
+  /** Initial cockpit state (from session) */
+  initialCockpit?: Partial<CockpitState>;
+  /** Callback when lens changes */
+  onLensChange?: (lens: LensId) => void;
+  /** Callback when cockpit changes */
+  onCockpitChange?: (cockpit: Partial<CockpitState>) => void;
 }
 
 export function useMissionControl(options: UseMissionControlOptions = {}) {
-  const [state, dispatch] = useReducer(missionControlReducer, initialState);
+  // Build initial state from options
+  const computedInitialState: MissionControlState = {
+    ...initialState,
+    currentLens: options.initialLens ?? initialState.currentLens,
+    cockpit: {
+      ...initialCockpitState,
+      ...options.initialCockpit,
+    },
+  };
+
+  const [state, dispatch] = useReducer(missionControlReducer, computedInitialState);
 
   // ==========================================================================
   // Lens Actions
@@ -153,7 +172,8 @@ export function useMissionControl(options: UseMissionControlOptions = {}) {
 
   const setLens = useCallback((lens: LensId) => {
     dispatch({ type: "SET_LENS", lens });
-  }, []);
+    options.onLensChange?.(lens);
+  }, [options]);
 
   // ==========================================================================
   // Cockpit Actions
@@ -209,6 +229,7 @@ export function useMissionControl(options: UseMissionControlOptions = {}) {
           type: "SET_COCKPIT",
           cockpit: { parallelism: p },
         });
+        options.onCockpitChange?.({ parallelism: p });
       },
 
       setQualityBias: (bias: number) => {
@@ -233,17 +254,21 @@ export function useMissionControl(options: UseMissionControlOptions = {}) {
       },
 
       toggleSpeculate: () => {
+        const newValue = !state.cockpit.speculateEnabled;
         dispatch({
           type: "SET_COCKPIT",
-          cockpit: { speculateEnabled: !state.cockpit.speculateEnabled },
+          cockpit: { speculateEnabled: newValue },
         });
+        options.onCockpitChange?.({ speculateEnabled: newValue });
       },
 
       toggleAutoRetry: () => {
+        const newValue = !state.cockpit.autoRetry;
         dispatch({
           type: "SET_COCKPIT",
-          cockpit: { autoRetry: !state.cockpit.autoRetry },
+          cockpit: { autoRetry: newValue },
         });
+        options.onCockpitChange?.({ autoRetry: newValue });
       },
 
       toggleAggressiveMode: () => {

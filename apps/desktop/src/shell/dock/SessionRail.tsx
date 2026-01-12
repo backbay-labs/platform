@@ -3,13 +3,14 @@
  *
  * Shows active sessions (runs, builds, terminals) and minimized capsules.
  * Provides quick access to notifications and shelf panels.
+ * Includes dial menus for quick access to agentic capsules (Oracle, Whisper, Coven).
  */
 
-import React, { useState, useCallback, useMemo } from "react";
+import React, { useState, useCallback, useMemo, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useDock } from "./DockContext";
 import { CapsuleTab } from "./Capsule";
-import type { SessionItem, ShelfMode } from "./types";
+import type { SessionItem, ShelfMode, CapsuleKind } from "./types";
 
 // =============================================================================
 // Design Tokens
@@ -76,6 +77,42 @@ function OutputIcon({ className }: { className?: string }) {
   );
 }
 
+// Runic Icons for agentic UI - mystical Cyntra aesthetic
+
+/** Oracle - Eye symbol for agent decisions/prophecies */
+function OracleIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" width="16" height="16">
+      <path d="M12 5C7 5 2.73 8.11 1 12c1.73 3.89 6 7 11 7s9.27-3.11 11-7c-1.73-3.89-6-7-11-7z" />
+      <circle cx="12" cy="12" r="3" />
+      <circle cx="12" cy="12" r="1" fill="currentColor" />
+    </svg>
+  );
+}
+
+/** Whisper - Speech rune for agent communication */
+function WhisperIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" width="16" height="16">
+      <path d="M21 12c0 4.418-4.03 8-9 8-1.6 0-3.11-.36-4.41-1L3 21l1.5-4.5C3.56 15.18 3 13.64 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+      <path d="M9 10h6M9 14h4" />
+    </svg>
+  );
+}
+
+/** Coven - Connected nodes for agent collective */
+function CovenIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" width="16" height="16">
+      <circle cx="12" cy="12" r="2" />
+      <circle cx="12" cy="5" r="2" />
+      <circle cx="6" cy="17" r="2" />
+      <circle cx="18" cy="17" r="2" />
+      <path d="M12 7v3M10.27 13.5L7.5 15.5M13.73 13.5l2.77 2" />
+    </svg>
+  );
+}
+
 // =============================================================================
 // Session Pill Component
 // =============================================================================
@@ -114,7 +151,7 @@ function SessionPill({ session, onOpen, onClose }: SessionPillProps) {
   }, [session.kind]);
 
   return (
-    <motion.div
+    <div
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
       className={`session-pill ${statusClass} ${isHovered ? "hovered" : ""}`}
@@ -139,28 +176,22 @@ function SessionPill({ session, onOpen, onClose }: SessionPillProps) {
       </button>
 
       {/* Close button on hover */}
-      <AnimatePresence>
-        {isHovered && onClose && (
-          <motion.button
-            type="button"
-            initial={{ opacity: 0, width: 0 }}
-            animate={{ opacity: 1, width: "auto" }}
-            exit={{ opacity: 0, width: 0 }}
-            transition={timing.fast}
-            className="session-pill-close"
-            onClick={(e) => {
-              e.stopPropagation();
-              onClose(session.id);
-            }}
-            title="Close"
-          >
-            <svg viewBox="0 0 16 16" fill="currentColor" width="10" height="10">
-              <path d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708z" />
-            </svg>
-          </motion.button>
-        )}
-      </AnimatePresence>
-    </motion.div>
+      {isHovered && onClose && (
+        <button
+          type="button"
+          className="session-pill-close"
+          onClick={(e) => {
+            e.stopPropagation();
+            onClose(session.id);
+          }}
+          title="Close"
+        >
+          <svg viewBox="0 0 16 16" fill="currentColor" width="10" height="10">
+            <path d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708z" />
+          </svg>
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -212,6 +243,161 @@ function ShelfButton({ icon, label, mode: _mode, badgeCount, isActive, onClick }
 }
 
 // =============================================================================
+// Agentic Button Component
+// =============================================================================
+
+interface AgenticButtonProps {
+  icon: React.ReactNode;
+  label: string;
+  variant: "action" | "chat" | "social";
+  badgeCount?: number;
+  isActive?: boolean;
+  hasCritical?: boolean;
+  onClick?: () => void;
+}
+
+function AgenticButton({ icon, label, variant, badgeCount, isActive, hasCritical, onClick }: AgenticButtonProps) {
+  const [isHovered, setIsHovered] = useState(false);
+
+  return (
+    <button
+      type="button"
+      className={`agentic-button agentic-button-${variant} ${isActive ? "active" : ""} ${hasCritical ? "critical" : ""}`}
+      onClick={onClick}
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
+      title={label}
+      aria-pressed={isActive}
+    >
+      <motion.div
+        className="agentic-button-glow"
+        initial={false}
+        animate={{
+          opacity: isHovered && !isActive ? 0.4 : 0,
+          scale: isHovered ? 1.05 : 0.95,
+        }}
+        transition={timing.normal}
+      />
+
+      {icon}
+
+      {badgeCount ? (
+        <span className={`agentic-button-badge ${hasCritical ? "critical" : ""}`}>
+          {badgeCount > 9 ? "9+" : badgeCount}
+        </span>
+      ) : null}
+    </button>
+  );
+}
+
+// =============================================================================
+// Dial Menu Component - Quick Actions Menu
+// =============================================================================
+
+interface DialMenuItem {
+  id: string;
+  title: string;
+  subtitle?: string;
+  badgeCount?: number;
+  priority?: "critical" | "high" | "normal" | "low";
+  kind: CapsuleKind;
+}
+
+interface DialMenuProps {
+  isOpen: boolean;
+  variant: "oracle" | "whisper" | "coven";
+  items: DialMenuItem[];
+  onClose: () => void;
+  onSelectItem: (id: string) => void;
+}
+
+function DialMenu({ isOpen, variant, items, onClose, onSelectItem }: DialMenuProps) {
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  // Close on click outside or escape
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleClickOutside = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        const target = e.target as HTMLElement;
+        if (!target.closest(".agentic-button")) {
+          onClose();
+        }
+      }
+    };
+
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+
+    const timeout = setTimeout(() => {
+      document.addEventListener("mousedown", handleClickOutside);
+    }, 50);
+    document.addEventListener("keydown", handleEscape);
+
+    return () => {
+      clearTimeout(timeout);
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, [isOpen, onClose]);
+
+  const config = {
+    oracle: { title: "Oracle Visions", empty: "No visions awaiting", icon: <OracleIcon /> },
+    whisper: { title: "Whisper Channels", empty: "Silence in the ether", icon: <WhisperIcon /> },
+    coven: { title: "The Coven", empty: "The coven is quiet", icon: <CovenIcon /> },
+  };
+
+  if (!isOpen) return null;
+
+  return (
+    <div ref={menuRef} className={`dial-menu dial-menu-${variant}`}>
+      {/* Header */}
+      <div className="dial-menu-header">
+        <span className="dial-menu-icon">{config[variant].icon}</span>
+        <span className="dial-menu-title">{config[variant].title}</span>
+        {items.length > 0 && <span className="dial-menu-count">{items.length}</span>}
+      </div>
+
+      {/* Items */}
+      <div className="dial-menu-items">
+        {items.length > 0 ? (
+          items.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={`dial-menu-item ${item.priority === "critical" ? "critical" : ""}`}
+              onClick={() => {
+                onSelectItem(item.id);
+                onClose();
+              }}
+            >
+              <div className="dial-item-content">
+                <span className="dial-item-title">{item.title}</span>
+                {item.subtitle && <span className="dial-item-subtitle">{item.subtitle}</span>}
+              </div>
+              {item.badgeCount !== undefined && item.badgeCount > 0 && (
+                <span className={`dial-item-badge ${item.priority === "critical" ? "critical" : ""}`}>
+                  {item.badgeCount}
+                </span>
+              )}
+              <span className="dial-item-arrow">
+                <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M6 4l4 4-4 4" />
+                </svg>
+              </span>
+            </button>
+          ))
+        ) : (
+          <div className="dial-menu-empty">{config[variant].empty}</div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// =============================================================================
 // Session Rail Component
 // =============================================================================
 
@@ -230,6 +416,7 @@ export function SessionRail({
 }: SessionRailProps) {
   const {
     sessions,
+    capsules,
     minimizedCapsules,
     shelf,
     restoreCapsule,
@@ -237,6 +424,80 @@ export function SessionRail({
     toggleShelf,
     closeShelf,
   } = useDock();
+
+  const [activeDial, setActiveDial] = useState<"oracle" | "whisper" | "coven" | null>(null);
+
+  // Get capsules by type for dial menus
+  const oracleCapsules = useMemo(() =>
+    capsules.filter((c) => c.kind === "action"),
+    [capsules]
+  );
+
+  const whisperCapsules = useMemo(() =>
+    capsules.filter((c) => c.kind === "chat"),
+    [capsules]
+  );
+
+  const covenCapsules = useMemo(() =>
+    capsules.filter((c) => c.kind === "social"),
+    [capsules]
+  );
+
+  // Convert capsules to dial menu items
+  const oracleItems: DialMenuItem[] = useMemo(() =>
+    oracleCapsules.map((c) => ({
+      id: c.id,
+      title: c.title,
+      subtitle: c.subtitle,
+      badgeCount: c.badgeCount,
+      priority: (c.sourceData as { priority?: "critical" | "high" | "normal" | "low" })?.priority,
+      kind: c.kind,
+    })),
+    [oracleCapsules]
+  );
+
+  const whisperItems: DialMenuItem[] = useMemo(() =>
+    whisperCapsules.map((c) => ({
+      id: c.id,
+      title: c.title,
+      subtitle: c.subtitle,
+      badgeCount: c.badgeCount,
+      kind: c.kind,
+    })),
+    [whisperCapsules]
+  );
+
+  const covenItems: DialMenuItem[] = useMemo(() =>
+    covenCapsules.map((c) => ({
+      id: c.id,
+      title: c.title,
+      subtitle: c.subtitle,
+      badgeCount: c.badgeCount,
+      kind: c.kind,
+    })),
+    [covenCapsules]
+  );
+
+  // Check for critical actions
+  const hasCriticalActions = oracleItems.some((item) => item.priority === "critical");
+
+  // Total badge counts
+  const oracleBadgeCount = oracleItems.reduce((sum, item) => sum + (item.badgeCount || 0), 0) || oracleItems.length;
+  const whisperBadgeCount = whisperItems.reduce((sum, item) => sum + (item.badgeCount || 0), 0) || whisperItems.length;
+  const covenBadgeCount = covenItems.reduce((sum, item) => sum + (item.badgeCount || 0), 0) || covenItems.length;
+
+  const handleDialToggle = useCallback((dial: "oracle" | "whisper" | "coven") => {
+    setActiveDial((prev) => (prev === dial ? null : dial));
+  }, []);
+
+  const handleDialClose = useCallback(() => {
+    setActiveDial(null);
+  }, []);
+
+  const handleDialSelect = useCallback((id: string) => {
+    restoreCapsule(id);
+    setActiveDial(null);
+  }, [restoreCapsule]);
 
   const handleRestoreCapsule = useCallback(
     (id: string) => {
@@ -260,27 +521,79 @@ export function SessionRail({
       className={`session-rail ${className ?? ""}`}
       aria-label="Session Rail"
     >
+      {/* Agentic Controls (left side) - The Trinity with Dial Menus */}
+      <div className="session-rail-agentic">
+        <div className="agentic-dial-wrapper">
+          <AgenticButton
+            icon={<OracleIcon />}
+            label="Oracle - Agent Decisions"
+            variant="action"
+            badgeCount={oracleBadgeCount > 0 ? oracleBadgeCount : undefined}
+            hasCritical={hasCriticalActions}
+            isActive={activeDial === "oracle"}
+            onClick={() => handleDialToggle("oracle")}
+          />
+          <DialMenu
+            isOpen={activeDial === "oracle"}
+            variant="oracle"
+            items={oracleItems}
+            onClose={handleDialClose}
+            onSelectItem={handleDialSelect}
+          />
+        </div>
+
+        <div className="agentic-dial-wrapper">
+          <AgenticButton
+            icon={<WhisperIcon />}
+            label="Whisper - Agent Channel"
+            variant="chat"
+            badgeCount={whisperBadgeCount > 0 ? whisperBadgeCount : undefined}
+            isActive={activeDial === "whisper"}
+            onClick={() => handleDialToggle("whisper")}
+          />
+          <DialMenu
+            isOpen={activeDial === "whisper"}
+            variant="whisper"
+            items={whisperItems}
+            onClose={handleDialClose}
+            onSelectItem={handleDialSelect}
+          />
+        </div>
+
+        <div className="agentic-dial-wrapper">
+          <AgenticButton
+            icon={<CovenIcon />}
+            label="Coven - Agent Collective"
+            variant="social"
+            badgeCount={covenBadgeCount > 0 ? covenBadgeCount : undefined}
+            isActive={activeDial === "coven"}
+            onClick={() => handleDialToggle("coven")}
+          />
+          <DialMenu
+            isOpen={activeDial === "coven"}
+            variant="coven"
+            items={covenItems}
+            onClose={handleDialClose}
+            onSelectItem={handleDialSelect}
+          />
+        </div>
+
+        {/* Divider */}
+        <div className="session-rail-divider-vertical" />
+      </div>
+
       {/* Main dock area */}
       <div className="session-rail-dock">
         {/* Sessions */}
         <div className="session-rail-sessions">
-          <AnimatePresence>
-            {sessions.map((session) => (
-              <motion.div
-                key={session.id}
-                initial={{ opacity: 0, scale: 0.9, width: 0 }}
-                animate={{ opacity: 1, scale: 1, width: "auto" }}
-                exit={{ opacity: 0, scale: 0.9, width: 0 }}
-                transition={timing.spring}
-              >
-                <SessionPill
-                  session={session}
-                  onOpen={onOpenSession}
-                  onClose={onCloseSession}
-                />
-              </motion.div>
-            ))}
-          </AnimatePresence>
+          {sessions.map((session) => (
+            <SessionPill
+              key={session.id}
+              session={session}
+              onOpen={onOpenSession}
+              onClose={onCloseSession}
+            />
+          ))}
 
           {!hasSessions && (
             <span className="session-rail-empty">No active sessions</span>
@@ -291,7 +604,6 @@ export function SessionRail({
         {hasSessions && hasCapsules && (
           <div className="session-rail-divider">
             <div className="session-rail-divider-line" />
-            <span className="session-rail-divider-label">Windows</span>
           </div>
         )}
 
@@ -323,9 +635,9 @@ export function SessionRail({
               className="shelf-indicator"
             >
               <span className="shelf-indicator-label">
-                {shelf.mode === "events" && "Events"}
-                {shelf.mode === "output" && "Output"}
-                {shelf.mode === "artifacts" && "Artifacts"}
+                {shelf.mode === "events" && "Chronicle"}
+                {shelf.mode === "output" && "Echoes"}
+                {shelf.mode === "artifacts" && "Relics"}
               </span>
               <button
                 type="button"
@@ -342,10 +654,10 @@ export function SessionRail({
           )}
         </AnimatePresence>
 
-        {/* Shelf buttons */}
+        {/* Shelf buttons - The Archives */}
         <ShelfButton
           icon={<EventsIcon />}
-          label="Events"
+          label="Chronicle - Event Stream"
           mode="events"
           badgeCount={eventsCount}
           isActive={shelf.isOpen && shelf.mode === "events"}
@@ -354,7 +666,7 @@ export function SessionRail({
 
         <ShelfButton
           icon={<OutputIcon />}
-          label="Output"
+          label="Echoes - Output Log"
           mode="output"
           isActive={shelf.isOpen && shelf.mode === "output"}
           onClick={() => toggleShelf("output")}
@@ -362,7 +674,7 @@ export function SessionRail({
 
         <ShelfButton
           icon={<ArtifactsIcon />}
-          label="Artifacts"
+          label="Relics - Artifacts"
           mode="artifacts"
           isActive={shelf.isOpen && shelf.mode === "artifacts"}
           onClick={() => toggleShelf("artifacts")}

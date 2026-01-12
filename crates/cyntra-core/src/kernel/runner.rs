@@ -13,7 +13,7 @@ use crate::workcell::WorkcellManager;
 
 /// Runner executes issues in isolated workcells.
 pub struct Runner {
-    config: KernelConfig,
+    _config: KernelConfig,
     workcell_manager: WorkcellManager,
 }
 
@@ -21,7 +21,7 @@ impl Runner {
     pub fn new(config: KernelConfig, project_root: &Path) -> Result<Self> {
         let workcell_manager = WorkcellManager::new(config.clone(), project_root)?;
         Ok(Self {
-            config,
+            _config: config,
             workcell_manager,
         })
     }

@@ -41,6 +41,16 @@ const initialState: DockState = {
   hoveredCapsuleId: null,
 };
 
+const DEFAULT_VIEW_MODES: Partial<Record<CapsuleKind, CapsuleViewMode>> = {
+  action: "compact",
+  events: "compact",
+  kernel_agent: "expanded", // Chat needs space
+};
+
+function getDefaultViewMode(kind: CapsuleKind): CapsuleViewMode {
+  return DEFAULT_VIEW_MODES[kind] ?? "expanded";
+}
+
 // =============================================================================
 // Actions
 // =============================================================================
@@ -69,7 +79,7 @@ function dockReducer(state: DockState, action: DockAction): DockState {
           ...state,
           capsules: [
             ...state.capsules.filter((c) => c.id !== action.payload.id),
-            { ...existing, isMinimized: false, viewMode: "expanded" },
+            { ...existing, isMinimized: false },
           ],
         };
       }
@@ -97,7 +107,7 @@ function dockReducer(state: DockState, action: DockAction): DockState {
       return {
         ...state,
         capsules: state.capsules.map((c) =>
-          c.id === action.payload ? { ...c, isMinimized: false, viewMode: "expanded" } : c
+          c.id === action.payload ? { ...c, isMinimized: false } : c
         ),
       };
 
@@ -165,7 +175,7 @@ function dockReducer(state: DockState, action: DockAction): DockState {
 // Context
 // =============================================================================
 
-interface DockContextValue {
+export interface DockContextValue {
   // State
   capsules: DockCapsuleState[];
   visibleCapsules: DockCapsuleState[];
@@ -176,7 +186,7 @@ interface DockContextValue {
   hoveredCapsuleId: string | null;
 
   // Capsule actions
-  openCapsule: (capsule: Omit<DockCapsuleState, "viewMode" | "isMinimized" | "isPinned">) => void;
+  openCapsule: (capsule: Omit<DockCapsuleState, "viewMode" | "isMinimized" | "isPinned">, minimized?: boolean) => void;
   closeCapsule: (id: string) => void;
   minimizeCapsule: (id: string) => void;
   restoreCapsule: (id: string) => void;
@@ -242,13 +252,14 @@ export function DockProvider({ children }: DockProviderProps) {
 
   // Actions
   const openCapsule = useCallback(
-    (capsule: Omit<DockCapsuleState, "viewMode" | "isMinimized" | "isPinned">) => {
+    (capsule: Omit<DockCapsuleState, "viewMode" | "isMinimized" | "isPinned">, minimized = false) => {
+      const viewMode = getDefaultViewMode(capsule.kind);
       dispatch({
         type: "OPEN_CAPSULE",
         payload: {
           ...capsule,
-          viewMode: "expanded",
-          isMinimized: false,
+          viewMode,
+          isMinimized: minimized,
           isPinned: false,
         },
       });

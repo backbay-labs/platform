@@ -11,19 +11,35 @@
  * - /:appId/:sessionId - Direct app access
  * - /dashboard - Redirects to Dashboard mode default (kernel)
  * - /workshop - Redirects to Workshop mode default (universe)
- * - /library - Redirects to Library mode default (gallery)
+ * - /library - Redirects to Library mode default (archive)
  */
-import React, { Suspense } from "react";
+import React, { Suspense, lazy } from "react";
 import { HashRouter, Routes, Route, Navigate } from "react-router-dom";
 import { ShellLayout } from "./ShellLayout";
 import { getPlugins } from "./plugins";
 import { MODE_DEFINITIONS } from "./modes";
+import type { ShellMode } from "./modes";
 import { WalletAuthProvider } from "@/context/WalletAuthContext";
 import { ProjectProvider } from "@/context/ProjectContext";
 import { TerminalProvider } from "@/context/TerminalContext";
 import { KernelProvider } from "@/context/KernelContext";
 import { ActivityProvider } from "@/context/ActivityContext";
 import { IntegrationsProvider } from "@/features/integrations";
+import { CostProvider } from "@/features/cost";
+import { CockpitProvider, useCockpits } from "./cockpits";
+import { RealmProvider } from "@/features/realm/RealmContext";
+import { MoneyMomentsProvider } from "@/features/money-moments";
+import { GoRoute } from "./GoRoute";
+
+// Lazy load dock demo page
+const DockDemoPage = lazy(() => import("@/features/dock-demo/DockDemoPage"));
+const RealmView = lazy(() => import("@/features/realm/RealmView"));
+
+function ModeRedirect({ mode }: { mode: ShellMode }) {
+  const cockpits = useCockpits();
+  const target = cockpits.getHomeAppForMode(mode) ?? MODE_DEFINITIONS[mode].defaultApp;
+  return <Navigate to={`/${target}`} replace />;
+}
 
 export function ShellApp() {
   const plugins = getPlugins();
@@ -31,54 +47,80 @@ export function ShellApp() {
   return (
     <WalletAuthProvider>
       <ProjectProvider>
-        <TerminalProvider>
-          <KernelProvider>
-            <ActivityProvider>
-              <IntegrationsProvider>
-              <HashRouter>
-            <Routes>
-              <Route path="/" element={<ShellLayout />}>
-                {/* Default redirect to first plugin */}
-                <Route index element={<Navigate to={`/${plugins[0]?.id ?? "universe"}`} replace />} />
+        <CockpitProvider>
+          <TerminalProvider>
+            <KernelProvider>
+              <ActivityProvider>
+                <IntegrationsProvider>
+                  <CostProvider>
+                    <RealmProvider>
+                      <MoneyMomentsProvider>
+                        <HashRouter>
+                          <Routes>
+                        {/* Main shell with sidebars */}
+                        <Route path="/" element={<ShellLayout />}>
+                          {/* Default redirect to first plugin */}
+                          <Route
+                            index
+                            element={<Navigate to={`/${plugins[0]?.id ?? "universe"}`} replace />}
+                          />
 
-                {/* Mode-based redirects (for bookmarking/sharing) */}
-                <Route
-                  path="dashboard"
-                  element={<Navigate to={`/${MODE_DEFINITIONS.dashboard.defaultApp}`} replace />}
-                />
-                <Route
-                  path="workshop"
-                  element={<Navigate to={`/${MODE_DEFINITIONS.workshop.defaultApp}`} replace />}
-                />
-                <Route
-                  path="library"
-                  element={<Navigate to={`/${MODE_DEFINITIONS.library.defaultApp}`} replace />}
-                />
+                          {/* Mode-based redirects (for bookmarking/sharing) */}
+                          <Route path="dashboard" element={<ModeRedirect mode="dashboard" />} />
+                          <Route path="workshop" element={<ModeRedirect mode="workshop" />} />
+                          <Route path="library" element={<ModeRedirect mode="library" />} />
 
-                {/* Dynamic plugin routes */}
-                {plugins.map((plugin) => (
-                  <Route key={plugin.id} path={plugin.id}>
-                    {plugin.routes.map((route, idx) => (
-                      <Route
-                        key={`${plugin.id}-${idx}`}
-                        index={route.index}
-                        path={route.index ? undefined : route.path}
-                        element={
-                          <Suspense fallback={<div className="shell-loading">Loading...</div>}>
-                            {route.element}
-                          </Suspense>
-                        }
-                      />
-                    ))}
-                  </Route>
-                ))}
-              </Route>
-            </Routes>
-              </HashRouter>
-              </IntegrationsProvider>
-            </ActivityProvider>
-          </KernelProvider>
-        </TerminalProvider>
+                          {/* Dock demo page */}
+                          <Route
+                            path="dock-demo"
+                            element={
+                              <Suspense fallback={<div className="shell-loading">Loading...</div>}>
+                                <DockDemoPage />
+                              </Suspense>
+                            }
+                          />
+
+                          {/* Realm - full-canvas personal space */}
+                          <Route
+                            path="realm"
+                            element={
+                              <Suspense fallback={<div className="shell-loading">Loading...</div>}>
+                                <RealmView />
+                              </Suspense>
+                            }
+                          />
+
+                          {/* Deep link routing */}
+                          <Route path="go/:encoded" element={<GoRoute />} />
+
+                          {/* Dynamic plugin routes */}
+                          {plugins.map((plugin) => (
+                            <Route key={plugin.id} path={plugin.id}>
+                              {plugin.routes.map((route, idx) => (
+                                <Route
+                                  key={`${plugin.id}-${idx}`}
+                                  index={route.index}
+                                  path={route.index ? undefined : route.path}
+                                  element={
+                                    <Suspense fallback={<div className="shell-loading">Loading...</div>}>
+                                      {route.element}
+                                    </Suspense>
+                                  }
+                                />
+                              ))}
+                            </Route>
+                          ))}
+                        </Route>
+                          </Routes>
+                        </HashRouter>
+                      </MoneyMomentsProvider>
+                    </RealmProvider>
+                  </CostProvider>
+                </IntegrationsProvider>
+              </ActivityProvider>
+            </KernelProvider>
+          </TerminalProvider>
+        </CockpitProvider>
       </ProjectProvider>
     </WalletAuthProvider>
   );

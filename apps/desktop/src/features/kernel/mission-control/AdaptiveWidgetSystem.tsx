@@ -47,13 +47,20 @@ function StatsWidgetWrapper(props: WidgetComponentProps) {
 }
 
 function RunningJobsWidgetWrapper(props: WidgetComponentProps) {
-  const runningIssues = props.issues.filter((i) => i.status === "running" || i.status === "assigned");
+  const runningIssues = props.issues.filter(
+    (i) =>
+      i.status === "running" ||
+      i.status === "assigned" ||
+      i.status === "verifying" ||
+      i.status === "reviewing"
+  );
   const runningWorkcells = props.workcells.filter((w) => w.proofStatus === "running");
   if (runningIssues.length === 0) return null;
   return (
     <RunningJobsWidget
       issues={runningIssues}
       workcells={runningWorkcells}
+      events={props.events}
       onSelectIssue={props.onSelectIssue ?? undefined}
       onCancelIssue={props.onCancelIssue}
     />

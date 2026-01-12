@@ -28,13 +28,13 @@ export const CATEGORY_LABELS: Record<IntegrationCategory, string> = {
 };
 
 export const CATEGORY_ICONS: Record<IntegrationCategory, string> = {
-  ai_providers: '🤖',
-  coding_tools: '🧑‍💻',
-  '3d_generation': '🎨',
-  cloud_infra: '☁️',
-  dev_tools: '🛠️',
-  communication: '📧',
-  cyntra: '⚡',
+  ai_providers: 'AI',
+  coding_tools: 'CD',
+  '3d_generation': '3D',
+  cloud_infra: 'CL',
+  dev_tools: 'DT',
+  communication: 'CM',
+  cyntra: 'CY',
 };
 
 // =============================================================================

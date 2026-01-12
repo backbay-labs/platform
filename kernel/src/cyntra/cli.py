@@ -34,7 +34,8 @@ console = Console()
 def main(ctx: click.Context, config: Path | None) -> None:
     """Cyntra - Local-first autonomous kernel + fab system."""
     ctx.ensure_object(dict)
-    config_path = config or Path(".cyntra/config.yaml")
+    env_config = os.environ.get("CYNTRA_CONFIG") or os.environ.get("CYNTRA_CONFIG_PATH")
+    config_path = config or (Path(env_config) if env_config and env_config.strip() else Path(".cyntra/config.yaml"))
     if config is None and not config_path.exists() and not config_path.is_absolute():
         # Allow running the CLI from subdirectories (including workcells) by discovering repo root.
         try:

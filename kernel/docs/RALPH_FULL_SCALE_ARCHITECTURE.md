@@ -496,78 +496,18 @@ class EnhancedSessionManager(SessionManager):
 
 ### 6. Enhanced Scheduler Priority
 
-**File**: `src/cyntra/kernel/scheduler.py`
+**Files**: `src/cyntra/kernel/scheduler.py`, `src/cyntra/kernel/runner.py`
+
+Priority enrichment now happens in a runner-side **SchedulingSignalsBuilder**.
+The scheduler consumes the snapshot and emits a **SchedulePlan** (IssuePlan +
+budgets), so dispatch executes the exact planned parallelism.
 
 ```python
-def pack_lanes(
-    self,
-    ready_set: list[Issue],
-    critical_path: list[Issue],
-) -> tuple[list[Issue], list[Issue], dict[str, str]]:
-    """Pack lanes with memory/dynamics-informed priority."""
+signals = SchedulingSignalsBuilder(...).build(graph, running_task_ids)
+plan = Scheduler(config).schedule(graph, signals)
 
-    # NEW: Enrich each issue with memory context
-    enriched_ready = []
-    for issue in ready_set:
-        enrichment = self._compute_issue_enrichment(issue)
-        enriched_ready.append((issue, enrichment))
-
-    # Sort by composite score
-    enriched_ready.sort(
-        key=lambda x: self._composite_priority_score(
-            x[0], x[1], critical_path
-        ),
-        reverse=True,
-    )
-
-    # ... rest of packing logic ...
-
-def _compute_issue_enrichment(self, issue: Issue) -> dict[str, Any]:
-    """Compute memory/dynamics enrichment for priority scoring."""
-    enrichment = {
-        "memory_success_rate": 0.5,  # default
-        "dynamics_stable": True,
-        "planner_confidence": 0.5,
-    }
-
-    if self.memory_bridge:
-        # Query past success rate for this issue type
-        observations = self.memory_bridge.hooks.db.get_observations(
-            domain=self._infer_domain(issue),
-            limit=100,
-        )
-        successes = sum(1 for o in observations if o.get("outcome") == "passed")
-        total = len(observations) or 1
-        enrichment["memory_success_rate"] = successes / total
-
-    if self.transition_db:
-        # Check for trap warnings
-        traps = self.transition_db.get_trap_warnings(
-            domain=self._infer_domain(issue)
-        )
-        enrichment["dynamics_stable"] = len(traps) == 0
-
-    return enrichment
-
-def _composite_priority_score(
-    self,
-    issue: Issue,
-    enrichment: dict[str, Any],
-    critical_path: list[Issue],
-) -> float:
-    """Compute composite priority from multiple signals."""
-    on_cp = 1.0 if issue.id in {i.id for i in critical_path} else 0.0
-    memory_rate = enrichment.get("memory_success_rate", 0.5)
-    dynamics_stable = 1.0 if enrichment.get("dynamics_stable", True) else 0.3
-    planner_conf = enrichment.get("planner_confidence", 0.5)
-
-    # Weighted composite
-    return (
-        0.35 * on_cp +
-        0.25 * memory_rate +
-        0.20 * planner_conf +
-        0.20 * dynamics_stable
-    )
+# plan.scheduled contains IssuePlan entries with adjusted_priority,
+# run_mode, and parallelism precomputed for dispatch.
 ```
 
 ### 7. Sleeptime → Ralph Feedback
@@ -811,9 +751,9 @@ WHERE created_at > datetime('now', '-7 days');
 
 ### Week 5: Scheduler Enhancement
 
-- [ ] Add `_compute_issue_enrichment()` to scheduler
-- [ ] Add `_composite_priority_score()`
-- [ ] Wire memory_bridge to scheduler
+- [ ] Add `SchedulingSignalsBuilder` to snapshot memory/dynamics/controller signals
+- [ ] Emit `SchedulePlan` from scheduler (IssuePlan + budgets)
+- [ ] Move enrichment logic to signals snapshot (keep scheduler pure)
 - [ ] Benchmark scheduling effectiveness
 
 ## Expected Impact

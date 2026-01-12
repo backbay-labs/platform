@@ -62,9 +62,9 @@ export const MOCK_GENOME: GenomeParameter[] = [
 ];
 
 // Generate fitness history with realistic convergence curve
-export function generateFitnessHistory(maxGeneration: number): FitnessPoint[] {
+export function generateFitnessHistory(maxGeneration: number, seedOffset: number = 0): FitnessPoint[] {
   const points: FitnessPoint[] = [];
-  const rand = seededRandom(42);
+  const rand = seededRandom(42 + seedOffset);
 
   // Logarithmic convergence curve with noise
   for (let gen = 1; gen <= maxGeneration; gen++) {
@@ -86,9 +86,9 @@ export function generateFitnessHistory(maxGeneration: number): FitnessPoint[] {
 }
 
 // Generate Pareto frontier points
-export function generateParetoFrontier(maxGeneration: number): ParetoPoint[] {
+export function generateParetoFrontier(maxGeneration: number, seedOffset: number = 0): ParetoPoint[] {
   const points: ParetoPoint[] = [];
-  const rand = seededRandom(123);
+  const rand = seededRandom(123 + seedOffset);
 
   // Generate points across generations with clustering near optimal frontier
   for (let i = 0; i < maxGeneration * 3; i++) {
@@ -120,7 +120,7 @@ export function generateParetoFrontier(maxGeneration: number): ParetoPoint[] {
       fitness: Math.round(fitness * 1000) / 1000,
       isParetoOptimal,
       assetId: isParetoOptimal ? `asset-${gen}-${i}` : undefined,
-      genomeHash: generateHash(i * 7919),
+      genomeHash: generateHash(i * 7919 + seedOffset * 104729),
     });
   }
 
@@ -128,15 +128,15 @@ export function generateParetoFrontier(maxGeneration: number): ParetoPoint[] {
 }
 
 // Generate mutation tree with branching structure
-export function generateMutationTree(maxGeneration: number): MutationNode[] {
+export function generateMutationTree(maxGeneration: number, seedOffset: number = 0): MutationNode[] {
   const nodes: MutationNode[] = [];
-  const rand = seededRandom(456);
+  const rand = seededRandom(456 + seedOffset);
 
   // Root node
   nodes.push({
     id: "mut-0",
     generation: 0,
-    genomeHash: generateHash(0),
+    genomeHash: generateHash(seedOffset),
     parentId: undefined,
     mutationType: "initial",
     fitnessChange: 0,
@@ -179,7 +179,7 @@ export function generateMutationTree(maxGeneration: number): MutationNode[] {
       const node: MutationNode = {
         id: `mut-${nodeId}`,
         generation: gen,
-        genomeHash: generateHash(nodeId * 31337),
+        genomeHash: generateHash(nodeId * 31337 + seedOffset * 1009),
         parentId: parent.id,
         mutationType,
         fitnessChange: Math.round(fitnessChange * 1000) / 1000,
@@ -224,10 +224,10 @@ function generateMockAsset(gen: number, fitness: number, seed: number): AssetInf
 }
 
 // Generate generation gallery
-export function generateGallery(maxGeneration: number): GenerationSummary[] {
+export function generateGallery(maxGeneration: number, seedOffset: number = 0): GenerationSummary[] {
   const gallery: GenerationSummary[] = [];
-  const rand = seededRandom(789);
-  const fitnessHistory = generateFitnessHistory(maxGeneration);
+  const rand = seededRandom(789 + seedOffset);
+  const fitnessHistory = generateFitnessHistory(maxGeneration, seedOffset);
 
   // Show every 5th generation plus recent ones
   const shownGenerations = new Set<number>();
@@ -240,7 +240,7 @@ export function generateGallery(maxGeneration: number): GenerationSummary[] {
 
     gallery.push({
       generation: gen,
-      bestAsset: generateMockAsset(gen, fitness, gen * 1000),
+      bestAsset: generateMockAsset(gen, fitness, gen * 1000 + seedOffset * 100000),
       fitnessScore: fitness,
       parentGeneration: gen > 1 ? Math.max(1, gen - (1 + Math.floor(rand() * 4))) : undefined,
       mutationType: mutTypes[Math.floor(rand() * mutTypes.length)],
@@ -258,17 +258,22 @@ export function generateGallery(maxGeneration: number): GenerationSummary[] {
 }
 
 // Generate evolution stats
-export function generateStats(maxGeneration: number, isRunning: boolean): EvolutionStats {
-  const fitnessHistory = generateFitnessHistory(maxGeneration);
+export function generateStats(
+  maxGeneration: number,
+  isRunning: boolean,
+  seedOffset: number = 0
+): EvolutionStats {
+  const rand = seededRandom(999 + seedOffset);
+  const fitnessHistory = generateFitnessHistory(maxGeneration, seedOffset);
   const bestFitness = Math.max(...fitnessHistory.map((f) => f.fitness));
   const avgFitness = fitnessHistory.slice(-10).reduce((sum, f) => sum + f.fitness, 0) / 10;
 
   return {
-    mutationRate: 0.12 + Math.random() * 0.08,
-    convergenceSpeed: 8 + Math.floor(Math.random() * 12),
-    diversityIndex: 0.4 + Math.random() * 0.4,
-    generationSpeed: isRunning ? 1.5 + Math.random() * 2 : 0,
-    eliteCount: 5 + Math.floor(Math.random() * 8),
+    mutationRate: 0.12 + rand() * 0.08,
+    convergenceSpeed: 8 + Math.floor(rand() * 12),
+    diversityIndex: 0.4 + rand() * 0.4,
+    generationSpeed: isRunning ? 1.5 + rand() * 2 : 0,
+    eliteCount: 5 + Math.floor(rand() * 8),
     totalGenerations: maxGeneration,
     bestFitness,
     averageFitness: Math.round(avgFitness * 1000) / 1000,
@@ -278,17 +283,18 @@ export function generateStats(maxGeneration: number, isRunning: boolean): Evolut
 // Main generator function
 export function generateMockEvolutionState(
   maxGeneration: number = 42,
-  isRunning: boolean = false
+  isRunning: boolean = false,
+  seedOffset: number = 0
 ): EvolutionState {
   return {
     currentGeneration: maxGeneration,
     isRunning,
     genome: [...MOCK_GENOME],
-    fitnessHistory: generateFitnessHistory(maxGeneration),
-    paretoFrontier: generateParetoFrontier(maxGeneration),
-    mutationHistory: generateMutationTree(maxGeneration),
-    generationGallery: generateGallery(maxGeneration),
-    liveStats: generateStats(maxGeneration, isRunning),
+    fitnessHistory: generateFitnessHistory(maxGeneration, seedOffset),
+    paretoFrontier: generateParetoFrontier(maxGeneration, seedOffset),
+    mutationHistory: generateMutationTree(maxGeneration, seedOffset),
+    generationGallery: generateGallery(maxGeneration, seedOffset),
+    liveStats: generateStats(maxGeneration, isRunning, seedOffset),
   };
 }
 

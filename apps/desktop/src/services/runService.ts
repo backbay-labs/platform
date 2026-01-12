@@ -34,6 +34,7 @@ export async function startJob(params: {
   projectRoot: string;
   command: string;
   label: string | null;
+  env?: Record<string, string>;
 }): Promise<JobInfo> {
   return invoke<JobInfo>('job_start', { params });
 }

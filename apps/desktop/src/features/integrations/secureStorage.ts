@@ -10,7 +10,6 @@ import type { SecureStorageAPI } from './types';
 // Simple encryption for localStorage fallback (NOT for production secrets)
 // In production, Tauri keychain provides OS-level security
 const STORAGE_KEY = 'cyntra_integrations_v1';
-const ENCRYPTION_KEY = 'cyntra-local-dev-key'; // Only for dev fallback
 
 function simpleEncrypt(text: string): string {
   // Base64 encode with prefix - NOT secure, just obfuscation for dev
@@ -171,9 +170,7 @@ class LocalSecureStorage implements SecureStorageAPI {
  * Get the appropriate secure storage implementation
  */
 export function getSecureStorage(): SecureStorageAPI {
-  // For now, always use localStorage since Tauri keychain commands
-  // need to be implemented in Rust. Can upgrade later.
-  return new LocalSecureStorage();
+  return isTauriAvailable() ? new TauriSecureStorage() : new LocalSecureStorage();
 }
 
 /**

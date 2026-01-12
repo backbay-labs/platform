@@ -13,3 +13,4 @@ export * from "./HolodeckStage";
 export * from "./LensRail";
 export * from "./AssetStrip";
 export * from "./GalleryInspector";
+export * from "./ViewerModal";

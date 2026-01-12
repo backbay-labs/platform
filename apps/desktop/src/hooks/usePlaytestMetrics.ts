@@ -106,7 +106,7 @@ export function usePlaytestMetrics(
   const [error, setError] = useState<string | null>(null);
 
   const wsRef = useRef<WebSocket | null>(null);
-  const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingQueriesRef = useRef<Map<string, (data: unknown) => void>>(new Map());
 
   // Send message helper
@@ -190,11 +190,13 @@ export function usePlaytestMetrics(
 
       case 'response':
         // Handle query responses
-        const queryType = data.to as string;
-        const resolver = pendingQueriesRef.current.get(queryType);
-        if (resolver) {
-          resolver(data.data);
-          pendingQueriesRef.current.delete(queryType);
+        {
+          const queryType = data.to as string;
+          const resolver = pendingQueriesRef.current.get(queryType);
+          if (resolver) {
+            resolver(data.data);
+            pendingQueriesRef.current.delete(queryType);
+          }
         }
         break;
 

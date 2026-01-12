@@ -1264,8 +1264,9 @@ func _physics_process(delta: float) -> void:
 	_total_time += delta
 	_update_physics_metrics(delta)
 
-	# End test after duration
-	if _total_time >= duration_seconds:
+	# End test after duration (use wall-clock time to avoid fast-forward with --fixed-fps)
+	var wall_clock_elapsed: float = Time.get_unix_time_from_system() - _episode_start_time
+	if wall_clock_elapsed >= duration_seconds:
 		_end_playtest()
 		return
 
@@ -1284,8 +1285,8 @@ func _physics_process(delta: float) -> void:
 			_pending_request = false
 			_handle_vla_response(response)
 
-	# Skip warmup period
-	if _total_time < warmup_seconds:
+	# Skip warmup period (use wall-clock time)
+	if wall_clock_elapsed < warmup_seconds:
 		return
 
 	# Frame rate limiting
@@ -1901,6 +1902,10 @@ func _end_playtest() -> void:
 	var physics_metrics := _collect_physics_metrics()
 	var water_metrics := _collect_water_metrics()
 
+	# Use wall-clock time for accurate timing (avoids --fixed-fps fast-forward issues)
+	var wall_clock_elapsed: float = Time.get_unix_time_from_system() - _episode_start_time
+	var playtime: float = maxf(wall_clock_elapsed - warmup_seconds, 0.001)
+
 	var results := {
 		"success": true,
 		"episode_id": _episode_id,
@@ -1912,16 +1917,16 @@ func _end_playtest() -> void:
 		"actions_from_vla": _actions_received,
 		"vla_response_rate": float(_actions_received) / max(_frames_sent, 1),
 
-		# Timing
-		"total_playtime_seconds": _total_time - warmup_seconds,
+		# Timing (wall-clock based)
+		"total_playtime_seconds": playtime,
 		"warmup_seconds": warmup_seconds,
-		"effective_frame_rate": _frames_processed / max(_total_time - warmup_seconds, 0.001),
+		"effective_frame_rate": _frames_processed / playtime,
 
 		# Movement
 		"stuck_frames": _stuck_frames,
 		"stuck_ratio": stuck_ratio,
 		"movement_distance": _movement_distance,
-		"average_speed": _movement_distance / max(_total_time - warmup_seconds, 0.001),
+		"average_speed": _movement_distance / playtime,
 
 		# Coverage
 		"positions_visited": _positions_visited.size(),
@@ -1951,7 +1956,11 @@ func _end_playtest() -> void:
 		}
 	}
 	if record_episode and not _episode_id.is_empty():
-		var episode_path := "%s/%s" % [episode_dir, _episode_id]
+		var episode_path: String
+		if _episode_dir_explicit:
+			episode_path = episode_dir  # Already the full path when --episode-dir was passed
+		else:
+			episode_path = "%s/%s" % [episode_dir, _episode_id]
 		results["episode_dir"] = episode_path
 		results["events_path"] = episode_path + "/events.jsonl"
 

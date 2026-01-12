@@ -8,6 +8,7 @@ import type { KernelWorkcell, KernelEvent, KernelSnapshot } from "@/types";
 export interface ConstellationNode {
   id: string;
   issueId: string;
+  issueTitle?: string | null;
   toolchain: string | null;
   status: "idle" | "running" | "success" | "failed";
   progress: number;
@@ -258,6 +259,7 @@ export function deriveGraph(snapshot: KernelSnapshot | null): {
   }
 
   const { workcells, events, deps } = snapshot;
+  const issueTitles = new Map(snapshot.issues.map((issue) => [issue.id, issue.title]));
 
   // Build nodes
   const nodes: ConstellationNode[] = workcells.map((wc) => {
@@ -268,6 +270,7 @@ export function deriveGraph(snapshot: KernelSnapshot | null): {
     return {
       id: wc.id,
       issueId: wc.issueId,
+      issueTitle: issueTitles.get(wc.issueId) ?? null,
       toolchain,
       status,
       progress: deriveProgress(wc, events),

@@ -2,373 +2,375 @@
  * Playtest Dashboard Styles
  *
  * Real-time monitoring UI for autonomous playtest loop.
- * Uses the existing token system for consistency.
+ * Uses OKLCH token system from tokens.css.
  */
 
-.playtest-dashboard {
-  padding: var(--space-4);
-  height: 100%;
-  overflow-y: auto;
-  background: var(--bg-primary);
-  color: var(--fg-primary);
-}
-
-.playtest-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: var(--space-4);
-  padding-bottom: var(--space-3);
-  border-bottom: 1px solid var(--border-color);
-}
-
-.playtest-header h2 {
-  margin: 0;
-  font-size: var(--font-size-lg);
-  font-weight: 600;
-  letter-spacing: -0.01em;
-}
-
-.header-right {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-}
-
-.connection-error {
-  color: var(--color-error);
-  font-size: var(--font-size-sm);
-  animation: pulse 2s infinite;
-}
-
-/* State Badge */
-.playtest-state-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-1) var(--space-3);
-  border-radius: var(--radius-full);
-  font-size: var(--font-size-xs);
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  color: var(--bg-primary);
-}
-
-.state-indicator {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-  animation: pulse 1.5s ease-in-out infinite;
-}
-
-.playtest-state-badge[style*="accent"] .state-indicator,
-.playtest-state-badge[style*="info"] .state-indicator {
-  animation: pulse 1s ease-in-out infinite;
-}
-
-/* Controls */
-.playtest-controls {
-  display: flex;
-  gap: var(--space-2);
-  margin-bottom: var(--space-4);
-}
-
-.control-btn {
-  padding: var(--space-2) var(--space-4);
-  border: none;
-  border-radius: var(--radius-md);
-  font-size: var(--font-size-sm);
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.control-btn.pause {
-  background: var(--color-warning);
-  color: var(--bg-primary);
-}
-
-.control-btn.resume {
-  background: var(--color-success);
-  color: var(--bg-primary);
-}
-
-.control-btn.stop {
-  background: var(--color-error);
-  color: var(--bg-primary);
-}
-
-.control-btn.reconnect {
-  background: var(--color-accent);
-  color: var(--bg-primary);
-}
-
-.control-btn:hover {
-  opacity: 0.9;
-  transform: translateY(-1px);
-}
-
-.control-btn:active {
-  transform: translateY(0);
-}
-
-.control-hint {
-  color: var(--fg-secondary);
-  font-size: var(--font-size-sm);
-  font-style: italic;
-}
-
-/* Error display */
-.playtest-error {
-  padding: var(--space-3);
-  margin-bottom: var(--space-4);
-  background: color-mix(in srgb, var(--color-error) 15%, transparent);
-  border: 1px solid var(--color-error);
-  border-radius: var(--radius-md);
-  color: var(--color-error);
-  font-size: var(--font-size-sm);
-}
-
-/* Metrics Grid */
-.playtest-metrics-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: var(--space-3);
-  margin-bottom: var(--space-4);
-}
-
-.playtest-metric-card {
-  padding: var(--space-3);
-  background: var(--bg-secondary);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
-}
-
-.metric-label {
-  font-size: var(--font-size-xs);
-  color: var(--fg-secondary);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  margin-bottom: var(--space-1);
-}
-
-.metric-value {
-  font-size: var(--font-size-xl);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-1);
-}
-
-.metric-trend {
-  font-size: var(--font-size-sm);
-}
-
-.metric-subvalue {
-  font-size: var(--font-size-xs);
-  color: var(--fg-tertiary);
-  margin-top: var(--space-1);
-}
-
-/* Panels Grid */
-.playtest-panels {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: var(--space-4);
-}
-
-/* Loss Curve Panel */
-.playtest-loss-curve {
-  padding: var(--space-4);
-  background: var(--bg-secondary);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
-}
-
-.playtest-loss-curve h4 {
-  margin: 0 0 var(--space-3) 0;
-  font-size: var(--font-size-sm);
-  font-weight: 600;
-  color: var(--fg-secondary);
-}
-
-.loss-stats {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: var(--space-3);
-}
-
-.loss-stat {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-}
-
-.loss-label {
-  font-size: var(--font-size-xs);
-  color: var(--fg-tertiary);
-}
-
-.loss-value {
-  font-size: var(--font-size-lg);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  font-family: var(--font-mono);
-}
-
-.loss-value.best {
-  color: var(--color-success);
-}
-
-.loss-improvement {
-  margin-top: var(--space-3);
-  padding: var(--space-2);
-  background: color-mix(in srgb, var(--color-warning) 15%, transparent);
-  border-radius: var(--radius-sm);
-  font-size: var(--font-size-xs);
-  color: var(--color-warning);
-  text-align: center;
-}
-
-/* Coverage Panel */
-.playtest-coverage {
-  padding: var(--space-4);
-  background: var(--bg-secondary);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
-}
-
-.playtest-coverage h4 {
-  margin: 0 0 var(--space-3) 0;
-  font-size: var(--font-size-sm);
-  font-weight: 600;
-  color: var(--fg-secondary);
-}
-
-.coverage-bars {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}
-
-.coverage-bar-container {
-  display: grid;
-  grid-template-columns: 80px 1fr 40px;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.coverage-label {
-  font-size: var(--font-size-xs);
-  color: var(--fg-tertiary);
-}
-
-.coverage-bar {
-  height: 8px;
-  background: var(--bg-tertiary);
-  border-radius: var(--radius-full);
-  overflow: hidden;
-}
-
-.coverage-fill {
-  height: 100%;
-  background: var(--color-accent);
-  border-radius: var(--radius-full);
-  transition: width 0.3s ease;
-}
-
-.coverage-bar.diversity .coverage-fill {
-  background: var(--color-info);
-}
-
-.coverage-percent {
-  font-size: var(--font-size-xs);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-  color: var(--fg-secondary);
-}
-
-/* Episodes Panel */
-.playtest-episodes {
-  padding: var(--space-4);
-  background: var(--bg-secondary);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
-}
-
-.playtest-episodes h4 {
-  margin: 0 0 var(--space-3) 0;
-  font-size: var(--font-size-sm);
-  font-weight: 600;
-  color: var(--fg-secondary);
-}
-
-.episodes-loading,
-.episodes-empty {
-  color: var(--fg-tertiary);
-  font-size: var(--font-size-sm);
-  font-style: italic;
-  padding: var(--space-2) 0;
-}
-
-.episodes-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  max-height: 300px;
-  overflow-y: auto;
-}
-
-.episode-item {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2);
-  background: var(--bg-tertiary);
-  border-radius: var(--radius-sm);
-  font-size: var(--font-size-xs);
-}
-
-.episode-id {
-  font-family: var(--font-mono);
-  color: var(--fg-primary);
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.episode-frames,
-.episode-duration {
-  color: var(--fg-tertiary);
-  font-variant-numeric: tabular-nums;
-}
-
-/* Animations */
-@keyframes pulse {
-  0%,
-  100% {
-    opacity: 1;
+@layer components {
+  .playtest-dashboard {
+    padding: var(--space-4);
+    height: 100%;
+    overflow-y: auto;
+    background: var(--abyss);
+    color: var(--text-primary);
   }
-  50% {
-    opacity: 0.5;
-  }
-}
 
-/* Responsive adjustments */
-@media (max-width: 640px) {
+  .playtest-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: var(--space-4);
+    padding-bottom: var(--space-3);
+    border-bottom: 1px solid var(--slate);
+  }
+
+  .playtest-header h2 {
+    margin: 0;
+    font-size: var(--text-lg);
+    font-weight: var(--font-semibold);
+    letter-spacing: var(--tracking-tight);
+  }
+
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  .connection-error {
+    color: var(--signal-error);
+    font-size: var(--text-sm);
+    animation: playtest-pulse 2s infinite;
+  }
+
+  /* State Badge */
+  .playtest-state-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-1) var(--space-3);
+    border-radius: var(--radius-full);
+    font-size: var(--text-xs);
+    font-weight: var(--font-semibold);
+    letter-spacing: var(--tracking-wide);
+    color: var(--void);
+  }
+
+  .state-indicator {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+    animation: playtest-pulse 1.5s ease-in-out infinite;
+  }
+
+  .playtest-state-badge[style*="accent"] .state-indicator,
+  .playtest-state-badge[style*="info"] .state-indicator {
+    animation: playtest-pulse 1s ease-in-out infinite;
+  }
+
+  /* Controls */
+  .playtest-controls {
+    display: flex;
+    gap: var(--space-2);
+    margin-bottom: var(--space-4);
+  }
+
+  .control-btn {
+    padding: var(--space-2) var(--space-4);
+    border: none;
+    border-radius: var(--radius-md);
+    font-size: var(--text-sm);
+    font-weight: var(--font-medium);
+    cursor: pointer;
+    transition: all var(--transition-fast);
+  }
+
+  .control-btn.pause {
+    background: var(--signal-warning);
+    color: var(--void);
+  }
+
+  .control-btn.resume {
+    background: var(--signal-success);
+    color: var(--void);
+  }
+
+  .control-btn.stop {
+    background: var(--signal-error);
+    color: var(--void);
+  }
+
+  .control-btn.reconnect {
+    background: var(--accent-primary);
+    color: var(--void);
+  }
+
+  .control-btn:hover {
+    opacity: 0.9;
+    transform: translateY(-1px);
+  }
+
+  .control-btn:active {
+    transform: translateY(0);
+  }
+
+  .control-hint {
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+    font-style: italic;
+  }
+
+  /* Error display */
+  .playtest-error {
+    padding: var(--space-3);
+    margin-bottom: var(--space-4);
+    background: oklch(65% 0.22 25 / 0.15);
+    border: 1px solid var(--signal-error);
+    border-radius: var(--radius-md);
+    color: var(--signal-error);
+    font-size: var(--text-sm);
+  }
+
+  /* Metrics Grid */
   .playtest-metrics-grid {
-    grid-template-columns: repeat(2, 1fr);
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: var(--space-3);
+    margin-bottom: var(--space-4);
   }
 
+  .playtest-metric-card {
+    padding: var(--space-3);
+    background: var(--obsidian);
+    border: 1px solid var(--slate);
+    border-radius: var(--radius-md);
+  }
+
+  .metric-label {
+    font-size: var(--text-xs);
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    letter-spacing: var(--tracking-wide);
+    margin-bottom: var(--space-1);
+  }
+
+  .metric-value {
+    font-size: var(--text-xl);
+    font-weight: var(--font-semibold);
+    font-variant-numeric: tabular-nums;
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-1);
+  }
+
+  .metric-trend {
+    font-size: var(--text-sm);
+  }
+
+  .metric-subvalue {
+    font-size: var(--text-xs);
+    color: var(--text-tertiary);
+    margin-top: var(--space-1);
+  }
+
+  /* Panels Grid */
   .playtest-panels {
-    grid-template-columns: 1fr;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: var(--space-4);
+  }
+
+  /* Loss Curve Panel */
+  .playtest-loss-curve {
+    padding: var(--space-4);
+    background: var(--obsidian);
+    border: 1px solid var(--slate);
+    border-radius: var(--radius-md);
+  }
+
+  .playtest-loss-curve h4 {
+    margin: 0 0 var(--space-3) 0;
+    font-size: var(--text-sm);
+    font-weight: var(--font-semibold);
+    color: var(--text-secondary);
   }
 
   .loss-stats {
-    grid-template-columns: 1fr;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: var(--space-3);
+  }
+
+  .loss-stat {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+
+  .loss-label {
+    font-size: var(--text-xs);
+    color: var(--text-tertiary);
+  }
+
+  .loss-value {
+    font-size: var(--text-lg);
+    font-weight: var(--font-semibold);
+    font-variant-numeric: tabular-nums;
+    font-family: var(--font-mono);
+  }
+
+  .loss-value.best {
+    color: var(--signal-success);
+  }
+
+  .loss-improvement {
+    margin-top: var(--space-3);
+    padding: var(--space-2);
+    background: oklch(78% 0.16 85 / 0.15);
+    border-radius: var(--radius-sm);
+    font-size: var(--text-xs);
+    color: var(--signal-warning);
+    text-align: center;
+  }
+
+  /* Coverage Panel */
+  .playtest-coverage {
+    padding: var(--space-4);
+    background: var(--obsidian);
+    border: 1px solid var(--slate);
+    border-radius: var(--radius-md);
+  }
+
+  .playtest-coverage h4 {
+    margin: 0 0 var(--space-3) 0;
+    font-size: var(--text-sm);
+    font-weight: var(--font-semibold);
+    color: var(--text-secondary);
+  }
+
+  .coverage-bars {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  .coverage-bar-container {
+    display: grid;
+    grid-template-columns: 80px 1fr 40px;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .coverage-label {
+    font-size: var(--text-xs);
+    color: var(--text-tertiary);
+  }
+
+  .coverage-bar {
+    height: 8px;
+    background: oklch(25% 0 0);
+    border-radius: var(--radius-full);
+    overflow: hidden;
+  }
+
+  .coverage-fill {
+    height: 100%;
+    background: var(--accent-primary);
+    border-radius: var(--radius-full);
+    transition: width 0.3s ease;
+  }
+
+  .coverage-bar.diversity .coverage-fill {
+    background: var(--signal-info);
+  }
+
+  .coverage-percent {
+    font-size: var(--text-xs);
+    font-weight: var(--font-semibold);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    color: var(--text-secondary);
+  }
+
+  /* Episodes Panel */
+  .playtest-episodes {
+    padding: var(--space-4);
+    background: var(--obsidian);
+    border: 1px solid var(--slate);
+    border-radius: var(--radius-md);
+  }
+
+  .playtest-episodes h4 {
+    margin: 0 0 var(--space-3) 0;
+    font-size: var(--text-sm);
+    font-weight: var(--font-semibold);
+    color: var(--text-secondary);
+  }
+
+  .episodes-loading,
+  .episodes-empty {
+    color: var(--text-tertiary);
+    font-size: var(--text-sm);
+    font-style: italic;
+    padding: var(--space-2) 0;
+  }
+
+  .episodes-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    max-height: 300px;
+    overflow-y: auto;
+  }
+
+  .episode-item {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-2);
+    background: oklch(18% 0 0);
+    border-radius: var(--radius-sm);
+    font-size: var(--text-xs);
+  }
+
+  .episode-id {
+    font-family: var(--font-mono);
+    color: var(--text-primary);
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .episode-frames,
+  .episode-duration {
+    color: var(--text-tertiary);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Animations */
+  @keyframes playtest-pulse {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.5;
+    }
+  }
+
+  /* Responsive adjustments */
+  @media (max-width: 640px) {
+    .playtest-metrics-grid {
+      grid-template-columns: repeat(2, 1fr);
+    }
+
+    .playtest-panels {
+      grid-template-columns: 1fr;
+    }
+
+    .loss-stats {
+      grid-template-columns: 1fr;
+    }
   }
 }

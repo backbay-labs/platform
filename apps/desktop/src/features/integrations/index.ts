@@ -90,3 +90,23 @@ export {
   testMeshy,
   testHuggingFace,
 } from './connectionTesters';
+
+// Actions
+export type {
+  ActionCategory,
+  IntegrationAction,
+  ActionContext,
+  ChatMessage,
+  ChatSession,
+} from './actions';
+
+export {
+  QuickActionsPanel,
+  InlineChatWidget,
+  FileUploadDropzone,
+  getActionsForIntegration,
+  getActionsByCategory,
+  getAction,
+  getAllActions,
+  actionRegistry,
+} from './actions';

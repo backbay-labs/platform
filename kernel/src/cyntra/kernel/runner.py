@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import json
 import time
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -30,9 +31,15 @@ from cyntra.dynamics.transition_db import TransitionDB
 from cyntra.kernel.config import KernelConfig
 from cyntra.kernel.dispatcher import Dispatcher, DispatchResult
 from cyntra.kernel.memory_integration import KernelMemoryBridge
-from cyntra.kernel.planner_integration import KernelPlannerIntegration
+from cyntra.kernel.planner_integration import KernelPlannerIntegration, PlannerSelection
 from cyntra.kernel.ralph import RalphConfig, RalphIntegration
-from cyntra.kernel.scheduler import Scheduler, ScheduleResult
+from cyntra.kernel.scheduler import (
+    SchedulePlan,
+    Scheduler,
+    SchedulingSignalsBuilder,
+    SchedulingSignals,
+)
+from cyntra.kernel.sentinel import create_sentinel_scheduler_from_config
 from cyntra.kernel.strategy_integration import StrategyIntegration
 from cyntra.kernel.verifier import Verifier
 from cyntra.sleeptime import SleeptimeConfig, SleeptimeOrchestrator
@@ -52,6 +59,13 @@ ESCALATION_TAGS = {"escalation", "needs-human", "@human-escalated", "human-escal
 def _utc_now() -> datetime:
     """Get current UTC time as timezone-aware datetime."""
     return datetime.now(UTC)
+
+
+@dataclass(frozen=True)
+class SpeculateDispatchPlan:
+    candidates: list[str]
+    selection: PlannerSelection
+    parallelism: int
 
 
 class KernelRunner:
@@ -130,13 +144,12 @@ class KernelRunner:
         self.transition_db = TransitionDB(dynamics_db_path)
         self.strategy_integration = StrategyIntegration(self.transition_db)
 
-        # Scheduler with memory/dynamics integration (Phase 5 Full-Scale Ralph)
+        # Scheduler (pure core) and signals builder
         learned_context_dir = self.config.repo_root / ".cyntra" / "learned_context"
-        self.scheduler = Scheduler(
-            self.config,
-            self._running_tasks,
+        self.scheduler = Scheduler(self.config)
+        self.scheduling_signals_builder = SchedulingSignalsBuilder(
+            config=self.config,
             controller=self.controller,
-            memory_bridge=self.memory_bridge,
             transition_db=self.transition_db,
             learned_context_dir=learned_context_dir,
         )
@@ -164,6 +177,12 @@ class KernelRunner:
             repo_root=self.config.repo_root,
             memory_bridge=self.memory_bridge,
             transition_db=self.transition_db,
+        )
+
+        # Sentinel scheduler for periodic background agents
+        self.sentinel_scheduler = create_sentinel_scheduler_from_config(
+            sentinels_config=self.config.sentinels,
+            repo_root=self.config.repo_root,
         )
 
         # Track from_state for each workcell
@@ -215,6 +234,10 @@ class KernelRunner:
 
                 if self.config.watch_mode:
                     console.print("[dim]Waiting for Beads changes...[/dim]")
+
+                    # Notify sentinel scheduler that kernel is idle
+                    self.sentinel_scheduler.set_kernel_idle(True)
+
                     # Sleeptime idle consolidation: in watch mode the kernel can sit
                     # idle indefinitely, so we proactively check triggers here to
                     # keep PSN canary/backlog generation running on schedule.
@@ -226,6 +249,28 @@ class KernelRunner:
                                 self.controller._report = self.controller._load_report()
                     except Exception:
                         logger.exception("Sleeptime idle consolidation failed")
+
+                    # Run due sentinels during idle time
+                    try:
+                        if self.sentinel_scheduler.should_run_any():
+                            sentinel_results = await self.sentinel_scheduler.run_due_sentinels()
+                            for result in sentinel_results:
+                                if result.success:
+                                    logger.info(
+                                        "sentinel_completed",
+                                        name=result.sentinel_name,
+                                        changes=result.change_count,
+                                        dry_run=result.dry_run,
+                                    )
+                                else:
+                                    logger.warning(
+                                        "sentinel_failed",
+                                        name=result.sentinel_name,
+                                        error=result.error,
+                                    )
+                    except Exception:
+                        logger.exception("Sentinel execution failed")
+
                     await asyncio.sleep(5)
 
         except KeyboardInterrupt:
@@ -243,6 +288,8 @@ class KernelRunner:
         """
         # Load current state
         graph = self.state_manager.load_beads_graph()
+        if self._reconcile_running_issues(graph):
+            graph = self.state_manager.load_beads_graph()
 
         if not graph.issues:
             console.print("[yellow]No issues found in Beads[/yellow]")
@@ -255,13 +302,41 @@ class KernelRunner:
                 console.print(f"[yellow]Issue #{self.target_issue} not found[/yellow]")
                 return False
 
-        # Update scheduler with current running tasks
-        self.scheduler.update_running_tasks(self._running_tasks)
+        # Build scheduling signals and plan
+        cycle_started_at = _utc_now()
+        signals = self.scheduling_signals_builder.build(
+            graph=graph,
+            running_task_ids=self._running_tasks,
+            cycle_started_at=cycle_started_at,
+        )
 
-        # Schedule
-        schedule = self.scheduler.schedule(graph)
+        ready_set = self.scheduler.compute_ready_set(graph, signals.running_task_ids)
+        critical_path = self.scheduler.compute_critical_path(graph)
 
-        if not schedule.scheduled_lanes:
+        history_candidates: list[dict[str, Any]] = []
+        speculate_plans: dict[str, SpeculateDispatchPlan] = {}
+
+        if self.config.speculation.enabled and ready_set:
+            should_speculate = any(
+                self.scheduler.should_speculate(issue, critical_path) for issue in ready_set
+            )
+            if should_speculate:
+                from cyntra.planner.artifacts import collect_history_candidates
+
+                history_candidates = collect_history_candidates(
+                    repo_root=self.config.repo_root,
+                    include_world=False,
+                )
+                signals, speculate_plans = self._cap_speculate_parallelism(
+                    ready_set=ready_set,
+                    critical_path=critical_path,
+                    signals=signals,
+                    history_candidates=history_candidates,
+                )
+
+        plan = self.scheduler.schedule(graph, signals)
+
+        if not plan.scheduled:
             if self.target_issue and self.single_cycle:
                 issue = next(
                     (i for i in graph.issues if i.id == self.target_issue),
@@ -272,28 +347,83 @@ class KernelRunner:
                     console.print(
                         f"[yellow]Target issue not ready ({reason}); forcing one-shot run[/yellow]"
                     )
-                    from cyntra.planner.artifacts import collect_history_candidates
+                    if not history_candidates:
+                        from cyntra.planner.artifacts import collect_history_candidates
 
-                    history_candidates = collect_history_candidates(
-                        repo_root=self.config.repo_root,
-                        include_world=False,
-                    )
+                        history_candidates = collect_history_candidates(
+                            repo_root=self.config.repo_root,
+                            include_world=False,
+                        )
                     await self._dispatch_single_async(issue, history_candidates=history_candidates)
                     return True
             console.print("[dim]Nothing ready to schedule[/dim]")
             return False
 
+        if not history_candidates:
+            from cyntra.planner.artifacts import collect_history_candidates
+
+            history_candidates = collect_history_candidates(
+                repo_root=self.config.repo_root,
+                include_world=False,
+            )
+
         # Display schedule
-        self._display_schedule(schedule)
+        self._display_schedule(plan, graph)
 
         if self.config.dry_run:
             console.print("\n[yellow]Dry run - no changes made[/yellow]")
             return True
 
+        # Kernel is now busy - reset idle state for sentinels
+        self.sentinel_scheduler.set_kernel_idle(False)
+
         # Dispatch work in parallel
-        await self._dispatch_parallel(schedule)
+        await self._dispatch_parallel(
+            plan,
+            graph,
+            history_candidates=history_candidates,
+            speculate_plans=speculate_plans,
+        )
 
         return True
+
+    def _cap_speculate_parallelism(
+        self,
+        *,
+        ready_set: list[Issue],
+        critical_path: list[Issue],
+        signals: SchedulingSignals,
+        history_candidates: list[dict[str, Any]],
+    ) -> tuple[SchedulingSignals, dict[str, SpeculateDispatchPlan]]:
+        if not ready_set:
+            return signals, {}
+
+        from cyntra.kernel.routing import speculate_parallelism as routing_parallelism
+
+        capped_parallelism = dict(signals.speculate_parallelism)
+        speculate_plans: dict[str, SpeculateDispatchPlan] = {}
+
+        for issue in ready_set:
+            if not self.scheduler.should_speculate(issue, critical_path):
+                continue
+            requested = capped_parallelism.get(issue.id)
+            if requested is None:
+                requested = routing_parallelism(self.config, issue)
+            dispatch_plan = self._build_speculate_dispatch_plan(
+                issue,
+                requested_parallelism=requested,
+                history_candidates=history_candidates,
+            )
+            if not dispatch_plan:
+                continue
+            speculate_plans[issue.id] = dispatch_plan
+            if dispatch_plan.parallelism < requested:
+                capped_parallelism[issue.id] = dispatch_plan.parallelism
+
+        if capped_parallelism == signals.speculate_parallelism:
+            return signals, speculate_plans
+
+        return replace(signals, speculate_parallelism=capped_parallelism), speculate_plans
 
     def _explain_not_ready(self, issue: Issue, graph: BeadsGraph) -> str:
         reasons: list[str] = []
@@ -308,31 +438,43 @@ class KernelRunner:
             reasons.append(f"blocked_by={','.join(blockers[:3])}")
         return "; ".join(reasons) if reasons else "unspecified"
 
-    async def _dispatch_parallel(self, schedule: ScheduleResult) -> None:
+    async def _dispatch_parallel(
+        self,
+        plan: SchedulePlan,
+        graph: BeadsGraph,
+        *,
+        history_candidates: list[dict[str, Any]],
+        speculate_plans: dict[str, SpeculateDispatchPlan] | None = None,
+    ) -> None:
         """Dispatch all scheduled work in parallel."""
-        spec_ids = {i.id for i in schedule.speculate_issues}
-
-        from cyntra.planner.artifacts import collect_history_candidates
-
-        history_candidates = collect_history_candidates(
-            repo_root=self.config.repo_root,
-            include_world=False,
-        )
-
-        # Separate speculate vs single dispatch
-        speculate_issues = [i for i in schedule.scheduled_lanes if i.id in spec_ids]
-        single_issues = [i for i in schedule.scheduled_lanes if i.id not in spec_ids]
+        issue_by_id = {issue.id: issue for issue in graph.issues}
+        speculate_plans = speculate_plans or {}
 
         # Create tasks for all dispatches
         tasks = []
 
-        for issue in single_issues:
-            tasks.append(self._dispatch_single_async(issue, history_candidates=history_candidates))
-
-        for issue in speculate_issues:
-            tasks.append(
-                self._dispatch_speculate_async(issue, history_candidates=history_candidates)
-            )
+        for issue_plan in plan.scheduled:
+            issue = issue_by_id.get(issue_plan.issue_id)
+            if not issue:
+                logger.warning(
+                    "Scheduled issue missing from graph",
+                    issue_id=issue_plan.issue_id,
+                )
+                continue
+            if issue_plan.run_mode == "speculate":
+                dispatch_plan = speculate_plans.get(issue_plan.issue_id)
+                tasks.append(
+                    self._dispatch_speculate_async(
+                        issue,
+                        parallelism=issue_plan.parallelism,
+                        history_candidates=history_candidates,
+                        dispatch_plan=dispatch_plan,
+                    )
+                )
+            else:
+                tasks.append(
+                    self._dispatch_single_async(issue, history_candidates=history_candidates)
+                )
 
         # Run all in parallel
         if tasks:
@@ -366,19 +508,22 @@ class KernelRunner:
 
         console.print(f"\n[cyan]Dispatching[/cyan] #{issue.id}: {issue.title}")
 
-        # Track as running
-        self._running_tasks.add(issue.id)
         workcell_path = None
         workcell_id = None
 
+        # Create workcell BEFORE marking as running to prevent race condition
+        # If creation fails, issue won't be in _running_tasks and can be rescheduled
         try:
-            # Create workcell
-            try:
-                workcell_path = self.workcell_manager.create(issue.id)
-            except Exception as exc:
-                self._handle_workcell_create_failure(issue, exc)
-                return
-            workcell_id = workcell_path.name
+            workcell_path = self.workcell_manager.create(issue.id)
+        except Exception as exc:
+            self._handle_workcell_create_failure(issue, exc)
+            return
+        workcell_id = workcell_path.name
+
+        # Only mark as running AFTER workcell creation succeeds
+        self._running_tasks.add(issue.id)
+
+        try:
 
             # Update issue status
             self.state_manager.update_issue_status(issue.id, "running")
@@ -524,10 +669,25 @@ class KernelRunner:
                             )
 
                 if verified:
-                    await self._handle_success(issue, result, workcell_path)
-                    # Memory: end session as success
-                    self.memory_bridge.on_workcell_end(workcell_id, "success")
-                    # Ralph: record success and analyze response (Full-Scale Ralph)
+                    outcome = await self._handle_success(issue, result, workcell_path)
+                    merge_error = None
+                    if outcome == "merge_failed" and result.proof and isinstance(
+                        result.proof.patch, dict
+                    ):
+                        merge_error = result.proof.patch.get("merge_error")
+
+                    memory_status = (
+                        "success"
+                        if outcome == "completed"
+                        else "review_required"
+                        if outcome == "review_required"
+                        else "merge_failed"
+                    )
+                    success_for_ralph = outcome in {"completed", "review_required"}
+
+                    # Memory: end session
+                    self.memory_bridge.on_workcell_end(workcell_id, memory_status)
+                    # Ralph: record outcome (Full-Scale Ralph)
                     tokens_used = 0
                     if result.proof and result.proof.metadata:
                         tokens_used = int(result.proof.metadata.get("tokens_used") or 0)
@@ -538,14 +698,20 @@ class KernelRunner:
                     self.ralph.after_dispatch(
                         issue=issue,
                         toolchain=result.toolchain,
-                        success=True,
+                        success=success_for_ralph,
+                        error=merge_error,
                         tokens_used=tokens_used,
                         state_id=state_id,
                         session_id=session_id,
                     )
-                    self.ralph.on_success(issue)
+                    if outcome == "completed":
+                        self.ralph.on_success(issue)
+                    elif outcome == "merge_failed":
+                        self.ralph.on_failure(issue, merge_error or "merge_failed")
                     # Sleeptime: notify completion and possibly consolidate
-                    consolidation_result = self.sleeptime.on_workcell_complete(success=True)
+                    consolidation_result = self.sleeptime.on_workcell_complete(
+                        success=success_for_ralph
+                    )
                     if consolidation_result and consolidation_result.success:
                         # Reload controller's dynamics report after consolidation
                         self.controller._report = self.controller._load_report()
@@ -631,32 +797,28 @@ class KernelRunner:
         finally:
             self._running_tasks.discard(issue.id)
 
-    async def _dispatch_speculate_async(
+    def _build_speculate_dispatch_plan(
         self,
         issue: Issue,
         *,
+        requested_parallelism: int,
         history_candidates: list[dict[str, Any]],
-    ) -> None:
-        """Dispatch multiple parallel workcells for speculate+vote."""
-        from cyntra.kernel.routing import speculate_parallelism, speculate_toolchains
+    ) -> SpeculateDispatchPlan | None:
+        from cyntra.kernel.routing import speculate_toolchains
 
-        # Determine which toolchains to run in parallel for this issue.
         candidates = speculate_toolchains(self.config, issue)
         if not candidates:
             candidates = list(self.config.toolchain_priority)
 
-        available = set(self.dispatcher.get_available_toolchains())
+        available_toolchains = self.dispatcher.get_available_toolchains()
+        available = set(available_toolchains)
         candidates = [c for c in candidates if c in available]
 
         if not candidates:
-            console.print("  [red]No available toolchains for speculate[/red]")
-            return
+            return None
 
-        desired_parallelism = self.controller.speculate_parallelism(
-            issue,
-            speculate_parallelism(self.config, issue),
-        )
-        parallelism = min(desired_parallelism, len(candidates)) or 1
+        requested_parallelism = max(1, int(requested_parallelism))
+        baseline_parallelism = min(requested_parallelism, len(candidates))
 
         planner_universe_id, planner_universe_defaults, planner_action_space = (
             self._planner_universe_context()
@@ -667,14 +829,14 @@ class KernelRunner:
         system_state = system_state_snapshot(
             active_workcells=len(self._running_tasks) + 1,
             queue_depth=None,
-            available_toolchains=self.dispatcher.get_available_toolchains(),
+            available_toolchains=available_toolchains,
             now_ms=now_ms,
         )
         job_type = "fab-world" if "asset:world" in (issue.tags or []) else "code"
 
         # Compute a conservative timeout cap across toolchains to ensure we never extend timeouts.
         timeout_caps: list[int] = []
-        for toolchain in candidates[:parallelism]:
+        for toolchain in candidates[:baseline_parallelism]:
             toolchain_cfg = self.config.toolchains.get(toolchain)
             timeout_caps.append(
                 int(getattr(toolchain_cfg, "timeout_seconds", 1800))
@@ -693,51 +855,83 @@ class KernelRunner:
             system_state=system_state,
             now_ms=now_ms,
             baseline_swarm_id="speculate_vote",
-            baseline_max_candidates=parallelism,
+            baseline_max_candidates=baseline_parallelism,
             baseline_timeout_cap_seconds=int(timeout_cap_seconds),
             max_iterations=None,
         )
-        parallelism = max(1, min(int(selection.max_candidates_executed), parallelism))
+        parallelism = max(1, min(int(selection.max_candidates_executed), baseline_parallelism))
         candidates = candidates[:parallelism]
+
+        return SpeculateDispatchPlan(
+            candidates=candidates,
+            selection=selection,
+            parallelism=parallelism,
+        )
+
+    async def _dispatch_speculate_async(
+        self,
+        issue: Issue,
+        *,
+        parallelism: int,
+        history_candidates: list[dict[str, Any]],
+        dispatch_plan: SpeculateDispatchPlan | None = None,
+    ) -> None:
+        """Dispatch multiple parallel workcells for speculate+vote."""
+        if dispatch_plan is None:
+            dispatch_plan = self._build_speculate_dispatch_plan(
+                issue,
+                requested_parallelism=parallelism,
+                history_candidates=history_candidates,
+            )
+
+        if not dispatch_plan or not dispatch_plan.candidates:
+            console.print("  [red]No available toolchains for speculate[/red]")
+            return
+
+        candidates = list(dispatch_plan.candidates)
+        selection = dispatch_plan.selection
+        parallelism = dispatch_plan.parallelism
         console.print(
             f"\n[magenta]Speculate[/magenta] #{issue.id}: {issue.title} "
             f"(×{parallelism}: {', '.join(candidates)})"
         )
 
-        # Track as running
+        # Create workcells BEFORE marking as running to prevent race condition
+        # If all creations fail, issue won't be in _running_tasks and can be rescheduled
+        workcells: list[tuple[str, str, Path]] = []
+        for toolchain in candidates:
+            tag = f"spec-{toolchain}"
+            try:
+                path = self.workcell_manager.create(issue.id, speculate_tag=tag)
+            except Exception as exc:
+                self.state_manager.add_event(
+                    issue.id,
+                    "workcell.create_failed",
+                    {
+                        "toolchain": toolchain,
+                        "speculate_tag": tag,
+                        "error": str(exc),
+                    },
+                )
+                console.print(f"  [red]✗[/red] Workcell create failed for {toolchain}: {exc}")
+                continue
+            workcells.append((toolchain, tag, path))
+
+            # Dynamics: capture from_state for each workcell
+            workcell_id = path.name
+            from_state = self._build_from_state(issue, workcell_id, toolchain)
+            self._workcell_from_states[workcell_id] = from_state
+
+        if not workcells:
+            self._handle_workcell_create_failure(
+                issue, RuntimeError("All speculate workcell creations failed")
+            )
+            return
+
+        # Only mark as running AFTER at least one workcell creation succeeds
         self._running_tasks.add(issue.id)
 
         try:
-            # Create one workcell per candidate toolchain.
-            workcells: list[tuple[str, str, Path]] = []
-            for toolchain in candidates:
-                tag = f"spec-{toolchain}"
-                try:
-                    path = self.workcell_manager.create(issue.id, speculate_tag=tag)
-                except Exception as exc:
-                    self.state_manager.add_event(
-                        issue.id,
-                        "workcell.create_failed",
-                        {
-                            "toolchain": toolchain,
-                            "speculate_tag": tag,
-                            "error": str(exc),
-                        },
-                    )
-                    console.print(f"  [red]✗[/red] Workcell create failed for {toolchain}: {exc}")
-                    continue
-                workcells.append((toolchain, tag, path))
-
-                # Dynamics: capture from_state for each workcell
-                workcell_id = path.name
-                from_state = self._build_from_state(issue, workcell_id, toolchain)
-                self._workcell_from_states[workcell_id] = from_state
-
-            if not workcells:
-                self._handle_workcell_create_failure(
-                    issue, RuntimeError("All speculate workcell creations failed")
-                )
-                return
 
             # Update issue status
             self.state_manager.update_issue_status(issue.id, "running")
@@ -781,53 +975,152 @@ class KernelRunner:
                     max_iterations_executed=None,
                 )
                 dispatch_tasks.append(
-                    self.dispatcher.dispatch_async(
-                        issue,
-                        path,
-                        speculate_tag=tag,
-                        toolchain_override=toolchain,
-                        manifest_overrides={"planner": planner_bundle},
+                    asyncio.create_task(
+                        self.dispatcher.dispatch_async(
+                            issue,
+                            path,
+                            speculate_tag=tag,
+                            toolchain_override=toolchain,
+                            manifest_overrides={"planner": planner_bundle},
+                        ),
+                        name=f"speculate_{toolchain}_{tag}",
                     )
                 )
-            results = await asyncio.gather(*dispatch_tasks)
 
             workcell_by_id = {path.name: path for _, _, path in workcells}
+            workcell_toolchains = {path.name: toolchain for toolchain, _, path in workcells}
 
-            # Verify all candidates before voting.
-            for r in results:
-                if r.proof:
-                    path = workcell_by_id.get(r.workcell_id)
-                    if path:
-                        candidate_verified = self.verifier.verify(r.proof, path)
-                        self._maybe_store_strategy_profile(
-                            workcell_id=r.workcell_id,
-                            workcell_path=path,
-                            issue=issue,
-                            proof=r.proof,
-                            toolchain=r.toolchain,
-                            verified=candidate_verified,
-                        )
+            # Early termination: Process results as they complete, stop on first success
+            results: list[DispatchResult] = []
+            early_winner: DispatchResult | None = None
+            early_winner_path: Path | None = None
+
+            if self.config.speculation.early_terminate:
+                # Use FIRST_COMPLETED to process results as they arrive
+                pending = set(dispatch_tasks)
+                while pending and not early_winner:
+                    done, pending = await asyncio.wait(
+                        pending,
+                        return_when=asyncio.FIRST_COMPLETED,
+                    )
+
+                    for task in done:
+                        try:
+                            result = task.result()
+                            results.append(result)
+
+                            # Verify immediately
+                            if result.proof:
+                                path = workcell_by_id.get(result.workcell_id)
+                                if path:
+                                    candidate_verified = self.verifier.verify(result.proof, path)
+                                    self._maybe_store_strategy_profile(
+                                        workcell_id=result.workcell_id,
+                                        workcell_path=path,
+                                        issue=issue,
+                                        proof=result.proof,
+                                        toolchain=result.toolchain,
+                                        verified=candidate_verified,
+                                    )
+
+                                    # Check if this candidate passes
+                                    if (
+                                        candidate_verified
+                                        and isinstance(result.proof.verification, dict)
+                                        and result.proof.verification.get("all_passed", False)
+                                    ):
+                                        early_winner = result
+                                        early_winner_path = path
+                                        logger.info(
+                                            "Early termination: found passing candidate",
+                                            workcell_id=result.workcell_id,
+                                            toolchain=result.toolchain,
+                                            remaining_candidates=len(pending),
+                                        )
+                                        break
+                        except Exception as exc:
+                            logger.warning(
+                                "Speculate task failed",
+                                task_name=task.get_name(),
+                                error=str(exc),
+                            )
+
+                # Cancel remaining tasks if we found an early winner
+                if early_winner and pending:
+                    logger.info(
+                        "Cancelling remaining speculate candidates",
+                        count=len(pending),
+                    )
+                    for task in pending:
+                        task.cancel()
+                    # Wait for cancellations to complete
+                    await asyncio.gather(*pending, return_exceptions=True)
+            else:
+                # Original behavior: wait for all to complete, then verify
+                completed = await asyncio.gather(*dispatch_tasks, return_exceptions=True)
+                for item in completed:
+                    if isinstance(item, Exception):
+                        logger.warning("Speculate dispatch failed", error=str(item))
+                    else:
+                        results.append(item)
+
+                # Verify all candidates
+                for r in results:
+                    if r.proof:
+                        path = workcell_by_id.get(r.workcell_id)
+                        if path:
+                            candidate_verified = self.verifier.verify(r.proof, path)
+                            self._maybe_store_strategy_profile(
+                                workcell_id=r.workcell_id,
+                                workcell_path=path,
+                                issue=issue,
+                                proof=r.proof,
+                                toolchain=r.toolchain,
+                                verified=candidate_verified,
+                            )
 
             proofs = [r.proof for r in results if r.proof]
-            self.state_manager.add_event(
-                issue.id,
-                "speculate.voting",
-                {
-                    "candidates": candidates,
-                    "count": len(candidates),
-                },
-            )
-            winner_proof = self.verifier.vote(proofs) if proofs else None
 
+            # Use early winner if found, otherwise vote
             winner_result: DispatchResult | None = None
             winner_path: Path | None = None
 
-            if winner_proof:
-                for r in results:
-                    if r.proof and r.proof.workcell_id == winner_proof.workcell_id:
-                        winner_result = r
-                        winner_path = workcell_by_id.get(r.workcell_id)
-                        break
+            if early_winner and early_winner_path:
+                # Early termination found a passing candidate
+                winner_result = early_winner
+                winner_path = early_winner_path
+                self.state_manager.add_event(
+                    issue.id,
+                    "speculate.early_winner",
+                    {
+                        "workcell_id": early_winner.workcell_id,
+                        "toolchain": early_winner.toolchain,
+                        "candidates_checked": len(results),
+                    },
+                )
+                logger.info(
+                    "Using early termination winner",
+                    workcell_id=early_winner.workcell_id,
+                    toolchain=early_winner.toolchain,
+                )
+            else:
+                # Standard voting process
+                self.state_manager.add_event(
+                    issue.id,
+                    "speculate.voting",
+                    {
+                        "candidates": candidates,
+                        "count": len(candidates),
+                    },
+                )
+                winner_proof = self.verifier.vote(proofs) if proofs else None
+
+                if winner_proof:
+                    for r in results:
+                        if r.proof and r.proof.workcell_id == winner_proof.workcell_id:
+                            winner_result = r
+                            winner_path = workcell_by_id.get(r.workcell_id)
+                            break
 
             # Fallback if vote didn't return a winner (e.g., all failed gates).
             if not winner_result:
@@ -898,9 +1191,19 @@ class KernelRunner:
                         )
 
             if verified:
-                await self._handle_success(issue, winner_result, winner_path)
-                self.memory_bridge.on_workcell_end(winner_workcell_id, "success")
-                consolidation_result = self.sleeptime.on_workcell_complete(success=True)
+                outcome = await self._handle_success(issue, winner_result, winner_path)
+                status = (
+                    "success"
+                    if outcome == "completed"
+                    else "review_required"
+                    if outcome == "review_required"
+                    else "merge_failed"
+                )
+                success_for_sleeptime = outcome in {"completed", "review_required"}
+                self.memory_bridge.on_workcell_end(winner_workcell_id, status)
+                consolidation_result = self.sleeptime.on_workcell_complete(
+                    success=success_for_sleeptime
+                )
                 if consolidation_result and consolidation_result.success:
                     self.controller._report = self.controller._load_report()
                     # Full-Scale Ralph: notify of consolidation for pattern/trap refresh
@@ -928,8 +1231,19 @@ class KernelRunner:
         issue: Issue,
         result: DispatchResult,
         workcell_path: Path,
-    ) -> None:
+    ) -> str:
         """Handle successful workcell completion."""
+        if self._requires_review(issue):
+            return self._handle_review_required(issue, result, workcell_path)
+
+        merge_applied = True
+        if result.proof and getattr(issue, "dk_apply_patch", True):
+            merge_applied = self.dispatcher.apply_patch(result.proof, workcell_path)
+
+        if not merge_applied:
+            self._handle_merge_failure(issue, result, workcell_path)
+            return "merge_failed"
+
         console.print(f"  [green]✓[/green] #{issue.id} completed")
 
         self._stats["issues_completed"] += 1
@@ -938,9 +1252,6 @@ class KernelRunner:
         # Dynamics: record successful transition
         workcell_id = workcell_path.name
         self._record_transition(workcell_id, issue, result, verified=True)
-
-        if result.proof and getattr(issue, "dk_apply_patch", True):
-            self.dispatcher.apply_patch(result.proof, workcell_path)
 
         # Update Beads
         self.state_manager.update_issue_status(issue.id, "done")
@@ -968,6 +1279,331 @@ class KernelRunner:
 
         # Cleanup workcell
         self.workcell_manager.cleanup(workcell_path, keep_logs=True)
+        return "completed"
+
+    def _handle_merge_failure(
+        self,
+        issue: Issue,
+        result: DispatchResult,
+        workcell_path: Path,
+    ) -> None:
+        """Handle merge failures after a verified workcell completion."""
+        merge_error = None
+        merge_branch = None
+        if result.proof and isinstance(result.proof.patch, dict):
+            merge_error = result.proof.patch.get("merge_error")
+            merge_branch = result.proof.patch.get("merge_branch")
+
+        console.print(f"  [red]✗[/red] #{issue.id} merge failed")
+
+        self._stats["issues_failed"] += 1
+        self._stats["total_duration_ms"] += result.duration_ms
+
+        workcell_id = workcell_path.name
+        self._record_transition(workcell_id, issue, result, verified=False)
+
+        self.state_manager.add_event(
+            issue.id,
+            "merge.failed",
+            {
+                "workcell_id": workcell_id,
+                "branch": merge_branch,
+                "error": merge_error or "merge_failed",
+            },
+            workcell_id=workcell_id,
+        )
+
+        conflict_issue_id = self._ensure_merge_conflict_issue(
+            issue=issue,
+            workcell_path=workcell_path,
+            merge_branch=merge_branch,
+            merge_error=merge_error,
+        )
+
+        if conflict_issue_id:
+            # Return the original issue to open and block it behind the merge-fix issue.
+            self.state_manager.update_issue(issue.id, status="open")
+            graph = self.state_manager.load_beads_graph()
+            has_block = any(
+                dep.from_id == conflict_issue_id
+                and dep.to_id == issue.id
+                and dep.dep_type == "blocks"
+                for dep in graph.deps
+            )
+            if not has_block:
+                self.state_manager.add_dep(conflict_issue_id, issue.id, dep_type="blocks")
+        else:
+            self.state_manager.update_issue(issue.id, status="blocked", tags=["merge-conflict"])
+
+    def _requires_review(self, issue: Issue) -> bool:
+        """Check if an issue requires human review before merging."""
+        return int(getattr(issue, "dk_required_reviewers", 0) or 0) > 0
+
+    def _handle_review_required(
+        self,
+        issue: Issue,
+        result: DispatchResult,
+        workcell_path: Path,
+    ) -> str:
+        """Handle verified output that requires human review before merge."""
+        workcell_id = workcell_path.name
+        branch = None
+        diff_stats = None
+        files_modified = None
+        if result.proof and isinstance(result.proof.patch, dict):
+            branch = result.proof.patch.get("branch")
+            diff_stats = result.proof.patch.get("diff_stats")
+            files_modified = result.proof.patch.get("files_modified")
+
+        self._record_transition(workcell_id, issue, result, verified=True)
+
+        self.state_manager.add_event(
+            issue.id,
+            "review.required",
+            {
+                "workcell_id": workcell_id,
+                "branch": branch,
+                "required_reviewers": issue.dk_required_reviewers,
+            },
+            workcell_id=workcell_id,
+        )
+
+        review_issue_id = self._ensure_review_required_issue(
+            issue=issue,
+            workcell_path=workcell_path,
+            branch=branch,
+            diff_stats=diff_stats,
+            files_modified=files_modified,
+        )
+
+        if review_issue_id:
+            self.state_manager.update_issue(
+                issue.id,
+                status="blocked",
+                tags=["review-required"],
+            )
+            graph = self.state_manager.load_beads_graph()
+            has_block = any(
+                dep.from_id == review_issue_id
+                and dep.to_id == issue.id
+                and dep.dep_type == "blocks"
+                for dep in graph.deps
+            )
+            if not has_block:
+                self.state_manager.add_dep(review_issue_id, issue.id, dep_type="blocks")
+        else:
+            self.state_manager.update_issue(
+                issue.id,
+                status="blocked",
+                tags=["review-required", "needs-human"],
+            )
+
+        console.print(f"  [yellow]⚠[/yellow] #{issue.id} review required before merge")
+        return "review_required"
+
+    def _ensure_review_required_issue(
+        self,
+        *,
+        issue: Issue,
+        workcell_path: Path,
+        branch: str | None,
+        diff_stats: dict | None,
+        files_modified: list[str] | None,
+    ) -> str | None:
+        """Create or update a review-required bead for an issue."""
+        graph = self.state_manager.load_beads_graph()
+        existing = None
+        for candidate in graph.issues:
+            if candidate.status == "done":
+                continue
+            if candidate.dk_parent != issue.id:
+                continue
+            if "review-required" not in (candidate.tags or []):
+                continue
+            existing = candidate
+            break
+
+        base_description = existing.description if existing else ""
+        description = self._build_review_required_description(
+            issue=issue,
+            base_description=base_description,
+            workcell_path=workcell_path,
+            branch=branch,
+            diff_stats=diff_stats,
+            files_modified=files_modified,
+        )
+
+        if existing:
+            self.state_manager.update_issue(existing.id, description=description)
+            return existing.id
+
+        title = f"[REVIEW REQUIRED] {issue.title}"
+        tags = sorted(
+            set((issue.tags or []) + ["review-required", "needs-human", "human-review"])
+        )
+
+        new_issue_id = self.state_manager.create_issue(
+            title=title,
+            description=description,
+            priority="P0",
+            tags=tags,
+        )
+
+        if new_issue_id:
+            update_fields: dict[str, str] = {
+                "dk_parent": issue.id,
+                "dk_risk": "high",
+                "dk_required_reviewers": str(issue.dk_required_reviewers),
+            }
+            if issue.dk_tool_hint:
+                update_fields["dk_tool_hint"] = issue.dk_tool_hint
+            self.state_manager.update_issue(new_issue_id, **update_fields)
+
+        return new_issue_id
+
+    def _build_review_required_description(
+        self,
+        *,
+        issue: Issue,
+        base_description: str,
+        workcell_path: Path,
+        branch: str | None,
+        diff_stats: dict | None,
+        files_modified: list[str] | None,
+    ) -> str:
+        """Build a review-required issue description."""
+        start_marker = "<!-- REVIEW_REQUIRED_AUTOGEN -->"
+        end_marker = "<!-- /REVIEW_REQUIRED_AUTOGEN -->"
+        workcell_str = str(workcell_path)
+        branch_str = branch or "unknown"
+
+        lines: list[str] = []
+        lines.append(start_marker)
+        lines.append("## Review Required")
+        lines.append("Verified workcell output requires human review before merge.")
+        lines.append("")
+        lines.append(f"- Original issue: #{issue.id}")
+        lines.append(f"- Workcell: `{workcell_str}`")
+        lines.append(f"- Branch: `{branch_str}`")
+        if diff_stats:
+            files_changed = diff_stats.get("files_changed")
+            insertions = diff_stats.get("insertions")
+            deletions = diff_stats.get("deletions")
+            lines.append(
+                f"- Diff stats: {files_changed} files, +{insertions} -{deletions}"
+            )
+        if files_modified:
+            lines.append("- Files modified:")
+            for filename in files_modified[:20]:
+                lines.append(f"  - `{filename}`")
+        lines.append("")
+        lines.append("### Suggested Resolution")
+        lines.append("1) Inspect the workcell diff and logs.")
+        lines.append(f"2) Merge `{branch_str}` into main manually.")
+        lines.append("3) Run relevant gates/tests, then mark this bead done.")
+        lines.append(end_marker)
+
+        base = (base_description or "").strip()
+        if start_marker in base and end_marker in base:
+            start = base.find(start_marker)
+            end = base.find(end_marker, start)
+            if end != -1:
+                base = (base[:start] + base[end + len(end_marker) :]).strip()
+
+        return (base + "\n\n" + "\n".join(lines)).strip()
+
+    def _ensure_merge_conflict_issue(
+        self,
+        *,
+        issue: Issue,
+        workcell_path: Path,
+        merge_branch: str | None,
+        merge_error: str | None,
+    ) -> str | None:
+        """Create or update a merge-conflict bead for an issue."""
+        graph = self.state_manager.load_beads_graph()
+        existing = None
+        for candidate in graph.issues:
+            if candidate.status == "done":
+                continue
+            if candidate.dk_parent != issue.id:
+                continue
+            if "merge-conflict" not in (candidate.tags or []):
+                continue
+            existing = candidate
+            break
+
+        base_description = existing.description if existing else ""
+        description = self._build_merge_conflict_description(
+            issue=issue,
+            base_description=base_description,
+            workcell_path=workcell_path,
+            merge_branch=merge_branch,
+            merge_error=merge_error,
+        )
+
+        if existing:
+            self.state_manager.update_issue(existing.id, description=description)
+            return existing.id
+
+        title = f"[MERGE CONFLICT] {issue.title}"
+        tags = sorted(set((issue.tags or []) + ["merge-conflict"]))
+
+        new_issue_id = self.state_manager.create_issue(
+            title=title,
+            description=description,
+            priority="P0",
+            tags=tags,
+        )
+
+        if new_issue_id:
+            update_fields: dict[str, str] = {"dk_parent": issue.id, "dk_risk": "high"}
+            if issue.dk_tool_hint:
+                update_fields["dk_tool_hint"] = issue.dk_tool_hint
+            self.state_manager.update_issue(new_issue_id, **update_fields)
+
+        return new_issue_id
+
+    def _build_merge_conflict_description(
+        self,
+        *,
+        issue: Issue,
+        base_description: str,
+        workcell_path: Path,
+        merge_branch: str | None,
+        merge_error: str | None,
+    ) -> str:
+        """Build a merge conflict issue description."""
+        start_marker = "<!-- MERGE_CONFLICT_AUTOGEN -->"
+        end_marker = "<!-- /MERGE_CONFLICT_AUTOGEN -->"
+        workcell_str = str(workcell_path)
+        branch_str = merge_branch or "unknown"
+        error_str = merge_error or "merge_failed"
+
+        lines: list[str] = []
+        lines.append(start_marker)
+        lines.append("## Merge Conflict")
+        lines.append("Automated merge into main failed after a verified workcell run.")
+        lines.append("")
+        lines.append(f"- Original issue: #{issue.id}")
+        lines.append(f"- Workcell: `{workcell_str}`")
+        lines.append(f"- Branch: `{branch_str}`")
+        lines.append(f"- Error: {error_str}")
+        lines.append("")
+        lines.append("### Suggested Resolution")
+        lines.append("1) Check out main and attempt the merge locally.")
+        lines.append(f"2) Resolve conflicts from `{branch_str}`.")
+        lines.append("3) Run relevant gates/tests, then mark this bead done.")
+        lines.append(end_marker)
+
+        base = (base_description or "").strip()
+        if start_marker in base and end_marker in base:
+            start = base.find(start_marker)
+            end = base.find(end_marker, start)
+            if end != -1:
+                base = (base[:start] + base[end + len(end_marker) :]).strip()
+
+        return (base + "\n\n" + "\n".join(lines)).strip()
 
     def _maybe_store_strategy_profile(
         self,
@@ -1261,8 +1897,9 @@ class KernelRunner:
         except Exception as e:
             logger.error("Failed to create escalation issue", error=str(e))
 
-    def _display_schedule(self, schedule: ScheduleResult) -> None:
+    def _display_schedule(self, plan: SchedulePlan, graph: BeadsGraph) -> None:
         """Display the scheduling plan."""
+        issue_by_id = {issue.id: issue for issue in graph.issues}
         table = Table(title=f"Scheduled Work (Cycle {self._cycle_count})")
         table.add_column("Issue", style="cyan")
         table.add_column("Title")
@@ -1273,35 +1910,65 @@ class KernelRunner:
         if show_knobs:
             table.add_column("Knobs")
 
-        spec_ids = {i.id for i in schedule.speculate_issues}
-
-        for issue in schedule.scheduled_lanes:
-            mode = "[magenta]speculate[/magenta]" if issue.id in spec_ids else "single"
+        for issue_plan in plan.scheduled:
+            issue = issue_by_id.get(issue_plan.issue_id)
+            if not issue:
+                continue
+            mode = (
+                "[magenta]speculate[/magenta]"
+                if issue_plan.run_mode == "speculate"
+                else "single"
+            )
             row = [
-                f"#{issue.id}",
+                f"#{issue_plan.issue_id}",
                 issue.title[:40] + ("..." if len(issue.title) > 40 else ""),
                 issue.dk_priority or "P2",
                 issue.dk_risk or "medium",
                 mode,
             ]
             if show_knobs:
-                decision = self.controller.decide(issue)
                 parts: list[str] = []
-                if decision.temperature is not None:
-                    parts.append(f"temp={decision.temperature:.2f}")
-                if decision.speculate_parallelism is not None:
-                    parts.append(f"par={decision.speculate_parallelism}")
-                if decision.mode:
-                    parts.append(decision.mode)
+                if issue_plan.run_mode == "speculate":
+                    parts.append(f"par={issue_plan.parallelism}")
+                parts.append(f"score={issue_plan.priority_score:.2f}")
+                parts.append(issue_plan.admission_reason)
                 row.append(", ".join(parts) if parts else "default")
             table.add_row(*row)
 
         console.print(table)
 
-        if schedule.skipped_issues:
-            console.print(
-                f"[dim]Skipped {len(schedule.skipped_issues)} issues (slots/tokens)[/dim]"
+        if plan.skipped:
+            console.print(f"[dim]Skipped {len(plan.skipped)} issues (slots/tokens)[/dim]")
+
+    def _reconcile_running_issues(self, graph: BeadsGraph) -> bool:
+        """
+        Requeue issues marked as running without an active workcell.
+
+        Returns True if any issues were updated.
+        """
+        active_issue_ids: set[str] = set()
+        for wc_path in self.workcell_manager.list_active():
+            info = self.workcell_manager.get_workcell_info(wc_path)
+            issue_id = info.get("issue_id") if isinstance(info, dict) else None
+            if issue_id:
+                active_issue_ids.add(str(issue_id))
+
+        updated_any = False
+        for issue in graph.issues:
+            if issue.status != "running":
+                continue
+            if issue.id in active_issue_ids:
+                continue
+
+            self.state_manager.update_issue(issue.id, status="ready")
+            self.state_manager.add_event(
+                issue.id,
+                "issue.requeued",
+                {"reason": "running_without_workcell"},
             )
+            updated_any = True
+
+        return updated_any
 
     def _display_summary(self) -> None:
         """Display run summary."""

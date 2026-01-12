@@ -14,6 +14,7 @@ import type { ShellMode } from "./types";
 import { getMode } from "./types";
 import { getPlugin } from "../plugins";
 import type { AppId } from "../plugins/types";
+import { CockpitSwitcher } from "../cockpits";
 
 export interface ContextDrawerProps {
   /** Current shell mode */
@@ -49,13 +50,6 @@ export function ContextDrawer({
   const modeConfig = getMode(mode);
   const activePlugin = getPlugin(activeAppId);
 
-  // Get plugins for apps in this mode
-  const modeApps = useMemo(() => {
-    return modeConfig.apps
-      .map((appId) => getPlugin(appId))
-      .filter((p): p is NonNullable<typeof p> => p != null);
-  }, [modeConfig.apps]);
-
   // Filter sessions by search
   const { pinned, recent } = useMemo(() => {
     const filtered = sessions.filter(
@@ -79,23 +73,7 @@ export function ContextDrawer({
           </div>
         </div>
         <p className="context-drawer-mode-desc">{modeConfig.description}</p>
-      </div>
-
-      {/* App Tabs */}
-      <div className="context-drawer-tabs" role="tablist" aria-label="Mode apps">
-        {modeApps.map((app) => (
-          <button
-            key={app.id}
-            type="button"
-            role="tab"
-            className={`context-drawer-tab ${activeAppId === app.id ? "context-drawer-tab--active" : ""}`}
-            aria-selected={activeAppId === app.id}
-            onClick={() => onSelectApp(app.id as AppId)}
-          >
-            <SigilIcon name={app.sigil} size={16} />
-            <span>{app.name}</span>
-          </button>
-        ))}
+        <CockpitSwitcher mode={mode} activeAppId={activeAppId} onSelectApp={onSelectApp} />
       </div>
 
       {/* Session Search */}

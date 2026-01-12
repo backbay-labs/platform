@@ -12,8 +12,8 @@
  */
 
 import React, { useMemo, useCallback } from "react";
-import type { BeadsIssue, KernelWorkcell } from "@/types";
-import type { SwimlaneLane, SwimlaneColumn, SwimlaneNode } from "./types";
+import type { BeadsIssue, KernelEvent, KernelWorkcell } from "@/types";
+import type { LensId, SwimlaneLane, SwimlaneColumn, SwimlaneNode } from "./types";
 
 // =============================================================================
 // Types
@@ -22,6 +22,8 @@ import type { SwimlaneLane, SwimlaneColumn, SwimlaneNode } from "./types";
 interface SwimlaneTopologyProps {
   issues: BeadsIssue[];
   workcells: KernelWorkcell[];
+  events?: KernelEvent[];
+  lens?: LensId;
   selectedIssueId: string | null;
   selectedWorkcellId: string | null;
   hoveredNodeId: string | null;
@@ -95,7 +97,9 @@ function getToolchainColor(toolchain: string | null | undefined): string {
   return TOOLCHAIN_COLORS[toolchain.toLowerCase()] ?? TOOLCHAIN_COLORS.default;
 }
 
-function truncateTitle(title: string, maxLength: number = 24): string {
+// Note: Title truncation is handled via CSS -webkit-line-clamp for better UX
+// This function is kept for compatibility but with increased limit
+function truncateTitle(title: string, maxLength: number = 80): string {
   if (title.length <= maxLength) return title;
   return title.slice(0, maxLength - 1) + "…";
 }
@@ -149,7 +153,7 @@ function SwimlaneNodeCard({
 
       {/* Content */}
       <div className="swimlane-node-content">
-        <div className="swimlane-node-title" title={node.issue.title}>
+        <div className="swimlane-node-title" title={node.issue.title} style={{ color: '#e4e4e7' }}>
           {truncateTitle(node.issue.title)}
         </div>
 

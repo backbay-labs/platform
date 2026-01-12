@@ -22,7 +22,7 @@ generator:
   required_addons: []
 
 build:
-  template_blend: blender/template.blend
+  template_blend: null  # No template needed - prepare.py creates clean scene
   blender_version_min: "4.0.0"
   determinism:
     seed: 42

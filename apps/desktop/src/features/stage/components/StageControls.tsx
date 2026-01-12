@@ -47,9 +47,9 @@ export const StageControls = memo(function StageControls({
             className="stage-control-btn play"
             onClick={onPlay}
             disabled={!canPlay}
-            title={canPlay ? "Play game" : "Select a world with a build"}
+            title={canPlay ? "Play game (Enter)" : "Select a world with a build"}
           >
-            <span className="stage-control-icon">▶</span>
+            <span className="stage-control-icon">&gt;</span>
             <span className="stage-control-label">Play</span>
           </button>
         ) : (
@@ -57,9 +57,9 @@ export const StageControls = memo(function StageControls({
             className="stage-control-btn stop"
             onClick={onStop}
             disabled={!canStop}
-            title="Stop game"
+            title="Stop game (Esc)"
           >
-            <span className="stage-control-icon">■</span>
+            <span className="stage-control-icon">||</span>
             <span className="stage-control-label">Stop</span>
           </button>
         )}
@@ -68,18 +68,18 @@ export const StageControls = memo(function StageControls({
           className="stage-control-btn restart"
           onClick={onRestart}
           disabled={!canRestart}
-          title="Restart game"
+          title="Restart game (Cmd+R)"
         >
-          <span className="stage-control-icon">↻</span>
+          <span className="stage-control-icon">@</span>
         </button>
 
         <button
           className="stage-control-btn fullscreen"
           onClick={handleFullscreen}
           disabled={!canFullscreen}
-          title="Fullscreen"
+          title="Fullscreen (F)"
         >
-          <span className="stage-control-icon">⛶</span>
+          <span className="stage-control-icon">[ ]</span>
         </button>
 
         {onToggleGameplay && (
@@ -88,7 +88,7 @@ export const StageControls = memo(function StageControls({
             onClick={onToggleGameplay}
             title={showGameplay ? "Hide Gameplay" : "Show Gameplay"}
           >
-            <span className="stage-control-icon">◇</span>
+            <span className="stage-control-icon">&lt;&gt;</span>
           </button>
         )}
       </div>

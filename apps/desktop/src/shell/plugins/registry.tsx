@@ -6,10 +6,14 @@
  *
  * All views now use their respective contexts for state management.
  */
-import React from "react";
+import React, { useCallback, useMemo, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
 import type { AppPlugin, AppId } from "./types";
 import { GameplayProvider } from "@/context/GameplayContext";
 import { useActiveProject, useServerInfo } from "@/context/ProjectContext";
+import { useSession, useSessions, useSessionActions } from "../sessions";
+import type { SessionStatus } from "../sessions/types";
+import type { StageWorld } from "@/types";
 
 // =============================================================================
 // Lazy loaded feature views
@@ -24,8 +28,8 @@ const UniverseSessionView = React.lazy(() =>
 const StageView = React.lazy(() =>
   import("@/features/stage/StageView").then((m) => ({ default: m.StageView }))
 );
-const GalleryView2 = React.lazy(() =>
-  import("@/features/gallery/GalleryView2").then((m) => ({ default: m.GalleryView2 }))
+const ArchiveView = React.lazy(() =>
+  import("@/features/archive/ArchiveView").then((m) => ({ default: m.ArchiveView }))
 );
 const EvolutionView = React.lazy(() =>
   import("@/features/evolution/EvolutionView").then((m) => ({ default: m.EvolutionView }))
@@ -36,12 +40,6 @@ const GameplayView = React.lazy(() =>
 const WorkflowsView = React.lazy(() =>
   import("@/features/workflows/WorkflowsView").then((m) => ({ default: m.WorkflowsView }))
 );
-const ViewerView = React.lazy(() =>
-  import("@/features/viewer/ViewerView").then((m) => ({ default: m.ViewerView }))
-);
-const ImmersaView = React.lazy(() =>
-  import("@/features/immersa/ImmersaView").then((m) => ({ default: m.ImmersaView }))
-);
 const ProjectsView2 = React.lazy(() =>
   import("@/features/projects/ProjectsView2").then((m) => ({ default: m.ProjectsView2 }))
 );
@@ -50,12 +48,6 @@ const TerminalsView2 = React.lazy(() =>
 );
 const RunsView = React.lazy(() =>
   import("@/features/runs/RunsView").then((m) => ({ default: m.RunsView }))
-);
-const MemoryVaultView2 = React.lazy(() =>
-  import("@/features/memory/MemoryVaultView2").then((m) => ({ default: m.MemoryVaultView2 }))
-);
-const SearchView2 = React.lazy(() =>
-  import("@/features/search/SearchView2").then((m) => ({ default: m.SearchView2 }))
 );
 const KernelView3 = React.lazy(() =>
   import("@/features/kernel/KernelView3").then((m) => ({ default: m.KernelView3 }))
@@ -66,6 +58,39 @@ const PlaytestDashboard = React.lazy(() =>
 const IntegrationsView = React.lazy(() =>
   import("@/features/integrations").then((m) => ({ default: m.IntegrationsView }))
 );
+const CostDashboard = React.lazy(() =>
+  import("@/features/cost").then((m) => ({ default: m.CostDashboard }))
+);
+const SyncDashboard = React.lazy(() =>
+  import("@/features/sync").then((m) => ({ default: m.SyncDashboard }))
+);
+const ForgeView = React.lazy(() =>
+  import("@/features/forge").then((m) => ({ default: m.ForgeView }))
+);
+const MarketplaceView = React.lazy(() =>
+  import("@/features/marketplace").then((m) => ({ default: m.MarketplaceView }))
+);
+const MarketplaceProvider = React.lazy(() =>
+  import("@/features/marketplace").then((m) => ({ default: m.MarketplaceProvider }))
+);
+const WorkOrdersView = React.lazy(() =>
+  import("@/features/work-orders").then((m) => ({ default: m.WorkOrdersView }))
+);
+const WorkOrderProvider = React.lazy(() =>
+  import("@/features/work-orders").then((m) => ({ default: m.WorkOrderProvider }))
+);
+const ComputeView = React.lazy(() =>
+  import("@/features/compute").then((m) => ({ default: m.ComputeView }))
+);
+const ComputeProvider = React.lazy(() =>
+  import("@/features/compute").then((m) => ({ default: m.ComputeProvider }))
+);
+const StudioView = React.lazy(() =>
+  import("@/features/studio").then((m) => ({ default: m.StudioView }))
+);
+const StudioProvider = React.lazy(() =>
+  import("@/features/studio").then((m) => ({ default: m.StudioProvider }))
+);
 
 // =============================================================================
 // Context-aware wrapper components
@@ -73,17 +98,160 @@ const IntegrationsView = React.lazy(() =>
 
 // Gameplay with its own context
 function GameplayViewWithProvider() {
+  const navigate = useNavigate();
+  const { sessionId } = useParams<{ sessionId?: string }>();
+  const activeProject = useActiveProject();
+  const session = useSession(sessionId);
+  const stageSessions = useSessions({ appId: "stage", archived: false });
+  const { createSession } = useSessionActions();
+
+  const worldId = useMemo(() => {
+    const data = session?.data as { worldId?: unknown } | null | undefined;
+    return typeof data?.worldId === "string" && data.worldId.trim().length > 0 ? data.worldId : null;
+  }, [session?.data]);
+
+  const worldPath = useMemo(() => {
+    if (!activeProject?.root || !worldId) return undefined;
+    return `${activeProject.root}/fab/worlds/${worldId}`;
+  }, [activeProject?.root, worldId]);
+
+  const handleNavigate = useCallback(
+    (nav: string) => {
+      if (nav === "stage") {
+        const existingStage = stageSessions.find((s) => {
+          const data = s.data as { worldId?: unknown } | null | undefined;
+          return data?.worldId === worldId;
+        });
+
+        if (existingStage) {
+          navigate(`/stage/${existingStage.id}`);
+          return;
+        }
+
+        if (worldId) {
+          const created = createSession("stage", `Stage: ${worldId}`, { worldId });
+          navigate(`/stage/${created.id}`);
+          return;
+        }
+
+        navigate("/stage");
+        return;
+      }
+
+      navigate(`/${nav}`);
+    },
+    [createSession, navigate, stageSessions, worldId]
+  );
+
   return (
     <GameplayProvider>
-      <GameplayView />
+      <GameplayView worldPath={worldPath} onNavigate={handleNavigate} />
     </GameplayProvider>
   );
 }
 
 // Stage with active project from context
 function StageViewWithContext() {
+  const navigate = useNavigate();
+  const { sessionId } = useParams<{ sessionId?: string }>();
   const activeProject = useActiveProject();
-  return <StageView activeProject={activeProject} />;
+  const serverInfo = useServerInfo();
+  const session = useSession(sessionId);
+  const gameplaySessions = useSessions({ appId: "gameplay", archived: false });
+  const { createSession, updateSession } = useSessionActions();
+
+  const initialWorldId = useMemo(() => {
+    const data = session?.data as { worldId?: unknown } | null | undefined;
+    return typeof data?.worldId === "string" && data.worldId.trim().length > 0 ? data.worldId : null;
+  }, [session?.data]);
+
+  const [selectedWorld, setSelectedWorld] = useState<StageWorld | null>(null);
+
+  const handleWorldSelected = useCallback(
+    (world: StageWorld | null) => {
+      setSelectedWorld(world);
+      if (!world) return;
+
+      const status: SessionStatus =
+        world.status === "building"
+          ? "running"
+          : world.status === "failed"
+            ? "error"
+            : world.status === "complete"
+              ? "completed"
+              : "idle";
+
+      if (sessionId && session) {
+        updateSession(sessionId, {
+          title: world.name,
+          subtitle:
+            typeof world.generation === "number"
+              ? `Gen ${world.generation} · ${world.fitness ? `${world.fitness.toFixed(2)} fitness` : ""}`.trim()
+              : undefined,
+          status,
+          generation: world.generation,
+          bestFitness: world.fitness,
+          data: { worldId: world.id },
+        });
+
+        return;
+      }
+
+      const created = createSession("stage", world.name, { worldId: world.id });
+      updateSession(created.id, {
+        status,
+        generation: world.generation,
+        bestFitness: world.fitness,
+      });
+      navigate(`/stage/${created.id}`);
+    },
+    [createSession, navigate, session, sessionId, updateSession]
+  );
+
+  const handleNavigate = useCallback(
+    (nav: string) => {
+      if (nav === "gameplay") {
+        const worldId = selectedWorld?.id ?? initialWorldId;
+        const worldName = selectedWorld?.name ?? initialWorldId;
+
+        if (worldId) {
+          const existingGameplay = gameplaySessions.find((s) => {
+            const data = s.data as { worldId?: unknown } | null | undefined;
+            return data?.worldId === worldId;
+          });
+
+          if (existingGameplay) {
+            navigate(`/gameplay/${existingGameplay.id}`);
+            return;
+          }
+
+          const created = createSession(
+            "gameplay",
+            worldName ? `Gameplay: ${worldName}` : "Gameplay session",
+            { worldId }
+          );
+          navigate(`/gameplay/${created.id}`);
+          return;
+        }
+
+        navigate("/gameplay");
+        return;
+      }
+
+      navigate(`/${nav}`);
+    },
+    [createSession, gameplaySessions, initialWorldId, navigate, selectedWorld?.id, selectedWorld?.name]
+  );
+
+  return (
+    <StageView
+      activeProject={activeProject}
+      serverInfo={serverInfo}
+      initialWorldId={initialWorldId}
+      onWorldSelected={handleWorldSelected}
+      onNavigate={handleNavigate}
+    />
+  );
 }
 
 // Evolution with active project from context
@@ -98,18 +266,47 @@ function WorkflowsViewWithContext() {
   return <WorkflowsView activeProject={activeProject} />;
 }
 
-// Viewer with server info and active project from context
-function ViewerViewWithContext() {
-  const serverInfo = useServerInfo();
+// Forge with active project and session from context
+function ForgeViewWithContext() {
+  const { sessionId } = useParams<{ sessionId?: string }>();
   const activeProject = useActiveProject();
-  return <ViewerView serverInfo={serverInfo} activeProject={activeProject} />;
+  return <ForgeView activeProject={activeProject} sessionId={sessionId} />;
 }
 
-// Immersa with server info and active project from context
-function ImmersaViewWithContext() {
-  const serverInfo = useServerInfo();
-  const activeProject = useActiveProject();
-  return <ImmersaView serverInfo={serverInfo} activeProject={activeProject} />;
+// Marketplace with its own context
+function MarketplaceViewWithProvider() {
+  return (
+    <MarketplaceProvider>
+      <MarketplaceView />
+    </MarketplaceProvider>
+  );
+}
+
+// Work Orders with its own context
+function WorkOrdersViewWithProvider() {
+  return (
+    <WorkOrderProvider>
+      <WorkOrdersView />
+    </WorkOrderProvider>
+  );
+}
+
+// Compute with its own context
+function ComputeViewWithProvider() {
+  return (
+    <ComputeProvider>
+      <ComputeView />
+    </ComputeProvider>
+  );
+}
+
+// Studio with its own context
+function StudioViewWithProvider() {
+  return (
+    <StudioProvider>
+      <StudioView />
+    </StudioProvider>
+  );
 }
 
 // =============================================================================
@@ -149,14 +346,14 @@ const stagePlugin: AppPlugin = {
   ],
 };
 
-const galleryPlugin: AppPlugin = {
-  id: "gallery",
-  name: "Gallery",
-  sigil: "aperture",
-  order: 30,
+const archivePlugin: AppPlugin = {
+  id: "archive",
+  name: "Archive",
+  sigil: "neuron",
+  order: 25,
   routes: [
-    { path: "", element: <GalleryView2 />, index: true },
-    { path: ":sessionId", element: <GalleryView2 /> },
+    { path: "", element: <ArchiveView />, index: true },
+    { path: ":sessionId", element: <ArchiveView /> },
   ],
 };
 
@@ -182,28 +379,6 @@ const gameplayPlugin: AppPlugin = {
   ],
 };
 
-const memoryPlugin: AppPlugin = {
-  id: "memory",
-  name: "Memory",
-  sigil: "neuron",
-  order: 60,
-  routes: [
-    { path: "", element: <MemoryVaultView2 />, index: true },
-    { path: ":sessionId", element: <MemoryVaultView2 /> },
-  ],
-};
-
-const searchPlugin: AppPlugin = {
-  id: "search",
-  name: "Search",
-  sigil: "search",
-  order: 65,
-  routes: [
-    { path: "", element: <SearchView2 />, index: true },
-    { path: ":sessionId", element: <SearchView2 /> },
-  ],
-};
-
 const workflowsPlugin: AppPlugin = {
   id: "workflows",
   name: "Workflows",
@@ -215,25 +390,14 @@ const workflowsPlugin: AppPlugin = {
   ],
 };
 
-const viewerPlugin: AppPlugin = {
-  id: "viewer",
-  name: "Viewer",
-  sigil: "viewport",
-  order: 75,
+const forgePlugin: AppPlugin = {
+  id: "forge",
+  name: "Forge",
+  sigil: "helix",
+  order: 15,
   routes: [
-    { path: "", element: <ViewerViewWithContext />, index: true },
-    { path: ":sessionId", element: <ViewerViewWithContext /> },
-  ],
-};
-
-const immersaPlugin: AppPlugin = {
-  id: "immersa",
-  name: "Immersa",
-  sigil: "viewport",
-  order: 76,
-  routes: [
-    { path: "", element: <ImmersaViewWithContext />, index: true },
-    { path: ":sessionId", element: <ImmersaViewWithContext /> },
+    { path: "", element: <ForgeViewWithContext />, index: true },
+    { path: ":sessionId", element: <ForgeViewWithContext /> },
   ],
 };
 
@@ -292,6 +456,72 @@ const integrationsPlugin: AppPlugin = {
   ],
 };
 
+const costPlugin: AppPlugin = {
+  id: "cost",
+  name: "AI Costs",
+  sigil: "flow",
+  order: 105,
+  routes: [
+    { path: "", element: <CostDashboard />, index: true },
+    { path: ":sessionId", element: <CostDashboard /> },
+  ],
+};
+
+const syncPlugin: AppPlugin = {
+  id: "sync",
+  name: "Cloud Sync",
+  sigil: "flow",
+  order: 110,
+  routes: [
+    { path: "", element: <SyncDashboard />, index: true },
+    { path: ":sessionId", element: <SyncDashboard /> },
+  ],
+};
+
+const marketplacePlugin: AppPlugin = {
+  id: "marketplace",
+  name: "Syndicate",
+  sigil: "syndicate",
+  order: 115,
+  routes: [
+    { path: "", element: <MarketplaceViewWithProvider />, index: true },
+    { path: ":sessionId", element: <MarketplaceViewWithProvider /> },
+  ],
+};
+
+const workOrdersPlugin: AppPlugin = {
+  id: "work-orders",
+  name: "Work Orders",
+  sigil: "flow",
+  order: 120,
+  routes: [
+    { path: "", element: <WorkOrdersViewWithProvider />, index: true },
+    { path: ":sessionId", element: <WorkOrdersViewWithProvider /> },
+  ],
+};
+
+const computePlugin: AppPlugin = {
+  id: "compute",
+  name: "Compute",
+  sigil: "hexcore",
+  order: 125,
+  routes: [
+    { path: "", element: <ComputeViewWithProvider />, index: true },
+    { path: ":sessionId", element: <ComputeViewWithProvider /> },
+  ],
+};
+
+const studioPlugin: AppPlugin = {
+  id: "studio",
+  name: "Studio",
+  sigil: "cog",
+  order: 130,
+  routes: [
+    { path: "", element: <StudioViewWithProvider />, index: true },
+    { path: ":sessionId", element: <StudioViewWithProvider /> },
+  ],
+};
+
 // =============================================================================
 // Registry
 // =============================================================================
@@ -299,20 +529,23 @@ const integrationsPlugin: AppPlugin = {
 const plugins: AppPlugin[] = [
   projectsPlugin,
   universePlugin,
+  forgePlugin,
   stagePlugin,
-  galleryPlugin,
+  archivePlugin,
   evolutionPlugin,
   gameplayPlugin,
-  memoryPlugin,
-  searchPlugin,
   workflowsPlugin,
-  viewerPlugin,
-  immersaPlugin,
   runsPlugin,
   terminalsPlugin,
   kernelPlugin,
   playtestPlugin,
   integrationsPlugin,
+  costPlugin,
+  syncPlugin,
+  marketplacePlugin,
+  workOrdersPlugin,
+  computePlugin,
+  studioPlugin,
 ];
 
 export function getPlugins(): AppPlugin[] {

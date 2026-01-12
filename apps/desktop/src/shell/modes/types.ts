@@ -1,15 +1,16 @@
 /**
- * Mode System - 3-mode shell architecture
+ * Mode System - 4-mode shell architecture
  *
- * Consolidates 14 apps into 3 conceptual modes:
+ * Consolidates apps into 4 conceptual modes:
  * - Dashboard: Operations hub (kernel, terminals, runs, projects)
  * - Workshop: Creation studio (universe, stage, evolution, gameplay, workflows)
- * - Library: Asset browser (gallery, memory, search, viewer, immersa)
+ * - Library: Archive vault (search, memory, artifacts)
+ * - Syndicate: Marketplace exchange (marketplace)
  */
 import type { SigilName } from "@/components/shared/sigils";
 import type { AppId } from "../plugins/types";
 
-export type ShellMode = "dashboard" | "workshop" | "library";
+export type ShellMode = "dashboard" | "workshop" | "library" | "syndicate";
 
 export interface ModeDefinition {
   id: ShellMode;
@@ -26,30 +27,39 @@ export interface ModeDefinition {
 export const MODE_DEFINITIONS: Record<ShellMode, ModeDefinition> = {
   dashboard: {
     id: "dashboard",
-    name: "Dashboard",
+    name: "Nexus",
     sigil: "hexcore",
     shortcut: "⌘1",
-    description: "Operations hub - kernel status, runs, terminals",
-    apps: ["kernel", "terminals", "runs", "projects"],
+    description: "Central command node - kernel status, runs, terminals",
+    apps: ["kernel", "terminals", "runs", "projects", "workflows", "cost", "sync"],
     defaultApp: "kernel",
   },
   workshop: {
     id: "workshop",
-    name: "Workshop",
-    sigil: "cosmograph",
+    name: "Forge",
+    sigil: "helix",
     shortcut: "⌘2",
-    description: "Creation studio - build worlds, stages, and gameplay",
-    apps: ["universe", "stage", "evolution", "gameplay", "workflows"],
-    defaultApp: "universe",
+    description: "Creation crucible - builds, experiments, artifacts, deployments",
+    apps: ["universe", "forge", "stage", "evolution", "gameplay", "playtest"],
+    defaultApp: "forge",
   },
   library: {
     id: "library",
-    name: "Library",
-    sigil: "aperture",
+    name: "Archive",
+    sigil: "neuron",
     shortcut: "⌘3",
-    description: "Asset browser - gallery, memory vault, search",
-    apps: ["gallery", "memory", "search", "viewer", "immersa"],
-    defaultApp: "gallery",
+    description: "Knowledge vault - archive, memory, search",
+    apps: ["archive"],
+    defaultApp: "archive",
+  },
+  syndicate: {
+    id: "syndicate",
+    name: "Syndicate",
+    sigil: "syndicate",
+    shortcut: "⌘4",
+    description: "Exchange network - templates, companions, assets",
+    apps: ["marketplace"],
+    defaultApp: "marketplace",
   },
 };
 
@@ -69,7 +79,12 @@ export function getModeForApp(appId: AppId): ShellMode | null {
  * Get all modes in display order
  */
 export function getModes(): ModeDefinition[] {
-  return [MODE_DEFINITIONS.dashboard, MODE_DEFINITIONS.workshop, MODE_DEFINITIONS.library];
+  return [
+    MODE_DEFINITIONS.dashboard,
+    MODE_DEFINITIONS.workshop,
+    MODE_DEFINITIONS.library,
+    MODE_DEFINITIONS.syndicate,
+  ];
 }
 
 /**

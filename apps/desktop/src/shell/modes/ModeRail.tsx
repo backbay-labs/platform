@@ -1,14 +1,17 @@
 /**
- * ModeRail - 3-mode navigation rail
+ * ModeRail - 4-mode navigation rail
  *
  * Replaces PrimaryRail with consolidated mode navigation:
+ * - Realm (portal) - Personal creative space (at top, visually distinct)
  * - Dashboard (⌘1) - Operations hub
  * - Workshop (⌘2) - Creation studio
  * - Library (⌘3) - Asset browser
+ * - Syndicate (⌘4) - Marketplace exchange
  * - Settings (gear) - at bottom
  */
 import React from "react";
 import { NavTile } from "@/components/shared/NavTile";
+import { RealmOrb } from "@/features/realm/components/RealmOrb";
 import type { ShellMode, ModeDefinition } from "./types";
 import { getModes } from "./types";
 
@@ -34,6 +37,7 @@ export function ModeRail({
   return (
     <aside className="mode-rail" role="navigation" aria-label="Mode navigation">
       <div className="mode-rail-main">
+        <RealmOrb />
         {modes.map((mode: ModeDefinition) => (
           <ModeButton
             key={mode.id}

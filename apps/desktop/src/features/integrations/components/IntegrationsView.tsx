@@ -96,7 +96,7 @@ export function IntegrationsView() {
     return (
       <div className="integrations-view">
         <div className="integrations-view__header">
-          <h1>⚡ Integrations</h1>
+          <h1>Integrations</h1>
         </div>
         <div className="integrations-view__grid">
           {Array.from({ length: 8 }).map((_, i) => (
@@ -111,7 +111,7 @@ export function IntegrationsView() {
     <div className="integrations-view">
       <div className="integrations-view__header">
         <div className="integrations-view__title">
-          <h1>⚡ Integrations</h1>
+          <h1>Integrations</h1>
           <span className="integrations-view__count">
             {Object.keys(state.connections).filter(
               (id) => state.connections[id].status === 'connected'

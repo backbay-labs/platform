@@ -524,3 +524,126 @@ class SleeptimeOrchestrator:
             traps=result.traps_found,
             patterns=result.patterns_found,
         )
+
+    def update_trap_warnings_db(
+        self,
+        transition_db: Any,
+        result: ConsolidationResult,
+    ) -> int:
+        """
+        Update TransitionDB with trap warnings from consolidation.
+
+        Full-Scale Ralph integration: feeds trap state_ids from sleeptime
+        analysis into the dynamics layer so circuit breaker can detect them.
+
+        Args:
+            transition_db: TransitionDB instance
+            result: Consolidation result with trap data
+
+        Returns:
+            Number of trap warnings inserted
+        """
+        if not result.success or not transition_db:
+            return 0
+
+        traps_inserted = 0
+
+        # Read trap signatures from learned context
+        trap_path = self.learned_context_dir / "trap_signatures.md"
+        if not trap_path.exists():
+            return 0
+
+        try:
+            trap_content = trap_path.read_text()
+            from datetime import timedelta
+
+            # Parse trap entries from markdown
+            # Expected format: - **state_id**: description
+            import re
+
+            pattern = re.compile(r"-\s+\*\*([^*]+)\*\*:\s*(.+)")
+            for match in pattern.finditer(trap_content):
+                state_id = match.group(1).strip()
+                message = match.group(2).strip()
+
+                # Determine trap type from content
+                trap_type = "generic"
+                if "oscillat" in message.lower():
+                    trap_type = "oscillation"
+                elif "stuck" in message.lower() or "loop" in message.lower():
+                    trap_type = "stuck"
+                elif "high action" in message.lower() or "irrevers" in message.lower():
+                    trap_type = "high_action"
+
+                # Set expiration (traps expire after 7 days unless refreshed)
+                from datetime import UTC, datetime
+
+                expires_at = (datetime.now(UTC) + timedelta(days=7)).isoformat()
+
+                transition_db.insert_trap_warning(
+                    state_id=state_id,
+                    trap_type=trap_type,
+                    source="sleeptime",
+                    message=message,
+                    severity="warning",
+                    expires_at=expires_at,
+                    context={"consolidation_id": self.state.total_consolidations},
+                )
+                traps_inserted += 1
+
+            logger.info(
+                "Inserted trap warnings from sleeptime",
+                traps_inserted=traps_inserted,
+            )
+
+        except Exception as e:
+            logger.warning(f"Failed to update trap warnings: {e}")
+
+        return traps_inserted
+
+    def notify_ralph(
+        self,
+        ralph_integration: Any,
+        result: ConsolidationResult,
+    ) -> None:
+        """
+        Notify Ralph integration of consolidation completion.
+
+        Full-Scale Ralph integration: triggers pattern refresh and
+        trap cache update in Ralph components.
+
+        Args:
+            ralph_integration: RalphIntegration instance
+            result: Consolidation result
+        """
+        if not result.success or not ralph_integration:
+            return
+
+        try:
+            # Refresh response analyzer's learned patterns
+            if hasattr(ralph_integration, "response_analyzer"):
+                ralph_integration.response_analyzer._refresh_learned_patterns(force=True)
+                logger.debug("Refreshed Ralph response analyzer patterns")
+
+            # Refresh circuit breaker's trap cache
+            if hasattr(ralph_integration, "circuit_breaker"):
+                ralph_integration.circuit_breaker._refresh_known_traps()
+                logger.debug("Refreshed Ralph circuit breaker trap cache")
+
+            # Update transition_db with trap warnings
+            if hasattr(ralph_integration, "transition_db") and ralph_integration.transition_db:
+                traps_inserted = self.update_trap_warnings_db(
+                    ralph_integration.transition_db,
+                    result,
+                )
+                logger.debug(f"Inserted {traps_inserted} trap warnings into DB")
+
+            logger.info(
+                "Notified Ralph of sleeptime consolidation",
+                patterns=result.patterns_found,
+                traps=result.traps_found,
+                anti_patterns=result.anti_patterns_found,
+            )
+
+        except Exception as e:
+            logger.warning(f"Failed to notify Ralph: {e}")

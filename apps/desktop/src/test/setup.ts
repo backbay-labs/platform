@@ -96,6 +96,12 @@ vi.mock("@tauri-apps/api/event", () => {
   };
 });
 
+vi.mock("@tauri-apps/plugin-deep-link", () => {
+  return {
+    onOpenUrl: () => Promise.resolve(() => {}),
+  };
+});
+
 // Cleanup after each test case
 afterEach(() => {
   cleanup();

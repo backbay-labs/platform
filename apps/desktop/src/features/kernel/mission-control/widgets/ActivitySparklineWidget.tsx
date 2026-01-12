@@ -23,7 +23,7 @@ export function ActivitySparklineWidget({
   windowMinutes = 30,
   className = "",
 }: ActivitySparklineWidgetProps) {
-  const { buckets, maxCount, successRate, throughput } = useMemo(() => {
+  const { buckets, maxCount, successRate, throughput, eventsInWindow, lastEventAgeMs } = useMemo(() => {
     const now = Date.now();
     const windowMs = windowMinutes * 60 * 1000;
     const bucketMs = windowMs / SPARKLINE_BUCKETS;
@@ -33,6 +33,7 @@ export function ActivitySparklineWidget({
     let eventsInWindow = 0;
     let successCount = 0;
     let failCount = 0;
+    let lastEventTimeMs: number | null = null;
 
     // Count events into buckets
     for (const event of events) {
@@ -41,6 +42,9 @@ export function ActivitySparklineWidget({
       const age = now - eventTime;
 
       if (age <= windowMs) {
+        if (Number.isFinite(eventTime)) {
+          lastEventTimeMs = lastEventTimeMs === null ? eventTime : Math.max(lastEventTimeMs, eventTime);
+        }
         eventsInWindow++;
         const bucketIndex = Math.floor(age / bucketMs);
         if (bucketIndex >= 0 && bucketIndex < SPARKLINE_BUCKETS) {
@@ -60,12 +64,15 @@ export function ActivitySparklineWidget({
     const total = successCount + failCount;
     const rate = total > 0 ? successCount / total : null;
     const perMinute = (eventsInWindow / windowMinutes).toFixed(1);
+    const lastAge = lastEventTimeMs === null ? null : Math.max(0, now - lastEventTimeMs);
 
     return {
       buckets: bucketCounts,
       maxCount: maxBucket,
       successRate: rate,
       throughput: perMinute,
+      eventsInWindow,
+      lastEventAgeMs: lastAge,
     };
   }, [events, windowMinutes]);
 
@@ -81,12 +88,20 @@ export function ActivitySparklineWidget({
 
   const sparklineActiveFill = "var(--accent-primary)";
   const sparklineInactiveFill = "oklch(from var(--slate) l c h / 0.2)";
+  const lastLabel =
+    lastEventAgeMs === null
+      ? "—"
+      : lastEventAgeMs < 60_000
+        ? `${Math.round(lastEventAgeMs / 1000)}s`
+        : `${Math.round(lastEventAgeMs / 60_000)}m`;
 
   return (
     <div className={`widget activity-sparkline-widget ${className}`}>
       <div className="widget-header">
         <span className="widget-title">Activity</span>
-        <span className="widget-meta">{windowMinutes}m</span>
+        <span className="widget-meta">
+          {eventsInWindow} ev • {windowMinutes}m
+        </span>
       </div>
       <div className="widget-content">
         {/* Sparkline */}
@@ -118,6 +133,10 @@ export function ActivitySparklineWidget({
           <div className="sparkline-stat">
             <span className="sparkline-stat-value">{throughput}</span>
             <span className="sparkline-stat-label">/min</span>
+          </div>
+          <div className="sparkline-stat">
+            <span className="sparkline-stat-value">{lastLabel}</span>
+            <span className="sparkline-stat-label">last</span>
           </div>
           <div className="sparkline-stat">
             <span

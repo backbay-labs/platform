@@ -235,19 +235,38 @@ class GateRunner:
         self,
         cwd: Path,
         gates: dict[str, str] | list[GateConfig],
+        parallel: bool = False,
     ) -> dict[str, GateResult]:
         """
         Run all configured quality gates.
 
-        Gates are run sequentially to fail fast.
-        """
-        results: dict[str, GateResult] = {}
+        Args:
+            cwd: Working directory for gate execution
+            gates: Gate configurations (dict or list of GateConfig)
+            parallel: If True, run gates concurrently for ~3x speedup.
+                     If False (default), run sequentially to fail fast.
 
+        Returns:
+            Dict mapping gate names to their results.
+        """
         # Convert dict to GateConfig if needed
         if isinstance(gates, dict):
             gate_configs = [GateConfig(name=name, command=cmd) for name, cmd in gates.items()]
         else:
             gate_configs = gates
+
+        if parallel:
+            return await self._run_gates_parallel(cwd, gate_configs)
+        else:
+            return await self._run_gates_sequential(cwd, gate_configs)
+
+    async def _run_gates_sequential(
+        self,
+        cwd: Path,
+        gate_configs: list[GateConfig],
+    ) -> dict[str, GateResult]:
+        """Run gates sequentially with retry support."""
+        results: dict[str, GateResult] = {}
 
         for gate in gate_configs:
             result = await self.run_gate_async(
@@ -283,6 +302,102 @@ class GateRunner:
                         # Mark as flaky if passed on retry
                         result.flaky_detected = True
                         break
+
+        return results
+
+    async def _run_gates_parallel(
+        self,
+        cwd: Path,
+        gate_configs: list[GateConfig],
+    ) -> dict[str, GateResult]:
+        """
+        Run gates in parallel for faster execution.
+
+        All gates run concurrently. Retries are handled per-gate after
+        initial parallel execution completes.
+        """
+        if not gate_configs:
+            return {}
+
+        logger.info(
+            "Running gates in parallel",
+            gates=[g.name for g in gate_configs],
+            count=len(gate_configs),
+        )
+
+        # Create tasks for all gates
+        async def run_with_name(gate: GateConfig) -> tuple[str, GateResult]:
+            result = await self.run_gate_async(
+                name=gate.name,
+                command=gate.command,
+                cwd=cwd,
+                timeout=gate.timeout,
+            )
+            return gate.name, result
+
+        # Run all gates concurrently
+        tasks = [run_with_name(gate) for gate in gate_configs]
+        completed = await asyncio.gather(*tasks, return_exceptions=True)
+
+        # Process results
+        results: dict[str, GateResult] = {}
+        gates_to_retry: list[GateConfig] = []
+
+        for i, item in enumerate(completed):
+            gate = gate_configs[i]
+
+            if isinstance(item, Exception):
+                # Handle unexpected exceptions
+                logger.error(
+                    "Gate raised exception",
+                    gate=gate.name,
+                    error=str(item),
+                )
+                results[gate.name] = GateResult(
+                    name=gate.name,
+                    passed=False,
+                    exit_code=-1,
+                    duration_ms=0,
+                    failure_summary=f"Exception: {item}",
+                )
+            else:
+                name, result = item
+                results[name] = result
+
+                # Track gates that need retry
+                if not result.passed and gate.retries > 1:
+                    gates_to_retry.append(gate)
+
+        # Handle retries sequentially (to avoid resource contention)
+        for gate in gates_to_retry:
+            for attempt in range(2, gate.retries + 1):
+                logger.info(
+                    "Retrying gate",
+                    gate=gate.name,
+                    attempt=attempt,
+                    max_attempts=gate.retries,
+                )
+
+                result = await self.run_gate_async(
+                    name=gate.name,
+                    command=gate.command,
+                    cwd=cwd,
+                    timeout=gate.timeout,
+                    attempt=attempt,
+                )
+
+                results[gate.name] = result
+
+                if result.passed:
+                    result.flaky_detected = True
+                    break
+
+        logger.info(
+            "Parallel gates completed",
+            total=len(gate_configs),
+            passed=sum(1 for r in results.values() if r.passed),
+            failed=sum(1 for r in results.values() if not r.passed),
+        )
 
         return results
 

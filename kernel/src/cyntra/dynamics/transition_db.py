@@ -107,6 +107,29 @@ class TransitionDB:
                 ON strategy_dimension_values(dimension_id);
             CREATE INDEX IF NOT EXISTS idx_strategy_dim_pattern
                 ON strategy_dimension_values(dimension_id, pattern_value);
+
+            -- Trap warnings table for Full-Scale Ralph integration
+            -- Stores state_ids that have been identified as potential traps
+            CREATE TABLE IF NOT EXISTS trap_warnings (
+                state_id TEXT PRIMARY KEY,
+                trap_type TEXT NOT NULL DEFAULT 'generic',
+                source TEXT NOT NULL DEFAULT 'dynamics_report',
+                action_metric REAL,
+                potential_v REAL,
+                entropy_production REAL,
+                severity TEXT NOT NULL DEFAULT 'warning',
+                message TEXT,
+                detected_at TEXT NOT NULL,
+                expires_at TEXT,
+                context_json TEXT
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_trap_warnings_type
+                ON trap_warnings(trap_type);
+            CREATE INDEX IF NOT EXISTS idx_trap_warnings_severity
+                ON trap_warnings(severity);
+            CREATE INDEX IF NOT EXISTS idx_trap_warnings_detected
+                ON trap_warnings(detected_at);
             """
         )
         self.conn.commit()
@@ -453,6 +476,198 @@ class TransitionDB:
         if outcome:
             query += " AND outcome = ?"
             params.append(outcome)
+
+        row = self.conn.execute(query, params).fetchone()
+        return row["count"] if row else 0
+
+    # =========================================================================
+    # Trap Warnings Methods (Full-Scale Ralph)
+    # =========================================================================
+
+    def insert_trap_warning(
+        self,
+        state_id: str,
+        trap_type: str = "generic",
+        source: str = "dynamics_report",
+        action_metric: float | None = None,
+        potential_v: float | None = None,
+        entropy_production: float | None = None,
+        severity: str = "warning",
+        message: str | None = None,
+        expires_at: str | None = None,
+        context: dict[str, Any] | None = None,
+    ) -> None:
+        """
+        Insert or update a trap warning for a state.
+
+        Args:
+            state_id: The state identifier that is a potential trap
+            trap_type: Type of trap (generic, oscillation, stuck, high_action)
+            source: Where this warning came from (dynamics_report, sleeptime, manual)
+            action_metric: Action metric value if available
+            potential_v: Potential value V(state) if available
+            entropy_production: Entropy production rate if available
+            severity: Severity level (info, warning, critical)
+            message: Human-readable description
+            expires_at: Optional expiration timestamp (ISO format)
+            context: Additional context JSON
+        """
+        detected_at = datetime.now(UTC).isoformat()
+        context_json = json.dumps(context or {}, sort_keys=True, separators=(",", ":"))
+
+        self.conn.execute(
+            """
+            INSERT OR REPLACE INTO trap_warnings (
+                state_id, trap_type, source, action_metric, potential_v,
+                entropy_production, severity, message, detected_at, expires_at, context_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                state_id,
+                trap_type,
+                source,
+                action_metric,
+                potential_v,
+                entropy_production,
+                severity,
+                message,
+                detected_at,
+                expires_at,
+                context_json,
+            ),
+        )
+        self.conn.commit()
+
+    def is_known_trap(self, state_id: str) -> bool:
+        """
+        Check if a state_id is a known trap.
+
+        Excludes expired warnings.
+        """
+        now = datetime.now(UTC).isoformat()
+        row = self.conn.execute(
+            """
+            SELECT 1 FROM trap_warnings
+            WHERE state_id = ?
+              AND (expires_at IS NULL OR expires_at > ?)
+            LIMIT 1
+            """,
+            (state_id, now),
+        ).fetchone()
+        return row is not None
+
+    def get_trap_warning(self, state_id: str) -> dict[str, Any] | None:
+        """Get trap warning details for a state_id."""
+        row = self.conn.execute(
+            "SELECT * FROM trap_warnings WHERE state_id = ?",
+            (state_id,),
+        ).fetchone()
+        if not row:
+            return None
+        record = dict(row)
+        try:
+            record["context"] = json.loads(record.pop("context_json"))
+        except (json.JSONDecodeError, KeyError):
+            record["context"] = {}
+        return record
+
+    def get_all_trap_warnings(
+        self,
+        trap_type: str | None = None,
+        severity: str | None = None,
+        include_expired: bool = False,
+    ) -> list[dict[str, Any]]:
+        """
+        Get all trap warnings, optionally filtered.
+
+        Args:
+            trap_type: Filter by trap type
+            severity: Filter by severity
+            include_expired: Include expired warnings (default False)
+
+        Returns:
+            List of trap warning records
+        """
+        query = "SELECT * FROM trap_warnings WHERE 1=1"
+        params: list[Any] = []
+
+        if trap_type:
+            query += " AND trap_type = ?"
+            params.append(trap_type)
+        if severity:
+            query += " AND severity = ?"
+            params.append(severity)
+        if not include_expired:
+            now = datetime.now(UTC).isoformat()
+            query += " AND (expires_at IS NULL OR expires_at > ?)"
+            params.append(now)
+
+        query += " ORDER BY detected_at DESC"
+
+        rows = self.conn.execute(query, params).fetchall()
+        results: list[dict[str, Any]] = []
+        for row in rows:
+            record = dict(row)
+            try:
+                record["context"] = json.loads(record.pop("context_json"))
+            except (json.JSONDecodeError, KeyError):
+                record["context"] = {}
+            results.append(record)
+        return results
+
+    def get_trap_state_ids(self, include_expired: bool = False) -> set[str]:
+        """
+        Get set of all trap state_ids.
+
+        Fast method for circuit breaker trap checking.
+        """
+        if include_expired:
+            rows = self.conn.execute("SELECT state_id FROM trap_warnings").fetchall()
+        else:
+            now = datetime.now(UTC).isoformat()
+            rows = self.conn.execute(
+                """
+                SELECT state_id FROM trap_warnings
+                WHERE expires_at IS NULL OR expires_at > ?
+                """,
+                (now,),
+            ).fetchall()
+        return {row["state_id"] for row in rows}
+
+    def delete_trap_warning(self, state_id: str) -> bool:
+        """Delete a trap warning. Returns True if deleted."""
+        cursor = self.conn.execute(
+            "DELETE FROM trap_warnings WHERE state_id = ?",
+            (state_id,),
+        )
+        self.conn.commit()
+        return cursor.rowcount > 0
+
+    def clear_expired_trap_warnings(self) -> int:
+        """Remove expired trap warnings. Returns count deleted."""
+        now = datetime.now(UTC).isoformat()
+        cursor = self.conn.execute(
+            "DELETE FROM trap_warnings WHERE expires_at IS NOT NULL AND expires_at <= ?",
+            (now,),
+        )
+        self.conn.commit()
+        return cursor.rowcount
+
+    def trap_warning_count(
+        self,
+        trap_type: str | None = None,
+        severity: str | None = None,
+    ) -> int:
+        """Count trap warnings matching filters."""
+        query = "SELECT COUNT(*) as count FROM trap_warnings WHERE 1=1"
+        params: list[Any] = []
+
+        if trap_type:
+            query += " AND trap_type = ?"
+            params.append(trap_type)
+        if severity:
+            query += " AND severity = ?"
+            params.append(severity)
 
         row = self.conn.execute(query, params).fetchone()
         return row["count"] if row else 0

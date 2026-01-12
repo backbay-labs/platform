@@ -1,0 +1,780 @@
+/**
+ * Kernel Agent Chat Styles
+ *
+ * Styling for the conversational kernel orchestration interface.
+ */
+
+/* =============================================================================
+   Chat Container
+   ============================================================================= */
+
+.kernel-agent-chat {
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  overflow: hidden;
+  min-height: 200px;
+  max-height: 400px;
+}
+
+.mission-control-chat {
+  margin-top: auto;
+}
+
+/* =============================================================================
+   Header
+   ============================================================================= */
+
+.kernel-agent-chat__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  background: var(--surface-3);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.kernel-agent-chat__title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-secondary);
+}
+
+.kernel-agent-chat__icon {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  padding: 2px 4px;
+  background: var(--accent-primary);
+  color: var(--bg-primary);
+  border-radius: 3px;
+}
+
+.kernel-agent-chat__actions {
+  display: flex;
+  gap: 4px;
+}
+
+.kernel-agent-chat__btn {
+  padding: 2px 6px;
+  font-size: 10px;
+  font-family: var(--font-mono);
+  background: transparent;
+  border: 1px solid var(--border-subtle);
+  border-radius: 3px;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.kernel-agent-chat__btn:hover:not(:disabled) {
+  background: var(--surface-4);
+  color: var(--text-secondary);
+}
+
+.kernel-agent-chat__btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* =============================================================================
+   Messages Area
+   ============================================================================= */
+
+.kernel-agent-chat__messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.kernel-agent-chat__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  text-align: center;
+  flex: 1;
+}
+
+.kernel-agent-chat__empty-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin: 0 0 4px 0;
+}
+
+.kernel-agent-chat__empty-text {
+  font-size: 11px;
+  color: var(--text-tertiary);
+  margin: 0;
+  max-width: 200px;
+}
+
+/* =============================================================================
+   Messages
+   ============================================================================= */
+
+.kernel-chat-message {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  max-width: 90%;
+}
+
+.kernel-chat-message--user {
+  align-self: flex-end;
+  background: var(--accent-primary);
+  color: var(--bg-primary);
+}
+
+.kernel-chat-message--assistant {
+  align-self: flex-start;
+  background: var(--surface-3);
+  color: var(--text-primary);
+}
+
+.kernel-chat-message--system {
+  align-self: center;
+  background: transparent;
+  border: 1px solid var(--status-warning);
+  color: var(--status-warning);
+  font-size: 11px;
+}
+
+.kernel-chat-message--streaming {
+  background: var(--surface-3);
+  min-width: 60px;
+}
+
+.kernel-chat-message__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.kernel-chat-message__role {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  opacity: 0.7;
+}
+
+.kernel-chat-message--user .kernel-chat-message__role {
+  color: var(--bg-primary);
+}
+
+.kernel-chat-message__time {
+  font-size: 9px;
+  font-family: var(--font-mono);
+  opacity: 0.5;
+}
+
+.kernel-chat-message__content {
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* =============================================================================
+   Actions
+   ============================================================================= */
+
+.kernel-chat-message__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.kernel-chat-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  font-size: 10px;
+  font-family: var(--font-mono);
+  background: var(--surface-4);
+  border-radius: 3px;
+  color: var(--text-secondary);
+}
+
+.kernel-chat-action--success {
+  background: color-mix(in srgb, var(--status-success) 20%, transparent);
+  color: var(--status-success);
+}
+
+.kernel-chat-action--error {
+  background: color-mix(in srgb, var(--status-error) 20%, transparent);
+  color: var(--status-error);
+}
+
+.kernel-chat-action__type {
+  font-weight: 500;
+}
+
+.kernel-chat-action__id {
+  opacity: 0.7;
+}
+
+.kernel-chat-action__status {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.kernel-chat-action__status--check {
+  background: var(--status-success);
+}
+
+.kernel-chat-action__status--x {
+  background: var(--status-error);
+}
+
+.kernel-chat-action__status--pending {
+  background: var(--status-warning);
+  animation: pulse 1s ease-in-out infinite;
+}
+
+/* =============================================================================
+   Typing Indicator
+   ============================================================================= */
+
+.kernel-chat-message__typing {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 0;
+}
+
+.kernel-chat-message__typing span {
+  width: 6px;
+  height: 6px;
+  background: var(--text-tertiary);
+  border-radius: 50%;
+  animation: typing-bounce 1.4s infinite ease-in-out both;
+}
+
+.kernel-chat-message__typing span:nth-child(1) {
+  animation-delay: -0.32s;
+}
+
+.kernel-chat-message__typing span:nth-child(2) {
+  animation-delay: -0.16s;
+}
+
+.kernel-chat-message__typing span:nth-child(3) {
+  animation-delay: 0;
+}
+
+@keyframes typing-bounce {
+  0%, 80%, 100% {
+    transform: scale(0.6);
+    opacity: 0.5;
+  }
+  40% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+/* =============================================================================
+   Error
+   ============================================================================= */
+
+.kernel-agent-chat__error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: color-mix(in srgb, var(--status-error) 15%, transparent);
+  border: 1px solid var(--status-error);
+  border-radius: 4px;
+  color: var(--status-error);
+  font-size: 11px;
+}
+
+.kernel-agent-chat__error button {
+  padding: 2px 6px;
+  font-size: 10px;
+  background: transparent;
+  border: 1px solid var(--status-error);
+  border-radius: 3px;
+  color: var(--status-error);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.kernel-agent-chat__error button:hover {
+  background: var(--status-error);
+  color: var(--bg-primary);
+}
+
+/* =============================================================================
+   Input Area
+   ============================================================================= */
+
+.kernel-agent-chat__input-area {
+  display: flex;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--surface-3);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.kernel-agent-chat__input {
+  flex: 1;
+  padding: 8px 10px;
+  font-size: 12px;
+  font-family: var(--font-sans);
+  background: var(--surface-1);
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+  color: var(--text-primary);
+  resize: none;
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+
+.kernel-agent-chat__input:focus {
+  border-color: var(--accent-primary);
+}
+
+.kernel-agent-chat__input::placeholder {
+  color: var(--text-tertiary);
+}
+
+.kernel-agent-chat__input:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.kernel-agent-chat__send {
+  padding: 8px 12px;
+  font-size: 11px;
+  font-family: var(--font-mono);
+  font-weight: 600;
+  background: var(--accent-primary);
+  border: none;
+  border-radius: 4px;
+  color: var(--bg-primary);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.kernel-agent-chat__send:hover:not(:disabled) {
+  background: var(--accent-primary-hover);
+}
+
+.kernel-agent-chat__send:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* =============================================================================
+   Animation
+   ============================================================================= */
+
+@keyframes pulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.5;
+  }
+}
+
+/* =============================================================================
+   Kernel Agent Capsule (Dock Version)
+
+   Uses ka- prefix to distinguish from the widget version
+   ============================================================================= */
+
+.ka-capsule {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 280px;
+}
+
+.ka-capsule--empty {
+  justify-content: center;
+  align-items: center;
+}
+
+/* Context Bar */
+.ka-context-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 12px;
+  background: var(--surface-3);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.ka-context-stat {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.ka-context-stat__value {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.ka-context-stat__label {
+  font-size: 10px;
+  color: var(--text-tertiary);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.ka-clear-btn {
+  margin-left: auto;
+  padding: 2px 6px;
+  font-size: 10px;
+  font-family: var(--font-mono);
+  background: transparent;
+  border: 1px solid var(--border-subtle);
+  border-radius: 3px;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.ka-clear-btn:hover:not(:disabled) {
+  background: var(--surface-4);
+  color: var(--text-secondary);
+}
+
+.ka-clear-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* Messages */
+.ka-messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ka-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  text-align: center;
+  flex: 1;
+}
+
+.ka-empty-state__title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin: 0 0 6px 0;
+}
+
+.ka-empty-state__text {
+  font-size: 11px;
+  color: var(--text-tertiary);
+  margin: 0;
+  max-width: 220px;
+  line-height: 1.4;
+}
+
+.ka-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-tertiary);
+}
+
+.ka-empty__icon {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  padding: 4px 8px;
+  background: var(--surface-3);
+  border-radius: 4px;
+}
+
+.ka-empty__text {
+  font-size: 11px;
+}
+
+/* Message */
+.ka-message {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  max-width: 92%;
+}
+
+.ka-message--user {
+  align-self: flex-end;
+  background: var(--accent-primary);
+  color: var(--bg-primary);
+}
+
+.ka-message--assistant {
+  align-self: flex-start;
+  background: var(--surface-3);
+  color: var(--text-primary);
+}
+
+.ka-message--system {
+  align-self: center;
+  background: transparent;
+  border: 1px solid var(--status-warning);
+  color: var(--status-warning);
+  font-size: 11px;
+}
+
+.ka-message--streaming {
+  min-width: 70px;
+}
+
+.ka-message__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ka-message__role {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  opacity: 0.7;
+}
+
+.ka-message--user .ka-message__role {
+  color: var(--bg-primary);
+}
+
+.ka-message__time {
+  font-size: 9px;
+  font-family: var(--font-mono);
+  opacity: 0.5;
+}
+
+.ka-message__content {
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.ka-message__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+/* Actions */
+.ka-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  font-size: 10px;
+  font-family: var(--font-mono);
+  background: var(--surface-4);
+  border-radius: 4px;
+  color: var(--text-secondary);
+}
+
+.ka-action--success {
+  background: color-mix(in srgb, var(--status-success) 20%, transparent);
+  color: var(--status-success);
+}
+
+.ka-action--error {
+  background: color-mix(in srgb, var(--status-error) 20%, transparent);
+  color: var(--status-error);
+}
+
+.ka-action__type {
+  font-weight: 500;
+}
+
+.ka-action__id {
+  opacity: 0.7;
+}
+
+.ka-action__status {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.ka-action__status--check {
+  background: var(--status-success);
+}
+
+.ka-action__status--x {
+  background: var(--status-error);
+}
+
+.ka-action__status--pending {
+  background: var(--status-warning);
+  animation: pulse 1s ease-in-out infinite;
+}
+
+/* Typing Indicator */
+.ka-typing {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 0;
+}
+
+.ka-typing span {
+  width: 6px;
+  height: 6px;
+  background: var(--text-tertiary);
+  border-radius: 50%;
+  animation: typing-bounce 1.4s infinite ease-in-out both;
+}
+
+.ka-typing span:nth-child(1) {
+  animation-delay: -0.32s;
+}
+
+.ka-typing span:nth-child(2) {
+  animation-delay: -0.16s;
+}
+
+.ka-typing span:nth-child(3) {
+  animation-delay: 0;
+}
+
+@keyframes typing-bounce {
+  0%, 80%, 100% {
+    transform: scale(0.6);
+    opacity: 0.5;
+  }
+  40% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+/* Error */
+.ka-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: color-mix(in srgb, var(--status-error) 15%, transparent);
+  border: 1px solid var(--status-error);
+  border-radius: 4px;
+  color: var(--status-error);
+  font-size: 11px;
+}
+
+.ka-error button {
+  padding: 2px 6px;
+  font-size: 10px;
+  background: transparent;
+  border: 1px solid var(--status-error);
+  border-radius: 3px;
+  color: var(--status-error);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.ka-error button:hover {
+  background: var(--status-error);
+  color: var(--bg-primary);
+}
+
+/* Input Area */
+.ka-input-area {
+  display: flex;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--surface-3);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.ka-input {
+  flex: 1;
+  padding: 10px 12px;
+  font-size: 13px;
+  font-family: var(--font-sans);
+  background: var(--surface-1);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  color: var(--text-primary);
+  resize: none;
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+
+.ka-input:focus {
+  border-color: var(--accent-primary);
+}
+
+.ka-input::placeholder {
+  color: var(--text-tertiary);
+}
+
+.ka-input:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.ka-send-btn {
+  padding: 10px 16px;
+  font-size: 12px;
+  font-family: var(--font-mono);
+  font-weight: 600;
+  background: var(--accent-primary);
+  border: none;
+  border-radius: 6px;
+  color: var(--bg-primary);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.ka-send-btn:hover:not(:disabled) {
+  background: var(--accent-primary-hover);
+}
+
+.ka-send-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}

@@ -8,6 +8,7 @@ import type { KernelSnapshot, BeadsIssue, BeadsIssuePatch } from "@/types";
 export async function kernelSnapshot(params: {
   projectRoot: string;
   limitEvents: number;
+  workcellsRoot?: string;
 }): Promise<KernelSnapshot> {
   return invoke<KernelSnapshot>("kernel_snapshot", { params });
 }
