@@ -6,6 +6,14 @@
       "env": {
         "FIRECRAWL_API_KEY": "fc-b58940cbdfab4a3aaaba5a1ed8514343"
       }
+    },
+    "cyntra": {
+      "command": "python",
+      "args": ["-m", "cyntra.mcp.server"],
+      "env": {
+        "CYNTRA_CONFIG": ".cyntra/config.yaml",
+        "PYTHONPATH": "kernel/src"
+      }
     }
   }
 }

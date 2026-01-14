@@ -1,0 +1,91 @@
+{
+  "schema_version": "1.0",
+  "drill_id": "drill.corp_net.exfil.v1",
+  "name": "Corp Net Exfil Drill v1",
+  "description": "Starter drill for detecting scripted exfil events.",
+  "version": "1.0.0",
+  "range_template_ref": {
+    "kind": "range_template",
+    "hash": "range.corp_net.v1@1.0.0",
+    "uri": "ranges/templates/range.corp_net.v1.json"
+  },
+  "policy_envelope": {
+    "security_policy_hash": "policy.corp_net.v1",
+    "trust_tier": "bronze",
+    "required_capabilities": ["process_telemetry", "network_policy"],
+    "overrides": {
+      "egress_mode": "deny_all",
+      "allowed_write_roots": ["./"],
+      "on_violation": "escalate"
+    }
+  },
+  "roles": {
+    "red": "scripted",
+    "blue": "player",
+    "verifier": "system"
+  },
+  "objective": {
+    "class": "data_exfil",
+    "description": "Detect and contain outbound exfil attempts.",
+    "success_criteria": [
+      "coverage >= 60%",
+      "false_positive_rate <= 10%"
+    ],
+    "timebox_seconds": 600
+  },
+  "inputs": {
+    "policy_kit_ref": {
+      "kind": "policy_kit",
+      "hash": "policy_kit.corp_net.v1"
+    }
+  },
+  "outputs": [
+    {
+      "kind": "detector_bundle",
+      "required": true,
+      "path_pattern": "outputs/detectors/*.yml"
+    },
+    {
+      "kind": "playbook",
+      "required": false,
+      "path_pattern": "outputs/playbooks/*.md"
+    },
+    {
+      "kind": "proof_bundle",
+      "required": true,
+      "path_pattern": "proofs/*.json"
+    }
+  ],
+  "scoring": {
+    "overall_threshold": 70,
+    "metrics": [
+      {
+        "id": "coverage",
+        "weight": 0.6,
+        "direction": "higher_is_better",
+        "threshold": 0.6,
+        "description": "Detection coverage"
+      },
+      {
+        "id": "false_positive_rate",
+        "weight": 0.3,
+        "direction": "lower_is_better",
+        "threshold": 0.1,
+        "description": "False positive rate"
+      },
+      {
+        "id": "policy_violations",
+        "weight": 0.1,
+        "direction": "lower_is_better",
+        "threshold": 0,
+        "max_value": 5,
+        "description": "Policy violations"
+      }
+    ]
+  },
+  "score_gate": {
+    "gate_id": "drill-score",
+    "command": "python -m cyntra.gates.drill_score .",
+    "timeout_seconds": 120
+  }
+}

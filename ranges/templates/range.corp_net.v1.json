@@ -1,0 +1,57 @@
+{
+  "schema_version": "1.0",
+  "template_id": "range.corp_net.v1",
+  "name": "Corp Net Range v1",
+  "description": "Minimal corporate network range with scripted exfil events.",
+  "version": "1.0.0",
+  "tags": ["corp_net", "exfil", "starter"],
+  "author": {
+    "name": "Cyntra",
+    "id": "system"
+  },
+  "environment": {
+    "kind": "corp_net",
+    "seed": 42,
+    "max_runtime_seconds": 900,
+    "max_events": 200,
+    "policy_envelope": {
+      "security_policy_hash": "policy.corp_net.v1",
+      "trust_tier": "bronze",
+      "required_capabilities": ["process_telemetry", "network_policy"],
+      "overrides": {
+        "egress_mode": "deny_all",
+        "allowed_write_roots": ["./"],
+        "on_violation": "escalate"
+      }
+    }
+  },
+  "scenario": {
+    "red_team_mode": "scripted",
+    "objectives": [
+      {
+        "objective_id": "obj_exfil",
+        "class": "data_exfil",
+        "description": "Detect outbound exfil attempts.",
+        "success_event_ids": ["evt_attack_001", "evt_attack_002", "evt_attack_003"]
+      }
+    ],
+    "attack_events": [
+      {
+        "event_id": "evt_attack_001",
+        "event_type": "data_exfil",
+        "timestamp": "2026-01-12T00:00:10Z",
+        "attack_id": "atk_001",
+        "objective_id": "obj_exfil",
+        "severity": "high",
+        "source": "workstation-07",
+        "target": "egress-gw",
+        "tags": ["exfil", "simulated"]
+      }
+    ]
+  },
+  "ground_truth": {
+    "path": "ranges/ground_truth/range.corp_net.v1.json",
+    "event_schema": "aegis.attack_event.v1",
+    "generated_by": "range_template"
+  }
+}

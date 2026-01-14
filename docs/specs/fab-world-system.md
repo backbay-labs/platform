@@ -107,6 +107,14 @@ fab/worlds/<world_id>/
 └── logs/                   # Stage execution logs
 ```
 
+## Blender → Godot Integration (Fab)
+
+- **Marker contract**: Blender exports GLBs with marker prefixes (spawn/colliders/triggers/etc). See `docs/fab-godot-marker-contract.md`.
+- **Validation-only gate**: `validate` typically runs `fab-godot` with `--skip-godot` to check marker compliance + budgets without requiring Godot.
+- **Optional Web build**: `godot` stage runs the full `fab-godot` harness (`kernel/src/cyntra/fab/godot.py`) to import into the template and export a deterministic Web build (`index.html` + `.pck/.wasm`).
+- **Draco**: Viewer exports may use Draco; Godot can’t import `KHR_draco_mesh_compression`, so the harness decodes via Blender when needed.
+- **Coordinate space**: glTF handles axis conversion, but any sidecar JSON authored in Blender space (e.g. `water_volumes.json`) must be converted to Godot space.
+
 ## world.yaml Schema
 
 ### Minimal Example

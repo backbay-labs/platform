@@ -45,7 +45,10 @@ var materials_cache: Dictionary = {}
 func _ready() -> void:
 	# Wait one frame for level to load
 	await get_tree().process_frame
-	apply_materials_to_children(self)
+
+	# Search the parent (FabLevelLoader) since level geometry is loaded there
+	var search_root := get_parent() if get_parent() else self
+	apply_materials_to_children(search_root)
 	print("ApplyRealmMaterials: Materials applied")
 
 
@@ -57,7 +60,12 @@ func apply_materials_to_children(root: Node) -> void:
 
 
 func apply_material_to_mesh(mesh: MeshInstance3D) -> void:
-	var asset_type := get_asset_type(mesh.name)
+	# Get parent name to help identify asset type (GLB imports use parent names)
+	var parent_name := ""
+	if mesh.get_parent():
+		parent_name = mesh.get_parent().name
+
+	var asset_type := get_asset_type(mesh.name, parent_name)
 	if asset_type.is_empty():
 		return
 
@@ -66,11 +74,20 @@ func apply_material_to_mesh(mesh: MeshInstance3D) -> void:
 		mesh.material_override = mat
 
 
-func get_asset_type(node_name: String) -> String:
+func get_asset_type(node_name: String, parent_name: String = "") -> String:
+	# Try mesh name first
 	var lower := node_name.to_lower()
 	for asset_type in MATERIAL_COLORS.keys():
 		if asset_type in lower:
 			return asset_type
+
+	# Try parent name (GLB imports put mesh as child of named empty)
+	if not parent_name.is_empty():
+		var parent_lower := parent_name.to_lower()
+		for asset_type in MATERIAL_COLORS.keys():
+			if asset_type in parent_lower:
+				return asset_type
+
 	return ""
 
 

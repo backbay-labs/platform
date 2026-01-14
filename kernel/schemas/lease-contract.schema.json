@@ -1,0 +1,239 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://cyntra/schemas/lease-contract.schema.json",
+  "title": "LeaseContract",
+  "description": "Canonical lease contract for Aegis Net marketplace",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "lease_id",
+    "lease_type",
+    "offer_id",
+    "requester_id",
+    "manifest_ref",
+    "policy_envelope",
+    "sla",
+    "pricing",
+    "settlement",
+    "proof_requirements",
+    "created_at"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0",
+      "description": "Schema version"
+    },
+    "lease_id": {
+      "type": "string",
+      "description": "Unique lease identifier"
+    },
+    "lease_type": {
+      "type": "string",
+      "enum": ["agent", "factory", "verifier", "capacity", "strategy"],
+      "description": "Lease type"
+    },
+    "offer_id": {
+      "type": "string",
+      "description": "Onchain offer account or listing reference"
+    },
+    "requester_id": {
+      "type": "string",
+      "description": "Requester DID or wallet"
+    },
+    "lessor_id": {
+      "type": "string",
+      "description": "Lessor DID or wallet"
+    },
+    "manifest_ref": {
+      "type": "object",
+      "required": ["hash"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["manifest", "blueprint", "strategy"],
+          "description": "Reference type"
+        },
+        "hash": {
+          "type": "string",
+          "description": "Canonical hash of referenced manifest or blueprint"
+        },
+        "uri": {
+          "type": "string",
+          "description": "Optional URI for the referenced object"
+        }
+      }
+    },
+    "policy_envelope": {
+      "type": "object",
+      "required": ["security_policy_hash"],
+      "additionalProperties": false,
+      "properties": {
+        "security_policy_hash": {
+          "type": "string",
+          "description": "Hash of SecurityPolicy"
+        },
+        "trust_tier": {
+          "type": "string",
+          "enum": ["bronze", "silver", "gold", "black"],
+          "description": "Minimum trust tier for this lease"
+        },
+        "required_capabilities": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Required execution capabilities"
+        },
+        "overrides": {
+          "type": "object",
+          "description": "Policy override fields"
+        }
+      }
+    },
+    "sla": {
+      "type": "object",
+      "required": ["max_runtime_seconds"],
+      "additionalProperties": false,
+      "properties": {
+        "max_runtime_seconds": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "latency_seconds": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "max_retries": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "deadline_ts": {
+          "type": "integer",
+          "description": "Unix timestamp seconds"
+        }
+      }
+    },
+    "pricing": {
+      "type": "object",
+      "required": ["model", "currency"],
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "type": "string",
+          "enum": [
+            "fixed",
+            "per_minute",
+            "per_artifact",
+            "subscription",
+            "auction",
+            "success_bonus"
+          ]
+        },
+        "rate": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Minor units per pricing unit"
+        },
+        "currency": {
+          "type": "string",
+          "description": "Settlement currency (e.g., USDC)"
+        },
+        "success_bonus": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cap": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Maximum charge in minor units"
+        }
+      }
+    },
+    "settlement": {
+      "type": "object",
+      "required": ["trigger"],
+      "additionalProperties": false,
+      "properties": {
+        "trigger": {
+          "type": "string",
+          "enum": [
+            "artifact_hash",
+            "gate_pass",
+            "verifier_quorum",
+            "buyer_accept",
+            "time_elapsed"
+          ]
+        },
+        "escrow_mint": {
+          "type": "string",
+          "description": "Escrow token mint or symbol"
+        },
+        "escrow_amount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "payout_splits": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["recipient", "bps"],
+            "additionalProperties": false,
+            "properties": {
+              "recipient": { "type": "string" },
+              "bps": { "type": "integer", "minimum": 0, "maximum": 10000 }
+            }
+          }
+        }
+      }
+    },
+    "proof_requirements": {
+      "type": "object",
+      "required": ["receipt_required"],
+      "additionalProperties": false,
+      "properties": {
+        "receipt_required": { "type": "boolean" },
+        "bundle_required": { "type": "boolean" },
+        "attestation_quorum": { "type": "integer", "minimum": 0 },
+        "required_claims": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "dispute_policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "quorum": { "type": "integer", "minimum": 0 },
+        "arbitration_window_seconds": { "type": "integer", "minimum": 0 },
+        "resolver_id": { "type": "string" }
+      }
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "expires_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "signatures": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["signer_id", "signature"],
+        "additionalProperties": false,
+        "properties": {
+          "signer_id": { "type": "string" },
+          "signature": { "type": "string" },
+          "signed_at": { "type": "string", "format": "date-time" }
+        }
+      }
+    },
+    "metadata": {
+      "type": "object",
+      "description": "Optional free-form metadata"
+    }
+  }
+}

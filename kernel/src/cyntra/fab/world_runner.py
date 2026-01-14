@@ -33,6 +33,8 @@ class WorldRunner:
         seed: int | None = None,
         param_overrides: dict[str, Any] | None = None,
         until_stage: str | None = None,
+        from_stage: str | None = None,
+        resume: bool = False,
         prune_intermediates: bool = False,
         cloud: "CloudManager | None" = None,
         project_id: str | None = None,
@@ -53,6 +55,8 @@ class WorldRunner:
         self.world_config = world_config
         self.run_dir = run_dir.resolve()
         self.until_stage = until_stage
+        self.from_stage = from_stage
+        self.resume = bool(resume)
         self.prune_intermediates = prune_intermediates
         self.cloud = cloud
         self.project_id = project_id
@@ -66,7 +70,7 @@ class WorldRunner:
         self.params = world_config.resolve_parameters(param_overrides or {})
 
         # Create manifest
-        self.manifest = WorldManifest(
+        self.manifest = WorldManifest.open_or_create(
             run_dir=run_dir,
             world_config=world_config,
             seed=seed,
@@ -103,18 +107,41 @@ class WorldRunner:
         stage_order = self.world_config.get_stage_order()
 
         # Determine which stages to run
+        start_index = 0
+        if self.from_stage:
+            if self.from_stage not in stage_order:
+                print(f"✗ Error: Stage '{self.from_stage}' not found")
+                return False
+            start_index = stage_order.index(self.from_stage)
+
+        until_index = len(stage_order) - 1
         if self.until_stage:
             if self.until_stage not in stage_order:
                 print(f"✗ Error: Stage '{self.until_stage}' not found")
                 return False
-
-            # Run up to and including until_stage
             until_index = stage_order.index(self.until_stage)
-            stages_to_run = stage_order[: until_index + 1]
+
+        if start_index > until_index:
+            print("✗ Error: --from stage comes after --until stage")
+            return False
+
+        stages_to_run = stage_order[start_index : until_index + 1]
+        if self.from_stage:
+            print(
+                f"Running stages from '{self.from_stage}'"
+                + (f" to '{self.until_stage}'" if self.until_stage else "")
+                + f": {', '.join(stages_to_run)}\n"
+            )
+            self._hydrate_prior_stages(stage_order[:start_index])
+        elif self.until_stage:
             print(f"Running stages up to '{self.until_stage}': {', '.join(stages_to_run)}\n")
         else:
-            stages_to_run = stage_order
             print(f"Running all stages: {', '.join(stages_to_run)}\n")
+
+        # `--from/--resume` assumes intermediate artifacts are preserved.
+        if self.prune_intermediates and (self.from_stage or self.resume):
+            print("⚠ Disabling --prune-intermediates for --from/--resume run (needs intermediates).")
+            self.prune_intermediates = False
 
         # Build dependent counts for pruning (only stages we actually run)
         self._dependents_remaining = dict.fromkeys(stages_to_run, 0)
@@ -129,6 +156,13 @@ class WorldRunner:
 
         # Execute stages
         for stage_id in stages_to_run:
+            if self.resume and self.manifest.stage_succeeded(stage_id):
+                stage_dir = self.run_dir / "stages" / stage_id
+                stage_dir.mkdir(parents=True, exist_ok=True)
+                self.completed_stages[stage_id] = stage_dir
+                print(f"↷ Skipping stage (already succeeded): {stage_id}")
+                continue
+
             success = self._execute_stage(stage_id)
 
             if not success:
@@ -170,6 +204,18 @@ class WorldRunner:
         print(f"{'=' * 60}\n")
 
         return True
+
+    def _hydrate_prior_stages(self, stage_ids: list[str]) -> None:
+        """
+        Best-effort hydration of dependencies when starting mid-pipeline.
+
+        Populates `completed_stages` so dependency wiring works, assuming the
+        artifacts in `run_dir` already exist (e.g. world/*.glb, godot/project/).
+        """
+        for stage_id in stage_ids:
+            stage_dir = self.run_dir / "stages" / stage_id
+            stage_dir.mkdir(parents=True, exist_ok=True)
+            self.completed_stages[stage_id] = stage_dir
 
     def _prune_stage_dir(self, stage_id: str) -> None:
         """Delete an intermediate stage directory to save disk."""
@@ -564,6 +610,8 @@ def run_world(
     seed: int | None = None,
     param_overrides: dict[str, Any] | None = None,
     until_stage: str | None = None,
+    from_stage: str | None = None,
+    resume: bool = False,
     prune_intermediates: bool = False,
 ) -> bool:
     """
@@ -591,6 +639,8 @@ def run_world(
         seed=seed,
         param_overrides=param_overrides,
         until_stage=until_stage,
+        from_stage=from_stage,
+        resume=resume,
         prune_intermediates=prune_intermediates,
     )
 
@@ -606,6 +656,8 @@ async def run_world_with_cloud(
     seed: int | None = None,
     param_overrides: dict[str, Any] | None = None,
     until_stage: str | None = None,
+    from_stage: str | None = None,
+    resume: bool = False,
     prune_intermediates: bool = False,
 ) -> tuple[bool, dict[str, str]]:
     """
@@ -636,6 +688,8 @@ async def run_world_with_cloud(
         seed=seed,
         param_overrides=param_overrides,
         until_stage=until_stage,
+        from_stage=from_stage,
+        resume=resume,
         prune_intermediates=prune_intermediates,
         cloud=cloud,
         project_id=project_id,

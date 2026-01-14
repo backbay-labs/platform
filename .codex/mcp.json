@@ -1,0 +1,22 @@
+{
+  "servers": {
+    "cyntra": {
+      "command": "python",
+      "args": ["-m", "cyntra.mcp.server"],
+      "env": {
+        "CYNTRA_CONFIG": ".cyntra/config.yaml",
+        "PYTHONPATH": "kernel/src"
+      },
+      "tools": [
+        "list_issues",
+        "get_issue",
+        "create_issue",
+        "update_issue_status",
+        "get_ready",
+        "get_schedule",
+        "get_status",
+        "get_events"
+      ]
+    }
+  }
+}

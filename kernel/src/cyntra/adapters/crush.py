@@ -101,6 +101,9 @@ class CrushAdapter(ToolchainAdapter):
             provider=self.provider,
         )
 
+        aegis_run = self._start_aegis_run_sync(manifest, workcell_path)
+        proof = None
+
         try:
             result = subprocess.run(
                 cmd,
@@ -108,7 +111,7 @@ class CrushAdapter(ToolchainAdapter):
                 input=prompt,
                 capture_output=True,
                 text=True,
-                env={**os.environ, **self.env} if self.env else None,
+                env=self._build_env(manifest, workcell_path),
                 timeout=timeout_seconds,
             )
 
@@ -130,10 +133,6 @@ class CrushAdapter(ToolchainAdapter):
                 duration_ms=duration_ms,
             )
 
-            # Write proof to file
-            proof_path = workcell_path / "proof.json"
-            proof_path.write_text(json.dumps(proof.to_dict(), indent=2))
-
             logger.info(
                 "Crush execution completed",
                 workcell_id=workcell_id,
@@ -141,15 +140,13 @@ class CrushAdapter(ToolchainAdapter):
                 duration_ms=duration_ms,
             )
 
-            return proof
-
         except subprocess.TimeoutExpired:
             logger.error(
                 "Crush execution timed out",
                 workcell_id=workcell_id,
                 timeout=timeout_seconds,
             )
-            return self._create_timeout_proof(manifest, started_at)
+            proof = self._create_timeout_proof(manifest, started_at)
 
         except Exception as e:
             logger.error(
@@ -157,7 +154,19 @@ class CrushAdapter(ToolchainAdapter):
                 workcell_id=workcell_id,
                 error=str(e),
             )
-            return self._create_error_proof(manifest, started_at, str(e))
+            proof = self._create_error_proof(manifest, started_at, str(e))
+
+        if proof is None:
+            proof = self._create_error_proof(manifest, started_at, "missing_proof")
+
+        aegis_metadata = self._finalize_aegis_run_sync(aegis_run, proof.status)
+        self._refresh_proof_metadata(proof, manifest, workcell_path, aegis_metadata)
+
+        # Write proof to file
+        proof_path = workcell_path / "proof.json"
+        proof_path.write_text(json.dumps(proof.to_dict(), indent=2))
+
+        return proof
 
     async def execute(
         self,
@@ -191,6 +200,9 @@ class CrushAdapter(ToolchainAdapter):
             model=model,
         )
 
+        aegis_run = await self._start_aegis_run(manifest, workcell_path)
+        proof: PatchProof | None = None
+
         try:
             process = await asyncio.create_subprocess_exec(
                 *cmd,
@@ -198,7 +210,7 @@ class CrushAdapter(ToolchainAdapter):
                 stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
-                env={**os.environ, **self.env} if self.env else None,
+                env=self._build_env(manifest, workcell_path),
             )
 
             stdout, stderr = await asyncio.wait_for(
@@ -223,19 +235,25 @@ class CrushAdapter(ToolchainAdapter):
                 duration_ms=duration_ms,
             )
 
-            # Write proof to file
-            proof_path = workcell_path / "proof.json"
-            proof_path.write_text(json.dumps(proof.to_dict(), indent=2))
-
-            return proof
-
         except TimeoutError:
             logger.error("Crush execution timed out", workcell_id=workcell_id)
-            return self._create_timeout_proof(manifest, started_at)
+            proof = self._create_timeout_proof(manifest, started_at)
 
         except Exception as e:
             logger.error("Crush execution failed", workcell_id=workcell_id, error=str(e))
-            return self._create_error_proof(manifest, started_at, str(e))
+            proof = self._create_error_proof(manifest, started_at, str(e))
+
+        if proof is None:
+            proof = self._create_error_proof(manifest, started_at, "missing_proof")
+
+        aegis_metadata = await self._finalize_aegis_run(aegis_run, proof.status)
+        self._refresh_proof_metadata(proof, manifest, workcell_path, aegis_metadata)
+
+        # Write proof to file
+        proof_path = workcell_path / "proof.json"
+        proof_path.write_text(json.dumps(proof.to_dict(), indent=2))
+
+        return proof
 
     async def health_check(self) -> bool:
         """Check if Crush CLI is available."""
@@ -369,6 +387,22 @@ class CrushAdapter(ToolchainAdapter):
             status = "failed"
             confidence = crush_output.get("confidence", 0.2)
 
+        metadata = {
+            "toolchain": self.name,
+            "toolchain_version": crush_output.get("version", "unknown"),
+            "model": manifest.get("toolchain_config", {}).get("model", self.default_model),
+            "prompt_genome_id": (manifest.get("toolchain_config") or {}).get("prompt_genome_id"),
+            "sampling": (manifest.get("toolchain_config") or {}).get("sampling"),
+            "provider": self.provider,
+            "started_at": started_at.isoformat().replace("+00:00", "Z"),
+            "completed_at": completed_at.isoformat().replace("+00:00", "Z"),
+            "duration_ms": duration_ms,
+            "exit_code": exit_code,
+            "tokens_used": crush_output.get("tokens_used"),
+            "cost_usd": crush_output.get("cost"),
+        }
+        metadata = self._augment_metadata(metadata, manifest, workcell_path)
+
         return PatchProof(
             schema_version="1.0.0",
             workcell_id=workcell_id,
@@ -380,22 +414,7 @@ class CrushAdapter(ToolchainAdapter):
                 "all_passed": False,
                 "blocking_failures": [],
             },
-            metadata={
-                "toolchain": self.name,
-                "toolchain_version": crush_output.get("version", "unknown"),
-                "model": manifest.get("toolchain_config", {}).get("model", self.default_model),
-                "prompt_genome_id": (manifest.get("toolchain_config") or {}).get(
-                    "prompt_genome_id"
-                ),
-                "sampling": (manifest.get("toolchain_config") or {}).get("sampling"),
-                "provider": self.provider,
-                "started_at": started_at.isoformat().replace("+00:00", "Z"),
-                "completed_at": completed_at.isoformat().replace("+00:00", "Z"),
-                "duration_ms": duration_ms,
-                "exit_code": exit_code,
-                "tokens_used": crush_output.get("tokens_used"),
-                "cost_usd": crush_output.get("cost"),
-            },
+            metadata=metadata,
             commands_executed=[
                 {
                     "command": "crush",
@@ -544,6 +563,14 @@ class CrushAdapter(ToolchainAdapter):
     def _create_timeout_proof(self, manifest: dict, started_at: datetime) -> PatchProof:
         """Create a proof for timeout case."""
         completed_at = _utc_now()
+        metadata = {
+            "toolchain": self.name,
+            "started_at": started_at.isoformat().replace("+00:00", "Z"),
+            "completed_at": completed_at.isoformat().replace("+00:00", "Z"),
+            "error": "Execution timed out",
+        }
+        metadata = self._augment_metadata(metadata, manifest, None)
+
         return PatchProof(
             schema_version="1.0.0",
             workcell_id=manifest.get("workcell_id", "unknown"),
@@ -562,12 +589,7 @@ class CrushAdapter(ToolchainAdapter):
                 "all_passed": False,
                 "blocking_failures": ["timeout"],
             },
-            metadata={
-                "toolchain": self.name,
-                "started_at": started_at.isoformat().replace("+00:00", "Z"),
-                "completed_at": completed_at.isoformat().replace("+00:00", "Z"),
-                "error": "Execution timed out",
-            },
+            metadata=metadata,
             confidence=0,
             risk_classification="high",
         )
@@ -575,6 +597,14 @@ class CrushAdapter(ToolchainAdapter):
     def _create_error_proof(self, manifest: dict, started_at: datetime, error: str) -> PatchProof:
         """Create a proof for error case."""
         completed_at = _utc_now()
+        metadata = {
+            "toolchain": self.name,
+            "started_at": started_at.isoformat().replace("+00:00", "Z"),
+            "completed_at": completed_at.isoformat().replace("+00:00", "Z"),
+            "error": error,
+        }
+        metadata = self._augment_metadata(metadata, manifest, None)
+
         return PatchProof(
             schema_version="1.0.0",
             workcell_id=manifest.get("workcell_id", "unknown"),
@@ -593,12 +623,7 @@ class CrushAdapter(ToolchainAdapter):
                 "all_passed": False,
                 "blocking_failures": ["error"],
             },
-            metadata={
-                "toolchain": self.name,
-                "started_at": started_at.isoformat().replace("+00:00", "Z"),
-                "completed_at": completed_at.isoformat().replace("+00:00", "Z"),
-                "error": error,
-            },
+            metadata=metadata,
             confidence=0,
             risk_classification="high",
         )

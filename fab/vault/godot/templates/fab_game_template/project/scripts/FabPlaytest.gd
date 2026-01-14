@@ -452,6 +452,7 @@ func _setup_capture_viewport() -> void:
 		capture_cam.near = _camera.near
 		capture_cam.far = _camera.far
 		_viewport.add_child(capture_cam)
+		capture_cam.current = true
 
 	# Optional depth capture viewport
 	if capture_depth:

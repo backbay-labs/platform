@@ -1,0 +1,71 @@
+id: fab-studio
+name: "Fab Studio"
+description: |
+  Complete 3D asset pipeline from concept to playable.
+
+  This cockpit provides everything needed for:
+  - Asset generation with quality gates
+  - Blender rendering and lookdev
+  - Godot integration and marker compliance
+  - Multi-signal critic evaluation
+
+version: "1.0.0"
+
+workcell_template: fab-asset
+
+skills:
+  core:
+    - fab-gate-evaluator
+    - blender-deterministic-render
+    - godot-integration-validator
+    - lookdev-render-harness
+    - asset-proof-packager
+  optional:
+    - sverchok-scaffold-generator
+    - material-library-sampler
+    - multi-signal-critic
+    - asset-repair-playbook
+    - deterministic-world-builder
+  disabled: []
+  custom_paths: []
+
+knowledge:
+  paths:
+    - .cyntra/learned_context/fab/
+    - docs/fab-godot-marker-contract.md
+  inherit: true
+  max_tokens: 4000
+  priorities:
+    docs/fab-godot-marker-contract.md: 100
+
+routing:
+  default_toolchain: claude
+  toolchain_preferences:
+    render: claude
+    repair: codex
+    gate: claude
+  speculation_enabled: true
+  speculation_threshold: medium
+  max_concurrent: 2
+
+resources:
+  gpu_pool: fab-default
+  gpu_share: 0.4
+  max_concurrent: 2
+  max_gpu_hours_per_day: 12
+  priority: 5
+  gpu_backends:
+    - runpod
+    - akash
+  gpu_backend_policy: balanced
+
+ui:
+  type: none
+
+tags:
+  - fab
+  - blender
+  - godot
+  - 3d
+  - asset
+  - pipeline

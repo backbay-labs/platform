@@ -1,0 +1,26 @@
+# Visual Sanity Render Gate v001
+#
+# Purpose:
+# - Fast visual smoke test for world exports
+# - Low-cost renders to catch obvious material or layout issues
+
+gate_config_id: visual_sanity_v001
+category: visual_sanity
+schema_version: "1.0"
+
+render:
+  engine: EEVEE
+  device: CPU
+  resolution: [960, 540]
+  samples: 16
+  seed: 1337
+  denoise: false
+  film_transparent: false
+  output_format: PNG
+  color_depth: 8
+  exposure: 1.0
+  lighting:
+    preset: material_preview
+    hdri_strength: 0.8
+    hdri_rotation_deg: 0.0
+    ambient_strength: 0.35

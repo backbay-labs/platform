@@ -361,7 +361,7 @@ Issue hints:
 - [CLAUDE.md](./CLAUDE.md) — Development guide
 - [docs/specs/cyntra_spec.md](./docs/specs/cyntra_spec.md) — Kernel specification
 - [docs/specs/fab_spec_summary.md](./docs/specs/fab_spec_summary.md) — Asset pipeline
-- [docs/specs/fab-godot-marker-contract.md](./docs/specs/fab-godot-marker-contract.md) — Blender/Godot conventions
+- [docs/fab-godot-marker-contract.md](./docs/fab-godot-marker-contract.md) — Blender/Godot conventions
 
 ## License
 

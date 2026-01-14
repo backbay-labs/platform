@@ -1,0 +1,71 @@
+[package]
+name = "aegis-daemon"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Aegis Security Daemon - Runtime policy enforcement for Cyntra"
+
+[[bin]]
+name = "aegis-daemon"
+path = "src/main.rs"
+
+[dependencies]
+# Workspace dependencies
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+clap = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+anyhow = { workspace = true }
+thiserror = { workspace = true }
+chrono = { workspace = true }
+uuid = { workspace = true }
+async-trait = { workspace = true }
+futures = { workspace = true }
+
+# Unix socket / IPC
+tokio-util = { version = "0.7", features = ["codec"] }
+
+# SQLite for ledger
+rusqlite = { version = "0.31", features = ["bundled"] }
+
+# Glob pattern matching
+glob = "0.3"
+globset = "0.4"
+
+# CIDR / IP matching
+ipnet = "2"
+
+# Regex for secret detection
+regex = "1"
+
+# JSON-RPC
+jsonrpsee = { version = "0.24", features = ["server"] }
+
+# Process/command parsing
+shell-words = "1"
+
+# Cyntra trust (for receipts)
+cyntra-trust = { path = "../cyntra-trust" }
+
+# Hashing
+md5 = "0.7"
+sha2 = "0.10"
+
+# Static maps for syscall names
+phf = { version = "0.11", features = ["macros"] }
+
+# HTTP client for replication
+reqwest = { workspace = true }
+tar = "0.4"
+
+[dev-dependencies]
+tempfile = "3"
+tokio-test = "0.4"
+
+[features]
+default = []
+firecracker = []  # Enable Firecracker microVM support

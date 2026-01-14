@@ -45,9 +45,19 @@ def execute(
         "total_vertex_reduction_pct": 0.0,
     }
 
+    lod_params = params.get("lod", {})
+    if not isinstance(lod_params, dict):
+        lod_params = {}
+
     # Get LOD preset from params
-    lod_preset = params.get("lod", {}).get("preset", "desktop")
-    generate_scenes = params.get("lod", {}).get("generate_scenes", True)
+    lod_preset = lod_params.get("preset", "desktop")
+    generate_scenes = lod_params.get("generate_scenes", True)
+    include_main = bool(lod_params.get("include_main", False))
+    max_meshes = lod_params.get("max_meshes", 4)
+    try:
+        max_meshes = int(max_meshes)
+    except (TypeError, ValueError):
+        max_meshes = 0
 
     if lod_preset not in LOD_PRESETS:
         errors.append(
@@ -70,7 +80,17 @@ def execute(
         errors.append("Missing 'export' stage input")
         return {"success": False, "outputs": [], "metadata": metadata, "errors": errors}
 
-    world_dir = export_dir / "world" if (export_dir / "world").exists() else export_dir
+    world_dir_candidates = [
+        export_dir / "world",
+        run_dir / "world",
+        export_dir,
+    ]
+    world_dir = next((candidate for candidate in world_dir_candidates if candidate.exists()), None)
+    if world_dir is None:
+        errors.append(
+            "No world directory found (expected export stage output or run_dir/world)"
+        )
+        return {"success": False, "outputs": [], "metadata": metadata, "errors": errors}
 
     # Find all GLBs to process
     glb_files: list[Path] = []
@@ -89,7 +109,37 @@ def execute(
         errors.append(f"No GLB files found in {world_dir}")
         return {"success": False, "outputs": [], "metadata": metadata, "errors": errors}
 
-    logger.info("Found GLBs to process", count=len(glb_files))
+    def _glb_sort_key(path: Path) -> tuple[int, str]:
+        try:
+            size = path.stat().st_size
+        except OSError:
+            size = 0
+        return (size, path.name)
+
+    selected_glbs = [
+        glb_path for glb_path in glb_files if include_main or glb_path != main_glb
+    ]
+    selected_glbs.sort(key=_glb_sort_key)
+
+    if max_meshes > 0 and len(selected_glbs) > max_meshes:
+        selected_glbs = selected_glbs[:max_meshes]
+
+    if not selected_glbs:
+        selected_glbs = sorted(glb_files, key=_glb_sort_key)[:1]
+        metadata["selection_fallback"] = "no_candidates_after_filters"
+
+    metadata["glbs_total"] = len(glb_files)
+    metadata["glbs_selected"] = len(selected_glbs)
+    metadata["include_main"] = include_main
+    metadata["max_meshes"] = max_meshes if max_meshes > 0 else None
+
+    logger.info(
+        "Selected GLBs for LOD generation",
+        total=len(glb_files),
+        selected=len(selected_glbs),
+        include_main=include_main,
+        max_meshes=max_meshes if max_meshes > 0 else None,
+    )
 
     # Create output directory for LODs
     lod_dir = run_dir / "world" / "lods"
@@ -99,7 +149,7 @@ def execute(
     all_results = []
     total_reduction = 0.0
 
-    for glb_path in glb_files:
+    for glb_path in selected_glbs:
         logger.info("Processing", mesh=glb_path.name)
 
         try:
@@ -152,7 +202,7 @@ def execute(
         )
 
     # Summary
-    metadata["glbs_processed"] = len(glb_files)
+    metadata["glbs_processed"] = len(selected_glbs)
     metadata["preset_used"] = lod_preset
 
     success = metadata["lod_meshes_generated"] > 0

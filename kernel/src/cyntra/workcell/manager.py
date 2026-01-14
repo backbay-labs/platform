@@ -4,6 +4,7 @@ WorkcellManager - Creates and manages isolated git worktree execution environmen
 Responsibilities:
 - Create git worktrees for task isolation
 - Manage workcell lifecycle
+- Apply workcell templates for scoped contexts
 - Archive logs on cleanup
 - Prevent cross-workcell contamination
 """
@@ -21,6 +22,12 @@ from typing import TYPE_CHECKING
 
 import structlog
 
+from cyntra.workcell.templates import (
+    BUILTIN_TEMPLATES,
+    TemplateApplicator,
+    WorkcellTemplate,
+)
+
 if TYPE_CHECKING:
     from cyntra.kernel.config import KernelConfig
 
@@ -37,6 +44,7 @@ class WorkcellManager:
         self.repo_root = repo_root
         self.workcells_dir = config.workcells_dir
         self.archives_dir = config.archives_dir
+        self.template_applicator = TemplateApplicator(repo_root)
 
         # Ensure directories exist
         self.workcells_dir.mkdir(parents=True, exist_ok=True)
@@ -46,9 +54,17 @@ class WorkcellManager:
         self,
         issue_id: str,
         speculate_tag: str | None = None,
+        template: str | WorkcellTemplate | None = None,
     ) -> Path:
         """
         Create an isolated workcell (git worktree) for a task.
+
+        Args:
+            issue_id: The issue ID this workcell is for.
+            speculate_tag: Optional speculation tag for parallel runs.
+            template: Optional template ID (string) or WorkcellTemplate object.
+                     Built-in templates: "full", "kernel-dev", "fab-asset",
+                     "fab-playtest", "app-desktop", "bench-evolution"
 
         Returns the path to the workcell directory.
         """
@@ -119,6 +135,39 @@ class WorkcellManager:
         # even when prompts are uncommitted locally.
         self._sync_prompts(workcell_path)
 
+        # Resolve template
+        resolved_template: WorkcellTemplate | None = None
+        if template:
+            if isinstance(template, str):
+                # Check built-in templates first
+                if template in BUILTIN_TEMPLATES:
+                    resolved_template = BUILTIN_TEMPLATES[template]
+                else:
+                    # Try loading from .cyntra/workcell-templates/
+                    try:
+                        resolved_template = self.template_applicator.load_template(template)
+                    except ValueError:
+                        logger.warning(
+                            "Template not found, using full checkout",
+                            template=template,
+                        )
+            elif isinstance(template, WorkcellTemplate):
+                resolved_template = template
+
+        # Apply template if specified
+        workcell_env: dict[str, str] = {}
+        if resolved_template:
+            try:
+                workcell_env = self.template_applicator.apply_template(
+                    workcell_path, resolved_template
+                )
+            except Exception as e:
+                logger.error(
+                    "Template application failed, continuing with full checkout",
+                    template=resolved_template.id,
+                    error=str(e),
+                )
+
         # Create isolation marker
         marker = {
             "id": workcell_name,
@@ -127,10 +176,16 @@ class WorkcellManager:
             "parent_commit": self._get_main_head(),
             "speculate_tag": speculate_tag,
             "branch_name": branch_name,
+            "template": resolved_template.id if resolved_template else None,
         }
         (workcell_path / ".workcell").write_text(json.dumps(marker, indent=2))
 
-        logger.info("Workcell created", workcell_id=workcell_name, path=str(workcell_path))
+        logger.info(
+            "Workcell created",
+            workcell_id=workcell_name,
+            path=str(workcell_path),
+            template=resolved_template.id if resolved_template else "full",
+        )
         return workcell_path
 
     def cleanup(self, workcell_path: Path, keep_logs: bool = True) -> None:
@@ -321,6 +376,46 @@ class WorkcellManager:
             archive=str(archive_path),
             preserved_structure=True,
         )
+
+    def suggest_template(
+        self,
+        domain: str | None = None,
+        tags: list[str] | None = None,
+    ) -> str:
+        """
+        Suggest a template based on task domain and tags.
+
+        Args:
+            domain: Task domain (code, fab, data, creative)
+            tags: Task tags
+
+        Returns:
+            Suggested template ID
+        """
+        tags = tags or []
+        tags_lower = [t.lower() for t in tags]
+
+        # Check for specific patterns in tags
+        if any(t in tags_lower for t in ["playtest", "nitrogen", "qa"]):
+            return "fab-playtest"
+
+        if any(t in tags_lower for t in ["bench", "evolution", "scenario"]):
+            return "bench-evolution"
+
+        if any(t in tags_lower for t in ["desktop", "tauri", "react", "frontend"]):
+            return "app-desktop"
+
+        # Check domain
+        if domain == "fab":
+            return "fab-asset"
+
+        if domain == "code":
+            # Check if it's kernel-related
+            if any(t in tags_lower for t in ["kernel", "cyntra", "workcell", "adapter"]):
+                return "kernel-dev"
+
+        # Default to full checkout
+        return "full"
 
     def _sync_prompts(self, workcell_path: Path) -> None:
         """

@@ -701,7 +701,12 @@ def run_gate(
     # If no pre-existing renders were provided, generate canonical renders first.
     # This ensures verifier-driven fab gates actually evaluate images, not an empty directory.
     render_errors: list[str] = []
-    if render_dir is None and asset_path and asset_path.exists():
+    if (
+        render_dir is None
+        and asset_path
+        and asset_path.exists()
+        and getattr(config.render, "enabled", True)
+    ):
         from .render import run_render_harness
 
         render_result = run_render_harness(
@@ -755,6 +760,37 @@ def run_gate(
         scores = {}
         hard_fails = ["ASSET_NOT_FOUND"]
         soft_fails = []
+
+    # Apply budget checks (material count, file size, triangle counts).
+    budgets = getattr(config, "budgets", {}) or {}
+    if asset_path and asset_path.exists() and isinstance(budgets, dict) and budgets:
+        try:
+            from .godot import compute_gltf_stats, read_glb_json
+
+            gltf = read_glb_json(asset_path)
+            stats = compute_gltf_stats(gltf)
+            max_materials = budgets.get("max_materials")
+            if max_materials is not None and stats.material_count > int(max_materials):
+                hard_fails.append("MATERIAL_COUNT_EXCEEDED")
+        except Exception as exc:
+            soft_fails.append("BUDGET_PARSE_FAILED")
+            logger.warning(f"Budget checks failed to parse GLB: {exc}")
+
+        max_size_mb = budgets.get("max_file_size_mb")
+        if max_size_mb is not None:
+            size_mb = asset_path.stat().st_size / (1024 * 1024)
+            if size_mb > float(max_size_mb):
+                hard_fails.append("FILE_SIZE_EXCEEDED")
+
+        max_triangles = budgets.get("max_triangles")
+        if max_triangles is not None:
+            geometry = critic_results.geometry or {}
+            mesh_metrics = geometry.get("mesh_metrics") if isinstance(geometry, dict) else None
+            triangle_count = None
+            if isinstance(mesh_metrics, dict):
+                triangle_count = mesh_metrics.get("triangle_count")
+            if triangle_count is not None and triangle_count > int(max_triangles):
+                hard_fails.append("TRIANGLE_COUNT_EXCEEDED")
 
     # Surface render failures as gate failures so the verdict is meaningful.
     for code in render_errors:

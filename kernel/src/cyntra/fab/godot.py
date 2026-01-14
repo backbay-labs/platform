@@ -243,6 +243,39 @@ def _read_export_preset_options(export_presets_path: Path, preset_name: str) -> 
     return options
 
 
+def _read_export_preset_path(export_presets_path: Path, preset_name: str) -> str | None:
+    """Read export_path for a named preset from export_presets.cfg."""
+    if not export_presets_path.exists():
+        return None
+
+    lines = export_presets_path.read_text().splitlines()
+
+    current_section: str | None = None
+    current_name: str | None = None
+    export_path: str | None = None
+
+    for raw in lines:
+        line = raw.strip()
+        if not line or line.startswith(("#", ";")):
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            current_section = line[1:-1].strip()
+            current_name = None
+            continue
+        if not current_section or not current_section.startswith("preset.") or ".options" in current_section:
+            continue
+        if line.startswith("name="):
+            current_name = _strip_wrapping_quotes(line.split("=", 1)[1])
+            continue
+        if current_name != preset_name:
+            continue
+        if line.startswith("export_path="):
+            export_path = _strip_wrapping_quotes(line.split("=", 1)[1])
+            break
+
+    return export_path
+
+
 def _infer_export_templates_version_dir(godot_version: str | None) -> str | None:
     if not godot_version:
         return None
@@ -741,6 +774,7 @@ def run_godot_harness(
     asset_path: Path,
     config: GodotGateConfig,
     template_dir: Path,
+    overlay_dir: Path | None = None,
     output_dir: Path,
     godot_path: Path | None = None,
     skip_godot: bool = False,
@@ -946,6 +980,13 @@ def run_godot_harness(
             logger.warning(f"Could not load vault template: {e}")
 
     shutil.copytree(actual_template_dir, project_dir)
+
+    if overlay_dir is not None:
+        if overlay_dir.exists():
+            shutil.copytree(overlay_dir, project_dir, dirs_exist_ok=True)
+            logger.info(f"Applied world overlay: {overlay_dir}")
+        else:
+            logger.warning(f"Overlay directory not found: {overlay_dir}")
 
     # Install addons from vault
     addons_to_install: list[str] = list(install_addons or [])
@@ -1164,7 +1205,20 @@ def run_godot_harness(
         _write_report(output_dir, report)
         return report
 
-    export_index = output_dir / "index.html"
+    preset_key = config.godot.export_preset.strip().lower()
+    if preset_key == "web":
+        export_index = output_dir / "index.html"
+    else:
+        export_dir = output_dir / "desktop"
+        export_dir.mkdir(parents=True, exist_ok=True)
+        preset_path = _read_export_preset_path(
+            project_dir / "export_presets.cfg", config.godot.export_preset
+        )
+        export_suffix = Path(preset_path).suffix if preset_path else ""
+        if not export_suffix and preset_key in {"desktop", "macos", "mac"}:
+            export_suffix = ".app"
+        export_index = export_dir / f"{asset_id}{export_suffix}"
+
     export_index_abs = export_index.resolve()
     export_rc, _export_text = _run_godot_export(
         godot_bin, project_dir, config.godot.export_preset, export_index_abs, export_log
@@ -1402,6 +1456,12 @@ def _parse_args(args: list[str]) -> argparse.Namespace:
     )
     parser.add_argument("--template-dir", type=Path, default=Path("fab/godot/template"))
     parser.add_argument(
+        "--overlay",
+        type=Path,
+        default=None,
+        help="Optional world overlay directory to merge into the project",
+    )
+    parser.add_argument(
         "--out", type=Path, required=True, help="Output directory for build + report"
     )
     parser.add_argument("--godot", type=Path, default=None, help="Optional path to Godot binary")
@@ -1431,6 +1491,7 @@ def main(args: list[str] | None = None) -> int:
         asset_path=parsed.asset,
         config=gate_config,
         template_dir=parsed.template_dir,
+        overlay_dir=parsed.overlay,
         output_dir=parsed.out,
         godot_path=parsed.godot,
         skip_godot=parsed.skip_godot,

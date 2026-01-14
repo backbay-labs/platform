@@ -1156,6 +1156,94 @@ fn run_details(params: RunDetailsParams) -> CommandResult<RunDetails> {
 }
 
 // ---------------------------------------------
+// Ledger stats
+// ---------------------------------------------
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LedgerStatsParams {
+  project_root: String,
+  run_id: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LedgerStats {
+  total: usize,
+  by_type: HashMap<String, usize>,
+}
+
+#[tauri::command]
+fn ledger_stats(params: LedgerStatsParams) -> CommandResult<LedgerStats> {
+  fn get_run_id_field(v: &serde_json::Value) -> Option<&str> {
+    v.get("run_id")
+      .and_then(|x| x.as_str())
+      .or_else(|| v.get("runId").and_then(|x| x.as_str()))
+  }
+
+  fn matches_run_id(event: &serde_json::Value, run_id: &str) -> bool {
+    if let Some(ev_run) = get_run_id_field(event) {
+      return ev_run == run_id;
+    }
+    if let Some(data) = event.get("data") {
+      if let Some(data_run) = get_run_id_field(data) {
+        return data_run == run_id;
+      }
+    }
+    false
+  }
+
+  let runs_dir = runs_dir_for_project(&params.project_root);
+  let mut ledger_path = if let Some(run_id) = &params.run_id {
+    runs_dir.join(run_id).join("ledger.jsonl")
+  } else {
+    cyntra_ledger_path(&params.project_root)
+  };
+
+  if params.run_id.is_some() && !ledger_path.is_file() {
+    ledger_path = cyntra_ledger_path(&params.project_root);
+  }
+
+  if !ledger_path.is_file() {
+    return Ok(LedgerStats {
+      total: 0,
+      by_type: HashMap::new(),
+    });
+  }
+
+  let file = fs::File::open(&ledger_path).map_err(|e| e.to_string())?;
+  let reader = std::io::BufReader::new(file);
+  let mut total = 0usize;
+  let mut by_type: HashMap<String, usize> = HashMap::new();
+
+  for line in reader.lines().map_while(Result::ok) {
+    let line = line.trim();
+    if line.is_empty() {
+      continue;
+    }
+    let event: serde_json::Value = match serde_json::from_str(line) {
+      Ok(v) => v,
+      Err(_) => continue,
+    };
+    if !event.is_object() {
+      continue;
+    }
+
+    if let Some(run_id) = &params.run_id {
+      if !matches_run_id(&event, run_id) {
+        continue;
+      }
+    }
+
+    let event_type = event.get("type").and_then(|v| v.as_str()).unwrap_or("unknown");
+    *by_type.entry(event_type.to_string()).or_insert(0) += 1;
+    total += 1;
+  }
+
+  Ok(LedgerStats { total, by_type })
+}
+
+// ---------------------------------------------
 // Beads + Cyntra observability
 // ---------------------------------------------
 
@@ -1176,6 +1264,13 @@ fn cyntra_events_path(project_root: &str) -> PathBuf {
     .join(".cyntra")
     .join("logs")
     .join("events.jsonl")
+}
+
+fn cyntra_ledger_path(project_root: &str) -> PathBuf {
+  PathBuf::from(project_root)
+    .join(".cyntra")
+    .join("logs")
+    .join("ledger.jsonl")
 }
 
 fn workcells_dir_for_project(project_root: &str) -> PathBuf {
@@ -3846,6 +3941,7 @@ fn main() {
       run_artifacts,
       run_artifacts_tree,
       run_details,
+      ledger_stats,
       job_start,
       job_kill,
       job_list_active,

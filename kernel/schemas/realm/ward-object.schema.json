@@ -1,0 +1,341 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://cyntra/schemas/realm/ward-object.schema.json",
+  "title": "WardObject",
+  "description": "Ward Layer object stored at .cyntra/realms/<realm_id>/wards/<ward_id>.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "ward_id",
+    "ward_type",
+    "realm_id",
+    "name",
+    "position",
+    "rotation",
+    "visual",
+    "state"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0",
+      "description": "Schema version identifier"
+    },
+    "ward_id": {
+      "type": "string",
+      "pattern": "^ward_[a-z0-9]{6,64}$",
+      "description": "Stable ward instance identifier"
+    },
+    "ward_type": {
+      "type": "string",
+      "enum": [
+        "aegis_node",
+        "ward_sigil",
+        "sentinel_beacon",
+        "proof_obelisk",
+        "range_portal"
+      ],
+      "description": "Ward object category"
+    },
+    "realm_id": {
+      "type": "string",
+      "description": "Owning realm identifier"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Display name"
+    },
+    "description": {
+      "type": "string",
+      "description": "Optional user-facing description"
+    },
+    "owner_ref": {
+      "type": "string",
+      "description": "Owner reference (user/studio/guild)"
+    },
+    "tags": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Search and filtering tags"
+    },
+    "position": { "$ref": "#/$defs/vec3" },
+    "rotation": { "$ref": "#/$defs/vec3" },
+    "visual": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["structure_type"],
+      "properties": {
+        "structure_type": {
+          "type": "string",
+          "enum": [
+            "spire",
+            "garden",
+            "crystal",
+            "beacon",
+            "monument",
+            "archive",
+            "nexus",
+            "portal"
+          ],
+          "description": "Realm structure mapping"
+        },
+        "palette": {
+          "type": "string",
+          "description": "Visual palette or theme key"
+        },
+        "mesh_ref": { "$ref": "#/$defs/reference" }
+      }
+    },
+    "state": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "tier"],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": ["dormant", "active", "disabled", "cooldown"],
+          "description": "Operational status"
+        },
+        "tier": {
+          "type": "string",
+          "enum": ["bronze", "silver", "gold", "black"],
+          "description": "Upgrade tier"
+        },
+        "trust_tier": {
+          "type": "string",
+          "enum": ["bronze", "silver", "gold", "black"],
+          "description": "Displayed trust tier"
+        },
+        "health": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Normalized health"
+        },
+        "security_score": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Computed security score"
+        },
+        "last_changed_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last status transition timestamp"
+        }
+      }
+    },
+    "policy_envelope": { "$ref": "#/$defs/policy_envelope" },
+    "enforcement": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "guards": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Enabled guard identifiers"
+        },
+        "on_violation": {
+          "type": "string",
+          "enum": ["cancel", "isolate", "revoke", "escalate", "speculate_vote"],
+          "description": "Violation response mode"
+        }
+      }
+    },
+    "sigil": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "template_id": {
+          "type": "string",
+          "description": "Policy template identifier"
+        },
+        "version": {
+          "type": "string",
+          "description": "Policy template version"
+        },
+        "bound_targets": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Target realm objects bound to this sigil"
+        }
+      }
+    },
+    "telemetry": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "shields": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Shield integrations feeding this beacon"
+        },
+        "signal_strength": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Beacon signal intensity"
+        },
+        "stream_uri": {
+          "type": "string",
+          "description": "Optional telemetry stream endpoint"
+        },
+        "last_alert_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp of last alert"
+        }
+      }
+    },
+    "proof": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["receipt_ref"],
+      "properties": {
+        "receipt_ref": { "$ref": "#/$defs/reference" },
+        "bundle_ref": { "$ref": "#/$defs/reference" },
+        "attestation_uid": {
+          "type": "string",
+          "description": "Optional attestation UID"
+        },
+        "verifier_quorum": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Verifier IDs that signed the proof"
+        },
+        "display_title": {
+          "type": "string",
+          "description": "Monument title text"
+        }
+      }
+    },
+    "range": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["range_template_ref", "drill_spec_ref"],
+      "properties": {
+        "range_template_ref": { "$ref": "#/$defs/reference" },
+        "drill_spec_ref": { "$ref": "#/$defs/reference" },
+        "queue_id": {
+          "type": "string",
+          "description": "Range queue identifier"
+        },
+        "max_concurrency": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Maximum concurrent drills"
+        }
+      }
+    },
+    "links": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "policy_ref": { "$ref": "#/$defs/reference" },
+        "manifest_ref": { "$ref": "#/$defs/reference" },
+        "run_receipt_ref": { "$ref": "#/$defs/reference" },
+        "range_template_ref": { "$ref": "#/$defs/reference" },
+        "drill_spec_ref": { "$ref": "#/$defs/reference" }
+      }
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Creation timestamp"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Last update timestamp"
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "ward_type": { "const": "aegis_node" } } },
+      "then": { "required": ["policy_envelope", "enforcement"] }
+    },
+    {
+      "if": { "properties": { "ward_type": { "const": "ward_sigil" } } },
+      "then": { "required": ["policy_envelope", "sigil"] }
+    },
+    {
+      "if": { "properties": { "ward_type": { "const": "sentinel_beacon" } } },
+      "then": { "required": ["telemetry"] }
+    },
+    {
+      "if": { "properties": { "ward_type": { "const": "proof_obelisk" } } },
+      "then": { "required": ["proof"] }
+    },
+    {
+      "if": { "properties": { "ward_type": { "const": "range_portal" } } },
+      "then": { "required": ["range"] }
+    }
+  ],
+  "$defs": {
+    "vec3": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y", "z"],
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "z": { "type": "number" }
+      }
+    },
+    "reference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["hash"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "range_template",
+            "drill_spec",
+            "run_receipt",
+            "policy",
+            "bundle",
+            "manifest",
+            "mesh"
+          ],
+          "description": "Reference type"
+        },
+        "hash": {
+          "type": "string",
+          "description": "Canonical hash of referenced object"
+        },
+        "uri": {
+          "type": "string",
+          "description": "Optional URI for referenced object"
+        }
+      }
+    },
+    "policy_envelope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["security_policy_hash"],
+      "properties": {
+        "security_policy_hash": {
+          "type": "string",
+          "description": "Hash of SecurityPolicy"
+        },
+        "trust_tier": {
+          "type": "string",
+          "enum": ["bronze", "silver", "gold", "black"],
+          "description": "Minimum trust tier"
+        },
+        "required_capabilities": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Required execution capabilities"
+        },
+        "overrides": {
+          "type": "object",
+          "description": "Policy override fields"
+        }
+      }
+    }
+  }
+}

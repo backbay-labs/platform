@@ -1,0 +1,72 @@
+id: kernel-dev
+name: "Kernel Dev"
+description: |
+  Cyntra kernel development and testing.
+
+  This cockpit provides tools for:
+  - Python kernel code (kernel/src/cyntra/)
+  - Rust kernel code (crates/)
+  - Testing and debugging
+  - Schema validation
+
+version: "1.0.0"
+
+workcell_template: kernel-dev
+
+skills:
+  core:
+    - quality-gate-runner
+    - find-tests
+    - check-coverage
+    - systematic-debugging
+    - gen-fixtures
+  optional:
+    - cyntra-schema-validator
+    - beads-graph-ops
+    - workcell-lifecycle
+    - integration-smoke-test
+    - analyze-diff
+    - explain-failure
+    - subagent-driven-development
+  disabled: []
+  custom_paths: []
+
+knowledge:
+  paths:
+    - .cyntra/learned_context/kernel/
+    - docs/
+  inherit: true
+  max_tokens: 5000
+  priorities:
+    CLAUDE.md: 100
+
+routing:
+  default_toolchain: claude
+  toolchain_preferences:
+    test: codex
+    debug: claude
+    refactor: claude
+  speculation_enabled: true
+  speculation_threshold: high
+  max_concurrent: 2
+
+resources:
+  gpu_pool: fab-default
+  gpu_share: 0.1
+  max_concurrent: 1
+  max_gpu_hours_per_day: 2
+  priority: 2
+  gpu_backends:
+    - runpod
+    - akash
+  gpu_backend_policy: cheapest
+
+ui:
+  type: none
+
+tags:
+  - kernel
+  - python
+  - rust
+  - development
+  - testing

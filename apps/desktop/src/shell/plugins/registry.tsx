@@ -58,6 +58,9 @@ const PlaytestDashboard = React.lazy(() =>
 const IntegrationsView = React.lazy(() =>
   import("@/features/integrations").then((m) => ({ default: m.IntegrationsView }))
 );
+const ToolchainEditorView = React.lazy(() =>
+  import("@/features/toolchain-editor").then((m) => ({ default: m.ToolchainEditorView }))
+);
 const CostDashboard = React.lazy(() =>
   import("@/features/cost").then((m) => ({ default: m.CostDashboard }))
 );
@@ -70,8 +73,17 @@ const ForgeView = React.lazy(() =>
 const MarketplaceView = React.lazy(() =>
   import("@/features/marketplace").then((m) => ({ default: m.MarketplaceView }))
 );
+const MarketDeskView = React.lazy(() =>
+  import("@/features/marketplace").then((m) => ({ default: m.MarketDeskView }))
+);
 const MarketplaceProvider = React.lazy(() =>
   import("@/features/marketplace").then((m) => ({ default: m.MarketplaceProvider }))
+);
+const PortfolioTerminalView = React.lazy(() =>
+  import("@/features/portfolio").then((m) => ({ default: m.PortfolioTerminalView }))
+);
+const VaultView = React.lazy(() =>
+  import("@/features/vault").then((m) => ({ default: m.VaultView }))
 );
 const WorkOrdersView = React.lazy(() =>
   import("@/features/work-orders").then((m) => ({ default: m.WorkOrdersView }))
@@ -282,6 +294,14 @@ function MarketplaceViewWithProvider() {
   );
 }
 
+function PortfolioViewWithProvider() {
+  return (
+    <MarketplaceProvider>
+      <PortfolioTerminalView />
+    </MarketplaceProvider>
+  );
+}
+
 // Work Orders with its own context
 function WorkOrdersViewWithProvider() {
   return (
@@ -306,6 +326,15 @@ function StudioViewWithProvider() {
     <StudioProvider>
       <StudioView />
     </StudioProvider>
+  );
+}
+
+// Marketplace desk with provider
+function MarketDeskViewWithProvider() {
+  return (
+    <MarketplaceProvider>
+      <MarketDeskView />
+    </MarketplaceProvider>
   );
 }
 
@@ -456,6 +485,17 @@ const integrationsPlugin: AppPlugin = {
   ],
 };
 
+const toolchainEditorPlugin: AppPlugin = {
+  id: "toolchain-editor",
+  name: "Toolchains",
+  sigil: "hexcore",
+  order: 98, // Before integrations, as it's more prominent
+  routes: [
+    { path: "", element: <ToolchainEditorView />, index: true },
+    { path: ":sessionId", element: <ToolchainEditorView /> },
+  ],
+};
+
 const costPlugin: AppPlugin = {
   id: "cost",
   name: "AI Costs",
@@ -485,7 +525,30 @@ const marketplacePlugin: AppPlugin = {
   order: 115,
   routes: [
     { path: "", element: <MarketplaceViewWithProvider />, index: true },
+    { path: "desk", element: <MarketDeskViewWithProvider /> },
     { path: ":sessionId", element: <MarketplaceViewWithProvider /> },
+  ],
+};
+
+const vaultPlugin: AppPlugin = {
+  id: "vault",
+  name: "Vault",
+  sigil: "aperture",
+  order: 117,
+  routes: [
+    { path: "", element: <VaultView />, index: true },
+    { path: ":sessionId", element: <VaultView /> },
+  ],
+};
+
+const portfolioPlugin: AppPlugin = {
+  id: "portfolio",
+  name: "Portfolio",
+  sigil: "flow",
+  order: 118,
+  routes: [
+    { path: "", element: <PortfolioViewWithProvider />, index: true },
+    { path: ":sessionId", element: <PortfolioViewWithProvider /> },
   ],
 };
 
@@ -539,10 +602,13 @@ const plugins: AppPlugin[] = [
   terminalsPlugin,
   kernelPlugin,
   playtestPlugin,
+  toolchainEditorPlugin,
   integrationsPlugin,
   costPlugin,
   syncPlugin,
   marketplacePlugin,
+  vaultPlugin,
+  portfolioPlugin,
   workOrdersPlugin,
   computePlugin,
   studioPlugin,

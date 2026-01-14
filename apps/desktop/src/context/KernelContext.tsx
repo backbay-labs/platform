@@ -162,15 +162,16 @@ export function KernelProvider({ children }: KernelProviderProps) {
 
   // Anthropic API key from integrations - for kernel toolchain auth
   const [anthropicApiKey, setAnthropicApiKey] = useState<string | null>(null);
+  const getCredential = integrations.getCredential;
   useEffect(() => {
     let mounted = true;
-    integrations.getCredential("anthropic", "apiKey").then((key) => {
+    getCredential("anthropic", "apiKey").then((key) => {
       if (mounted && key) {
         setAnthropicApiKey(key);
       }
     });
     return () => { mounted = false; };
-  }, [integrations]);
+  }, [getCredential]);
 
   const dashboardCockpit = useMemo(() => cockpits.getEffectiveCockpit("dashboard"), [cockpits]);
 

@@ -97,6 +97,8 @@ def cmd_build(args):
         seed=args.seed,
         param_overrides=param_overrides,
         until_stage=args.until,
+        from_stage=getattr(args, "from_stage", None),
+        resume=bool(getattr(args, "resume", False)),
         prune_intermediates=getattr(args, "prune_intermediates", False),
     )
 
@@ -211,6 +213,77 @@ def cmd_list(args):
         print("  No worlds found in fab/worlds/")
 
     return 0
+
+
+def cmd_playtest(args):
+    """Run playability/playtest gates for an existing run directory."""
+    from .stage_executor import execute_gate_stage
+    from .world_config import load_world_config
+
+    run_dir = Path(args.run)
+    if not run_dir.exists():
+        print(f"✗ Run directory not found: {run_dir}")
+        return 1
+
+    manifest_path = run_dir / "manifest.json"
+    if not manifest_path.exists():
+        print(f"✗ Manifest not found: {manifest_path}")
+        return 1
+
+    try:
+        import json
+
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        print(f"✗ Failed to read manifest.json: {exc}")
+        return 1
+
+    world_id = manifest.get("world_id") if isinstance(manifest, dict) else None
+
+    world_path = Path(args.world) if getattr(args, "world", None) else None
+    if world_path is None:
+        if not isinstance(world_id, str) or not world_id.strip():
+            print("✗ Could not infer world_id from manifest; pass --world")
+            return 1
+        world_path = Path("fab/worlds") / world_id.strip()
+
+    try:
+        world_config = load_world_config(world_path)
+    except Exception as exc:
+        print(f"✗ Failed to load world config: {exc}")
+        return 1
+
+    playtest_stage = world_config.get_stage(args.stage)
+    if playtest_stage is None:
+        print(f"✗ Stage not found in world.yaml: {args.stage}")
+        return 1
+    if playtest_stage.get("type") != "gate":
+        print(f"✗ Stage '{args.stage}' is not a gate stage")
+        return 1
+
+    stage_dir = run_dir / "stages" / args.stage
+    result = execute_gate_stage(
+        stage=playtest_stage,
+        world_config=world_config,
+        run_dir=run_dir,
+        stage_dir=stage_dir,
+    )
+
+    gates = (result.get("metadata") or {}).get("gates") or []
+    print("\nPlaytest Results:\n")
+    for gate in gates:
+        name = gate.get("gate", "unknown")
+        status = "PASS" if gate.get("passed") else "FAIL"
+        print(f"  - {name}: {status}")
+
+    if result.get("success"):
+        print(f"\n✓ Playtest gate(s) passed (outputs in {stage_dir})")
+        return 0
+
+    print(f"\n✗ Playtest gate(s) failed (outputs in {stage_dir})")
+    for err in result.get("errors") or []:
+        print(f"  - {err}")
+    return 2
 
 
 def cmd_publish(args):
@@ -530,6 +603,16 @@ def main():
         help="Stop after this stage (for incremental builds)",
     )
     build_parser.add_argument(
+        "--from",
+        dest="from_stage",
+        help="Start at this stage (rebuild later stages in an existing output dir)",
+    )
+    build_parser.add_argument(
+        "--resume",
+        action="store_true",
+        help="Skip stages that already succeeded in output's manifest.json",
+    )
+    build_parser.add_argument(
         "--prune-intermediates",
         dest="prune_intermediates",
         action="store_true",
@@ -575,6 +658,26 @@ def main():
         "--json",
         action="store_true",
         help="Output as JSON",
+    )
+
+    # Playtest command
+    playtest_parser = subparsers.add_parser(
+        "playtest",
+        help="Run playtest/playability gates for an existing run directory",
+    )
+    playtest_parser.add_argument(
+        "--run",
+        required=True,
+        help="Path to run directory (e.g., .cyntra/runs/outora_m7)",
+    )
+    playtest_parser.add_argument(
+        "--world",
+        help="Optional path to world directory/world.yaml (default: infer from manifest)",
+    )
+    playtest_parser.add_argument(
+        "--stage",
+        default="playtest",
+        help="Gate stage id to run (default: playtest)",
     )
 
     # Publish command
@@ -638,6 +741,8 @@ def main():
         return cmd_publish(args)
     elif args.command == "prune":
         return cmd_prune(args)
+    elif args.command == "playtest":
+        return cmd_playtest(args)
     else:
         print(f"Unknown command: {args.command}")
         return 1

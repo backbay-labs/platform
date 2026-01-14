@@ -7,6 +7,7 @@ export * from "./serverService";
 export * from "./projectService";
 export * from "./terminalService";
 export * from "./runService";
+export * from "./ledgerService";
 export * from "./kernelService";
 export * from "./gameplayService";
 export * from "./viewportService";

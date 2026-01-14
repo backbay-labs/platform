@@ -410,6 +410,9 @@ class GodotPlaytestSession:
         """Start the Godot playtest session."""
         if self.godot_bin is None:
             return False
+        project_path = self.project_path.resolve()
+        output_dir = output_dir.resolve()
+        episode_dir = episode_dir.resolve()
 
         test_scene = self.godot_config.get("test_scene", "res://scenes/playtest.tscn")
         duration = self.playtest_config.get("duration_seconds", 60)
@@ -431,7 +434,7 @@ class GodotPlaytestSession:
         cmd.extend(
             [
                 "--path",
-                str(self.project_path),
+                str(project_path),
                 test_scene,
                 "--",
                 f"--duration={duration}",
@@ -452,7 +455,7 @@ class GodotPlaytestSession:
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
-            cwd=self.project_path,
+            cwd=project_path,
         )
         return True
 

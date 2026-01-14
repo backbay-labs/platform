@@ -68,7 +68,7 @@ def execute(
     bpy.context.scene.render.resolution_percentage = 100
 
     # Create output directories
-    render_dir = run_dir / "render"
+    render_dir = run_dir / "render" / "previews"
     beauty_dir = render_dir / "beauty"
     clay_dir = render_dir / "clay"
 

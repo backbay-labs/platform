@@ -64,6 +64,182 @@
   pointer-events: auto;
 }
 
+/* =============================================================================
+   HQ OVERLAY
+   ============================================================================= */
+
+.realm-hq-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 12;
+}
+
+.realm-hq-overlay > * {
+  pointer-events: auto;
+}
+
+.realm-hq-ops,
+.realm-hq-context {
+  position: absolute;
+  top: calc(var(--space-3) * 2.5);
+  width: 240px;
+  padding: var(--space-3);
+  background: oklch(10% 0 0 / 0.75);
+  border: 1px solid oklch(25% 0 0);
+  border-radius: 18px;
+  backdrop-filter: blur(14px);
+  box-shadow: 0 20px 60px oklch(0% 0 0 / 0.35);
+}
+
+.realm-hq-ops {
+  left: var(--space-4);
+}
+
+.realm-hq-context {
+  right: var(--space-4);
+}
+
+.realm-hq-panel-title {
+  font-size: var(--text-sm);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.realm-hq-panel-subtitle {
+  margin-top: var(--space-1);
+  font-size: var(--text-base);
+  color: var(--text-primary);
+}
+
+.realm-hq-ops-list {
+  margin-top: var(--space-3);
+  display: grid;
+  gap: var(--space-2);
+}
+
+.realm-hq-job {
+  padding: var(--space-2);
+  border-radius: 12px;
+  border: 1px solid oklch(25% 0 0);
+  background: oklch(14% 0 0 / 0.9);
+}
+
+.realm-hq-job-title {
+  font-size: var(--text-sm);
+  color: var(--text-primary);
+}
+
+.realm-hq-job-meta {
+  margin-top: var(--space-1);
+  display: flex;
+  gap: var(--space-1);
+  flex-wrap: wrap;
+}
+
+.realm-hq-pill {
+  font-size: var(--text-xs);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: oklch(22% 0 0);
+  color: var(--text-secondary);
+}
+
+.realm-hq-job-gate {
+  margin-top: var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+}
+
+.realm-hq-context-body {
+  margin-top: var(--space-3);
+  display: grid;
+  gap: var(--space-3);
+}
+
+.realm-hq-selection-label {
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.realm-hq-selection-name {
+  font-size: var(--text-lg);
+  color: var(--text-primary);
+  margin-top: var(--space-1);
+}
+
+.realm-hq-selection-meta {
+  margin-top: var(--space-1);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.realm-hq-actions {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-1);
+}
+
+.realm-hq-action {
+  border-radius: 999px;
+  border: 1px solid oklch(25% 0 0);
+  background: oklch(12% 0 0);
+  color: var(--text-secondary);
+  padding: 6px 10px;
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  transition: all var(--transition-fast);
+}
+
+.realm-hq-action:hover {
+  color: var(--text-primary);
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 14px oklch(78% 0.12 65 / 0.35);
+}
+
+.realm-hq-signals {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.realm-hq-signal {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.realm-hq-queue {
+  position: absolute;
+  left: 50%;
+  bottom: var(--space-4);
+  transform: translateX(-50%);
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  padding: var(--space-2) var(--space-3);
+  border-radius: 999px;
+  border: 1px solid oklch(25% 0 0);
+  background: oklch(10% 0 0 / 0.75);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  backdrop-filter: blur(12px);
+}
+
+.realm-hq-queue-metrics {
+  color: var(--text-primary);
+}
+
+.realm-hq-empty {
+  font-size: var(--text-sm);
+  color: var(--text-tertiary);
+  padding: var(--space-2) 0;
+}
+
 /* Mode panel - top center */
 .realm-mode-panel {
   position: absolute;

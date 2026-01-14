@@ -1,0 +1,119 @@
+# Godot Engine Integration Gate (Desktop) v001
+#
+# Purpose:
+# - Validate that a Blender-exported GLB contains minimal gameplay metadata (spawn + colliders)
+# - Enforce basic complexity budgets (materials/draw-call estimate)
+# - (When Godot is available) import + export a deterministic desktop build
+
+gate_config_id: godot_integration_desktop_v001
+category: engine_integration
+schema_version: "1.0"
+
+requirements:
+  # Core markers (required for basic gameplay)
+  require_spawn: true
+  spawn_names:
+    - SPAWN_PLAYER
+    - OL_SPAWN_PLAYER
+
+  require_colliders: true
+  collider_prefixes:
+    - COLLIDER_
+    - OL_COLLIDER_
+
+  trigger_prefixes:
+    - TRIGGER_
+    - OL_TRIGGER_
+
+  interact_prefixes:
+    - INTERACT_
+    - OL_INTERACT_
+
+  # Extended markers (optional, enables advanced features)
+  require_navmesh: false  # Set true for NPC-enabled levels
+  navmesh_prefixes:
+    - NAV_
+    - OL_NAV_
+
+  require_npc_spawns: false  # Set true for NPC-required levels
+  npc_spawn_prefixes:
+    - NPC_SPAWN_
+    - OL_NPC_SPAWN_
+
+  item_spawn_prefixes:
+    - ITEM_SPAWN_
+    - OL_ITEM_SPAWN_
+
+  audio_zone_prefixes:
+    - AUDIO_ZONE_
+    - OL_AUDIO_ZONE_
+
+  waypoint_prefixes:
+    - WAYPOINT_
+    - OL_WAYPOINT_
+
+budgets:
+  # Soft budgets; violations fail the gate in v001.
+  max_materials: 256
+  max_draw_calls_est: 8000
+  max_nodes: 100000
+
+godot:
+  export_preset: Desktop
+  # Where the harness copies the GLB inside the template project.
+  level_asset_relpath: assets/level.glb
+
+hard_fail_codes:
+  - GODOT_MISSING
+  - GODOT_IMPORT_FAILED
+  - GODOT_EXPORT_FAILED
+  - GODOT_UNSUPPORTED_GLTF_EXTENSION
+  - GODOT_DRACO_DECODE_FAILED
+  - ASSET_PARSE_FAILED
+  # Core contract
+  - CONTRACT_NO_SPAWN
+  - CONTRACT_TOO_MANY_SPAWNS
+  - CONTRACT_NO_COLLIDERS
+  # Extended contract (only when require_* is true)
+  - CONTRACT_NO_NAVMESH
+  - CONTRACT_NO_NPC_SPAWNS
+  - CONTRACT_NPC_WITHOUT_NAV
+  # Budgets
+  - BUDGET_TOO_MANY_MATERIALS
+  - BUDGET_TOO_MANY_DRAW_CALLS
+  - BUDGET_TOO_MANY_NODES
+
+repair_playbook:
+  GODOT_MISSING:
+    priority: 1
+    instructions: |
+      Install Godot 4 (headless-capable) on the machine running the kernel.
+
+      - macOS: put `Godot.app` in `/Applications/` so the harness can find it at:
+        `/Applications/Godot.app/Contents/MacOS/Godot`
+      - Or ensure `godot` is on `PATH`.
+
+  ASSET_PARSE_FAILED:
+    priority: 1
+    instructions: |
+      The exported `.glb` could not be parsed as glTF 2.0.
+
+      In Blender:
+      - Re-export as **glTF 2.0 Binary (.glb)**.
+      - Avoid non-ASCII / unusual characters in filenames.
+      - Apply transforms and remove invalid/empty objects.
+
+  CONTRACT_NO_SPAWN:
+    priority: 1
+    instructions: |
+      Add a player spawn marker:
+      - Create an Empty named `SPAWN_PLAYER` (or `SPAWN_PLAYER_*`).
+      - Place it at a sensible human height (≈ 1.6m above the floor).
+      - Ensure the Empty is included in the exported collection/selection.
+
+  CONTRACT_TOO_MANY_SPAWNS:
+    priority: 2
+    instructions: |
+      Multiple spawn markers were found.
+      - Keep exactly one `SPAWN_PLAYER` marker.
+      - Rename/remove any extra `SPAWN_PLAYER_*` empties.

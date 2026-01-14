@@ -1,0 +1,131 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://cyntra/schemas/aegis/drill-score.schema.json",
+  "title": "DrillScore",
+  "description": "Gate output for range drill scoring",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "gate_id",
+    "run_id",
+    "drill_id",
+    "verdict",
+    "passed",
+    "score",
+    "metrics"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0",
+      "description": "Schema version identifier"
+    },
+    "gate_id": {
+      "type": "string",
+      "description": "Gate identifier"
+    },
+    "run_id": {
+      "type": "string",
+      "description": "Run identifier"
+    },
+    "drill_id": {
+      "type": "string",
+      "description": "Drill identifier"
+    },
+    "range_template_id": {
+      "type": "string",
+      "description": "Range template identifier"
+    },
+    "verdict": {
+      "type": "string",
+      "enum": ["pass", "fail", "escalate"],
+      "description": "Gate verdict"
+    },
+    "passed": {
+      "type": "boolean",
+      "description": "Overall pass/fail flag"
+    },
+    "score": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100,
+      "description": "Overall score"
+    },
+    "metrics": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/metric_result" },
+      "properties": {
+        "coverage": { "$ref": "#/$defs/metric_result" },
+        "false_positive_rate": { "$ref": "#/$defs/metric_result" },
+        "ttd_seconds": { "$ref": "#/$defs/metric_result" },
+        "ttc_seconds": { "$ref": "#/$defs/metric_result" },
+        "policy_violations": { "$ref": "#/$defs/metric_result" }
+      }
+    },
+    "thresholds": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "overall_threshold": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        }
+      }
+    },
+    "artifacts": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ground_truth_path": { "type": "string" },
+        "detections_path": { "type": "string" },
+        "ledger_path": { "type": "string" },
+        "drill_spec_path": { "type": "string" }
+      }
+    },
+    "timing": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "started_at": { "type": "string", "format": "date-time" },
+        "completed_at": { "type": "string", "format": "date-time" },
+        "duration_ms": { "type": "integer" }
+      }
+    },
+    "errors": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Non-fatal errors encountered during scoring"
+    }
+  },
+  "$defs": {
+    "metric_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value", "passed"],
+      "properties": {
+        "value": {
+          "type": ["number", "null"],
+          "description": "Metric value"
+        },
+        "threshold": {
+          "type": ["number", "null"],
+          "description": "Metric threshold"
+        },
+        "weight": {
+          "type": ["number", "null"],
+          "description": "Metric weight"
+        },
+        "passed": {
+          "type": "boolean",
+          "description": "Metric pass/fail"
+        },
+        "detail": {
+          "type": "object",
+          "description": "Metric-specific detail"
+        }
+      }
+    }
+  }
+}

@@ -4,10 +4,10 @@ import { z } from "zod";
  * EAS Schema for RunReceipt attestations
  *
  * Schema string for EAS registration:
- * "string universeId,string worldId,string runId,bytes32 manifestHash,bytes32 artifactsCid,bool passed"
+ * "string universeId,string worldId,string runId,bytes32 receiptHash,bytes32 manifestHash,bytes32 artifactsCid,bool passed"
  */
 export const EAS_SCHEMA_STRING =
-  "string universeId,string worldId,string runId,bytes32 manifestHash,bytes32 artifactsCid,bool passed";
+  "string universeId,string worldId,string runId,bytes32 receiptHash,bytes32 manifestHash,bytes32 artifactsCid,bool passed";
 
 /**
  * Encoded attestation data matching EAS schema
@@ -16,6 +16,10 @@ export const AttestationDataSchema = z.object({
   universeId: z.string(),
   worldId: z.string(),
   runId: z.string(),
+  receiptHash: z
+    .string()
+    .regex(/^0x[a-f0-9]{64}$/)
+    .describe("SHA256 hash of canonical receipt"),
   manifestHash: z
     .string()
     .regex(/^0x[a-f0-9]{64}$/)

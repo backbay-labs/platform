@@ -6,6 +6,7 @@
  */
 
 import type { StructureType, Color, Vec3 } from "../realm/types";
+import type { PolicyEnvelope, ProofBadge, TrustTier } from "@/types";
 
 // =============================================================================
 // MARKETPLACE ITEMS
@@ -93,6 +94,11 @@ export interface MarketplaceItem {
   /** How to install into Realm */
   realmManifest: RealmInstallManifest;
 
+  /** Trust tier + policy envelope */
+  trustTier: TrustTier;
+  policyEnvelope: PolicyEnvelope;
+  proof: ProofBadge;
+
   /** Categorization */
   tags: string[];
   category: MarketplaceItemCategory;
@@ -154,6 +160,10 @@ export interface Purchase {
   transactionId: string;
   /** Optional EAS attestation hash for provenance */
   receiptHash?: string;
+  /** Optional receipt ID (defaults to run ID in Cyntra receipts) */
+  receiptId?: string;
+  /** Optional run ID for provenance linking */
+  runId?: string;
   /** When installed into Realm */
   installedAt?: string;
   /** Structure ID in Realm if installed */
@@ -199,6 +209,7 @@ export interface CreatorEarnings {
 export interface MarketplaceFilters {
   type?: MarketplaceItemType;
   category?: MarketplaceItemCategory;
+  trustTier?: TrustTier;
   priceMin?: number;
   priceMax?: number;
   rating?: number;

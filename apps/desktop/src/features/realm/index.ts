@@ -27,3 +27,4 @@ export { RealmProvider, useRealm } from "./RealmContext";
 // Components
 export { RealmView } from "./RealmView";
 export { RealmOrb } from "./components/RealmOrb";
+export { RealmHQOverlay } from "./RealmHQOverlay";

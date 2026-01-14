@@ -87,6 +87,100 @@ export interface RunSummary {
 }
 
 // ─────────────────────────────────────────────────────────────
+// Realm types
+// ─────────────────────────────────────────────────────────────
+
+export interface RealmDto {
+  id: string;
+  ownerId: string;
+  projectId?: string | null;
+  name: string;
+  slug: string;
+  description?: string | null;
+  config?: unknown;
+  isPublic: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateRealmInput {
+  projectId?: string | null;
+  name: string;
+  slug: string;
+  description?: string | null;
+  config?: unknown;
+  isPublic?: boolean;
+}
+
+// ─────────────────────────────────────────────────────────────
+// Activity types
+// ─────────────────────────────────────────────────────────────
+
+export interface ActivityDto {
+  id: string;
+  projectId: string;
+  userId?: string | null;
+  action: string;
+  entityType: string;
+  entityId: string;
+  metadata?: unknown;
+  createdAt: string;
+}
+
+export interface LedgerEventInput {
+  event_id: string;
+  type: string;
+  timestamp: string;
+  run_id: string;
+  step_id?: string | null;
+  data?: Record<string, unknown>;
+  provider?: string | null;
+  source?: string | null;
+  trace_id?: string | null;
+  span_id?: string | null;
+  parent_span_id?: string | null;
+}
+
+export interface LedgerIngestRequest {
+  projectId: string;
+  events: LedgerEventInput[];
+}
+
+// ─────────────────────────────────────────────────────────────
+// Receipt ingestion types
+// ─────────────────────────────────────────────────────────────
+
+export interface ReceiptIngestRequest {
+  projectId: string;
+  runId: string;
+  receipt: Record<string, unknown>;
+  attestationUid?: string | null;
+  ipfsCid?: string | null;
+}
+
+// ─────────────────────────────────────────────────────────────
+// Realm asset generation types
+// ─────────────────────────────────────────────────────────────
+
+export interface RealmAssetGenerationRequest {
+  type: "structure" | "companion" | "terrain";
+  prompt: string;
+  style: string;
+  complexity: number;
+  colorHue: number;
+  polyBudget?: number;
+}
+
+export interface RealmAssetGenerationResult {
+  requestId: string;
+  success: boolean;
+  assetUrl?: string;
+  thumbnailUrl?: string;
+  metadata?: Record<string, unknown>;
+  error?: string;
+}
+
+// ─────────────────────────────────────────────────────────────
 // World types
 // ─────────────────────────────────────────────────────────────
 
@@ -406,4 +500,75 @@ export const ResolveConflictSchema = t.Object({
     ]),
     mergedData: t.Optional(t.Unknown()),
   })),
+});
+
+export const RealmIdParamSchema = t.Object({
+  realmId: t.String(),
+});
+
+export const RealmListQuerySchema = t.Object({
+  projectId: t.Optional(t.String()),
+});
+
+export const RequestIdParamSchema = t.Object({
+  requestId: t.String(),
+});
+
+export const RealmAssetCacheParamSchema = t.Object({
+  type: t.Union([t.Literal("structure"), t.Literal("companion"), t.Literal("terrain")]),
+  id: t.String(),
+});
+
+export const CreateRealmSchema = t.Object({
+  projectId: t.Optional(t.Nullable(t.String())),
+  name: t.String({ minLength: 1, maxLength: 200 }),
+  slug: t.String({ minLength: 1, maxLength: 100, pattern: "^[a-z0-9-]+$" }),
+  description: t.Optional(t.Nullable(t.String({ maxLength: 1000 }))),
+  config: t.Optional(t.Unknown()),
+  isPublic: t.Optional(t.Boolean()),
+});
+
+export const ActivityQuerySchema = t.Object({
+  limit: t.Optional(
+    t.Union([
+      t.Number({ minimum: 1, maximum: 200 }),
+      t.String({ pattern: "^[0-9]+$" }),
+    ])
+  ),
+});
+
+export const LedgerEventSchema = t.Object({
+  event_id: t.String(),
+  type: t.String(),
+  timestamp: t.String(),
+  run_id: t.String(),
+  step_id: t.Optional(t.Nullable(t.String())),
+  data: t.Optional(t.Record(t.String(), t.Unknown())),
+  provider: t.Optional(t.Nullable(t.String())),
+  source: t.Optional(t.Nullable(t.String())),
+  trace_id: t.Optional(t.Nullable(t.String())),
+  span_id: t.Optional(t.Nullable(t.String())),
+  parent_span_id: t.Optional(t.Nullable(t.String())),
+});
+
+export const LedgerIngestSchema = t.Object({
+  projectId: t.String(),
+  events: t.Array(LedgerEventSchema),
+});
+
+export const ReceiptIngestSchema = t.Object({
+  projectId: t.String(),
+  runId: t.String(),
+  receipt: t.Record(t.String(), t.Unknown()),
+  attestationUid: t.Optional(t.Nullable(t.String())),
+  ipfsCid: t.Optional(t.Nullable(t.String())),
+});
+
+export const RealmAssetGenerationSchema = t.Object({
+  type: t.Union([t.Literal("structure"), t.Literal("companion"), t.Literal("terrain")]),
+  prompt: t.String({ minLength: 1, maxLength: 2000 }),
+  style: t.String({ minLength: 1, maxLength: 100 }),
+  complexity: t.Number({ minimum: 0, maximum: 1 }),
+  colorHue: t.Number({ minimum: 0, maximum: 360 }),
+  polyBudget: t.Optional(t.Number({ minimum: 0 })),
 });

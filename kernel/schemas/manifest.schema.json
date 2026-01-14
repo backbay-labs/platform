@@ -89,6 +89,71 @@
       },
       "description": "Quality gates to run"
     },
+    "security": {
+      "type": "object",
+      "description": "Execution security policy",
+      "properties": {
+        "egress_mode": {
+          "type": "string",
+          "enum": ["deny_all", "allowlist", "open"]
+        },
+        "allowed_domains": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "allowed_ip_cidrs": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "deny_domains": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "allowed_write_roots": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "forbidden_paths": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "deny_exec_patterns": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "allow_tools": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "secret_scopes": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object"
+          }
+        },
+        "redact_in_logs": {
+          "type": "boolean"
+        },
+        "on_violation": {
+          "type": "string",
+          "enum": ["cancel", "isolate", "revoke", "escalate", "speculate_vote"]
+        }
+      }
+    },
+    "shields": {
+      "type": "array",
+      "description": "Shield integrations for telemetry/export/ingest",
+      "items": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": { "type": "string" },
+          "enabled": { "type": "boolean", "default": true },
+          "mode": { "type": "string", "enum": ["inline", "export", "ingest"] },
+          "config": { "type": "object" }
+        }
+      }
+    },
     "speculate_mode": {
       "type": "boolean",
       "default": false,

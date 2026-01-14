@@ -75,6 +75,33 @@ except ImportError:
     GeometryCritic = None  # type: ignore
     GeometryResult = None  # type: ignore
 
+# RunPod managers for WorldPlay and Gen3R (optional - require async/httpx)
+try:
+    from .worldplay_runpod import (
+        WorldPlayEndpoint,
+        WorldPlayPodConfig,
+        WorldPlayRunPodManager,
+        get_worldplay_endpoint,
+    )
+    from .gen3r_runpod import (
+        Gen3REndpoint,
+        Gen3RPodConfig,
+        Gen3RRunPodManager,
+        get_gen3r_endpoint,
+    )
+
+    _HAS_RUNPOD_MANAGERS = True
+except ImportError:
+    _HAS_RUNPOD_MANAGERS = False
+    WorldPlayEndpoint = None  # type: ignore
+    WorldPlayPodConfig = None  # type: ignore
+    WorldPlayRunPodManager = None  # type: ignore
+    get_worldplay_endpoint = None  # type: ignore
+    Gen3REndpoint = None  # type: ignore
+    Gen3RPodConfig = None  # type: ignore
+    Gen3RRunPodManager = None  # type: ignore
+    get_gen3r_endpoint = None  # type: ignore
+
 __version__ = "0.1.0"
 
 # Module paths
@@ -136,4 +163,13 @@ __all__ = [
     "RealismResult",
     "GeometryCritic",
     "GeometryResult",
+    # RunPod managers (WorldPlay + Gen3R)
+    "WorldPlayRunPodManager",
+    "WorldPlayEndpoint",
+    "WorldPlayPodConfig",
+    "get_worldplay_endpoint",
+    "Gen3RRunPodManager",
+    "Gen3REndpoint",
+    "Gen3RPodConfig",
+    "get_gen3r_endpoint",
 ]

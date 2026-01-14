@@ -29,6 +29,7 @@ build:
     env:
       CYCLES_DEVICE: "CPU"
       PYTHONHASHSEED: "0"
+      BLI_USE_GPU_BACKEND: "OPENGL"
 
 parameters:
   defaults:
@@ -57,10 +58,28 @@ parameters:
       preset: dramatic # dramatic | warm_reading | cosmic
       window_emission: 2.5
       chandelier_count: 8
+    lod:
+      preset: desktop
+      generate_scenes: true
+      include_main: false
+      max_meshes: 4
   schema:
     lighting.preset:
       type: enum
       values: [dramatic, warm_reading, cosmic]
+    lod.preset:
+      type: enum
+      values: [desktop]
+    lod.generate_scenes:
+      type: boolean
+      default: true
+    lod.include_main:
+      type: boolean
+      default: false
+    lod.max_meshes:
+      type: integer
+      min: 0
+      default: 4
     layout.complexity:
       type: enum
       values: [low, medium, high]
@@ -111,19 +130,44 @@ stages:
     type: blender
     script: blender/stages/export.py
     requires: [lighting]
+    params: ["layout.bay_size_m"]
     outputs:
       - "world/outora_library.glb"
       - "world/sections/*.glb"
+      - "world/sections/manifest.json"
       - "world/water_surfaces.glb"
       - "world/water_volumes.json"
     settings:
-      draco_compression: true
+      draco_compression: false
+
+  - id: visual_sanity
+    type: gate
+    requires: [export]
+    optional: true
+    gates:
+      - fab/gates/visual_sanity_v001.yaml
+
+  - id: lod
+    type: python
+    script: stages/lod_generate.py
+    requires: [export]
+    params: ["lod.preset", "lod.generate_scenes", "lod.include_main", "lod.max_meshes"]
+    outputs:
+      - "world/lods/*.glb"
+      - "world/lods/*.tscn"
+
+  - id: godot
+    type: godot
+    requires: [export]
+    optional: true
+    gate_config: fab/gates/godot_integration_desktop_v001.yaml
+    outputs: ["godot/project/", "godot/desktop/"]
 
   - id: render
     type: blender
     script: blender/stages/render.py
-    requires: [lighting]
-    outputs: ["render/beauty/*.png", "render/clay/*.png"]
+    requires: [lighting, export]
+    outputs: ["render/previews/beauty/*.png", "render/previews/clay/*.png"]
 
   - id: render_temporal
     type: blender
@@ -142,20 +186,14 @@ stages:
     requires: [export]
     gates:
       - fab/gates/interior_library_v001.yaml
-      - fab/gates/godot_integration_v001.yaml
-
-  - id: godot
-    type: godot
-    requires: [validate]
-    optional: true
-    outputs: ["godot/project/", "godot/index.html"]
+      - fab/gates/godot_integration_desktop_v001.yaml
 
   - id: playtest
     type: gate
     requires: [godot]
     optional: true
     gates:
-      - fab/gates/gameplay_playability_v001.yaml
+      - fab/gates/gameplay_playability_visual_mock_v001.yaml
     config:
       nitrogen:
         host: localhost

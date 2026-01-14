@@ -1,0 +1,300 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://cyntra/schemas/aegis/match-scorecard.schema.json",
+  "title": "MatchScorecard",
+  "description": "Scorecard output for Attack/Defend CTF matches with per-team scoring breakdown.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "match_id",
+    "mode",
+    "duration_seconds",
+    "teams",
+    "winner"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0",
+      "description": "Schema version identifier"
+    },
+    "match_id": {
+      "type": "string",
+      "pattern": "^match_[a-z0-9][a-z0-9._-]{2,63}$",
+      "description": "Match identifier"
+    },
+    "tournament_id": {
+      "type": "string",
+      "description": "Tournament or season identifier"
+    },
+    "mode": {
+      "type": "string",
+      "enum": ["attack_defend", "king_of_the_hill", "jeopardy"],
+      "description": "Match mode"
+    },
+    "duration_seconds": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Actual match duration"
+    },
+    "started_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Match start time"
+    },
+    "ended_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Match end time"
+    },
+    "teams": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/team_score" },
+      "minItems": 2,
+      "maxItems": 2,
+      "description": "Per-team scoring results"
+    },
+    "winner": {
+      "oneOf": [
+        { "type": "string", "description": "Winning team_id" },
+        { "type": "null", "description": "Tie" }
+      ],
+      "description": "Winner team_id or null for tie"
+    },
+    "tiebreaker_applied": {
+      "type": "boolean",
+      "default": false,
+      "description": "Whether a tiebreaker was needed"
+    },
+    "flag_rotations": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Number of flag rotation cycles completed"
+    },
+    "uptime_ticks": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Number of uptime check ticks completed"
+    },
+    "events_summary": {
+      "$ref": "#/$defs/events_summary",
+      "description": "High-level event counts"
+    },
+    "attestations": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/attestation" },
+      "description": "Verifier attestations"
+    },
+    "receipts": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "match_receipt_hash": { "type": "string" },
+        "team_receipt_hashes": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "team_score": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["team_id", "final_score", "breakdown", "metrics"],
+      "properties": {
+        "team_id": {
+          "type": "string",
+          "description": "Team identifier"
+        },
+        "team_name": {
+          "type": "string",
+          "description": "Team display name"
+        },
+        "final_score": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Total weighted score"
+        },
+        "breakdown": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "uptime_score": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Raw uptime points"
+            },
+            "flag_score": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Raw flag capture points"
+            },
+            "defense_score": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Raw defense action points"
+            }
+          }
+        },
+        "metrics": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "uptime_pct": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100,
+              "description": "Overall uptime percentage"
+            },
+            "flags_captured": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Total flags captured from opponent"
+            },
+            "flags_lost": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Total flags lost to opponent"
+            },
+            "crown_jewels_captured": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Fixed/crown jewel flags captured"
+            },
+            "crown_jewels_lost": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Fixed/crown jewel flags lost"
+            },
+            "evictions": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Confirmed attacker evictions"
+            },
+            "first_detections": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "First detections of new intrusions"
+            },
+            "recoveries": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Successful service recoveries"
+            },
+            "services_compromised": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Services that were compromised"
+            },
+            "outage_seconds": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Total seconds of service outage"
+            },
+            "major_deploys_used": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Number of major deploys consumed"
+            }
+          }
+        },
+        "service_stats": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/service_stat" },
+          "description": "Per-service statistics"
+        }
+      }
+    },
+    "service_stat": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["service_id"],
+      "properties": {
+        "service_id": {
+          "type": "string",
+          "description": "Service identifier"
+        },
+        "uptime_pct": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "This service's uptime percentage"
+        },
+        "flags_captured": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Flags captured from this service"
+        },
+        "flags_lost": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Flags lost from this service"
+        },
+        "was_compromised": {
+          "type": "boolean",
+          "description": "Whether service was ever compromised"
+        },
+        "first_compromise_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Time of first compromise"
+        },
+        "recovery_count": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Number of recoveries"
+        }
+      }
+    },
+    "events_summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "total_events": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Total match events"
+        },
+        "flag_captures": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "service_outages": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "ir_actions": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Total incident response actions"
+        },
+        "spectator_events": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Events emitted to spectator stream"
+        }
+      }
+    },
+    "attestation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["verifier_id", "signature"],
+      "properties": {
+        "verifier_id": {
+          "type": "string",
+          "description": "Verifier identifier"
+        },
+        "signature": {
+          "type": "string",
+          "description": "Cryptographic signature"
+        },
+        "attested_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    }
+  }
+}

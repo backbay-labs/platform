@@ -1,0 +1,26 @@
+# Realm Asset Quick Gate
+#
+# Lightweight gate for procedural assets using mesh-only critics and budgets.
+
+gate_config_id: realm_asset_quick
+category: prop
+schema_version: "1.0"
+
+render:
+  enabled: false
+
+critics:
+  geometry:
+    enabled: true
+    triangle_count: [0, 8000]
+    non_manifold_max_ratio: 0.2
+
+decision:
+  weights:
+    geometry: 1.0
+  overall_pass_min: 0.5
+
+budgets:
+  max_materials: 4
+  max_file_size_mb: 5.0
+  max_triangles: 8000

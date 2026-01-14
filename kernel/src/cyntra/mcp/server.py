@@ -11,6 +11,9 @@ Kernel Tools:
 - schedule: Run a scheduling cycle
 - dispatch: Dispatch a task to a workcell (dry-run only)
 - get_events: Get recent events
+- read_file: Read a file inside the repo
+- write_file: Write a file inside the repo
+- run_command: Run an allowlisted command inside the repo
 
 ComfyUI Tools (dynamically generated from workflow registry):
 - comfyui_health: Check server health
@@ -38,7 +41,13 @@ Resources:
 
 from __future__ import annotations
 
+import asyncio
+import hashlib
 import json
+import logging
+import os
+import shlex
+import time
 from pathlib import Path
 from typing import Any
 
@@ -57,6 +66,8 @@ from cyntra.kernel.config import KernelConfig
 from cyntra.kernel.scheduler import Scheduler, SchedulingSignals
 from cyntra.observability.events import EventReader
 from cyntra.state.manager import StateManager
+
+logger = logging.getLogger(__name__)
 
 # Optional ComfyUI and RunPod tools
 try:
@@ -78,6 +89,42 @@ except ImportError:
     AUDIO_AVAILABLE = False
     AudioToolProvider = None
 
+# Aegis client for security checks (lazy import)
+_aegis_client = None
+
+
+def _get_aegis_client():
+    """Get or create the Aegis client."""
+    global _aegis_client
+    if _aegis_client is None:
+        try:
+            from cyntra.aegis.client import AegisClient
+
+            _aegis_client = AegisClient(fallback_to_local=True)
+        except ImportError:
+            logger.warning("Aegis client not available, security checks disabled")
+            _aegis_client = False
+    return _aegis_client if _aegis_client else None
+
+
+DEFAULT_ALLOWED_COMMANDS = {
+    "rg",
+    "ls",
+    "cat",
+    "pwd",
+    "git",
+    "python",
+    "python3",
+    "pytest",
+    "ruff",
+    "mypy",
+    "node",
+    "npm",
+    "pnpm",
+    "yarn",
+    "bun",
+}
+
 
 class CyntraMCPServer:
     """
@@ -96,6 +143,8 @@ class CyntraMCPServer:
             raise RuntimeError("MCP package not installed. Install with: pip install mcp")
 
         self.config_path = config_path or Path(".cyntra/config.yaml")
+        self._repo_root = self._infer_repo_root()
+        self._allowed_commands = self._load_allowed_commands()
         self._config: KernelConfig | None = None
         self._state_manager: StateManager | None = None
         self._scheduler: Scheduler | None = None
@@ -255,6 +304,218 @@ class CyntraMCPServer:
             self._ensure_initialized()
             return self._state_manager.create_issue(title, description, priority, tags)
 
+        @self.server.tool("read_file")
+        async def read_file(path: str, run_id: str | None = None) -> dict[str, Any]:
+            """Read a file from the repo (repo-root relative or absolute)."""
+            resolved = self._resolve_repo_path(path)
+            run_id = run_id or os.getenv("CYNTRA_RUN_ID")
+            aegis = _get_aegis_client()
+            if aegis and aegis.is_daemon_available():
+                tool_check = await aegis.check_tool("read_file", {"path": str(resolved)}, run_id=run_id)
+                if not tool_check.allowed:
+                    raise PermissionError("Aegis blocked tool call")
+                check = await aegis.check_file_read(str(resolved), run_id=run_id)
+                if not check.allowed:
+                    raise PermissionError("Aegis blocked file read")
+
+            content = resolved.read_text(encoding="utf-8", errors="replace")
+            content_hash = hashlib.sha256(content.encode("utf-8")).hexdigest()
+
+            if aegis and aegis.is_daemon_available():
+                try:
+                    from cyntra.aegis.client import EventType, ExecutionEvent, FileEventData, ToolEventData
+
+                    await aegis.record_event(
+                        ExecutionEvent(
+                            event_type=EventType.TOOL_CALL,
+                            data=ToolEventData(tool_name="read_file", parameters={"path": str(resolved)}),
+                            run_id=run_id,
+                        )
+                    )
+                    event = ExecutionEvent(
+                        event_type=EventType.FILE_READ,
+                        data=FileEventData(path=str(resolved), content_hash=content_hash),
+                        run_id=run_id,
+                    )
+                    await aegis.record_event(event)
+                except Exception as exc:
+                    logger.debug("Failed to record Aegis file read", exc_info=exc)
+
+            return {
+                "path": str(resolved),
+                "content": content,
+                "sha256": content_hash,
+                "size_bytes": len(content.encode("utf-8")),
+            }
+
+        @self.server.tool("write_file")
+        async def write_file(
+            path: str,
+            content: str,
+            append: bool = False,
+            create_dirs: bool = True,
+            run_id: str | None = None,
+        ) -> dict[str, Any]:
+            """Write a file within the repo (repo-root relative or absolute)."""
+            resolved = self._resolve_repo_path(path)
+            run_id = run_id or os.getenv("CYNTRA_RUN_ID")
+            if create_dirs:
+                resolved.parent.mkdir(parents=True, exist_ok=True)
+
+            aegis = _get_aegis_client()
+            if aegis and aegis.is_daemon_available():
+                tool_check = await aegis.check_tool(
+                    "write_file",
+                    {"path": str(resolved), "append": append, "create_dirs": create_dirs},
+                    run_id=run_id,
+                )
+                if not tool_check.allowed:
+                    raise PermissionError("Aegis blocked tool call")
+                check = await aegis.check_file_write(str(resolved), run_id=run_id)
+                if not check.allowed:
+                    raise PermissionError("Aegis blocked file write")
+
+            existing = ""
+            if append and resolved.exists():
+                existing = resolved.read_text(encoding="utf-8", errors="replace")
+            resolved.write_text(existing + content, encoding="utf-8")
+
+            final_content = resolved.read_text(encoding="utf-8", errors="replace")
+            content_hash = hashlib.sha256(final_content.encode("utf-8")).hexdigest()
+
+            if aegis and aegis.is_daemon_available():
+                try:
+                    from cyntra.aegis.client import EventType, ExecutionEvent, FileEventData, ToolEventData
+
+                    await aegis.record_event(
+                        ExecutionEvent(
+                            event_type=EventType.TOOL_CALL,
+                            data=ToolEventData(
+                                tool_name="write_file",
+                                parameters={
+                                    "path": str(resolved),
+                                    "append": append,
+                                    "create_dirs": create_dirs,
+                                },
+                            ),
+                            run_id=run_id,
+                        )
+                    )
+                    event = ExecutionEvent(
+                        event_type=EventType.FILE_WRITE,
+                        data=FileEventData(path=str(resolved), content_hash=content_hash),
+                        run_id=run_id,
+                    )
+                    await aegis.record_event(event)
+                except Exception as exc:
+                    logger.debug("Failed to record Aegis file write", exc_info=exc)
+
+            return {
+                "path": str(resolved),
+                "sha256": content_hash,
+                "size_bytes": len(final_content.encode("utf-8")),
+            }
+
+        @self.server.tool("run_command")
+        async def run_command(
+            command: str,
+            args: list[str] | None = None,
+            cwd: str | None = None,
+            timeout_seconds: int = 60,
+            run_id: str | None = None,
+        ) -> dict[str, Any]:
+            """Run a command within the repo with allowlisted binaries."""
+            run_id = run_id or os.getenv("CYNTRA_RUN_ID")
+            if args is None:
+                cmd_parts = shlex.split(command)
+            else:
+                cmd_parts = [command, *args]
+            if not cmd_parts:
+                raise ValueError("command is required")
+
+            cmd_name = Path(cmd_parts[0]).name
+            if self._allowed_commands and cmd_name not in self._allowed_commands:
+                raise PermissionError(f"Command not allowed: {cmd_name}")
+
+            cwd_path = self._repo_root if cwd is None else self._resolve_repo_path(cwd)
+
+            aegis = _get_aegis_client()
+            if aegis and aegis.is_daemon_available():
+                tool_check = await aegis.check_tool(
+                    "run_command",
+                    {
+                        "command": cmd_name,
+                        "args": cmd_parts[1:],
+                        "cwd": str(cwd_path),
+                    },
+                    run_id=run_id,
+                )
+                if not tool_check.allowed:
+                    raise PermissionError("Aegis blocked tool call")
+                check = await aegis.check_command(cmd_name, cmd_parts[1:], run_id=run_id)
+                if not check.allowed:
+                    raise PermissionError("Aegis blocked command execution")
+
+            started = time.monotonic()
+            process = await asyncio.create_subprocess_exec(
+                *cmd_parts,
+                cwd=cwd_path,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+            try:
+                stdout, stderr = await asyncio.wait_for(
+                    process.communicate(),
+                    timeout=timeout_seconds,
+                )
+            except TimeoutError:
+                process.kill()
+                await process.wait()
+                raise
+
+            duration_ms = int((time.monotonic() - started) * 1000)
+            stdout_text = stdout.decode("utf-8", errors="replace")
+            stderr_text = stderr.decode("utf-8", errors="replace")
+
+            if aegis and aegis.is_daemon_available():
+                try:
+                    from cyntra.aegis.client import CommandEventData, EventType, ExecutionEvent, ToolEventData
+
+                    await aegis.record_event(
+                        ExecutionEvent(
+                            event_type=EventType.TOOL_CALL,
+                            data=ToolEventData(
+                                tool_name="run_command",
+                                parameters={
+                                    "command": cmd_name,
+                                    "args": cmd_parts[1:],
+                                    "cwd": str(cwd_path),
+                                },
+                            ),
+                            run_id=run_id,
+                        )
+                    )
+                    event = ExecutionEvent(
+                        event_type=EventType.COMMAND_EXEC,
+                        data=CommandEventData(
+                            command=cmd_name,
+                            args=cmd_parts[1:],
+                            working_dir=str(cwd_path),
+                        ),
+                        run_id=run_id,
+                    )
+                    await aegis.record_event(event)
+                except Exception as exc:
+                    logger.debug("Failed to record Aegis command", exc_info=exc)
+
+            return {
+                "command": cmd_parts,
+                "exit_code": process.returncode or 0,
+                "stdout": stdout_text,
+                "stderr": stderr_text,
+                "duration_ms": duration_ms,
+            }
+
         # Register ComfyUI tools
         self._register_comfyui_tools()
 
@@ -316,6 +577,33 @@ class CyntraMCPServer:
                 tool_def["description"],
                 tool_def["handler"],
             )
+
+    def _infer_repo_root(self) -> Path:
+        config_path = self.config_path.resolve()
+        if config_path.parent.name == ".cyntra":
+            return config_path.parent.parent
+        return config_path.parent
+
+    def _load_allowed_commands(self) -> set[str]:
+        raw = os.getenv("CYNTRA_MCP_ALLOWED_COMMANDS", "").strip()
+        if not raw:
+            return set(DEFAULT_ALLOWED_COMMANDS)
+        return {item.strip() for item in raw.split(",") if item.strip()}
+
+    def _resolve_repo_path(self, raw_path: str) -> Path:
+        path = Path(raw_path).expanduser()
+        if not path.is_absolute():
+            path = (self._repo_root / path).resolve()
+        else:
+            path = path.resolve()
+        self._ensure_path_allowed(path)
+        return path
+
+    def _ensure_path_allowed(self, path: Path) -> None:
+        if self._repo_root not in path.parents and path != self._repo_root:
+            raise ValueError("Path escapes repo root")
+        if ".git" in path.parts:
+            raise ValueError("Access to .git is not allowed")
 
     def _register_resources(self) -> None:
         """Register MCP resources."""

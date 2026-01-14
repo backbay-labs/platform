@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cyntra Attestation Verifier</title>
+  <style>
+    :root {
+      --bg: #0a0a0a;
+      --surface: #141414;
+      --border: #262626;
+      --text: #fafafa;
+      --text-muted: #a1a1aa;
+      --accent: #22c55e;
+      --error: #ef4444;
+      --warning: #f59e0b;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'SF Mono', 'Fira Code', 'Monaco', monospace;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 24px;
+    }
+
+    .container {
+      max-width: 800px;
+      margin: 0 auto;
+    }
+
+    h1 {
+      font-size: 24px;
+      font-weight: 600;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .subtitle {
+      color: var(--text-muted);
+      font-size: 14px;
+      margin-bottom: 32px;
+    }
+
+    .input-group {
+      margin-bottom: 24px;
+    }
+
+    label {
+      display: block;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+    }
+
+    input, textarea {
+      width: 100%;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 12px;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 14px;
+      transition: border-color 0.2s;
+    }
+
+    input:focus, textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    textarea {
+      min-height: 200px;
+      resize: vertical;
+    }
+
+    button {
+      background: var(--accent);
+      color: #000;
+      border: none;
+      border-radius: 6px;
+      padding: 12px 24px;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.2s;
+    }
+
+    button:hover {
+      opacity: 0.9;
+    }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .result {
+      margin-top: 32px;
+      padding: 20px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+
+    .result-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 20px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 4px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .status-badge.verified {
+      background: rgba(34, 197, 94, 0.15);
+      color: var(--accent);
+    }
+
+    .status-badge.failed {
+      background: rgba(239, 68, 68, 0.15);
+      color: var(--error);
+    }
+
+    .status-badge.loading {
+      background: rgba(245, 158, 11, 0.15);
+      color: var(--warning);
+    }
+
+    .detail-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 13px;
+    }
+
+    .detail-row:last-child {
+      border-bottom: none;
+    }
+
+    .detail-label {
+      color: var(--text-muted);
+    }
+
+    .detail-value {
+      font-weight: 500;
+    }
+
+    .detail-value.valid {
+      color: var(--accent);
+    }
+
+    .detail-value.invalid {
+      color: var(--error);
+    }
+
+    .errors {
+      margin-top: 16px;
+      padding: 12px;
+      background: rgba(239, 68, 68, 0.1);
+      border-radius: 6px;
+      border: 1px solid rgba(239, 68, 68, 0.3);
+    }
+
+    .error-item {
+      color: var(--error);
+      font-size: 13px;
+      margin-bottom: 4px;
+    }
+
+    .hidden {
+      display: none;
+    }
+
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 24px;
+    }
+
+    .tab {
+      padding: 8px 16px;
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .tab.active {
+      background: var(--surface);
+      border-color: var(--accent);
+      color: var(--text);
+    }
+
+    .tab:hover {
+      border-color: var(--text-muted);
+    }
+
+    .section-title {
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      margin: 16px 0 12px 0;
+    }
+
+    a {
+      color: var(--accent);
+      text-decoration: none;
+    }
+
+    a:hover {
+      text-decoration: underline;
+    }
+
+    .spinner {
+      width: 16px;
+      height: 16px;
+      border: 2px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .logo {
+      width: 32px;
+      height: 32px;
+      background: var(--accent);
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>
+      <div class="logo">C</div>
+      Cyntra Attestation Verifier
+    </h1>
+    <p class="subtitle">
+      Trustless verification of AI agent execution receipts using WebAssembly.
+    </p>
+
+    <div class="tabs">
+      <button class="tab active" data-tab="receipt">Verify Receipt</button>
+      <button class="tab" data-tab="signature">Verify Signature</button>
+      <button class="tab" data-tab="merkle">Verify Merkle Proof</button>
+    </div>
+
+    <!-- Receipt Verification Tab -->
+    <div id="receipt-tab">
+      <div class="input-group">
+        <label>Receipt ID or JSON</label>
+        <textarea id="receipt-input" placeholder="Paste a receipt ID or full signed receipt JSON..."></textarea>
+      </div>
+
+      <div class="input-group">
+        <label>Kernel Public Key (hex)</label>
+        <input type="text" id="kernel-pubkey" placeholder="0x..." />
+      </div>
+
+      <button id="verify-btn" onclick="verifyReceipt()">
+        Verify Receipt
+      </button>
+    </div>
+
+    <!-- Signature Verification Tab -->
+    <div id="signature-tab" class="hidden">
+      <div class="input-group">
+        <label>Public Key (hex)</label>
+        <input type="text" id="sig-pubkey" placeholder="0x..." />
+      </div>
+
+      <div class="input-group">
+        <label>Message</label>
+        <textarea id="sig-message" placeholder="Message that was signed..."></textarea>
+      </div>
+
+      <div class="input-group">
+        <label>Signature (hex)</label>
+        <input type="text" id="sig-signature" placeholder="0x..." />
+      </div>
+
+      <button onclick="verifySignature()">
+        Verify Signature
+      </button>
+    </div>
+
+    <!-- Merkle Proof Tab -->
+    <div id="merkle-tab" class="hidden">
+      <div class="input-group">
+        <label>Leaf Hash (hex)</label>
+        <input type="text" id="merkle-leaf" placeholder="0x..." />
+      </div>
+
+      <div class="input-group">
+        <label>Proof (JSON)</label>
+        <textarea id="merkle-proof" placeholder='{"siblings": [...], "path_bits": [...], "root": "0x..."}'></textarea>
+      </div>
+
+      <div class="input-group">
+        <label>Expected Root (hex)</label>
+        <input type="text" id="merkle-root" placeholder="0x..." />
+      </div>
+
+      <button onclick="verifyMerkle()">
+        Verify Proof
+      </button>
+    </div>
+
+    <!-- Results -->
+    <div id="result" class="result hidden">
+      <div class="result-header">
+        <span id="result-status" class="status-badge loading">
+          <span class="spinner"></span>
+          Verifying...
+        </span>
+      </div>
+
+      <div id="result-details"></div>
+
+      <div id="result-errors" class="errors hidden"></div>
+    </div>
+  </div>
+
+  <script type="module">
+    // Import from CDN (in production) or local WASM
+    // For now, we'll use a self-hosted approach
+    let wasm = null;
+
+    async function initWasm() {
+      if (wasm) return;
+
+      try {
+        // Try loading from local WASM
+        const module = await import('/wasm/cyntra_trust_wasm.js');
+        await module.default();
+        wasm = module;
+        console.log('WASM initialized, version:', wasm.version());
+      } catch (e) {
+        console.error('Failed to load WASM:', e);
+        throw new Error('WASM module not available. Ensure cyntra_trust_wasm is built.');
+      }
+    }
+
+    // Tab switching
+    document.querySelectorAll('.tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+        tab.classList.add('active');
+
+        const tabId = tab.dataset.tab;
+        document.querySelectorAll('[id$="-tab"]').forEach(t => t.classList.add('hidden'));
+        document.getElementById(`${tabId}-tab`).classList.remove('hidden');
+
+        document.getElementById('result').classList.add('hidden');
+      });
+    });
+
+    window.verifyReceipt = async function() {
+      const resultEl = document.getElementById('result');
+      const statusEl = document.getElementById('result-status');
+      const detailsEl = document.getElementById('result-details');
+      const errorsEl = document.getElementById('result-errors');
+
+      resultEl.classList.remove('hidden');
+      statusEl.className = 'status-badge loading';
+      statusEl.innerHTML = '<span class="spinner"></span> Verifying...';
+      detailsEl.innerHTML = '';
+      errorsEl.classList.add('hidden');
+
+      try {
+        await initWasm();
+
+        const receiptInput = document.getElementById('receipt-input').value.trim();
+        const kernelPubkey = document.getElementById('kernel-pubkey').value.trim();
+
+        if (!receiptInput || !kernelPubkey) {
+          throw new Error('Please provide both receipt and kernel public key');
+        }
+
+        let receipt;
+        try {
+          receipt = JSON.parse(receiptInput);
+        } catch {
+          // Assume it's a receipt ID - in production would fetch from API
+          throw new Error('Please paste a full signed receipt JSON');
+        }
+
+        const result = wasm.verify_receipt(
+          JSON.stringify(receipt),
+          kernelPubkey,
+          null,
+          null
+        );
+
+        if (result.valid) {
+          statusEl.className = 'status-badge verified';
+          statusEl.innerHTML = '✓ Verified';
+        } else {
+          statusEl.className = 'status-badge failed';
+          statusEl.innerHTML = '✗ Verification Failed';
+        }
+
+        detailsEl.innerHTML = `
+          <div class="section-title">Signature Verification</div>
+          <div class="detail-row">
+            <span class="detail-label">Kernel Signature</span>
+            <span class="detail-value ${result.kernel_sig_valid ? 'valid' : 'invalid'}">
+              ${result.kernel_sig_valid ? '✓ Valid' : '✗ Invalid'}
+            </span>
+          </div>
+          ${result.verifier_sig_valid !== null ? `
+            <div class="detail-row">
+              <span class="detail-label">Verifier Signature</span>
+              <span class="detail-value ${result.verifier_sig_valid ? 'valid' : 'invalid'}">
+                ${result.verifier_sig_valid ? '✓ Valid' : '✗ Invalid'}
+              </span>
+            </div>
+          ` : ''}
+          ${receipt.receipt ? `
+            <div class="section-title">Receipt Info</div>
+            <div class="detail-row">
+              <span class="detail-label">Receipt ID</span>
+              <span class="detail-value">${receipt.receipt.receipt_id}</span>
+            </div>
+            <div class="detail-row">
+              <span class="detail-label">Toolchain</span>
+              <span class="detail-value">${receipt.receipt.run?.toolchain || 'N/A'}</span>
+            </div>
+            <div class="detail-row">
+              <span class="detail-label">Verdict</span>
+              <span class="detail-value ${receipt.receipt.verdict?.passed ? 'valid' : 'invalid'}">
+                ${receipt.receipt.verdict?.passed ? '✓ Passed' : '✗ Failed'}
+              </span>
+            </div>
+          ` : ''}
+        `;
+
+        if (result.errors && result.errors.length > 0) {
+          errorsEl.classList.remove('hidden');
+          errorsEl.innerHTML = result.errors.map(e =>
+            `<div class="error-item">• ${e}</div>`
+          ).join('');
+        }
+
+      } catch (e) {
+        statusEl.className = 'status-badge failed';
+        statusEl.innerHTML = '✗ Error';
+        errorsEl.classList.remove('hidden');
+        errorsEl.innerHTML = `<div class="error-item">${e.message}</div>`;
+      }
+    };
+
+    window.verifySignature = async function() {
+      const resultEl = document.getElementById('result');
+      const statusEl = document.getElementById('result-status');
+      const detailsEl = document.getElementById('result-details');
+      const errorsEl = document.getElementById('result-errors');
+
+      resultEl.classList.remove('hidden');
+      statusEl.className = 'status-badge loading';
+      statusEl.innerHTML = '<span class="spinner"></span> Verifying...';
+      detailsEl.innerHTML = '';
+      errorsEl.classList.add('hidden');
+
+      try {
+        await initWasm();
+
+        const pubkey = document.getElementById('sig-pubkey').value.trim();
+        const message = document.getElementById('sig-message').value;
+        const signature = document.getElementById('sig-signature').value.trim();
+
+        if (!pubkey || !message || !signature) {
+          throw new Error('Please provide all fields');
+        }
+
+        const messageBytes = new TextEncoder().encode(message);
+        const valid = wasm.verify_ed25519(pubkey, messageBytes, signature);
+
+        if (valid) {
+          statusEl.className = 'status-badge verified';
+          statusEl.innerHTML = '✓ Signature Valid';
+        } else {
+          statusEl.className = 'status-badge failed';
+          statusEl.innerHTML = '✗ Signature Invalid';
+        }
+
+        detailsEl.innerHTML = `
+          <div class="detail-row">
+            <span class="detail-label">Algorithm</span>
+            <span class="detail-value">Ed25519</span>
+          </div>
+          <div class="detail-row">
+            <span class="detail-label">Public Key</span>
+            <span class="detail-value" style="font-size: 11px;">${pubkey.slice(0, 20)}...</span>
+          </div>
+          <div class="detail-row">
+            <span class="detail-label">Message Hash</span>
+            <span class="detail-value" style="font-size: 11px;">${wasm.hash_sha256(messageBytes).slice(0, 20)}...</span>
+          </div>
+        `;
+
+      } catch (e) {
+        statusEl.className = 'status-badge failed';
+        statusEl.innerHTML = '✗ Error';
+        errorsEl.classList.remove('hidden');
+        errorsEl.innerHTML = `<div class="error-item">${e.message}</div>`;
+      }
+    };
+
+    window.verifyMerkle = async function() {
+      const resultEl = document.getElementById('result');
+      const statusEl = document.getElementById('result-status');
+      const detailsEl = document.getElementById('result-details');
+      const errorsEl = document.getElementById('result-errors');
+
+      resultEl.classList.remove('hidden');
+      statusEl.className = 'status-badge loading';
+      statusEl.innerHTML = '<span class="spinner"></span> Verifying...';
+      detailsEl.innerHTML = '';
+      errorsEl.classList.add('hidden');
+
+      try {
+        await initWasm();
+
+        const leafHash = document.getElementById('merkle-leaf').value.trim();
+        const proofJson = document.getElementById('merkle-proof').value.trim();
+        const root = document.getElementById('merkle-root').value.trim();
+
+        if (!leafHash || !proofJson || !root) {
+          throw new Error('Please provide all fields');
+        }
+
+        const valid = wasm.verify_merkle_proof(leafHash, proofJson, root);
+
+        if (valid) {
+          statusEl.className = 'status-badge verified';
+          statusEl.innerHTML = '✓ Proof Valid';
+        } else {
+          statusEl.className = 'status-badge failed';
+          statusEl.innerHTML = '✗ Proof Invalid';
+        }
+
+        const proof = JSON.parse(proofJson);
+        detailsEl.innerHTML = `
+          <div class="detail-row">
+            <span class="detail-label">Proof Depth</span>
+            <span class="detail-value">${proof.siblings?.length || 0} levels</span>
+          </div>
+          <div class="detail-row">
+            <span class="detail-label">Leaf Hash</span>
+            <span class="detail-value" style="font-size: 11px;">${leafHash.slice(0, 20)}...</span>
+          </div>
+          <div class="detail-row">
+            <span class="detail-label">Root</span>
+            <span class="detail-value" style="font-size: 11px;">${root.slice(0, 20)}...</span>
+          </div>
+        `;
+
+      } catch (e) {
+        statusEl.className = 'status-badge failed';
+        statusEl.innerHTML = '✗ Error';
+        errorsEl.classList.remove('hidden');
+        errorsEl.innerHTML = `<div class="error-item">${e.message}</div>`;
+      }
+    };
+
+    // Auto-init WASM on page load
+    initWasm().catch(e => console.warn('WASM pre-init failed:', e));
+  </script>
+</body>
+</html>

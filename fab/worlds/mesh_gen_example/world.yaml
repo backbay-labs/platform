@@ -1,0 +1,107 @@
+# Mesh Generation Example World
+# Demonstrates the vertical slice: capture → mesh_gen → gate → repair
+#
+# Usage:
+#   fab-world run --world fab/worlds/mesh_gen_example
+#
+# Prerequisites:
+#   - Place a concept image at inputs/concept.png
+#   - RunPod API key in RUNPOD_API_KEY env var
+#   - Blender installed for repair scripts
+
+schema_version: "1.0"
+world_id: mesh_gen_example
+world_type: single_asset
+version: "0.1.0"
+
+build:
+  determinism:
+    seed: 42
+    pythonhashseed: 0
+
+parameters:
+  defaults:
+    mesh_gen:
+      num_inference_steps: 50
+      guidance_scale: 5.5
+      generate_texture: true
+
+stages:
+  # Stage 1: Static capture - pass through existing concept art
+  - id: capture_concept
+    type: capture
+    backend: static
+    mode: static
+    inputs:
+      seed_image: "inputs/concept.png"
+    outputs:
+      - "keyframes/*.png"
+      - "trajectory.json"
+
+  # Stage 2: Generate mesh from captured image using Hunyuan3D
+  - id: generate_mesh
+    type: mesh_gen
+    backend: hunyuan3d
+    depends_on: [capture_concept]
+    inputs:
+      # Reference captured keyframe from previous stage
+      image: "capture_concept/keyframes/keyframe_0000.png"
+    params:
+      num_inference_steps: 50
+      guidance_scale: 5.5
+      generate_texture: true
+    outputs:
+      - "mesh.glb"
+
+  # Stage 3: Quality gate with manifold validation
+  - id: gate_mesh_quality
+    type: gate
+    depends_on: [generate_mesh]
+    config: "fab/gates/mesh_gen_quality_v001.yaml"
+    inputs:
+      asset: "generate_mesh/mesh.glb"
+    repair:
+      enabled: true
+      max_attempts: 3
+      auto_repair_codes:
+        - MESH_NOT_WATERTIGHT
+        - MESH_DEGENERATE_FACES
+      fallback_on_exhaust: fail
+
+  # Stage 4: Export (placeholder - just copies the validated mesh)
+  - id: export_asset
+    type: python
+    depends_on: [gate_mesh_quality]
+    script: |
+      # Inline Python script to copy validated mesh to export dir
+      import shutil
+      from pathlib import Path
+
+      def execute(run_dir, stage_dir, inputs, params, manifest):
+          # Find the mesh from generate_mesh stage
+          mesh_src = inputs.get("generate_mesh")
+          if mesh_src:
+              mesh_file = mesh_src / "mesh.glb"
+              if mesh_file.exists():
+                  output_path = stage_dir / "exported_asset.glb"
+                  shutil.copy2(mesh_file, output_path)
+                  return {
+                      "success": True,
+                      "outputs": [str(output_path)],
+                      "metadata": {"source": str(mesh_file)},
+                      "errors": [],
+                  }
+
+          return {
+              "success": False,
+              "outputs": [],
+              "metadata": {},
+              "errors": ["No mesh found to export"],
+          }
+    outputs:
+      - "exported_asset.glb"
+
+manifest:
+  track_inputs: true
+  track_outputs: true
+  include_hashes: true

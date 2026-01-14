@@ -56,3 +56,8 @@ export interface RunDetails {
   gatesPassed: number;
   gatesFailed: number;
 }
+
+export interface LedgerStats {
+  total: number;
+  byType: Record<string, number>;
+}

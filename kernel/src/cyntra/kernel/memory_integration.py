@@ -11,7 +11,6 @@ Bridges MemoryHooks with the kernel lifecycle:
 from __future__ import annotations
 
 import json
-import sqlite3
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -130,6 +129,31 @@ class KernelMemoryBridge:
                 store.close()
         except Exception:
             # Membox is optional; never block workcell dispatch on memory add-ons.
+            pass
+
+        # Blender docs (local index): for fab domains, attach a small docs excerpt block
+        # to reduce "research" overhead in the workcell.
+        try:
+            if domain.startswith("fab"):
+                docs_db_path = self.db_path.parent.parent / "indexes" / "blender_docs.db"
+                if docs_db_path.exists():
+                    from cyntra.indexing.blender_docs_index import (
+                        BlenderDocsIndex,
+                        BlenderDocsIndexConfig,
+                    )
+                    from cyntra.memory.membox.retrieval import build_membox_query_text
+
+                    docs_idx = BlenderDocsIndex(config=BlenderDocsIndexConfig(db_path=docs_db_path))
+                    try:
+                        query = build_membox_query_text(issue=issue, manifest=manifest)
+                        hits = docs_idx.search(query, top_k=3, use_embeddings=False)
+                        md = docs_idx.format_hits_markdown(hits, max_chars=1500)
+                        if md:
+                            context["blender_docs"] = md
+                    finally:
+                        docs_idx.close()
+        except Exception:
+            # Optional: never block workcell dispatch on docs retrieval.
             pass
 
         # Track session

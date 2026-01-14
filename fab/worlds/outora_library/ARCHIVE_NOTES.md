@@ -64,7 +64,7 @@ tar -czf outora-library-blend-archive-$(date +%Y%m%d).tar.gz outora-library-blen
 
 **Keep in original location (legacy support during transition)**:
 
-- `fab/assets/blender/*.py` - Original scripts (referenced by stage scripts until Phase 7 migration)
+- `fab/assets/blender/*.py` - Original scripts (legacy only; Outora stages now use world-local blender/lib)
 - `kernel/src/cyntra/fab/outora/*.py` - Helper modules
 
 ### Post-Migration Cleanup

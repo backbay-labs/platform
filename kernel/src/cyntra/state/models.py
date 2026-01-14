@@ -88,6 +88,7 @@ class Issue:
     dk_prompt_genome_id: str | None = None
     dk_quality_gates: dict[str, Any] = field(default_factory=dict)
     dk_sampling: dict[str, Any] = field(default_factory=dict)
+    dk_lease_hash: str | None = None
 
     # Tracking
     ready_since: datetime | None = None
@@ -140,6 +141,11 @@ class Issue:
             dk_sampling=dict(data.get("dk_sampling") or data.get("sampling") or {})
             if isinstance(data.get("dk_sampling") or data.get("sampling"), dict)
             else {},
+            dk_lease_hash=(
+                data.get("dk_lease_hash")
+                or data.get("lease_hash")
+                or data.get("leaseHash")
+            ),
             ready_since=ready_since,
             version=int(data.get("version", 0)),
         )
@@ -187,6 +193,7 @@ class Issue:
             "dk_prompt_genome_id": self.dk_prompt_genome_id,
             "dk_quality_gates": self.dk_quality_gates,
             "dk_sampling": self.dk_sampling,
+            "dk_lease_hash": self.dk_lease_hash,
             "version": self.version,
         }
 

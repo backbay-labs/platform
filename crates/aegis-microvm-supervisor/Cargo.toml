@@ -1,0 +1,23 @@
+[package]
+name = "aegis-microvm-supervisor"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Aegis MicroVM Supervisor - Privileged service for spawning Firecracker workcells"
+
+[[bin]]
+name = "aegis-microvm-supervisor"
+path = "src/main.rs"
+
+[dependencies]
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+clap = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+anyhow = { workspace = true }
+chrono = { workspace = true }
+

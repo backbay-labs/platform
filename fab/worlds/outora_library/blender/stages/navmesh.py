@@ -78,12 +78,18 @@ def execute(
         "OL_Floors",
         "OL_Floors_Mezz",
         "OL_Floors_Slabs",
+        # Baked layout collections (from bake_gothic_v2.py)
+        "OL_ground_floor",
+        "OL_mezzanine_floor",
     ]
 
     # Object name prefixes for floor meshes (fallback if collections don't exist)
     floor_object_prefixes = [
         "ol_floor",
         "ol_mezzanine",
+        # Baked layout object names (from bake_gothic_v2.py)
+        "ground_floor",
+        "mezzanine_floor",
         "floor_",
         "walkable_",
     ]

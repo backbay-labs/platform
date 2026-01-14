@@ -4,6 +4,7 @@
 
 import { invoke } from '@tauri-apps/api/core';
 import type { RunInfo, ArtifactInfo, ArtifactNode, JobInfo, ActiveJobInfo, RunDetails } from '@/types';
+import type { SignedRunReceipt } from '@cyntra/verify';
 
 export async function listRuns(params: { projectRoot: string }): Promise<RunInfo[]> {
   return invoke<RunInfo[]>('runs_list', { params });
@@ -78,4 +79,33 @@ export async function startPlayabilityTest(params: {
       label: `playability-${worldId}`,
     },
   });
+}
+
+/**
+ * Fetch the signed run receipt for a run.
+ *
+ * @param baseUrl - Server base URL (from serverInfo)
+ * @param runId - Run ID to fetch receipt for
+ * @returns The signed run receipt, or null if not found
+ */
+export async function getRunReceipt(
+  baseUrl: string,
+  runId: string
+): Promise<SignedRunReceipt | null> {
+  try {
+    const url = `${baseUrl}/artifacts/${runId}/receipt.json`;
+    const response = await fetch(url);
+
+    if (!response.ok) {
+      if (response.status === 404) {
+        return null;
+      }
+      throw new Error(`Failed to fetch receipt: ${response.status}`);
+    }
+
+    const receipt = await response.json();
+    return receipt as SignedRunReceipt;
+  } catch {
+    return null;
+  }
 }

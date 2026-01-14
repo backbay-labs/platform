@@ -36,7 +36,7 @@ async function main() {
   console.log(`  Chain ID:  ${chainConfig.chainId}`);
   console.log(`  RPC:       ${chainConfig.rpcUrl}`);
   console.log(`  Registry:  ${chainConfig.schemaRegistryAddress}`);
-  console.log(`  Schema:    ${EAS_SCHEMA_STRING}`);
+  console.log(`  Schema:    ${EAS_SCHEMA_STRING} (v2, includes receiptHash)`);
   console.log();
 
   // Create provider and signer

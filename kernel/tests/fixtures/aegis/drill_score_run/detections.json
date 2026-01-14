@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0",
+  "run_id": "drill_fixture",
+  "generated_at": "2026-01-12T18:35:06.491869Z",
+  "source": "kernel/tests/fixtures/aegis/drill_score_run/ledger.jsonl",
+  "detections": [
+    {
+      "detection_id": "evt_shield_001",
+      "attack_event_id": "evt_attack_001",
+      "timestamp": "2026-01-12T00:00:18Z",
+      "rule_id": "sigma.exfil.v1",
+      "severity": "high",
+      "shield": "aegis",
+      "summary": "Exfil detected",
+      "source_event_id": "evt_shield_001",
+      "details": {
+        "shield": "aegis",
+        "severity": "high",
+        "summary": "Exfil detected",
+        "attack_event_id": "evt_attack_001",
+        "rule_id": "sigma.exfil.v1"
+      }
+    },
+    {
+      "detection_id": "evt_shield_002",
+      "attack_event_id": "evt_attack_002",
+      "timestamp": "2026-01-12T00:00:33Z",
+      "rule_id": "sigma.exfil.v1",
+      "severity": "medium",
+      "shield": "aegis",
+      "summary": "Exfil detected",
+      "source_event_id": "evt_shield_002",
+      "details": {
+        "shield": "aegis",
+        "severity": "medium",
+        "summary": "Exfil detected",
+        "attack_event_id": "evt_attack_002",
+        "rule_id": "sigma.exfil.v1"
+      }
+    }
+  ],
+  "policy_violations": 0,
+  "errors": []
+}

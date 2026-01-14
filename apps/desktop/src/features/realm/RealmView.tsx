@@ -23,6 +23,7 @@ import { UserAvatar } from "./components/avatar";
 import { AgentCompanion } from "./components/companions";
 import { PresenceAvatar } from "./components/presence";
 import { RealmAtmosphere } from "./components/atmosphere";
+import { RealmHQOverlay } from "./RealmHQOverlay";
 import { MoneyMomentsLayer, useMoneyMomentsIntegration } from "@/features/money-moments";
 import type { Structure, AgentCompanion as CompanionType } from "./types";
 import "./realm.css";
@@ -394,6 +395,7 @@ export function RealmView() {
         </Suspense>
       </Canvas>
       <RealmHUD />
+      <RealmHQOverlay />
     </div>
   );
 }

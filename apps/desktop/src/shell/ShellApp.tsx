@@ -30,6 +30,7 @@ import { CockpitProvider, useCockpits } from "./cockpits";
 import { RealmProvider } from "@/features/realm/RealmContext";
 import { MoneyMomentsProvider } from "@/features/money-moments";
 import { GoRoute } from "./GoRoute";
+import { VerificationProvider } from "@cyntra/verify-react";
 
 // Lazy load dock demo page
 const DockDemoPage = lazy(() => import("@/features/dock-demo/DockDemoPage"));
@@ -48,14 +49,15 @@ export function ShellApp() {
     <WalletAuthProvider>
       <ProjectProvider>
         <CockpitProvider>
-          <TerminalProvider>
-            <KernelProvider>
-              <ActivityProvider>
-                <IntegrationsProvider>
+          <IntegrationsProvider>
+            <TerminalProvider>
+              <KernelProvider>
+                <ActivityProvider>
                   <CostProvider>
                     <RealmProvider>
                       <MoneyMomentsProvider>
-                        <HashRouter>
+                        <VerificationProvider>
+                          <HashRouter>
                           <Routes>
                         {/* Main shell with sidebars */}
                         <Route path="/" element={<ShellLayout />}>
@@ -112,14 +114,15 @@ export function ShellApp() {
                           ))}
                         </Route>
                           </Routes>
-                        </HashRouter>
+                          </HashRouter>
+                        </VerificationProvider>
                       </MoneyMomentsProvider>
                     </RealmProvider>
                   </CostProvider>
-                </IntegrationsProvider>
-              </ActivityProvider>
-            </KernelProvider>
-          </TerminalProvider>
+                </ActivityProvider>
+              </KernelProvider>
+            </TerminalProvider>
+          </IntegrationsProvider>
         </CockpitProvider>
       </ProjectProvider>
     </WalletAuthProvider>

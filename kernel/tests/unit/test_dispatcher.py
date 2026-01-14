@@ -22,6 +22,7 @@ def make_issue(
     title: str = "Test Issue",
     tool_hint: str | None = None,
     tags: list[str] | None = None,
+    lease_hash: str | None = None,
 ) -> Issue:
     """Helper to create test issues."""
     now = _now()
@@ -35,6 +36,7 @@ def make_issue(
         dk_priority="P2",
         dk_tool_hint=tool_hint,
         tags=tags or [],
+        dk_lease_hash=lease_hash,
     )
 
 
@@ -89,6 +91,8 @@ class TestDispatcher:
         assert manifest["toolchain"] == "codex"
         assert manifest["speculate_mode"] is False
         assert "quality_gates" in manifest
+        assert "metadata" in manifest
+        assert manifest["metadata"]["lease_hash"] is None
 
     def test_build_manifest_with_speculate(self, config: KernelConfig) -> None:
         """Manifest includes speculate info when specified."""
@@ -99,6 +103,15 @@ class TestDispatcher:
 
         assert manifest["speculate_mode"] is True
         assert manifest["speculate_tag"] == "spec-0"
+
+    def test_build_manifest_includes_lease_hash(self, config: KernelConfig) -> None:
+        """Manifest metadata includes lease hash when provided."""
+        dispatcher = Dispatcher(config)
+        issue = make_issue(lease_hash="lease_1234abcd")
+
+        manifest = dispatcher._build_manifest(issue, "wc-42", "codex", None)
+
+        assert manifest["metadata"]["lease_hash"] == "lease_1234abcd"
 
     def test_build_manifest_world_job(self, config: KernelConfig) -> None:
         """World-tagged issues get a fab-world job manifest."""

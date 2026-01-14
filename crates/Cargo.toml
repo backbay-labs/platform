@@ -15,6 +15,18 @@ members = [
     # Cyntra kernel
     "cyntra-core",
     "cyntra-cli",
+    # Cyntra trust
+    "cyntra-trust",
+    "cyntra-trust-wasm",
+    "cyntra-trust-py",
+    # Aegis security daemon
+    "aegis-daemon",
+    # Aegis kernel loader (privileged service)
+    "aegis-kernel-loader",
+    # Aegis guest agent (microVM)
+    "aegis-agent",
+    # Aegis microVM supervisor (privileged service)
+    "aegis-microvm-supervisor",
     # Logos formal reasoning
     "logos-ffi",
     "logos-z3",

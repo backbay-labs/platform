@@ -9,18 +9,33 @@ Adds simple procedural idle animations:
 Animation is baked into NLA strips for export.
 """
 
+
+def _coerce_context(context, *, run_dir, stage_dir, inputs, params, manifest):
+    if context is not None:
+        return context
+    return {
+        "run_dir": run_dir,
+        "stage_dir": stage_dir,
+        "inputs": inputs or {},
+        "params": params or {},
+        "manifest": manifest or {},
+        "output_dir": stage_dir,
+    }
+
 import bpy
 import math
 from pathlib import Path
 
 
-def execute(context):
+def execute(context=None, *, run_dir=None, stage_dir=None, inputs=None, params=None, manifest=None):
     """
     Add idle animation to a companion mesh.
 
     Args:
         context: Stage execution context with params, inputs, output_dir
     """
+    context = _coerce_context(context, run_dir=run_dir, stage_dir=stage_dir, inputs=inputs, params=params, manifest=manifest)
+
     params = context["params"]
     inputs = context["inputs"]
     output_dir = context["output_dir"]

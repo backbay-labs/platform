@@ -160,6 +160,9 @@
           # Aegis daemon (Rust)
           aegis-daemon = pkgs.callPackage ./packages/aegis-daemon { };
 
+          # Aegis microVM supervisor (privileged)
+          aegis-microvm-supervisor = pkgs.callPackage ./packages/aegis-microvm-supervisor { };
+
           # Mission Control (Electron)
           mission-control = pkgs.callPackage ./packages/mission-control { };
 

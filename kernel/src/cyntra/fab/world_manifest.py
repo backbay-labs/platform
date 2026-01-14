@@ -16,6 +16,55 @@ from typing import Any
 class WorldManifest:
     """Tracks build progress and outputs in manifest.json."""
 
+    @classmethod
+    def open_or_create(
+        cls,
+        *,
+        run_dir: Path,
+        world_config,
+        seed: int,
+        params: dict[str, Any],
+    ) -> "WorldManifest":
+        """
+        Open an existing manifest.json in `run_dir` if present, otherwise create one.
+
+        This enables tight edit → rebuild loops by reusing a run directory.
+        """
+        manifest_path = run_dir / "manifest.json"
+        if not manifest_path.exists():
+            return cls(run_dir=run_dir, world_config=world_config, seed=seed, params=params)
+
+        try:
+            payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except Exception:
+            payload = None
+
+        if not isinstance(payload, dict):
+            return cls(run_dir=run_dir, world_config=world_config, seed=seed, params=params)
+
+        inst = cls.__new__(cls)
+        inst.run_dir = run_dir
+        inst.world_config = world_config
+        inst.manifest_path = manifest_path
+        inst.data = payload
+
+        # Keep the existing run_id but refresh knobs that affect reproducibility.
+        inst.data["world_id"] = world_config.world_id
+        inst.data["world_config_id"] = world_config.world_config_id or world_config.world_id
+        inst.data["world_version"] = world_config.version
+        inst.data["generator"] = world_config.generator
+        inst.data["determinism"] = {
+            "seed": seed,
+            **world_config.get_determinism_config(),
+        }
+        inst.data["versions"] = inst._collect_versions()
+        inst.data["parameters"] = params
+        inst.data.setdefault("stages", [])
+        inst.data.setdefault("final_outputs", [])
+        inst.data.setdefault("temporal_outputs", [])
+        inst.save()
+        return inst
+
     def __init__(self, run_dir: Path, world_config, seed: int, params: dict[str, Any]):
         """Initialize manifest."""
         self.run_dir = run_dir
@@ -41,6 +90,23 @@ class WorldManifest:
             "final_outputs": [],
             "temporal_outputs": [],
         }
+
+    def get_last_stage_entry(self, stage_id: str) -> dict[str, Any] | None:
+        """Return the most recent stage entry for `stage_id` (if any)."""
+        stages = self.data.get("stages", [])
+        if not isinstance(stages, list):
+            return None
+        for stage in reversed(stages):
+            if isinstance(stage, dict) and stage.get("id") == stage_id:
+                return stage
+        return None
+
+    def stage_succeeded(self, stage_id: str) -> bool:
+        """Return True if the last run of `stage_id` ended in success."""
+        entry = self.get_last_stage_entry(stage_id)
+        if not entry:
+            return False
+        return entry.get("status") == "success"
 
     def _generate_run_id(self, world_id: str, seed: int) -> str:
         """Generate unique run ID."""

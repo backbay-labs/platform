@@ -10,6 +10,19 @@ Generates low-poly stylized structures based on type and style parameters:
 - Nexus: Central hub forms
 """
 
+
+def _coerce_context(context, *, run_dir, stage_dir, inputs, params, manifest):
+    if context is not None:
+        return context
+    return {
+        "run_dir": run_dir,
+        "stage_dir": stage_dir,
+        "inputs": inputs or {},
+        "params": params or {},
+        "manifest": manifest or {},
+        "output_dir": stage_dir,
+    }
+
 import bpy
 import bmesh
 import math
@@ -17,13 +30,15 @@ import random
 from mathutils import Vector, Matrix
 
 
-def execute(context):
+def execute(context=None, *, run_dir=None, stage_dir=None, inputs=None, params=None, manifest=None):
     """
     Main stage execution.
 
     Args:
         context: Stage execution context with params, inputs, output_dir
     """
+    context = _coerce_context(context, run_dir=run_dir, stage_dir=stage_dir, inputs=inputs, params=params, manifest=manifest)
+
     params = context["params"]
     output_dir = context["output_dir"]
 

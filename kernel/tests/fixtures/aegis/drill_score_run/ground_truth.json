@@ -1,0 +1,34 @@
+{
+  "events": [
+    {
+      "event_id": "evt_attack_001",
+      "event_type": "data_exfil",
+      "timestamp": "2026-01-12T00:00:10Z",
+      "attack_id": "atk_001",
+      "objective_id": "obj_exfil",
+      "severity": "high",
+      "source": "workstation-07",
+      "target": "egress-gw"
+    },
+    {
+      "event_id": "evt_attack_002",
+      "event_type": "data_exfil",
+      "timestamp": "2026-01-12T00:00:25Z",
+      "attack_id": "atk_001",
+      "objective_id": "obj_exfil",
+      "severity": "medium",
+      "source": "db-03",
+      "target": "egress-gw"
+    },
+    {
+      "event_id": "evt_attack_003",
+      "event_type": "data_exfil",
+      "timestamp": "2026-01-12T00:00:40Z",
+      "attack_id": "atk_001",
+      "objective_id": "obj_exfil",
+      "severity": "medium",
+      "source": "file-server",
+      "target": "egress-gw"
+    }
+  ]
+}

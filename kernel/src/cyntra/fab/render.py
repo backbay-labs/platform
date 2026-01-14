@@ -112,6 +112,12 @@ def load_lighting_preset(preset_name: str) -> dict[str, Any]:
 
 def find_blender() -> Path | None:
     """Find Blender executable on the system."""
+    env_override = os.environ.get("FAB_BLENDER") or os.environ.get("FAB_BLENDER_BIN")
+    if env_override and env_override.strip():
+        env_path = Path(os.path.expanduser(env_override.strip()))
+        if env_path.exists():
+            return env_path
+
     # Common locations - prefer app bundle paths on macOS
     candidates = [
         # macOS app bundle (preferred - has all resources)

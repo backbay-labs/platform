@@ -66,6 +66,39 @@ describe("canonicalize", () => {
     const result = canonicalize(input);
     expect(result).toBe('{"level1":{"level2":{"level3":{"a":2,"z":1}}}}');
   });
+
+  it("should match CCJ v1 vector B (numbers)", () => {
+    const input = { a: 1.0, b: 0.0, c: -0.0, d: 1e21, e: 1e20, f: 1e-6, g: 1e-7 };
+    expect(canonicalize(input)).toBe(
+      '{"a":1,"b":0,"c":0,"d":1e+21,"e":100000000000000000000,"f":0.000001,"g":1e-7}'
+    );
+  });
+
+  it("should match CCJ v1 vector A (unicode + controls)", () => {
+    const input = {
+      s: "é",
+      u2028: "\u2028",
+      u2029: "\u2029",
+      emoji: "😀",
+      nl: "\n",
+      tab: "\t",
+    };
+    expect(canonicalize(input)).toBe(
+      '{"emoji":"😀","nl":"\\n","s":"é","tab":"\\t","u2028":"\u2028","u2029":"\u2029"}'
+    );
+  });
+
+  it("should match CCJ v1 vector C (escape shortcuts)", () => {
+    const input = { b: "\b", f: "\f", ctl: "\u000f", quote: '"', backslash: "\\" };
+    expect(canonicalize(input)).toBe(
+      '{"b":"\\b","backslash":"\\\\","ctl":"\\u000f","f":"\\f","quote":"\\\""}'
+    );
+  });
+
+  it("should match CCJ v1 vector D (numeric-string keys)", () => {
+    const input = { "2": "b", "10": "a", a: 0 };
+    expect(canonicalize(input)).toBe('{"10":"a","2":"b","a":0}');
+  });
 });
 
 describe("hashObject", () => {
@@ -135,6 +168,14 @@ describe("sha256", () => {
   it("should match known SHA256 value", async () => {
     // SHA256 of "hello" is well-known
     const hash = await sha256("hello");
+    expect(hash).toBe(
+      "0x2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
+    );
+  });
+
+  it("should hash Uint8Array inputs", async () => {
+    const bytes = new TextEncoder().encode("hello");
+    const hash = await sha256(bytes);
     expect(hash).toBe(
       "0x2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
     );

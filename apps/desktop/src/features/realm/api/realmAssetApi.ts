@@ -12,6 +12,13 @@ import type {
   Color,
   StructureSemantics,
 } from "../types";
+import { getAuthToken } from "@/services/walletAuth";
+
+const DEFAULT_REALM_API_URL =
+  import.meta.env.VITE_REALM_API_URL ??
+  (import.meta.env.VITE_BFF_URL
+    ? `${import.meta.env.VITE_BFF_URL}/cyntra/realm`
+    : "/api/realm");
 
 // =============================================================================
 // TYPES
@@ -70,7 +77,7 @@ class RealmAssetApiClient {
   private baseUrl: string;
   private pendingRequests: Map<string, Promise<AssetGenerationResult>>;
 
-  constructor(baseUrl: string = "/api/realm") {
+  constructor(baseUrl: string = DEFAULT_REALM_API_URL) {
     this.baseUrl = baseUrl;
     this.pendingRequests = new Map();
   }
@@ -138,11 +145,13 @@ class RealmAssetApiClient {
     position?: number;
   }> {
     try {
-      const response = await fetch(`${this.baseUrl}/status/${requestId}`);
+      const response = await fetch(`${this.baseUrl}/status/${requestId}`, {
+        headers: await this.getHeaders(false),
+      });
       if (!response.ok) {
         throw new Error(`Status check failed: ${response.statusText}`);
       }
-      return response.json();
+      return this.parseResponse(response);
     } catch (error) {
       console.error("Status check error:", error);
       return { status: "failed" };
@@ -157,9 +166,11 @@ class RealmAssetApiClient {
     id: string
   ): Promise<string | null> {
     try {
-      const response = await fetch(`${this.baseUrl}/cache/${type}/${id}`);
+      const response = await fetch(`${this.baseUrl}/cache/${type}/${id}`, {
+        headers: await this.getHeaders(false),
+      });
       if (response.ok) {
-        const data = await response.json();
+        const data = await this.parseResponse<{ assetUrl?: string | null }>(response);
         return data.assetUrl || null;
       }
       return null;
@@ -176,11 +187,10 @@ class RealmAssetApiClient {
     payload: AssetGenerationRequest
   ): Promise<AssetGenerationResult> {
     try {
+      const headers = await this.getHeaders(true);
       const response = await fetch(`${this.baseUrl}/generate`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
+        headers,
         body: JSON.stringify(payload),
       });
 
@@ -188,7 +198,7 @@ class RealmAssetApiClient {
         throw new Error(`Generation request failed: ${response.statusText}`);
       }
 
-      const result = await response.json();
+      const result = await this.parseResponse<AssetGenerationResult>(response);
       return result;
     } catch (error) {
       console.error("Asset generation error:", error);
@@ -198,6 +208,36 @@ class RealmAssetApiClient {
         error: error instanceof Error ? error.message : "Unknown error",
       };
     }
+  }
+
+  private async getHeaders(includeContentType: boolean): Promise<Record<string, string>> {
+    const headers: Record<string, string> = {};
+    if (includeContentType) {
+      headers["Content-Type"] = "application/json";
+    }
+
+    const token = await getAuthToken();
+    if (token) {
+      headers["Authorization"] = `Bearer ${token}`;
+    }
+
+    return headers;
+  }
+
+  private async parseResponse<T>(response: Response): Promise<T> {
+    const payload = await response.json();
+    if (payload && typeof payload === "object" && "success" in payload) {
+      const { success, data, error } = payload as {
+        success: boolean;
+        data: T;
+        error?: string;
+      };
+      if (!success) {
+        throw new Error(error || "Request failed");
+      }
+      return data;
+    }
+    return payload as T;
   }
 
   private buildStructurePrompt(request: StructureAssetRequest): string {

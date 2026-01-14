@@ -17,7 +17,7 @@
     "noEmit": true,
     "jsx": "react-jsx",
     "jsxImportSource": "react",
-    "types": ["react", "react-dom", "node"],
+    "types": ["react", "react-dom", "node", "@react-three/fiber"],
 
     /* Linting */
     "strict": true,

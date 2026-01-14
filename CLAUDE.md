@@ -106,7 +106,7 @@ fab-critics --config <critic-config> --renders <dir>
 
 ### Fab Pipeline Documentation
 
-- **Marker Contract**: See `docs/fab-godot-marker-contract.md` for the Blender → Godot marker naming conventions (SPAWN*PLAYER, COLLIDER*, TRIGGER*, NAV*, NPC*SPAWN*, etc.)
+- **Marker Contract**: `docs/fab-godot-marker-contract.md` (canonical) and `fab/godot/CONTRACT.md` (short summary)
 - **Gate Configs**: YAML files in `fab/gates/` define quality thresholds
 - **World Configs**: YAML files in `fab/worlds/*/world.yaml` define pipeline stages
 
@@ -174,6 +174,65 @@ docs/                     # Specifications
 - Run outputs go to `.cyntra/runs/<run_id>/`
 - Viewer assets symlinked to `fab/outora-library/viewer/assets/`
 - Blender rendering is CPU-only with fixed seeds for determinism
+
+## Multi-Surface Orchestration
+
+Cyntra kernel can be orchestrated from multiple AI surfaces (Claude Code, ChatGPT, Codex CLI).
+
+### HTTP API
+
+Start the API server for external access:
+
+```bash
+# Install API dependencies
+cd kernel && pip install -e ".[api]"
+
+# Generate API key
+cyntra keys generate claude-code
+
+# Start server
+cyntra api --port 8080
+
+# Docs at http://localhost:8080/docs
+```
+
+### MCP Tools (Claude Code)
+
+The MCP server is configured in `.mcp.json`. Available tools:
+
+- `list_issues` - List Beads issues
+- `get_issue` - Get issue details
+- `create_issue` - Create new issue
+- `get_ready` - Get ready issues
+- `get_status` - Kernel status
+
+### Skills
+
+Use the `cyntra-kernel` skill for dispatch operations:
+
+```bash
+# Set API key
+export CYNTRA_API_KEY=<your-key>
+
+# Dispatch via skill commands (see .claude/skills/cyntra-kernel/)
+```
+
+### ChatGPT Integration
+
+Import `kernel/src/cyntra/api/openapi/chatgpt_actions.json` as Custom GPT Actions.
+
+### Codex CLI Integration
+
+MCP config for Codex is at `.codex/mcp.json`.
+
+### Toolchain Selection
+
+| Toolchain | Model | Best For |
+|-----------|-------|----------|
+| codex | GPT-5.2 | Complex architecture, deep reasoning |
+| claude | Claude Opus | General purpose, fast execution |
+| opencode | GPT-5-nano | Simple tasks, cost-effective |
+| crush | Multi-provider | Fallback with retries |
 
 DISTILLED_AESTHETICS_PROMPT = """
 <frontend_aesthetics>

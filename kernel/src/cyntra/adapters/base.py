@@ -7,10 +7,34 @@ All toolchain adapters must implement this protocol.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeoutError
 from dataclasses import dataclass
 from datetime import timedelta
+import asyncio
+import hashlib
+import json
+import logging
+import os
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
+
+logger = logging.getLogger(__name__)
+_aegis_client = None
+_aegis_executor = ThreadPoolExecutor(max_workers=2)
+
+
+def _get_aegis_client() -> Any | None:
+    """Get or create the Aegis client."""
+    global _aegis_client
+    if _aegis_client is None:
+        try:
+            from cyntra.aegis.client import AegisClient
+
+            _aegis_client = AegisClient(fallback_to_local=True)
+        except ImportError:
+            _aegis_client = False
+    return _aegis_client if _aegis_client else None
 
 
 @dataclass
@@ -61,6 +85,17 @@ class PatchProof:
             "follow_ups": self.follow_ups,
             "review": self.review,
         }
+
+
+@dataclass
+class AegisRunState:
+    """Tracks Aegis run state for adapter executions."""
+
+    run_id: str
+    run_dir: Path
+    workcell_path: Path | None
+    client: Any | None = None
+    handle: Any | None = None
 
 
 class ToolchainAdapter(ABC):
@@ -157,6 +192,10 @@ class ToolchainAdapter(ABC):
 
         if context_lines:
             parts.extend(["## Context", *context_lines, ""])
+
+        policy_summary = self._format_policy_summary(manifest)
+        if policy_summary:
+            parts.extend(["## Security Policy", *policy_summary, ""])
 
         parts.extend(
             [
@@ -261,6 +300,11 @@ class ToolchainAdapter(ABC):
                         parts.append(f"- {topic} (keywords: {kw})")
                     elif topic:
                         parts.append(f"- {topic}")
+                parts.append("")
+
+            blender_docs = memory_context.get("blender_docs")
+            if isinstance(blender_docs, str) and blender_docs.strip():
+                parts.append(blender_docs.strip())
                 parts.append("")
 
         parts.extend(
@@ -396,3 +440,306 @@ class ToolchainAdapter(ABC):
                 pass
 
         return prompt_body
+
+    def _format_policy_summary(self, manifest: dict) -> list[str]:
+        policy = manifest.get("security_policy") or manifest.get("security")
+        if not isinstance(policy, dict):
+            return []
+
+        lines: list[str] = []
+        egress_mode = policy.get("egress_mode")
+        if egress_mode:
+            lines.append(f"- Egress: {egress_mode}")
+
+        allowed_domains = policy.get("allowed_domains")
+        if isinstance(allowed_domains, list) and allowed_domains:
+            lines.append(f"- Allowed domains: {', '.join(allowed_domains[:5])}")
+
+        allowed_write_roots = policy.get("allowed_write_roots")
+        if isinstance(allowed_write_roots, list) and allowed_write_roots:
+            lines.append(f"- Write roots: {', '.join(allowed_write_roots)}")
+
+        forbidden_paths = policy.get("forbidden_paths")
+        if isinstance(forbidden_paths, list) and forbidden_paths:
+            lines.append(f"- Forbidden paths: {', '.join(forbidden_paths[:5])}")
+
+        allow_tools = policy.get("allow_tools")
+        if isinstance(allow_tools, list) and allow_tools:
+            lines.append(f"- Allowed tools: {', '.join(allow_tools[:6])}")
+
+        on_violation = policy.get("on_violation")
+        if on_violation:
+            lines.append(f"- On violation: {on_violation}")
+
+        return lines
+
+    def _run_coroutine_sync(self, coro: Any, timeout: float | None = 10.0) -> Any | None:
+        """Run an async coroutine from sync context safely."""
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            return asyncio.run(coro)
+        future = _aegis_executor.submit(lambda: asyncio.run(coro))
+        try:
+            return future.result(timeout=timeout)
+        except FutureTimeoutError:
+            logger.debug("Async helper timed out")
+            return None
+
+    def _resolve_run_id(self, manifest: dict) -> str:
+        run_id = manifest.get("run_id")
+        if isinstance(run_id, str) and run_id.strip():
+            return run_id.strip()
+        workcell_id = manifest.get("workcell_id")
+        if isinstance(workcell_id, str) and workcell_id.strip():
+            return workcell_id.strip()
+        return f"run_{uuid4().hex[:12]}"
+
+    def _resolve_run_dir(self, manifest: dict, workcell_path: Path | None, run_id: str) -> Path:
+        run_dir_value = manifest.get("run_dir")
+        if isinstance(run_dir_value, str) and run_dir_value.strip():
+            run_dir = Path(run_dir_value).expanduser()
+            run_dir.mkdir(parents=True, exist_ok=True)
+            return run_dir
+
+        repo_root = None
+        cursor = workcell_path
+        while cursor is not None:
+            if (cursor / ".cyntra").exists():
+                repo_root = cursor
+                break
+            if cursor.parent == cursor:
+                break
+            cursor = cursor.parent
+        if repo_root is None:
+            repo_root = workcell_path.parent.parent if workcell_path else Path.cwd()
+
+        run_dir = repo_root / ".cyntra" / "runs" / run_id
+        run_dir.mkdir(parents=True, exist_ok=True)
+        return run_dir
+
+    def _build_env(self, manifest: dict, workcell_path: Path | None) -> dict[str, str]:
+        env = os.environ.copy()
+        extra_env = getattr(self, "env", None)
+        if isinstance(extra_env, dict):
+            env.update(extra_env)
+
+        run_id = self._resolve_run_id(manifest)
+        run_dir = self._resolve_run_dir(manifest, workcell_path, run_id)
+        env.setdefault("CYNTRA_RUN_ID", run_id)
+        env.setdefault("CYNTRA_RUN_DIR", str(run_dir))
+        return env
+
+    def _extract_policy_snapshot(self, manifest: dict) -> dict[str, Any] | None:
+        policy = manifest.get("security_policy") or manifest.get("security")
+        return policy if isinstance(policy, dict) else None
+
+    def _write_security_policy_snapshot(self, run_dir: Path, policy: dict[str, Any]) -> None:
+        path = run_dir / "security_policy.json"
+        try:
+            path.write_text(
+                json.dumps(policy, indent=2, sort_keys=True, ensure_ascii=True)
+            )
+        except Exception:
+            logger.debug("Failed to write security policy snapshot", exc_info=True)
+
+    def _write_ledger_root_snapshot(self, run_dir: Path, payload: dict[str, Any]) -> None:
+        path = run_dir / "ledger_root.json"
+        try:
+            path.write_text(
+                json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=True)
+            )
+        except Exception:
+            logger.debug("Failed to write ledger root snapshot", exc_info=True)
+
+    def _hash_file(self, path: Path) -> str | None:
+        if not path.exists():
+            return None
+        hasher = hashlib.sha256()
+        with path.open("rb") as handle:
+            for chunk in iter(lambda: handle.read(8192), b""):
+                hasher.update(chunk)
+        return "0x" + hasher.hexdigest()
+
+    def _resolve_telemetry_path(self, run_dir: Path, workcell_path: Path | None) -> Path | None:
+        candidates = [run_dir / "telemetry.jsonl"]
+        if workcell_path:
+            candidates.append(workcell_path / "telemetry.jsonl")
+        for candidate in candidates:
+            if candidate.exists():
+                return candidate
+        return None
+
+    async def _start_aegis_run(
+        self,
+        manifest: dict,
+        workcell_path: Path | None,
+    ) -> AegisRunState:
+        run_id = self._resolve_run_id(manifest)
+        run_dir = self._resolve_run_dir(manifest, workcell_path, run_id)
+        policy = self._extract_policy_snapshot(manifest)
+        if policy:
+            self._write_security_policy_snapshot(run_dir, policy)
+
+        client = _get_aegis_client()
+        handle = None
+        if client and client.is_daemon_available():
+            try:
+                from cyntra.aegis.client import ExecutionMode, SecurityPolicy as AegisPolicy
+
+                policy_obj = AegisPolicy.from_dict(policy) if policy else None
+                try:
+                    handle = await client.create_run(
+                        run_id=run_id,
+                        policy=policy_obj,
+                        mode=ExecutionMode.EXTERNAL,
+                        workdir=str(workcell_path or run_dir),
+                    )
+                except Exception:
+                    await client.start_run(run_id)
+                    if policy_obj:
+                        await client.set_run_policy(run_id, policy_obj)
+            except Exception:
+                logger.debug("Failed to initialize Aegis run", exc_info=True)
+                client = None
+        else:
+            client = None
+
+        return AegisRunState(
+            run_id=run_id,
+            run_dir=run_dir,
+            workcell_path=workcell_path,
+            client=client,
+            handle=handle,
+        )
+
+    def _start_aegis_run_sync(
+        self,
+        manifest: dict,
+        workcell_path: Path | None,
+    ) -> AegisRunState:
+        result = self._run_coroutine_sync(self._start_aegis_run(manifest, workcell_path))
+        if isinstance(result, AegisRunState):
+            return result
+        run_id = self._resolve_run_id(manifest)
+        run_dir = self._resolve_run_dir(manifest, workcell_path, run_id)
+        policy = self._extract_policy_snapshot(manifest)
+        if policy:
+            self._write_security_policy_snapshot(run_dir, policy)
+        return AegisRunState(
+            run_id=run_id,
+            run_dir=run_dir,
+            workcell_path=workcell_path,
+            client=None,
+            handle=None,
+        )
+
+    async def _finalize_aegis_run(
+        self,
+        state: AegisRunState | None,
+        status: str | None,
+    ) -> dict[str, Any]:
+        if not state:
+            return {}
+        metadata: dict[str, Any] = {}
+        if state.client and state.client.is_daemon_available():
+            try:
+                ledger_root = await state.client.complete_run(state.run_id, status or "completed")
+                self._write_ledger_root_snapshot(
+                    state.run_dir,
+                    {
+                        "ledger_root": ledger_root.root_hash,
+                        "anchored_events": ledger_root.event_count,
+                        "violation_count": ledger_root.violation_count,
+                        "source": "aegis",
+                    },
+                )
+                metadata = {
+                    "aegis_ledger_root": ledger_root.root_hash,
+                    "aegis_violation_count": ledger_root.violation_count,
+                }
+            except Exception:
+                logger.debug("Failed to complete Aegis run", exc_info=True)
+            finally:
+                try:
+                    await state.client.close_run(state.run_id)
+                except Exception:
+                    pass
+
+        ledger_root_path = state.run_dir / "ledger_root.json"
+        if not ledger_root_path.exists():
+            telemetry_path = self._resolve_telemetry_path(state.run_dir, state.workcell_path)
+            if telemetry_path:
+                telemetry_hash = self._hash_file(telemetry_path)
+                if telemetry_hash:
+                    self._write_ledger_root_snapshot(
+                        state.run_dir,
+                        {
+                            "ledger_root": telemetry_hash,
+                            "anchored_events": 0,
+                            "violation_count": 0,
+                            "source": "telemetry_hash",
+                        },
+                    )
+
+        return metadata
+
+    def _finalize_aegis_run_sync(
+        self,
+        state: AegisRunState | None,
+        status: str | None,
+    ) -> dict[str, Any]:
+        result = self._run_coroutine_sync(self._finalize_aegis_run(state, status))
+        return result if isinstance(result, dict) else {}
+
+    def _refresh_proof_metadata(
+        self,
+        proof: PatchProof,
+        manifest: dict,
+        workcell_path: Path | None,
+        extra: dict[str, Any] | None = None,
+    ) -> None:
+        metadata = dict(proof.metadata or {})
+        if extra:
+            metadata.update(extra)
+        run_id = self._resolve_run_id(manifest)
+        run_dir = self._resolve_run_dir(manifest, workcell_path, run_id)
+        metadata["run_id"] = run_id
+        metadata["run_dir"] = str(run_dir)
+        proof.metadata = self._augment_metadata(metadata, manifest, workcell_path)
+
+    def _augment_metadata(
+        self,
+        metadata: dict[str, Any],
+        manifest: dict,
+        workcell_path: Path | None,
+    ) -> dict[str, Any]:
+        run_id = self._resolve_run_id(manifest)
+        run_dir = self._resolve_run_dir(manifest, workcell_path, run_id)
+        metadata.setdefault("run_id", run_id)
+        metadata.setdefault("run_dir", str(run_dir))
+
+        policy = manifest.get("security_policy") or manifest.get("security")
+        if isinstance(policy, dict):
+            metadata.setdefault("security_policy", policy)
+
+        ledger_root_path = run_dir / "ledger_root.json"
+        if ledger_root_path.exists():
+            try:
+                payload = json.loads(ledger_root_path.read_text())
+                ledger_root = payload.get("ledger_root")
+                if ledger_root:
+                    metadata.setdefault("ledger_root", ledger_root)
+                source = payload.get("source")
+                if source:
+                    metadata.setdefault("ledger_root_source", source)
+                anchored = payload.get("anchored_events")
+                if anchored is not None:
+                    metadata.setdefault("ledger_root_event_count", anchored)
+                violations = payload.get("violation_count")
+                if violations is not None:
+                    metadata.setdefault("ledger_root_violation_count", violations)
+            except Exception:
+                pass
+
+        return metadata

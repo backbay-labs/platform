@@ -5,7 +5,13 @@ This folder contains a minimal Godot 4 template project intended to turn Blender
 
 ## Contract
 
-See `fab/godot/CONTRACT.md` for the Blender→Godot metadata contract (spawn/colliders).
+See:
+
+- `docs/fab-godot-marker-contract.md` (canonical marker contract + pipeline notes)
+- `fab/godot/CONTRACT.md` (short summary kept for compatibility)
+
+Practical convention: for oriented assets (characters/vehicles/weapons), model “front” as
+**-Y in Blender → +Z in Godot**.
 
 ## Template layout
 
@@ -14,6 +20,10 @@ See `fab/godot/CONTRACT.md` for the Blender→Godot metadata contract (spawn/col
     `scripts/FabLevelLoader.gd`).
   - `assets/fab_environment.tres`: default WorldEnvironment tuned to roughly match the
     Outora Viewer “Ultra Quality” preview defaults (ACES tonemap, exposure, bloom, AO).
+
+The template also ships an import preset for `assets/level.glb` (`assets/level.glb.import`)
+that enables common defaults (tangents, optional LODs/shadow meshes, static lightmap UV2
+generation). The Fab pipeline primarily uses marker prefixes (not Godot name suffixes).
 
 ## Quick start (local)
 

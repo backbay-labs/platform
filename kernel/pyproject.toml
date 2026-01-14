@@ -26,6 +26,7 @@ dependencies = [
     "jsonschema>=4.20.0",
     "pyyaml>=6.0.0",
     "httpx>=0.27.0",
+    "pynacl>=1.5.0",
 ]
 
 [project.optional-dependencies]
@@ -97,12 +98,45 @@ indexing = [
     "psycopg_pool>=3.2.0",
 ]
 
+api = [
+    # HTTP API server for multi-surface orchestration
+    "fastapi>=0.109.0",
+    "uvicorn[standard]>=0.27.0",
+    "websockets>=12.0",
+]
+
+network = [
+    # CNP gossip layer (Phase 1)
+    "aiosqlite>=0.19.0",
+    # libp2p for peer discovery and gossip
+    "libp2p>=0.2.0",
+]
+
+settlement = [
+    # Solana settlement layer
+    "solana>=0.34.0",
+    "anchorpy>=0.20.0",
+    "base58>=2.1.0",
+]
+
+attestation = [
+    # EAS integration (Base/Ethereum)
+    "web3>=6.15.0",
+    "eth-account>=0.11.0",
+]
+
+spiffe = [
+    # SPIFFE workload identity
+    "py-spiffe>=0.2.0",
+]
+
 [project.scripts]
 cyntra = "cyntra.cli:main"
 workcell = "cyntra.workcell.cli:main"
 fab-gate = "cyntra.fab.gate:main"
 fab-render = "cyntra.fab.render:main"
 fab-godot = "cyntra.fab.godot:main"
+fab-asset = "cyntra.fab.publish_asset:main"
 fab-critics = "cyntra.fab.critics.cli:main"
 fab-regression = "cyntra.fab.regression:main"
 fab-scaffold = "cyntra.fab.scaffolds.cli:main"
@@ -149,6 +183,9 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 addopts = "-v --tb=short"
+markers = [
+    "slow: marks tests as slow to run",
+]
 
 [tool.coverage.run]
 source = ["src/cyntra"]

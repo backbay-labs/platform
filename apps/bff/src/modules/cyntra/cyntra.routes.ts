@@ -13,6 +13,15 @@ import {
   PushRequestSchema,
   PullRequestSchema,
   ResolveConflictSchema,
+  RealmIdParamSchema,
+  RealmListQuerySchema,
+  CreateRealmSchema,
+  ActivityQuerySchema,
+  LedgerIngestSchema,
+  ReceiptIngestSchema,
+  RealmAssetGenerationSchema,
+  RequestIdParamSchema,
+  RealmAssetCacheParamSchema,
 } from "./cyntra.dto";
 import { cyntraUploadRoutes } from "./upload.routes";
 
@@ -176,10 +185,213 @@ export const cyntraSyncRoutes = new Elysia({
   );
 
 // ─────────────────────────────────────────────────────────────
+// Realm routes
+// ─────────────────────────────────────────────────────────────
+
+export const cyntraRealmRoutes = new Elysia({
+  name: "cyntra-realm-routes",
+  prefix: "/cyntra/realms",
+})
+  .use(requireAuth)
+
+  // List realms for user
+  .get(
+    "/",
+    async ({ user, query }) => {
+      const realms = await cyntraService.listRealms(user.id, query.projectId ?? null);
+      return success(realms);
+    },
+    {
+      query: RealmListQuerySchema,
+      detail: {
+        tags: ["cyntra"],
+        summary: "List realms",
+        description: "Returns realms owned by the current user",
+      },
+    }
+  )
+
+  // Create realm
+  .post(
+    "/",
+    async ({ body, user }) => {
+      const realm = await cyntraService.createRealm(user.id, body);
+      return success(realm);
+    },
+    {
+      body: CreateRealmSchema,
+      detail: {
+        tags: ["cyntra"],
+        summary: "Create realm",
+        description: "Create a new realm profile",
+      },
+    }
+  )
+
+  // Get realm by ID
+  .get(
+    "/:realmId",
+    async ({ params, user }) => {
+      const realm = await cyntraService.getRealm(params.realmId, user.id);
+      return success(realm);
+    },
+    {
+      params: RealmIdParamSchema,
+      detail: {
+        tags: ["cyntra"],
+        summary: "Get realm",
+        description: "Returns a realm by ID",
+      },
+    }
+  );
+
+// ─────────────────────────────────────────────────────────────
+// Realm asset generator routes (stub)
+// ─────────────────────────────────────────────────────────────
+
+export const cyntraRealmAssetRoutes = new Elysia({
+  name: "cyntra-realm-asset-routes",
+  prefix: "/cyntra/realm",
+})
+  .use(requireAuth)
+
+  // Submit generation request
+  .post(
+    "/generate",
+    async ({ body, user }) => {
+      const result = await cyntraService.generateRealmAsset(user.id, body);
+      return success(result);
+    },
+    {
+      body: RealmAssetGenerationSchema,
+      detail: {
+        tags: ["cyntra"],
+        summary: "Generate realm asset",
+        description: "Submit a realm asset generation request",
+      },
+    }
+  )
+
+  // Check status
+  .get(
+    "/status/:requestId",
+    async ({ params }) => {
+      const status = await cyntraService.getRealmAssetStatus(params.requestId);
+      return success(status);
+    },
+    {
+      params: RequestIdParamSchema,
+      detail: {
+        tags: ["cyntra"],
+        summary: "Realm asset status",
+        description: "Check status of a realm asset generation request",
+      },
+    }
+  )
+
+  // Cache lookup
+  .get(
+    "/cache/:type/:id",
+    async () => {
+      return success({ assetUrl: null });
+    },
+    {
+      params: RealmAssetCacheParamSchema,
+      detail: {
+        tags: ["cyntra"],
+        summary: "Realm asset cache",
+        description: "Lookup a cached realm asset",
+      },
+    }
+  );
+
+// ─────────────────────────────────────────────────────────────
+// Activity + ledger ingestion routes
+// ─────────────────────────────────────────────────────────────
+
+export const cyntraActivityRoutes = new Elysia({
+  name: "cyntra-activity-routes",
+  prefix: "/cyntra/activity",
+})
+  .use(requireAuth)
+
+  // List activity for a project
+  .get(
+    "/:projectId",
+    async ({ params, query, user }) => {
+      const rawLimit = query.limit;
+      const parsedLimit =
+        typeof rawLimit === "string" ? Number.parseInt(rawLimit, 10) : rawLimit ?? 50;
+      const limit =
+        Number.isFinite(parsedLimit) && parsedLimit > 0
+          ? Math.min(parsedLimit, 200)
+          : 50;
+      const activity = await cyntraService.listActivity(user.id, params.projectId, limit);
+      return success(activity);
+    },
+    {
+      params: ProjectIdParamSchema,
+      query: ActivityQuerySchema,
+      detail: {
+        tags: ["cyntra"],
+        summary: "List activity",
+        description: "Returns recent activity for a project",
+      },
+    }
+  )
+
+  // Ingest ledger events
+  .post(
+    "/ledger",
+    async ({ body, user }) => {
+      const result = await cyntraService.ingestLedgerEvents(user.id, body);
+      return success(result);
+    },
+    {
+      body: LedgerIngestSchema,
+      detail: {
+        tags: ["cyntra"],
+        summary: "Ingest ledger events",
+        description: "Map ledger events into activity feed entries",
+      },
+    }
+  );
+
+// ─────────────────────────────────────────────────────────────
+// Receipt ingestion routes
+// ─────────────────────────────────────────────────────────────
+
+export const cyntraReceiptRoutes = new Elysia({
+  name: "cyntra-receipt-routes",
+  prefix: "/cyntra/receipts",
+})
+  .use(requireAuth)
+
+  .post(
+    "/",
+    async ({ body, user }) => {
+      const result = await cyntraService.ingestReceipt(user.id, body);
+      return success(result);
+    },
+    {
+      body: ReceiptIngestSchema,
+      detail: {
+        tags: ["cyntra"],
+        summary: "Ingest receipt",
+        description: "Attach a run receipt and optional attestation metadata",
+      },
+    }
+  );
+
+// ─────────────────────────────────────────────────────────────
 // Combined routes
 // ─────────────────────────────────────────────────────────────
 
 export const cyntraRoutes = new Elysia({ name: "cyntra-routes" })
   .use(cyntraProjectRoutes)
   .use(cyntraSyncRoutes)
+  .use(cyntraRealmRoutes)
+  .use(cyntraRealmAssetRoutes)
+  .use(cyntraActivityRoutes)
+  .use(cyntraReceiptRoutes)
   .use(cyntraUploadRoutes);

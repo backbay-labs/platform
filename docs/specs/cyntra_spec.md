@@ -37,7 +37,7 @@ Current Blender/Godot tooling (render harness / critics / gates)
   - Gate configs: fab/gates/\*.yaml (e.g. fab/gates/interior_realism_v001.yaml, fab/gates/
     godot_integration_v001.yaml)
 - Godot integration harness + contract:
-  - Contract: fab/godot/CONTRACT.md
+  - Contract: fab/godot/CONTRACT.md (summary) + docs/fab-godot-marker-contract.md (canonical)
   - Template: fab/godot/template/\*
   - Python gate: kernel/src/cyntra/fab/godot.py
 - Deterministic world-building pipeline (“Fab World”):

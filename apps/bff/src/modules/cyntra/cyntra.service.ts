@@ -4,6 +4,10 @@
  */
 import { cyntraRepository } from "./cyntra.repository";
 import { NotFoundError, ForbiddenError, ConflictError } from "../../core/errors";
+import { logger } from "../../core/logger";
+import { env } from "../../lib/env";
+import { canonicalize, sha256 } from "@glia/membrane";
+import { randomUUID } from "crypto";
 import type {
   ProjectRole,
   ProjectDto,
@@ -20,6 +24,14 @@ import type {
   WorldDto,
   AssetMetadataDto,
   RunSummary,
+  CreateRealmInput,
+  RealmDto,
+  ActivityDto,
+  LedgerEventInput,
+  LedgerIngestRequest,
+  ReceiptIngestRequest,
+  RealmAssetGenerationRequest,
+  RealmAssetGenerationResult,
   JsonPatch,
 } from "./cyntra.dto";
 
@@ -338,6 +350,199 @@ export const cyntraService = {
   },
 
   // ─────────────────────────────────────────────────────────────
+  // Realms
+  // ─────────────────────────────────────────────────────────────
+
+  async listRealms(
+    userId: string,
+    projectId?: string | null
+  ): Promise<RealmDto[]> {
+    if (projectId) {
+      await requireProjectAccess(projectId, userId);
+    }
+
+    const realms = await cyntraRepository.listRealmsByOwner(userId, projectId ?? undefined);
+    return realms.map((realm) => this.mapRealmToDto(realm));
+  },
+
+  async getRealm(realmId: string, userId: string): Promise<RealmDto> {
+    const realm = await cyntraRepository.findRealmById(realmId);
+    if (!realm) {
+      throw new NotFoundError("Realm", realmId);
+    }
+
+    if (realm.ownerId !== userId && !realm.isPublic) {
+      throw new ForbiddenError("You don't have access to this realm");
+    }
+
+    return this.mapRealmToDto(realm);
+  },
+
+  async createRealm(userId: string, input: CreateRealmInput): Promise<RealmDto> {
+    if (input.projectId) {
+      await requireProjectAccess(input.projectId, userId, "viewer");
+    }
+
+    const existing = await cyntraRepository.findRealmBySlug(userId, input.slug);
+    if (existing) {
+      throw new ConflictError(`Realm with slug '${input.slug}' already exists`);
+    }
+
+    const realm = await cyntraRepository.createRealm(userId, input);
+    return this.mapRealmToDto(realm);
+  },
+
+  // ─────────────────────────────────────────────────────────────
+  // Activity + Ledger ingestion
+  // ─────────────────────────────────────────────────────────────
+
+  async listActivity(
+    userId: string,
+    projectId: string,
+    limit = 50
+  ): Promise<ActivityDto[]> {
+    await requireProjectAccess(projectId, userId);
+    const activities = await cyntraRepository.listActivityByProject(projectId, limit);
+    return activities.map((activity) => this.mapActivityToDto(activity));
+  },
+
+  async ingestLedgerEvents(
+    userId: string,
+    request: LedgerIngestRequest
+  ): Promise<{ ingested: number }> {
+    await requireProjectAccess(request.projectId, userId, "editor");
+
+    const entries = request.events
+      .map((event) => this.mapLedgerEventToActivity(request.projectId, event))
+      .filter(
+        (
+          entry
+        ): entry is {
+          projectId: string;
+          userId: string | null;
+          action: string;
+          entityType: string;
+          entityId: string;
+          metadata: Record<string, unknown>;
+          createdAt?: Date;
+        } => entry !== null
+      );
+
+    await cyntraRepository.logActivities(entries);
+    return { ingested: entries.length };
+  },
+
+  // ─────────────────────────────────────────────────────────────
+  // Receipt ingestion
+  // ─────────────────────────────────────────────────────────────
+
+  async ingestReceipt(
+    userId: string,
+    request: ReceiptIngestRequest
+  ): Promise<{ receiptId: string; receiptHash: string; attestationValid?: boolean }> {
+    await requireProjectAccess(request.projectId, userId, "editor");
+
+    const run = await cyntraRepository.findRunById(request.runId);
+    if (!run) {
+      throw new NotFoundError("Run", request.runId);
+    }
+    if (run.projectId !== request.projectId) {
+      throw new ForbiddenError("Run does not belong to this project");
+    }
+
+    const receipt = request.receipt;
+    if (!receipt || typeof receipt !== "object") {
+      throw new ConflictError("Invalid receipt payload");
+    }
+
+    const receiptRunId = (receipt as { run?: { id?: string } }).run?.id;
+    if (receiptRunId && receiptRunId !== request.runId) {
+      throw new ConflictError("Receipt run ID does not match request run ID");
+    }
+
+    const receiptId =
+      (receipt as { receipt_id?: string }).receipt_id ||
+      receiptRunId ||
+      request.runId;
+    const receiptHash = await sha256(canonicalize(receipt));
+
+    let attestationValid: boolean | undefined;
+    if (request.attestationUid) {
+      try {
+        const response = await fetch(
+          `${env.MEMBRANE_URL}/verify/${request.attestationUid}`
+        );
+        if (response.ok) {
+          const result = (await response.json()) as { valid?: boolean };
+          attestationValid = result.valid ?? false;
+        } else {
+          attestationValid = false;
+        }
+      } catch (error) {
+        attestationValid = false;
+        logger.warn("Receipt attestation verify failed", {
+          error: error instanceof Error ? error.message : "Unknown error",
+        });
+      }
+    }
+
+    await cyntraRepository.updateRunReceipt(request.runId, {
+      receiptId,
+      receiptHash,
+      receiptJson: receipt,
+      attestationUid: request.attestationUid ?? null,
+      ipfsCid: request.ipfsCid ?? null,
+    });
+
+    await cyntraRepository.logActivity(
+      request.projectId,
+      userId,
+      "receipt.ingested",
+      "run",
+      request.runId,
+      {
+        receiptId,
+        receiptHash,
+        attestationUid: request.attestationUid ?? null,
+        ipfsCid: request.ipfsCid ?? null,
+        attestationValid,
+      }
+    );
+
+    return { receiptId, receiptHash, attestationValid };
+  },
+
+  // ─────────────────────────────────────────────────────────────
+  // Realm asset generation (stub)
+  // ─────────────────────────────────────────────────────────────
+
+  async generateRealmAsset(
+    _userId: string,
+    _request: RealmAssetGenerationRequest
+  ): Promise<RealmAssetGenerationResult> {
+    return {
+      requestId: randomUUID(),
+      success: false,
+      error: "Realm asset generator not configured",
+    };
+  },
+
+  async getRealmAssetStatus(requestId: string): Promise<{
+    status: "pending" | "in_progress" | "completed" | "failed";
+    result?: RealmAssetGenerationResult;
+    position?: number;
+  }> {
+    return {
+      status: "failed",
+      result: {
+        requestId,
+        success: false,
+        error: "Realm asset generator not configured",
+      },
+    };
+  },
+
+  // ─────────────────────────────────────────────────────────────
   // Conflict Detection
   // ─────────────────────────────────────────────────────────────
 
@@ -419,6 +624,180 @@ export const cyntraService = {
   // ─────────────────────────────────────────────────────────────
   // DTO Mappers
   // ─────────────────────────────────────────────────────────────
+
+  mapRealmToDto(realm: {
+    id: string;
+    ownerId: string;
+    projectId: string | null;
+    name: string;
+    slug: string;
+    description: string | null;
+    config: unknown;
+    isPublic: boolean;
+    createdAt: Date;
+    updatedAt: Date;
+  }): RealmDto {
+    return {
+      id: realm.id,
+      ownerId: realm.ownerId,
+      projectId: realm.projectId ?? null,
+      name: realm.name,
+      slug: realm.slug,
+      description: realm.description,
+      config: realm.config,
+      isPublic: realm.isPublic,
+      createdAt: realm.createdAt.toISOString(),
+      updatedAt: realm.updatedAt.toISOString(),
+    };
+  },
+
+  mapActivityToDto(activity: {
+    id: string;
+    projectId: string;
+    userId: string | null;
+    action: string;
+    entityType: string;
+    entityId: string;
+    metadata: unknown;
+    createdAt: Date;
+  }): ActivityDto {
+    return {
+      id: activity.id,
+      projectId: activity.projectId,
+      userId: activity.userId ?? null,
+      action: activity.action,
+      entityType: activity.entityType,
+      entityId: activity.entityId,
+      metadata: activity.metadata,
+      createdAt: activity.createdAt.toISOString(),
+    };
+  },
+
+  mapLedgerEventToActivity(
+    projectId: string,
+    event: LedgerEventInput
+  ): {
+    projectId: string;
+    userId: string | null;
+    action: string;
+    entityType: string;
+    entityId: string;
+    metadata: Record<string, unknown>;
+    createdAt?: Date;
+  } | null {
+    if (!event?.type) {
+      return null;
+    }
+
+    const data =
+      event.data && typeof event.data === "object" ? event.data : ({} as Record<string, unknown>);
+    const baseEntityId = event.run_id || event.event_id;
+
+    const gateId =
+      (data as { gate_id?: string }).gate_id ||
+      (data as { gateId?: string }).gateId ||
+      (data as { gate?: string }).gate;
+    const leaseId =
+      (data as { lease_id?: string }).lease_id ||
+      (data as { leaseId?: string }).leaseId;
+    const artifactId =
+      (data as { artifact_id?: string }).artifact_id ||
+      (data as { asset_id?: string }).asset_id ||
+      (data as { assetId?: string }).assetId ||
+      (data as { path?: string }).path;
+
+    let action = `ledger.${event.type}`;
+    let entityType = event.run_id ? "run" : "system";
+    let entityId = baseEntityId;
+
+    switch (event.type) {
+      case "run_started":
+        action = "run.started";
+        entityType = "run";
+        entityId = event.run_id;
+        break;
+      case "run_completed":
+        action = "run.completed";
+        entityType = "run";
+        entityId = event.run_id;
+        break;
+      case "gate_passed":
+        action = "gate.passed";
+        entityType = "gate";
+        entityId = gateId || baseEntityId;
+        break;
+      case "gate_failed":
+        action = "gate.failed";
+        entityType = "gate";
+        entityId = gateId || baseEntityId;
+        break;
+      case "verdict":
+        action = "verdict";
+        entityType = "run";
+        entityId = event.run_id;
+        break;
+      case "patch_applied":
+        action = "patch.applied";
+        entityType = "run";
+        entityId = event.run_id;
+        break;
+      case "lease_created":
+        action = "lease.created";
+        entityType = "lease";
+        entityId = leaseId || baseEntityId;
+        break;
+      case "lease_anchored":
+        action = "lease.anchored";
+        entityType = "lease";
+        entityId = leaseId || baseEntityId;
+        break;
+      case "policy_violation":
+        action = "policy.violation";
+        entityType = "policy";
+        entityId = baseEntityId;
+        break;
+      case "shield_alert":
+        action = "shield.alert";
+        entityType = "shield";
+        entityId = baseEntityId;
+        break;
+      case "shield_action":
+        action = "shield.action";
+        entityType = "shield";
+        entityId = baseEntityId;
+        break;
+      case "artifact_written":
+        action = "artifact.written";
+        entityType = "artifact";
+        entityId = artifactId || baseEntityId;
+        break;
+      default:
+        break;
+    }
+
+    const createdAt = new Date(event.timestamp);
+
+    return {
+      projectId,
+      userId: null,
+      action,
+      entityType,
+      entityId,
+      metadata: {
+        eventId: event.event_id,
+        eventType: event.type,
+        runId: event.run_id,
+        stepId: event.step_id,
+        provider: event.provider,
+        source: event.source,
+        traceId: event.trace_id,
+        spanId: event.span_id,
+        parentSpanId: event.parent_span_id,
+        data,
+      },
+      createdAt: Number.isNaN(createdAt.getTime()) ? undefined : createdAt,
+    };
+  },
 
   mapIssueToDto(issue: {
     id: string;

@@ -19,6 +19,28 @@ from datetime import UTC
 from pathlib import Path
 from typing import Any
 
+# Lazy imports for new stage types to avoid circular dependencies
+_mesh_gen_executor = None
+_capture_executor = None
+
+
+def _get_mesh_gen_executor():
+    """Lazy import mesh_gen executor."""
+    global _mesh_gen_executor
+    if _mesh_gen_executor is None:
+        from cyntra.fab.mesh_gen.executor import execute_mesh_gen_stage
+        _mesh_gen_executor = execute_mesh_gen_stage
+    return _mesh_gen_executor
+
+
+def _get_capture_executor():
+    """Lazy import capture executor."""
+    global _capture_executor
+    if _capture_executor is None:
+        from cyntra.fab.capture.executor import execute_capture_stage
+        _capture_executor = execute_capture_stage
+    return _capture_executor
+
 
 class StageExecutor:
     """Executes Blender stages with proper environment and contract."""
@@ -412,6 +434,320 @@ bpy.ops.wm.quit_blender()
 
         return wrapper
 
+    def _build_python_wrapper_script(
+        self,
+        script_path: Path,
+        run_dir: Path,
+        stage_dir: Path,
+        inputs: Mapping[str, Path],
+        params: dict[str, Any],
+        manifest_data: dict[str, Any],
+        result_file: Path,
+    ) -> str:
+        """Build Python wrapper script for non-Blender stages."""
+
+        inputs_dict = {k: str(v) for k, v in inputs.items()}
+
+        wrapper = f"""
+# Fab World Python Stage Execution Wrapper
+# Auto-generated - do not edit
+
+import inspect
+import json
+import os
+import sys
+from pathlib import Path
+
+
+# Add stage script directory to path
+stage_script = Path(r"{script_path}")
+sys.path.insert(0, str(stage_script.parent))
+
+# Import the stage module
+import importlib.util
+spec = importlib.util.spec_from_file_location("stage_module", stage_script)
+stage_module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(stage_module)
+
+# Prepare arguments
+run_dir = Path(r"{run_dir}")
+stage_dir = Path(r"{stage_dir}")
+
+inputs = {{k: Path(v) for k, v in {inputs_dict}.items()}}
+
+params = {repr(params)}
+
+manifest = {repr(manifest_data)}
+
+context = {{
+    "run_dir": run_dir,
+    "stage_dir": stage_dir,
+    "output_dir": stage_dir,
+    "inputs": inputs,
+    "params": params,
+    "manifest": manifest,
+}}
+
+def _ensure_writable_dir(path: Path, label: str) -> str | None:
+    try:
+        path.mkdir(parents=True, exist_ok=True)
+    except Exception as exc:
+        return f"{{label}} directory create failed: {{path}} ({{exc}})"
+
+    probe = path / ".cyntra_write_probe"
+    try:
+        probe.write_text("ok", encoding="utf-8")
+        probe.unlink()
+    except Exception as exc:
+        try:
+            import shutil
+            usage = shutil.disk_usage(path)
+            hint = f" free={{usage.free}} bytes, total={{usage.total}} bytes"
+        except Exception:
+            hint = ""
+        return f"{{label}} directory not writable: {{path}} ({{exc}}){{hint}}"
+
+    return None
+
+
+dir_error = _ensure_writable_dir(run_dir, "Run")
+if not dir_error:
+    dir_error = _ensure_writable_dir(stage_dir, "Stage")
+
+if dir_error:
+    result = {{
+        "success": False,
+        "outputs": [],
+        "metadata": {{}},
+        "errors": [dir_error],
+    }}
+else:
+    try:
+        execute_fn = stage_module.execute
+        signature = inspect.signature(execute_fn)
+        parameters = signature.parameters
+
+        full_kwargs = {{
+            "run_dir": run_dir,
+            "stage_dir": stage_dir,
+            "inputs": inputs,
+            "params": params,
+            "manifest": manifest,
+        }}
+
+        if "context" in parameters and len(parameters) == 1:
+            result = execute_fn(context)
+        else:
+            if any(p.kind == inspect.Parameter.VAR_KEYWORD for p in parameters.values()):
+                call_kwargs = full_kwargs
+            else:
+                call_kwargs = {{
+                    name: value for name, value in full_kwargs.items() if name in parameters
+                }}
+
+            if call_kwargs:
+                result = execute_fn(**call_kwargs)
+            elif len(parameters) == 1:
+                result = execute_fn(context)
+            else:
+                result = execute_fn(**full_kwargs)
+    except Exception as e:
+        import traceback
+        result = {{
+            "success": False,
+            "outputs": [],
+            "metadata": {{}},
+            "errors": [
+                f"Stage execution raised exception: {{e}}",
+                traceback.format_exc(),
+            ],
+        }}
+
+# Write result to file
+result_file = Path(r"{result_file}")
+with open(result_file, "w") as f:
+    json.dump(result, f, indent=2)
+
+print(f"Stage result written to: {{result_file}}")
+"""
+
+        return wrapper
+
+    def execute_python_stage(
+        self,
+        stage: dict[str, Any],
+        run_dir: Path,
+        stage_dir: Path,
+        inputs: Mapping[str, Path],
+        params: dict[str, Any],
+    ) -> dict[str, Any]:
+        """
+        Execute a Python stage script.
+
+        Uses the system Python (or configured override) to run a wrapper that
+        invokes the stage's execute() function with the standard contract.
+        """
+        stage_id = stage["id"]
+        script_path = self.world_config.get_stage_script_path(stage)
+
+        if not script_path.exists():
+            return {
+                "success": False,
+                "outputs": [],
+                "metadata": {},
+                "errors": [f"Stage script not found: {script_path}"],
+            }
+
+        print(f"\n{'=' * 60}")
+        print(f"Executing stage: {stage_id}")
+        print(f"Script: {script_path}")
+        print(f"{'=' * 60}\n")
+
+        dir_errors = self._ensure_writable_dir(run_dir, "Run")
+        if dir_errors:
+            return {
+                "success": False,
+                "outputs": [],
+                "metadata": {},
+                "errors": dir_errors,
+            }
+
+        dir_errors = self._ensure_writable_dir(stage_dir, "Stage")
+        if dir_errors:
+            return {
+                "success": False,
+                "outputs": [],
+                "metadata": {},
+                "errors": dir_errors,
+            }
+
+        result_file = stage_dir / f"{stage_id}_result.json"
+
+        wrapper_script = self._build_python_wrapper_script(
+            script_path=script_path,
+            run_dir=run_dir,
+            stage_dir=stage_dir,
+            inputs=inputs,
+            params=params,
+            manifest_data=self.manifest.to_dict(),
+            result_file=result_file,
+        )
+
+        wrapper_dir = None
+        wrapper_dir_hint = os.environ.get("FAB_PYTHON_WRAPPER_DIR")
+        if wrapper_dir_hint:
+            wrapper_dir = Path(wrapper_dir_hint)
+        if wrapper_dir is not None:
+            wrapper_dir.mkdir(parents=True, exist_ok=True)
+
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            suffix=".py",
+            delete=False,
+            dir=str(wrapper_dir) if wrapper_dir is not None else None,
+        ) as f:
+            f.write(wrapper_script)
+            wrapper_path = f.name
+
+        try:
+            repo_root = None
+            world_dir_cfg = getattr(self.world_config, "world_dir", None)
+            if isinstance(world_dir_cfg, Path):
+                for candidate in [world_dir_cfg.resolve(), *world_dir_cfg.resolve().parents]:
+                    if (candidate / ".git").exists():
+                        repo_root = candidate
+                        break
+            if repo_root is None:
+                for candidate in [run_dir.resolve(), *run_dir.resolve().parents]:
+                    if (candidate / ".git").exists():
+                        repo_root = candidate
+                        break
+
+            python_exe = _resolve_fab_python()
+            env = _fab_subprocess_env(repo_root=repo_root)
+
+            env["FAB_RUN_DIR"] = str(run_dir)
+            env["FAB_STAGE_DIR"] = str(stage_dir)
+            env["FAB_STAGE_ID"] = stage_id
+            env["FAB_SEED"] = str(self.manifest.data["determinism"]["seed"])
+            env["FAB_RUN_ID"] = self.manifest.get_run_id()
+
+            cmd = [python_exe, wrapper_path]
+
+            log_dir = run_dir / "logs"
+            log_errors = self._ensure_writable_dir(log_dir, "Log")
+            if log_errors:
+                return {
+                    "success": False,
+                    "outputs": [],
+                    "metadata": {},
+                    "errors": log_errors,
+                }
+            log_file = log_dir / f"{stage_id}.log"
+
+            print("Running Python with stage script...")
+            print(f"Command: {python_exe} {Path(wrapper_path).name}")
+            print(f"Log file: {log_file}")
+
+            start_time = time.time()
+
+            with open(log_file, "w") as log:
+                result = subprocess.run(
+                    cmd,
+                    env=env,
+                    stdout=log,
+                    stderr=subprocess.STDOUT,
+                    timeout=3600,
+                    cwd=repo_root or Path.cwd(),
+                )
+
+            duration_ms = int((time.time() - start_time) * 1000)
+
+            if result.returncode != 0:
+                log_tail = self._tail_log(log_file)
+                errors = [
+                    f"Python stage exited with code {result.returncode}",
+                    f"See log: {log_file}",
+                ]
+                if log_tail:
+                    errors.append("Log tail:\n" + log_tail)
+                return {
+                    "success": False,
+                    "outputs": [],
+                    "metadata": {"duration_ms": duration_ms},
+                    "errors": errors,
+                }
+
+            if not result_file.exists():
+                log_tail = self._tail_log(log_file)
+                errors = [
+                    "Stage script did not produce result file",
+                    f"Expected: {result_file}",
+                    f"See log: {log_file}",
+                ]
+                if log_tail:
+                    errors.append("Log tail:\n" + log_tail)
+                return {
+                    "success": False,
+                    "outputs": [],
+                    "metadata": {"duration_ms": duration_ms},
+                    "errors": errors,
+                }
+
+            import json
+
+            with open(result_file) as f:
+                stage_result = json.load(f)
+
+            stage_result.setdefault("metadata", {})
+            stage_result["metadata"]["duration_ms"] = duration_ms
+
+            return stage_result
+
+        finally:
+            with contextlib.suppress(builtins.BaseException):
+                os.unlink(wrapper_path)
+
 
 def _resolve_fab_python() -> str:
     """
@@ -512,6 +848,7 @@ def _select_world_glb(*, run_dir: Path, world_id: str | None = None) -> Path | N
 
 def execute_godot_stage(
     stage: dict[str, Any],
+    world_config,
     run_dir: Path,
     stage_dir: Path,
     inputs: Mapping[str, Path],
@@ -571,6 +908,17 @@ def execute_godot_stage(
         str(godot_dir),
     ]
 
+    overlay_dir = None
+    if world_config is not None:
+        world_dir = getattr(world_config, "world_dir", None)
+        if isinstance(world_dir, Path):
+            overlay_dir = world_dir / "godot" / "overlay"
+            if not overlay_dir.exists():
+                overlay_dir = None
+
+    if overlay_dir is not None:
+        cmd.extend(["--overlay", str(overlay_dir)])
+
     try:
         # Execute fab-godot
         start_time = time.time()
@@ -606,10 +954,21 @@ def execute_godot_stage(
         if index_html.exists():
             outputs.append(str(index_html))
 
-        # Look for project directory
-        project_dir = godot_dir / "project"
-        if project_dir.exists():
-            outputs.append(str(project_dir))
+        desktop_dir = godot_dir / "desktop"
+        if desktop_dir.exists():
+            app_bundle = desktop_dir / f"{export_glb.stem}.app"
+            app_binary = app_bundle / "Contents" / "MacOS" / export_glb.stem
+            if app_binary.exists():
+                outputs.append(str(app_binary))
+
+        report_file = godot_dir / "godot_report.json"
+        if report_file.exists():
+            outputs.append(str(report_file))
+
+        # Look for project descriptor (file, not directory)
+        project_file = godot_dir / "project" / "project.godot"
+        if project_file.exists():
+            outputs.append(str(project_file))
 
         metadata["godot_export_complete"] = True
         metadata["duration_ms"] = duration_ms
@@ -660,13 +1019,22 @@ def execute_gate_stage(
     if asset_path is not None:
         main_glb = asset_path
     else:
-        world_dir = run_dir / "world"
-        world_id = getattr(world_config, "world_id", "world")
-        main_glb = world_dir / f"{world_id}.glb"
-        if not main_glb.exists():
-            selected = _select_world_glb(run_dir=run_dir, world_id=world_id)
-            if selected is not None:
-                main_glb = selected
+        stage_asset = stage.get("asset_path") or stage.get("asset_glob")
+        if stage_asset:
+            candidate = (run_dir / stage_asset).resolve()
+            if candidate.exists():
+                main_glb = candidate
+            else:
+                matches = sorted((run_dir).glob(stage_asset))
+                main_glb = matches[0] if matches else candidate
+        else:
+            world_dir = run_dir / "world"
+            world_id = getattr(world_config, "world_id", "world")
+            main_glb = world_dir / f"{world_id}.glb"
+            if not main_glb.exists():
+                selected = _select_world_glb(run_dir=run_dir, world_id=world_id)
+                if selected is not None:
+                    main_glb = selected
 
     if not main_glb.exists():
         return {
@@ -729,21 +1097,72 @@ def execute_gate_stage(
 
         # Decide which harness to run based on config shape.
         is_godot_gate = False
+        is_playability_gate = False
+        is_visual_sanity_gate = False
         try:
             import yaml
 
             raw = yaml.safe_load(gate_path.read_text())
             if isinstance(raw, dict):
-                if raw.get("category") == "engine_integration":
+                category = raw.get("category")
+                if category == "engine_integration":
                     is_godot_gate = True
-                if "requirements" in raw or "godot" in raw:
+                if category == "gameplay_quality":
+                    is_playability_gate = True
+                if category == "visual_sanity":
+                    is_visual_sanity_gate = True
+
+                gate_config_id = raw.get("gate_config_id")
+                if isinstance(gate_config_id, str) and gate_config_id.startswith(
+                    "gameplay_playability"
+                ):
+                    is_playability_gate = True
+                if isinstance(gate_config_id, str) and gate_config_id.startswith(
+                    "visual_sanity"
+                ):
+                    is_visual_sanity_gate = True
+
+                if "requirements" in raw:
                     is_godot_gate = True
         except Exception:
             # Fall back to filename heuristic.
             if "godot" in gate_name.lower():
                 is_godot_gate = True
+            if "playability" in gate_name.lower() or "playtest" in gate_name.lower():
+                is_playability_gate = True
+            if "visual_sanity" in gate_name.lower():
+                is_visual_sanity_gate = True
 
-        if is_godot_gate:
+        if is_playability_gate:
+            project_dir = run_dir / "godot" / "project"
+            if not project_dir.exists():
+                errors.append(f"Playability gate requires Godot project at: {project_dir}")
+                metadata["gates"].append(
+                    {"gate": gate_name, "passed": False, "error": "missing godot project"}
+                )
+                continue
+            cmd = [
+                python_exe,
+                "-m",
+                "cyntra.fab.playability_gate",
+                str(project_dir),
+                str(gate_path),
+                str(gate_out),
+            ]
+        elif is_visual_sanity_gate:
+            cmd = [
+                python_exe,
+                "-m",
+                "cyntra.fab.render",
+                "--asset",
+                str(main_glb),
+                "--config",
+                str(gate_path),
+                "--out",
+                str(gate_out),
+                "--json",
+            ]
+        elif is_godot_gate:
             cmd = [
                 python_exe,
                 "-m",
@@ -1979,6 +2398,16 @@ def execute_stage(
             params=params,
         )
 
+    elif stage_type == "python":
+        executor = StageExecutor(world_config, manifest)
+        return executor.execute_python_stage(
+            stage=stage,
+            run_dir=run_dir,
+            stage_dir=stage_dir,
+            inputs=inputs,
+            params=params,
+        )
+
     elif stage_type == "gate":
         return execute_gate_stage(
             stage=stage,
@@ -1991,6 +2420,7 @@ def execute_stage(
         # Godot build stage - invoke fab-godot CLI
         return execute_godot_stage(
             stage=stage,
+            world_config=world_config,
             run_dir=run_dir,
             stage_dir=stage_dir,
             inputs=inputs,
@@ -2019,6 +2449,30 @@ def execute_stage(
             inputs=inputs,
             params=params,
             manifest=manifest,
+        )
+
+    elif stage_type == "mesh_gen":
+        # AI mesh generation stage (Hunyuan3D, TripoSG, etc.)
+        execute_mesh_gen = _get_mesh_gen_executor()
+        return execute_mesh_gen(
+            stage=stage,
+            world_config=world_config,
+            run_dir=run_dir,
+            stage_dir=stage_dir,
+            inputs=inputs,
+            params=params,
+        )
+
+    elif stage_type == "capture":
+        # Capture stage (static images, WorldPlay, etc.)
+        execute_capture = _get_capture_executor()
+        return execute_capture(
+            stage=stage,
+            world_config=world_config,
+            run_dir=run_dir,
+            stage_dir=stage_dir,
+            inputs=inputs,
+            params=params,
         )
 
     else:

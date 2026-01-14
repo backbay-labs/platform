@@ -24,6 +24,7 @@ if TYPE_CHECKING:
     from cyntra.adapters.crush import CrushAdapter
     from cyntra.adapters.fab_world import FabWorldAdapter
     from cyntra.adapters.opencode import OpenCodeAdapter
+    from cyntra.adapters.youtu_agent import YoutuAgentAdapter
     from cyntra.adapters.outora import (
         LibraryValidationResult,
         OutoraLibraryAdapter,
@@ -42,6 +43,7 @@ __all__ = [
     "ClaudeAdapter",
     "CrushAdapter",
     "OpenCodeAdapter",
+    "YoutuAgentAdapter",
     "ToolchainRouter",
     "RoutingDecision",
     # Blender adapter
@@ -59,6 +61,7 @@ __all__ = [
     "FabWorldAdapter",
     # ComfyUI adapter
     "ComfyUIAdapter",
+    "YoutuAgentAdapter",
     # Test Architect adapter
     "TestArchitectAdapter",
     # Registry helpers
@@ -77,6 +80,7 @@ _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
     "ClaudeAdapter": ("cyntra.adapters.claude", "ClaudeAdapter"),
     "CrushAdapter": ("cyntra.adapters.crush", "CrushAdapter"),
     "OpenCodeAdapter": ("cyntra.adapters.opencode", "OpenCodeAdapter"),
+    "YoutuAgentAdapter": ("cyntra.adapters.youtu_agent", "YoutuAgentAdapter"),
     "FabWorldAdapter": ("cyntra.adapters.fab_world", "FabWorldAdapter"),
     "ComfyUIAdapter": ("cyntra.adapters.comfyui", "ComfyUIAdapter"),
     "TestArchitectAdapter": ("cyntra.adapters.test_architect", "TestArchitectAdapter"),
@@ -128,8 +132,9 @@ def get_adapter(name: str, config: dict | None = None):  # -> ToolchainAdapter |
         "opencode": ("cyntra.adapters.opencode", "OpenCodeAdapter"),
         "crush": ("cyntra.adapters.crush", "CrushAdapter"),
         "fab-world": ("cyntra.adapters.fab_world", "FabWorldAdapter"),
-        "comfyui": ("cyntra.adapters.comfyui", "ComfyUIAdapter"),
-        "test-architect": ("cyntra.adapters.test_architect", "TestArchitectAdapter"),
+    "comfyui": ("cyntra.adapters.comfyui", "ComfyUIAdapter"),
+    "test-architect": ("cyntra.adapters.test_architect", "TestArchitectAdapter"),
+    "youtu-agent": ("cyntra.adapters.youtu_agent", "YoutuAgentAdapter"),
     }
 
     key = name.lower()
@@ -147,7 +152,7 @@ def get_adapter(name: str, config: dict | None = None):  # -> ToolchainAdapter |
 def get_available_adapters() -> list[str]:
     """Get list of available (installed) adapters."""
     available: list[str] = []
-    for name in ("codex", "claude", "crush", "opencode"):
+    for name in ("codex", "claude", "crush", "opencode", "youtu-agent"):
         adapter = get_adapter(name)
         if adapter is not None and getattr(adapter, "available", False):
             available.append(name)

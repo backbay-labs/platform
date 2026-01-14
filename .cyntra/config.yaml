@@ -22,6 +22,7 @@ scheduling:
 toolchain_priority:
   - codex
   - claude
+  - youtu-agent
   - opencode
   - crush
   - fab-world
@@ -50,6 +51,17 @@ toolchains:
       output_format: json
       allowed_tools: ["Edit", "Write", "Bash", "Read"]
       ultrathink: true
+
+  # Low-cost Youtu-Agent (SimpleAgent) integration
+  youtu-agent:
+    enabled: true
+    timeout_minutes: 45
+    default_model: youtu-llm
+    config:
+      # Point this at your Youtu-Agent checkout or installed module.
+      agent_root: "~/.local/share/youtu-agent"
+      # Fixed YAML config for SimpleAgent.
+      config_path: ".cyntra/youtu-agent/simple-agent.yaml"
 
   # Cheap / medium-low complexity (OpenAI via OpenCode)
   opencode:
@@ -92,6 +104,43 @@ toolchains:
       comfyui_port: 8188
       # Auto-stop pod after idle period (saves money)
       idle_timeout_minutes: 30
+
+# ============================================
+# GPU POOL
+# ============================================
+gpu_pool:
+  manager_url: "http://localhost:7332"
+  backends:
+    akash:
+      enabled: true
+      priority: 2
+      cli_path: "akash"
+      chain_id: "akashnet-2"
+      rpc_endpoint: "https://rpc.akashnet.net:443"
+      grpc_endpoint: "https://grpc.akashnet.net:443"
+      key_source: "env"            # env|file|keychain
+      key_name: "cyntra-gpu"
+      wallet_address: "akash1..."
+      deployment:
+        region: "us-west"
+        provider: ""               # optional provider pin
+        max_price_uakt: 150000
+        min_vram_gb: 16
+        gpu_vendor: "nvidia"
+        cpu_cores: 8
+        memory_gb: 32
+        storage_gb: 100
+        ttl_seconds: 7200
+        sdl_path: ".cyntra/akash/fab-critics.yaml"
+      image_registry:
+        default: "ghcr.io/glia-fab/fab-critics:2025.02"
+      ssh:
+        public_key_path: "~/.ssh/id_ed25519.pub"
+  pools:
+    - id: fab-default
+      backends: ["runpod", "akash"]
+      min_idle: 0
+      max_size: 8
 
 # ============================================
 # ROUTING
@@ -142,7 +191,7 @@ routing:
 
     # Low-risk / small tasks → cheap model
     - match: { dk_risk: ["low"], dk_size: ["XS", "S"] }
-      use: [opencode]
+      use: [youtu-agent]
 
     # Default: Claude workhorse
     - match: {}
@@ -151,6 +200,7 @@ routing:
   fallbacks:
     codex: [claude, opencode]
     claude: [codex, opencode]
+    youtu-agent: [opencode, claude]
     opencode: [claude]
     crush: [opencode, claude]
 
@@ -229,3 +279,197 @@ ralph:
   max_consecutive_done_signals: 2   # Exit after N consecutive "done" signals
   max_consecutive_test_loops: 3     # Exit after N test-only loops
   test_percentage_threshold: 0.3    # Exit if 30%+ loops are test-only
+
+# ============================================
+# FAB PIPELINE CONFIGURATION
+# ============================================
+# See: docs/plans/2026-01-14-worldplay-mesh-gen-design.md
+fab:
+  # ─────────────────────────────────────────────────────────────
+  # CAPTURE: World exploration and video generation
+  # ─────────────────────────────────────────────────────────────
+  capture:
+    default_backend: worldplay
+    backends:
+      worldplay:
+        enabled: true
+        model_id: "tencent/HY-WorldPlay"
+        github: "https://github.com/Tencent-Hunyuan/HY-WorldPlay"
+        variant: "ar_distilled"  # ar_distilled | ar | bi
+        capabilities: [video_generation, trajectory_control, interactive]
+        requirements:
+          # VRAM varies by sequence parallelism (sp):
+          # sp=8: 28GB, sp=4: 34GB, sp=1: 72GB
+          vram_gb: 34
+          vram_gb_min: 28
+          vram_gb_max: 72
+        params:
+          default_resolution: [848, 480]
+          default_fps: 24
+          max_frames: 125
+          sequence_parallelism: 4
+        runpod:
+          gpu_types:
+            - "NVIDIA A100 80GB PCIe"
+            - "NVIDIA A100-SXM4-40GB"
+            - "NVIDIA H100 80GB HBM3"
+          volume_gb: 150
+          local_port: 18080
+          server_port: 8080
+          idle_timeout_minutes: 30
+          max_lifetime_hours: 8
+
+      static:
+        enabled: true
+        capabilities: [passthrough]
+        requirements:
+          vram_gb: 0
+        description: "Pass-through for existing images/videos"
+
+  # ─────────────────────────────────────────────────────────────
+  # RECONSTRUCTION: Video-to-geometry (Gen3R pipeline)
+  # ─────────────────────────────────────────────────────────────
+  reconstruction:
+    default_backend: gen3r
+    backends:
+      gen3r:
+        enabled: true
+        model_id: "JaceyH919/Gen3R"
+        github: "https://github.com/JaceyHuang/Gen3R"
+        huggingface: "https://huggingface.co/JaceyH919/Gen3R"
+        paper: "https://arxiv.org/abs/2601.04090"
+        project: "https://xdimlab.github.io/Gen3R/"
+        capabilities: [video_input, multi_view_synthesis, depth_estimation, point_fusion]
+        requirements:
+          vram_gb: 24  # Works on A10G (24GB) or larger
+        params:
+          resolution: 560  # Fixed resolution (auto resize/crop)
+          tasks: ["1view", "2view", "allview"]
+          cameras: ["free", "zoom_in", "zoom_out", "arc_left", "arc_right", "translate_up", "translate_down"]
+        caveats:
+          - "Fixed 560x560 resolution (auto resize/crop applied)"
+          - "from_pretrained() broken - must use local checkpoint path"
+          - "Output is point cloud PLY (needs Blender meshing stage for GLB)"
+        description: "Video-to-geometry reconstruction with consistent multi-view synthesis"
+        runpod:
+          gpu_types:
+            - "NVIDIA A100 80GB PCIe"
+            - "NVIDIA A100-SXM4-80GB"
+            - "NVIDIA A100-SXM4-40GB"
+            - "NVIDIA H100 80GB HBM3"
+            - "NVIDIA RTX A6000"
+            - "NVIDIA A10G"
+          volume_gb: 100
+          local_port: 18081
+          server_port: 8081
+          idle_timeout_minutes: 30
+
+  # ─────────────────────────────────────────────────────────────
+  # MESH_GEN: Single/multi-image to mesh (hero assets)
+  # ─────────────────────────────────────────────────────────────
+  mesh_gen:
+    default_backend: hunyuan3d
+    auto_select_by_vram: true
+    weights_cache: ~/.cache/cyntra/mesh_gen_weights
+
+    backends:
+      hunyuan3d:
+        enabled: true
+        priority: 1
+        model_id: "tencent/Hunyuan3D-2"
+        variant: "hunyuan3d-dit-v2-0-turbo"
+        capabilities: [single_image, multi_view, text_prompt, texture_synthesis]
+        requirements:
+          vram_gb: 6
+          vram_gb_with_texture: 16
+
+      triposg:
+        enabled: true
+        priority: 2
+        model_id: "VAST-AI/TripoSG"
+        capabilities: [single_image]
+        requirements:
+          vram_gb: 8
+
+      craftsman:
+        enabled: true
+        priority: 3
+        model_id: "HKUST-SAIL/CraftsMan3D"
+        capabilities: [single_image, multi_view, text_prompt, interactive_refinement]
+        requirements:
+          vram_gb: 12
+
+      midi:
+        enabled: true
+        priority: 4
+        model_id: "MIDI-3D/MIDI-3D"
+        capabilities: [single_image, scene_composition, texture_synthesis]
+        requirements:
+          vram_gb: 16
+          vram_gb_max: 30
+        description: "Multi-object scene generation"
+
+    refinement:
+      ultrashape:
+        enabled: true
+        model_id: "infinith/UltraShape"
+        type: refinement
+        requires_base: [hunyuan3d, triposg, craftsman]
+        capabilities: [refines_geometry]
+        requirements:
+          vram_gb: 16
+
+    fallback_chains:
+      default: [hunyuan3d, triposg, craftsman]
+      high_quality: [hunyuan3d, ultrashape]
+      low_vram: [triposg, craftsman]
+      scene: [midi]
+
+  # ─────────────────────────────────────────────────────────────
+  # SCENE_UNDERSTANDING: Semantic analysis
+  # ─────────────────────────────────────────────────────────────
+  scene_understanding:
+    default_model: grounded-sam
+    models:
+      grounded-sam:
+        enabled: true
+        model_id: "IDEA-Research/Grounded-SAM"
+        capabilities: [segmentation, classification, grounding]
+        requirements:
+          vram_gb: 8
+
+      clip-classifier:
+        enabled: true
+        model_id: "openai/clip-vit-large-patch14"
+        capabilities: [classification]
+        requirements:
+          vram_gb: 4
+        description: "Lightweight fallback for classification only"
+
+    spawn_analysis:
+      min_clearance_default: 2.0
+      min_area_default: 4.0
+      prefer_near_walls: true
+
+  # ─────────────────────────────────────────────────────────────
+  # TEMPLATES: Game instantiation presets
+  # ─────────────────────────────────────────────────────────────
+  templates:
+    registry_path: fab/templates/
+    default_template: fps_explorer
+    available:
+      fps_explorer:
+        requirements: [navmesh, spawn_candidates, lighting]
+        description: "First-person exploration"
+      survival_vignette:
+        requirements: [navmesh, spawn_candidates, item_spawns]
+        description: "Survival gameplay loop"
+      ctf_micro:
+        requirements: [navmesh, team_zones, flag_positions]
+        description: "Capture-the-flag mini-game"
+      third_person_adventure:
+        requirements: [navmesh, spawn_candidates, interactables]
+        description: "Third-person action"
+      walking_simulator:
+        requirements: [navmesh, waypoints]
+        description: "Narrative exploration"

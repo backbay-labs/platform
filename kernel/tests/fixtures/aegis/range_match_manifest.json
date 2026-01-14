@@ -1,0 +1,20 @@
+{
+  "schema_version": "1.0",
+  "match_id": "match_fixture_001",
+  "tournament_id": "season_fixture",
+  "range_template_ref": {
+    "kind": "range_template",
+    "hash": "0xrange123"
+  },
+  "drill_spec_ref": {
+    "kind": "drill_spec",
+    "hash": "0xdrill456"
+  },
+  "manifest": {
+    "schema_version": "2.0.0",
+    "toolchain": "workbench"
+  },
+  "metadata": {
+    "venue_realm_id": "realm_test"
+  }
+}

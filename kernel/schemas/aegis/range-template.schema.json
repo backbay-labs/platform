@@ -1,0 +1,259 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://cyntra/schemas/aegis/range-template.schema.json",
+  "title": "RangeTemplate",
+  "description": "Template definition for controlled cyber range realms",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "template_id",
+    "name",
+    "version",
+    "environment",
+    "scenario",
+    "ground_truth"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0",
+      "description": "Schema version identifier"
+    },
+    "template_id": {
+      "type": "string",
+      "pattern": "^range\\.[a-z0-9][a-z0-9._-]{2,63}$",
+      "description": "Range template identifier"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Display name"
+    },
+    "description": {
+      "type": "string",
+      "description": "Template description"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$",
+      "description": "Semantic version"
+    },
+    "tags": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Search tags"
+    },
+    "author": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "id": { "type": "string" }
+      }
+    },
+    "environment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["corp_net", "cloud_env", "iot_city", "saas_app", "custom"],
+          "description": "Range topology archetype"
+        },
+        "seed": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Seed for deterministic generation"
+        },
+        "max_runtime_seconds": {
+          "type": "integer",
+          "minimum": 60,
+          "description": "Maximum runtime"
+        },
+        "max_events": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Maximum number of emitted events"
+        },
+        "policy_envelope": { "$ref": "#/$defs/policy_envelope" }
+      }
+    },
+    "scenario": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["red_team_mode", "attack_events"],
+      "properties": {
+        "red_team_mode": {
+          "type": "string",
+          "enum": ["scripted", "agent", "hybrid"],
+          "description": "How red actions are driven"
+        },
+        "objectives": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/objective" },
+          "description": "Objective definitions"
+        },
+        "attack_events": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/attack_event" },
+          "minItems": 1,
+          "description": "Ground-truth events emitted by the range"
+        }
+      }
+    },
+    "ground_truth": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path"],
+      "properties": {
+        "path": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._/\\-]+\\.json$",
+          "description": "Relative path to ground truth JSON"
+        },
+        "event_schema": {
+          "type": "string",
+          "description": "Optional event schema identifier"
+        },
+        "generated_by": {
+          "type": "string",
+          "description": "Generator or module name"
+        }
+      }
+    },
+    "assets": {
+      "type": "array",
+      "description": "Optional asset references",
+      "items": { "$ref": "#/$defs/reference" }
+    }
+  },
+  "$defs": {
+    "reference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["hash"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["range_template", "world", "asset", "bundle"],
+          "description": "Reference type"
+        },
+        "hash": {
+          "type": "string",
+          "description": "Canonical hash of referenced object"
+        },
+        "uri": {
+          "type": "string",
+          "description": "Optional URI for referenced object"
+        }
+      }
+    },
+    "policy_envelope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["security_policy_hash"],
+      "properties": {
+        "security_policy_hash": {
+          "type": "string",
+          "description": "Hash of SecurityPolicy"
+        },
+        "trust_tier": {
+          "type": "string",
+          "enum": ["bronze", "silver", "gold", "black"],
+          "description": "Minimum trust tier"
+        },
+        "required_capabilities": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Required execution capabilities"
+        },
+        "overrides": {
+          "type": "object",
+          "description": "Policy override fields"
+        }
+      }
+    },
+    "objective": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["objective_id", "class"],
+      "properties": {
+        "objective_id": {
+          "type": "string",
+          "pattern": "^obj_[a-z0-9]{4,32}$",
+          "description": "Objective identifier"
+        },
+        "class": {
+          "type": "string",
+          "enum": [
+            "data_exfil",
+            "credential_theft",
+            "lateral_movement",
+            "supply_chain",
+            "privilege_escalation",
+            "custom"
+          ],
+          "description": "Objective class"
+        },
+        "description": {
+          "type": "string",
+          "description": "Objective description"
+        },
+        "success_event_ids": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Event IDs that satisfy the objective"
+        }
+      }
+    },
+    "attack_event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["event_id", "event_type", "timestamp"],
+      "properties": {
+        "event_id": {
+          "type": "string",
+          "pattern": "^evt_[a-z0-9]{6,64}$",
+          "description": "Event identifier"
+        },
+        "event_type": {
+          "type": "string",
+          "description": "Event type identifier"
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Event timestamp"
+        },
+        "attack_id": {
+          "type": "string",
+          "description": "Attack campaign identifier"
+        },
+        "objective_id": {
+          "type": "string",
+          "description": "Objective linkage"
+        },
+        "severity": {
+          "type": "string",
+          "enum": ["low", "medium", "high", "critical"],
+          "description": "Severity class"
+        },
+        "source": {
+          "type": "string",
+          "description": "Source entity"
+        },
+        "target": {
+          "type": "string",
+          "description": "Target entity"
+        },
+        "tags": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Event tags"
+        }
+      }
+    }
+  }
+}

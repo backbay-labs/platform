@@ -10,6 +10,7 @@
 import { memo, useRef, useCallback } from "react";
 import type { MarketplaceItem } from "../types";
 import { useMarketplace } from "../MarketplaceContext";
+import { TRUST_TIER_LABELS } from "@/lib/trustPolicy";
 
 interface MarketplaceItemCardProps {
   item: MarketplaceItem;
@@ -107,6 +108,9 @@ export const MarketplaceItemCard = memo(function MarketplaceItemCard({
             >
               {item.type}
             </span>
+            <span className={`trust-tier-badge ${item.trustTier}`}>
+              {TRUST_TIER_LABELS[item.trustTier]}
+            </span>
             {item.owned && <span className="owned-badge">Owned</span>}
           </div>
         </div>
@@ -164,6 +168,9 @@ export const MarketplaceItemCard = memo(function MarketplaceItemCard({
           >
             {typeIcons[item.type]}
           </span>
+          <span className={`trust-tier-badge ${item.trustTier}`}>
+            {TRUST_TIER_LABELS[item.trustTier]}
+          </span>
         </div>
         <div className="card-content">
           <div className="card-header">
@@ -211,6 +218,9 @@ export const MarketplaceItemCard = memo(function MarketplaceItemCard({
             style={{ backgroundColor: typeColors[item.type] }}
           >
             {typeIcons[item.type]}
+          </span>
+          <span className={`trust-tier-badge ${item.trustTier}`}>
+            {TRUST_TIER_LABELS[item.trustTier]}
           </span>
           {item.owned && <span className="owned-badge">Owned</span>}
         </div>

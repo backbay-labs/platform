@@ -27,6 +27,7 @@ from cyntra.adapters.base import PatchProof
 from cyntra.control.exploration_controller import ExplorationController
 from cyntra.hooks import HookContext, HookRunner, HookTrigger
 from cyntra.kernel.routing import ordered_toolchain_candidates
+from cyntra.manifests.schema import SecurityPolicy
 from cyntra.state.manager import FileLock
 
 if TYPE_CHECKING:
@@ -153,6 +154,10 @@ class Dispatcher:
 
         if manifest_overrides:
             manifest = _deep_merge_dicts(manifest, manifest_overrides)
+
+        run_dir_value = manifest.get("run_dir")
+        if isinstance(run_dir_value, str) and run_dir_value:
+            Path(run_dir_value).mkdir(parents=True, exist_ok=True)
 
         manifest_path = workcell_path / "manifest.json"
         manifest_path.write_text(json.dumps(manifest, indent=2))
@@ -290,6 +295,10 @@ class Dispatcher:
 
         if manifest_overrides:
             manifest = _deep_merge_dicts(manifest, manifest_overrides)
+
+        run_dir_value = manifest.get("run_dir")
+        if isinstance(run_dir_value, str) and run_dir_value:
+            Path(run_dir_value).mkdir(parents=True, exist_ok=True)
 
         manifest_path = workcell_path / "manifest.json"
         manifest_path.write_text(json.dumps(manifest, indent=2))
@@ -623,6 +632,7 @@ class Dispatcher:
         # Detect world build jobs
         job_type = "code"  # Default
         world_config = None
+        lease_hash = getattr(issue, "dk_lease_hash", None)
 
         if "asset:world" in tags:
             job_type = "fab-world"
@@ -635,8 +645,14 @@ class Dispatcher:
             if isinstance(dk_gates, dict) and dk_gates:
                 quality_gates = dk_gates
 
+        run_id = workcell_id
+        run_dir = self.config.repo_root / ".cyntra" / "runs" / run_id
+        security_policy = self._build_security_policy(issue)
+
         manifest = {
             "schema_version": "1.0.0",
+            "run_id": run_id,
+            "run_dir": str(run_dir),
             "workcell_id": workcell_id,
             "branch_name": f"wc/{issue.id}/{workcell_id}",
             "apply_patch": bool(getattr(issue, "dk_apply_patch", True)),
@@ -656,8 +672,12 @@ class Dispatcher:
                 "model": self._get_model_for_toolchain(toolchain),
             },
             "quality_gates": quality_gates,
+            "security_policy": security_policy,
             "speculate_mode": speculate_tag is not None,
             "speculate_tag": speculate_tag,
+            "metadata": {
+                "lease_hash": lease_hash,
+            },
         }
 
         strategy_cfg = self._build_strategy_config(issue=issue, toolchain=toolchain)
@@ -857,6 +877,13 @@ class Dispatcher:
             )
 
         return gates
+
+    def _build_security_policy(self, issue: Issue) -> dict[str, Any]:
+        """Build a security policy snapshot for the agent prompt and proof."""
+        policy = SecurityPolicy()
+        forbidden = getattr(issue, "dk_forbidden_paths", None) or []
+        policy.forbidden_paths = [str(path) for path in forbidden if path]
+        return policy.to_dict()
 
     def _build_strategy_config(self, *, issue: Issue, toolchain: str) -> dict[str, Any] | None:
         """

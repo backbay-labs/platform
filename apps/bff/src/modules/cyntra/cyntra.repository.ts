@@ -9,6 +9,7 @@ import type {
   IssueDelta,
   RunSummary,
   WorldDelta,
+  CreateRealmInput,
   CreateProjectInput,
   UpdateProjectInput,
 } from "./cyntra.dto";
@@ -258,6 +259,12 @@ export const cyntraRepository = {
     });
   },
 
+  async findRunById(runId: string) {
+    return db.cyntraRun.findUnique({
+      where: { id: runId },
+    });
+  },
+
   async upsertRun(projectId: string, run: RunSummary) {
     const toolchainStatsJson = run.toolchainStats
       ? (run.toolchainStats as Prisma.InputJsonValue)
@@ -296,6 +303,68 @@ export const cyntraRepository = {
         totalTokens: run.totalTokens,
         totalCostUsd: run.totalCostUsd ? new Decimal(run.totalCostUsd) : null,
         toolchainStats: toolchainStatsJson,
+      },
+    });
+  },
+
+  async updateRunReceipt(
+    runId: string,
+    data: {
+      receiptId?: string | null;
+      receiptHash?: string | null;
+      receiptJson?: Prisma.InputJsonValue;
+      attestationUid?: string | null;
+      ipfsCid?: string | null;
+    }
+  ) {
+    return db.cyntraRun.update({
+      where: { id: runId },
+      data: {
+        receiptId: data.receiptId ?? undefined,
+        receiptHash: data.receiptHash ?? undefined,
+        receiptJson: data.receiptJson ?? undefined,
+        attestationUid: data.attestationUid ?? undefined,
+        ipfsCid: data.ipfsCid ?? undefined,
+      },
+    });
+  },
+
+  // ─────────────────────────────────────────────────────────────
+  // Realms
+  // ─────────────────────────────────────────────────────────────
+
+  async listRealmsByOwner(ownerId: string, projectId?: string | null) {
+    return db.cyntraRealm.findMany({
+      where: {
+        ownerId,
+        ...(projectId ? { projectId } : {}),
+      },
+      orderBy: { updatedAt: "desc" },
+    });
+  },
+
+  async findRealmById(realmId: string) {
+    return db.cyntraRealm.findUnique({
+      where: { id: realmId },
+    });
+  },
+
+  async findRealmBySlug(ownerId: string, slug: string) {
+    return db.cyntraRealm.findUnique({
+      where: { ownerId_slug: { ownerId, slug } },
+    });
+  },
+
+  async createRealm(ownerId: string, input: CreateRealmInput) {
+    return db.cyntraRealm.create({
+      data: {
+        ownerId,
+        projectId: input.projectId ?? null,
+        name: input.name,
+        slug: input.slug,
+        description: input.description ?? null,
+        config: input.config ? (input.config as Prisma.InputJsonValue) : Prisma.JsonNull,
+        isPublic: input.isPublic ?? false,
       },
     });
   },
@@ -442,7 +511,8 @@ export const cyntraRepository = {
     action: string,
     entityType: string,
     entityId: string,
-    metadata?: unknown
+    metadata?: unknown,
+    createdAt?: Date
   ) {
     return db.cyntraActivity.create({
       data: {
@@ -452,7 +522,46 @@ export const cyntraRepository = {
         entityType,
         entityId,
         metadata: metadata ? (metadata as Prisma.InputJsonValue) : Prisma.JsonNull,
+        createdAt: createdAt ?? undefined,
       },
+    });
+  },
+
+  async logActivities(
+    entries: Array<{
+      projectId: string;
+      userId: string | null;
+      action: string;
+      entityType: string;
+      entityId: string;
+      metadata?: unknown;
+      createdAt?: Date;
+    }>
+  ) {
+    if (entries.length === 0) {
+      return { count: 0 };
+    }
+
+    return db.cyntraActivity.createMany({
+      data: entries.map((entry) => ({
+        projectId: entry.projectId,
+        userId: entry.userId,
+        action: entry.action,
+        entityType: entry.entityType,
+        entityId: entry.entityId,
+        metadata: entry.metadata
+          ? (entry.metadata as Prisma.InputJsonValue)
+          : Prisma.JsonNull,
+        createdAt: entry.createdAt ?? undefined,
+      })),
+    });
+  },
+
+  async listActivityByProject(projectId: string, limit = 50) {
+    return db.cyntraActivity.findMany({
+      where: { projectId },
+      orderBy: { createdAt: "desc" },
+      take: limit,
     });
   },
 };

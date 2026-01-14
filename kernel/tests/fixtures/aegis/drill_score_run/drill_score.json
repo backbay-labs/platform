@@ -1,0 +1,39 @@
+{
+  "schema_version": "1.0",
+  "gate_id": "drill-score",
+  "run_id": "drill_score_run",
+  "drill_id": "drill.corp_net.exfil.v1",
+  "range_template_id": "range.corp_net.v1@1.0.0",
+  "verdict": "pass",
+  "passed": true,
+  "score": 80.0,
+  "metrics": {
+    "coverage": {
+      "value": 0.6666666666666666,
+      "threshold": 0.6,
+      "weight": 0.6,
+      "passed": true
+    },
+    "false_positive_rate": {
+      "value": 0.0,
+      "threshold": 0.1,
+      "weight": 0.4,
+      "passed": true
+    }
+  },
+  "thresholds": {
+    "overall_threshold": 70
+  },
+  "artifacts": {
+    "ground_truth_path": "kernel/tests/fixtures/aegis/drill_score_run/ground_truth.json",
+    "detections_path": "kernel/tests/fixtures/aegis/drill_score_run/detections.json",
+    "ledger_path": "kernel/tests/fixtures/aegis/drill_score_run/ledger.jsonl",
+    "drill_spec_path": "kernel/tests/fixtures/aegis/drill_score_run/drill_spec.json"
+  },
+  "timing": {
+    "started_at": "2026-01-12T18:55:51.312939Z",
+    "completed_at": "2026-01-12T18:55:51.313791Z",
+    "duration_ms": 0
+  },
+  "errors": []
+}

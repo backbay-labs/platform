@@ -58,7 +58,7 @@ export const MODE_DEFINITIONS: Record<ShellMode, ModeDefinition> = {
     sigil: "syndicate",
     shortcut: "⌘4",
     description: "Exchange network - templates, companions, assets",
-    apps: ["marketplace"],
+    apps: ["marketplace", "vault", "portfolio", "work-orders"],
     defaultApp: "marketplace",
   },
 };

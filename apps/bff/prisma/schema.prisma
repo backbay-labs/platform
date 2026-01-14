@@ -48,6 +48,7 @@ model User {
   // Cyntra relations
   cyntraProjects     CyntraProjectMember[]
   fabAssets          FabAsset[]
+  cyntraRealms       CyntraRealm[]
 
   @@map("users")
 }
@@ -792,6 +793,7 @@ model CyntraProject {
   issues        CyntraIssue[]
   runs          CyntraRun[]
   worlds        FabWorld[]
+  realms        CyntraRealm[]
 
   @@index([slug])
   @@map("cyntra_projects")
@@ -912,6 +914,13 @@ model CyntraRun {
   // Toolchain breakdown
   toolchainStats  Json?  // { "claude": { tokens: N, cost: X }, ... }
 
+  // Receipt + attestation
+  receiptId      String? @db.Text
+  receiptHash    String? @db.Text
+  receiptJson    Json?
+  attestationUid String? @db.Text
+  ipfsCid        String? @db.Text
+
   // Sync
   syncedAt    DateTime @default(now()) @db.Timestamp
 
@@ -922,6 +931,7 @@ model CyntraRun {
 
   @@index([projectId, startedAt])
   @@index([projectId, status])
+  @@index([receiptHash])
   @@map("cyntra_runs")
 }
 
@@ -959,6 +969,40 @@ model CyntraWorkcell {
   @@index([runId])
   @@index([issueId])
   @@map("cyntra_workcells")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CYNTRA REALMS - Player-owned realm profiles
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Player-owned realm metadata and configuration
+model CyntraRealm {
+  id          String   @id @default(cuid()) @db.Text
+  ownerId     String   @db.Text
+  projectId   String?  @db.Text
+
+  // Identity
+  name        String   @db.Text
+  slug        String   @db.Text
+  description String?  @db.Text
+
+  // Config snapshot (theme, structures, etc.)
+  config      Json?
+
+  // Visibility
+  isPublic    Boolean  @default(false)
+
+  // Lifecycle
+  createdAt   DateTime @default(now()) @db.Timestamp
+  updatedAt   DateTime @updatedAt @db.Timestamp
+
+  // Relations
+  owner       User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  project     CyntraProject? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
+  @@unique([ownerId, slug])
+  @@index([ownerId, isPublic])
+  @@map("cyntra_realms")
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

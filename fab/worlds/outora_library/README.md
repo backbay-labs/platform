@@ -71,11 +71,21 @@ fab-world build \
 - `window_emission`: Window light strength (default: 2.5)
 - `chandelier_count`: Number of chandeliers (default: 8)
 
+### LOD
+
+- `preset`: LOD preset (default: desktop)
+- `generate_scenes`: Generate Godot LOD scene wrappers (default: true)
+- `include_main`: Include main world GLB in LOD processing (default: false)
+- `max_meshes`: Limit number of GLBs processed for LODs (default: 4; 0 = no limit)
+
 ### Materials
 
-- `stone_variant`: Stone material [limestone_weathered, granite_polished, ...]
-- `wood_variant`: Wood material [oak_aged, walnut_dark, ...]
-- `color_palette`: Overall color scheme [warm_academic, cool_monastic, ...]
+This world applies texture-backed PBR materials from `fab/materials/` when available,
+with procedural Gothic fallbacks via `fab/worlds/outora_library/blender/lib/gothic_materials.py`.
+
+- `stone_variant`: material ID (e.g. `limestone_weathered`, `stone_castle`)
+- `wood_variant`: material ID (e.g. `oak_aged`, `oak_planks`, `walnut_dark`)
+- `color_palette`: palette hint (currently metadata-only)
 
 ### Furniture
 
@@ -88,12 +98,16 @@ fab-world build \
 1. **prepare** - Initialize Blender, enable addons, inject seed
 2. **generate** - Generate architectural kit pieces
 3. **bake** - Instance and bake layout geometry
-4. **materials** - Apply materials and textures
-5. **lighting** - Set up lighting and atmosphere
-6. **render** - Generate preview renders (beauty + clay)
+4. **navmesh** - Generate navigation meshes
+5. **materials** - Apply materials and textures
+6. **lighting** - Set up lighting and atmosphere
 7. **export** - Export GLB files (full + sections)
-8. **validate** - Run quality gates
+8. **lod** - Generate LOD meshes and optional Godot wrappers
 9. **godot** - Build playable Godot export (optional)
+10. **render** - Generate preview renders (beauty + clay)
+11. **render_temporal** - Generate temporal dataset (optional)
+12. **validate** - Run quality gates
+13. **playtest** - Run gameplay playability gate (optional)
 
 ## Outputs
 
@@ -101,10 +115,18 @@ Build outputs are written to `.cyntra/runs/<run_id>/`:
 
 - `world/outora_library.glb` - Main GLB export
 - `world/sections/*.glb` - Sectioned exports for streaming
-- `render/beauty/*.png` - Final rendered previews
-- `render/clay/*.png` - Material-free clay renders
-- `godot/index.html` - Playable web export
+- `world/sections/manifest.json` - Section metadata (bounds, neighbors, stats)
+- `world/lods/*.glb` - LOD variants for exported meshes
+- `world/lods/*.tscn` - Optional Godot LOD scene wrappers
+- `render/previews/beauty/*.png` - Final rendered previews
+- `render/previews/clay/*.png` - Material-free clay renders
+- `godot/desktop/` - Playable desktop export (macOS)
 - `manifest.json` - Build metadata with SHA256 hashes
+
+## Godot Overlay
+
+Outora-specific Godot files live in `fab/worlds/outora_library/godot/overlay/` and are
+merged into the Godot build project (gameplay + dialogue assets).
 
 ## Determinism
 
@@ -176,3 +198,10 @@ This world uses the Fab World system, designed for:
 - **Repair Loops**: Self-healing builds with LLM critics
 
 See `docs/specs/fab-world-schema.md` for the complete world.yaml specification.
+
+## Assets & Textures
+
+For a concrete plan to expand the Outora material + prop library (AI generation vs. buying,
+licensing hygiene, and how it plugs into Fab gates), see:
+
+- `docs/guides/outora-assets-textures-strategy.md`

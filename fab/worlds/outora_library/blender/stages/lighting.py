@@ -67,11 +67,10 @@ def execute(
     metadata["chandelier_count"] = chandelier_count
 
     # Import and run lighting module
-    repo_root = Path(__file__).resolve().parents[5]
-    original_blender_dir = repo_root / "fab" / "assets" / "blender"
+    lib_dir = Path(__file__).resolve().parents[1] / "lib"
 
-    if str(original_blender_dir) not in sys.path:
-        sys.path.insert(0, str(original_blender_dir))
+    if str(lib_dir) not in sys.path:
+        sys.path.insert(0, str(lib_dir))
 
     try:
         import gothic_lighting as lighting
@@ -80,7 +79,12 @@ def execute(
         importlib.reload(lighting)
 
         print(f"Setting up lighting (preset={preset}, emission={window_emission})...")
-        lighting.create_lighting_setup(clear_existing=True)
+        lighting.create_lighting_setup(
+            clear_existing=True,
+            preset=preset,
+            window_emission=window_emission,
+            chandelier_count=chandelier_count,
+        )
 
         metadata["lighting_setup"] = True
         metadata["light_count"] = len(

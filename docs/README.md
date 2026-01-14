@@ -17,6 +17,14 @@
 | Document | Description |
 |----------|-------------|
 | `specs/cyntra_spec.md` | Kernel architecture and phases |
+| `specs/cyntra-aegis-cyber-raids.md` | Cyber Raids + Artifact Arenas tournament system |
+| `specs/cyntra-aegis-cyber-warfare-defense.md` | Aegis OS war-grade defensive architecture (agent swarm era) |
+| `specs/cyntra-aegis-kernel-enforcement.md` | Aegis OS kernel-level enforcement design |
+| `specs/aegis-agent-training.md` | Aegis agent interaction + training loop |
+| `specs/cyntra-aegis-defender-swarm.md` | Anchor + Satellites defender swarm architecture |
+| `specs/cyntra-aegis-ghidra-pentest-tooling.md` | Ghidra workbench + pentest range tooling (safe packaging/isolation) |
+| `specs/cyntra-aegis-resilience-gym.md` | Resilience Gym + benchmark suite (safe emergent resilience training) |
+| `specs/cyntra-aegis-resilience-gym-research-notes.md` | Research grounding and mappings for the Resilience Gym |
 | `specs/fab_spec_summary.md` | Fab pipeline overview |
 | `specs/fab-world-system.md` | World generation system |
 | `specs/ipc-contracts.md` | Desktop ↔ Kernel IPC |
@@ -28,6 +36,12 @@
 | `models/swarm_planner_training_spec.md` | Swarm policy model spec |
 | `models/swarm_planner_outcome_value_model_spec.md` | Outcome/value model |
 | `models/training_plan.md` | URM-style training plan |
+
+## Key Plans
+
+| Document | Description |
+|----------|-------------|
+| `plans/aegis-microvm-first-v1.md` | MicroVM-first workcells v1 build plan |
 
 ## Architecture
 

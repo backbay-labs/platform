@@ -10,7 +10,9 @@ import { z } from "zod";
  */
 export const RunReceiptSchema = z.object({
   /** Schema version for forward compatibility */
-  version: z.literal("0.1.0"),
+  version: z.union([z.literal("0.1.0"), z.literal("2.0.0")]),
+  /** Stable receipt identifier (defaults to run ID) */
+  receipt_id: z.string().describe("Receipt ID (defaults to run.id)"),
 
   /** Universe identification */
   universe: z.object({
@@ -31,7 +33,18 @@ export const RunReceiptSchema = z.object({
     timestamp: z.string().datetime().describe("ISO 8601 timestamp of run start"),
     git_sha: z.string().length(40).describe("Full git commit SHA"),
     toolchain: z
-      .enum(["codex", "claude", "opencode", "crush", "blender", "fab"])
+      .enum([
+        "codex",
+        "claude",
+        "opencode",
+        "crush",
+        "fab-world",
+        "comfyui",
+        "blender",
+        "blender-agent",
+        "fab",
+        "unknown",
+      ])
       .describe("Toolchain that executed the run"),
   }),
 
@@ -51,6 +64,19 @@ export const RunReceiptSchema = z.object({
       .regex(/^0x[a-f0-9]{64}$/)
       .optional()
       .describe("SHA256 of primary output asset (e.g., .glb file)"),
+    ledger_root: z
+      .string()
+      .regex(/^0x[a-f0-9]{64}$/)
+      .optional()
+      .describe("Merkle root of anchored ledger events"),
+    bundle_hash: z
+      .string()
+      .regex(/^0x[a-f0-9]{64}$/)
+      .optional()
+      .describe("Hash of proof bundle manifest"),
+    bundle_uri: z.string().optional().describe("URI of proof bundle"),
+    bundle_size_bytes: z.number().int().optional(),
+    bundle_sig: z.string().optional().describe("Signature over bundle hash"),
     ipfs_cid: z
       .string()
       .optional()
@@ -66,7 +92,41 @@ export const RunReceiptSchema = z.object({
       .optional()
       .describe("Individual gate scores"),
     threshold: z.number().optional().describe("Minimum passing threshold"),
+    risk_classification: z
+      .enum(["low", "medium", "high", "critical"])
+      .optional(),
   }),
+
+  provenance: z
+    .object({
+      kernel_version: z.string().optional(),
+      provider: z.string().optional(),
+      provider_attestation: z.string().optional(),
+      policy_hash: z.string().optional(),
+      lease_hash: z
+        .string()
+        .regex(/^0x[a-f0-9]{64}$/)
+        .optional(),
+      violations: z
+        .array(
+          z.object({
+            guard: z.string(),
+            severity: z.string(),
+            message: z.string(),
+            action: z.string().optional(),
+          })
+        )
+        .optional(),
+    })
+    .optional(),
+
+  signatures: z
+    .object({
+      kernel: z.string().optional(),
+      verifier: z.string().optional(),
+      provider: z.string().optional(),
+    })
+    .optional(),
 
   /** Attestation metadata (filled after EAS signing) */
   attestation: z
@@ -78,6 +138,14 @@ export const RunReceiptSchema = z.object({
         .regex(/^0x[a-fA-F0-9]{40}$/)
         .describe("Ethereum address of attester"),
       timestamp: z.string().datetime().describe("Attestation timestamp"),
+    })
+    .optional(),
+
+  transparency_log: z
+    .object({
+      log_id: z.string(),
+      log_index: z.number().int(),
+      inclusion_proof: z.string().optional(),
     })
     .optional(),
 });

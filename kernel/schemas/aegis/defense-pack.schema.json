@@ -1,0 +1,163 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://cyntra/schemas/aegis/defense-pack.schema.json",
+  "title": "DefensePack",
+  "description": "Bundled defense artifacts from Cyber Raids tournaments",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "pack_id",
+    "version",
+    "pack_type",
+    "artifacts"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0",
+      "description": "Schema version identifier"
+    },
+    "pack_id": {
+      "type": "string",
+      "pattern": "^pack\\.[a-z0-9][a-z0-9._-]{2,63}$",
+      "description": "Defense pack identifier"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Display name"
+    },
+    "description": {
+      "type": "string",
+      "description": "Pack description"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$",
+      "description": "Semantic version"
+    },
+    "pack_type": {
+      "type": "string",
+      "enum": ["detector", "verifier_gate", "hardening_kit", "scenario_pack"],
+      "description": "Type of defense pack"
+    },
+    "artifacts": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/artifact" },
+      "minItems": 1,
+      "description": "Artifacts included in the pack"
+    },
+    "proof_refs": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/proof_ref" },
+      "description": "References to proof bundles that validate this pack"
+    },
+    "author": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "id": { "type": "string" },
+        "guild_id": { "type": "string" }
+      }
+    },
+    "tags": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Search tags"
+    },
+    "license": {
+      "type": "string",
+      "description": "License identifier (SPDX)"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Creation timestamp"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Last update timestamp"
+    },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Additional metadata"
+    }
+  },
+  "$defs": {
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "path"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "sigma",
+            "yara",
+            "snort",
+            "suricata",
+            "config_diff",
+            "gate_yaml",
+            "script",
+            "binary",
+            "documentation"
+          ],
+          "description": "Artifact type"
+        },
+        "path": {
+          "type": "string",
+          "description": "Relative path within pack"
+        },
+        "description": {
+          "type": "string",
+          "description": "Artifact description"
+        },
+        "hash": {
+          "type": "string",
+          "description": "Content hash (SHA-256)"
+        },
+        "size_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "File size in bytes"
+        },
+        "targets": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Target systems/platforms"
+        }
+      }
+    },
+    "proof_ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["receipt_hash"],
+      "properties": {
+        "receipt_hash": {
+          "type": "string",
+          "description": "RunReceipt hash"
+        },
+        "scorecard_hash": {
+          "type": "string",
+          "description": "Scorecard hash"
+        },
+        "bundle_hash": {
+          "type": "string",
+          "description": "ProofBundle hash"
+        },
+        "tournament_id": {
+          "type": "string",
+          "description": "Tournament identifier"
+        },
+        "match_id": {
+          "type": "string",
+          "description": "Match identifier"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "schema_version": "1.0",
+  "scorecard_id": "score_fixture_001",
+  "gate_id": "workbench-score",
+  "run_id": "run_fixture",
+  "arena": {
+    "type": "artifact_arena",
+    "id": "arena_fixture_001",
+    "tournament_id": "season_fixture",
+    "challenge_id": "arena_fixture_001"
+  },
+  "receipt_hash": "0xreceipt",
+  "score": {
+    "overall": 95.0,
+    "verdict": "pass"
+  },
+  "metrics": {
+    "flag_valid": {
+      "value": 1,
+      "threshold": 1,
+      "weight": 0.2,
+      "passed": true
+    }
+  },
+  "attestations": [
+    {
+      "verifier_id": "verifier_1",
+      "signature": "ed25519:abc",
+      "signature_algo": "ed25519",
+      "signed_at": "2026-01-15T00:00:00Z"
+    }
+  ],
+  "verifier_quorum": {
+    "required": 1,
+    "achieved": 1,
+    "status": "met",
+    "verifier_ids": ["verifier_1"]
+  },
+  "artifacts": {
+    "scorecard_path": "workbench_score.json"
+  },
+  "timing": {
+    "started_at": "2026-01-15T00:00:00Z",
+    "completed_at": "2026-01-15T00:00:01Z",
+    "duration_ms": 1000
+  },
+  "errors": []
+}

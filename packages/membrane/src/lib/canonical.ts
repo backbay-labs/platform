@@ -1,48 +1,77 @@
 import { keccak256, toHex } from "viem";
 
 /**
- * Canonicalize a JSON object for deterministic hashing.
+ * Canonicalize a JSON value for deterministic hashing/signatures.
  *
- * Rules:
- * 1. Object keys are sorted alphabetically (recursively)
- * 2. Numbers are normalized (no trailing zeros, scientific notation for large values)
- * 3. Strings are preserved exactly
- * 4. Arrays maintain order but elements are canonicalized
- * 5. null and boolean values are preserved
- * 6. undefined values are omitted
+ * CCJ v1 = RFC 8785 (JCS). After key-sorting, ECMAScript `JSON.stringify()`
+ * provides the required number formatting and string escaping.
  *
- * This matches the Python implementation in kernel/src/cyntra/membrane/receipt.py
+ * Important: do NOT rely on `JSON.stringify()` to preserve object key order.
+ * JavaScript enumerates "array index" keys (e.g. "2", "10") in numeric order,
+ * which would violate JCS lexicographic sorting. We therefore render objects
+ * manually.
  */
 export function canonicalize(value: unknown): string {
-  return JSON.stringify(sortKeys(value));
+  return canonicalizeValue(value);
 }
 
 /**
- * Recursively sort object keys
+ * Render a value as CCJ v1 canonical JSON.
  */
-function sortKeys(value: unknown): unknown {
-  if (value === null || value === undefined) {
-    return value;
-  }
+function canonicalizeValue(value: unknown, path = "$"): string {
+  if (value === null) return "null";
+  if (value === undefined) throw new Error(`CCJ: undefined is not valid JSON at ${path}`);
 
   if (Array.isArray(value)) {
-    return value.map(sortKeys);
+    const items = value.map((v, i) => canonicalizeValue(v, `${path}[${i}]`));
+    return `[${items.join(",")}]`;
   }
 
   if (typeof value === "object") {
-    const sorted: Record<string, unknown> = {};
-    const keys = Object.keys(value as Record<string, unknown>).sort();
-    for (const key of keys) {
-      const v = (value as Record<string, unknown>)[key];
-      if (v !== undefined) {
-        sorted[key] = sortKeys(v);
-      }
+    // Reject non-plain objects (Date, Map, Buffer, etc) to keep canonicalization predictable.
+    const proto = Object.getPrototypeOf(value);
+    if (proto !== Object.prototype && proto !== null) {
+      throw new Error(`CCJ: non-plain object at ${path}`);
     }
-    return sorted;
+
+    const record = value as Record<string, unknown>;
+    const keys = Object.keys(record).sort();
+
+    const pairs: string[] = [];
+    for (const key of keys) {
+      const v = record[key];
+      // JSON.stringify omits `undefined` object properties; treat it as "absent".
+      if (v === undefined) continue;
+      pairs.push(`${JSON.stringify(key)}:${canonicalizeValue(v, `${path}.${key}`)}`);
+    }
+    return `{${pairs.join(",")}}`;
   }
 
-  // Primitives: string, number, boolean
-  return value;
+  if (typeof value === "string") {
+    return JSON.stringify(value);
+  }
+
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) {
+      throw new Error(`CCJ: non-finite number at ${path}`);
+    }
+    // JSON.stringify(number) implements ECMAScript number serialization.
+    return JSON.stringify(value);
+  }
+
+  if (typeof value === "boolean") {
+    return value ? "true" : "false";
+  }
+
+  if (typeof value === "bigint") {
+    throw new Error(`CCJ: bigint is not valid JSON at ${path}`);
+  }
+
+  if (typeof value === "function" || typeof value === "symbol") {
+    throw new Error(`CCJ: unsupported type at ${path}`);
+  }
+
+  throw new Error(`CCJ: unsupported type at ${path}: ${typeof value}`);
 }
 
 /**
@@ -65,7 +94,8 @@ export function hashObject(obj: unknown): `0x${string}` {
  */
 export async function sha256(data: string | Uint8Array): Promise<`0x${string}`> {
   const bytes = typeof data === "string" ? new TextEncoder().encode(data) : data;
-  const hashBuffer = await crypto.subtle.digest("SHA-256", bytes);
+  const normalized = new Uint8Array(bytes);
+  const hashBuffer = await crypto.subtle.digest("SHA-256", normalized.buffer);
   const hashArray = new Uint8Array(hashBuffer);
   return `0x${Array.from(hashArray)
     .map((b) => b.toString(16).padStart(2, "0"))

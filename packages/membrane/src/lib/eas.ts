@@ -9,7 +9,7 @@ import { keccak256, toHex } from "viem";
 import { EAS, SchemaEncoder } from "@ethereum-attestation-service/eas-sdk";
 import { ethers } from "ethers";
 import { getConfig } from "./config.js";
-import { canonicalize } from "./canonical.js";
+import { canonicalize, sha256 } from "./canonical.js";
 import type { RunReceiptInput } from "../types/receipt.js";
 import {
   EAS_SCHEMA_STRING,
@@ -54,11 +54,16 @@ async function getEAS() {
 /**
  * Encode receipt data for attestation
  */
-function encodeReceiptData(receipt: RunReceiptInput, cid: string): AttestationData {
+function encodeReceiptData(
+  receipt: RunReceiptInput,
+  cid: string,
+  receiptHash: string
+): AttestationData {
   return {
     universeId: receipt.universe.id,
     worldId: receipt.world.id,
     runId: receipt.run.id,
+    receiptHash,
     manifestHash: receipt.artifacts.manifest_hash,
     artifactsCid: cid,
     passed: receipt.verdict.passed,
@@ -85,12 +90,14 @@ export async function createAttestation(
 
   // Encode the attestation data
   const schemaEncoder = new SchemaEncoder(EAS_SCHEMA_STRING);
-  const data = encodeReceiptData(receipt, cid);
+  const receiptHash = await sha256(canonicalize(receipt));
+  const data = encodeReceiptData(receipt, cid, receiptHash);
 
   const encodedData = schemaEncoder.encodeData([
     { name: "universeId", value: data.universeId, type: "string" },
     { name: "worldId", value: data.worldId, type: "string" },
     { name: "runId", value: data.runId, type: "string" },
+    { name: "receiptHash", value: data.receiptHash, type: "bytes32" },
     { name: "manifestHash", value: data.manifestHash, type: "bytes32" },
     { name: "artifactsCid", value: keccak256(toHex(data.artifactsCid)), type: "bytes32" },
     { name: "passed", value: data.passed, type: "bool" },
@@ -145,12 +152,14 @@ export async function createOnchainAttestation(
 
   // Encode the attestation data
   const schemaEncoder = new SchemaEncoder(EAS_SCHEMA_STRING);
-  const data = encodeReceiptData(receipt, cid);
+  const receiptHash = await sha256(canonicalize(receipt));
+  const data = encodeReceiptData(receipt, cid, receiptHash);
 
   const encodedData = schemaEncoder.encodeData([
     { name: "universeId", value: data.universeId, type: "string" },
     { name: "worldId", value: data.worldId, type: "string" },
     { name: "runId", value: data.runId, type: "string" },
+    { name: "receiptHash", value: data.receiptHash, type: "bytes32" },
     { name: "manifestHash", value: data.manifestHash, type: "bytes32" },
     { name: "artifactsCid", value: keccak256(toHex(data.artifactsCid)), type: "bytes32" },
     { name: "passed", value: data.passed, type: "bool" },

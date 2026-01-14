@@ -1,0 +1,390 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Cyntra Kernel API",
+    "description": "Orchestrate AI coding agents through the Cyntra kernel. Create issues, dispatch to toolchains, and monitor execution.",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "https://your-cyntra-instance.example.com",
+      "description": "Production server (replace with your URL)"
+    },
+    {
+      "url": "http://localhost:8080",
+      "description": "Local development server"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/api/issues": {
+      "get": {
+        "operationId": "listIssues",
+        "summary": "List issues from the Beads work graph",
+        "description": "Returns all issues, optionally filtered by status or tags",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Filter by issue status",
+            "schema": {
+              "type": "string",
+              "enum": ["open", "ready", "in_progress", "done", "blocked"]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Maximum number of issues to return",
+            "schema": {
+              "type": "integer",
+              "default": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of issues",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Issue"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createIssue",
+        "summary": "Create a new issue",
+        "description": "Add a new issue to the Beads work graph for the kernel to process",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateIssueRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Issue created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Issue"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/issues/{issue_id}": {
+      "get": {
+        "operationId": "getIssue",
+        "summary": "Get issue details",
+        "parameters": [
+          {
+            "name": "issue_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Issue details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Issue"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Issue not found"
+          }
+        }
+      }
+    },
+    "/api/issues/{issue_id}/dispatch": {
+      "post": {
+        "operationId": "dispatchIssue",
+        "summary": "Dispatch an issue to a toolchain",
+        "description": "Start execution of an issue using the specified toolchain. Returns a run ID for tracking progress.",
+        "parameters": [
+          {
+            "name": "issue_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DispatchRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Dispatch started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DispatchResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Issue not found"
+          },
+          "400": {
+            "description": "Issue not ready for dispatch"
+          }
+        }
+      }
+    },
+    "/api/runs/{run_id}": {
+      "get": {
+        "operationId": "getRunStatus",
+        "summary": "Get run status and results",
+        "description": "Check the current status of a dispatched run, including completion status and proof",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Run status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunStatus"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Run not found"
+          }
+        }
+      }
+    },
+    "/api/status": {
+      "get": {
+        "operationId": "getKernelStatus",
+        "summary": "Get kernel health status",
+        "description": "Returns kernel health, issue counts, and available toolchains",
+        "responses": {
+          "200": {
+            "description": "Kernel status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KernelStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "API key generated via `cyntra keys generate <name>`"
+      }
+    },
+    "schemas": {
+      "Issue": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Unique issue identifier"
+          },
+          "title": {
+            "type": "string",
+            "description": "Issue title"
+          },
+          "description": {
+            "type": "string",
+            "description": "Detailed description"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["open", "ready", "in_progress", "done", "blocked"]
+          },
+          "priority": {
+            "type": "string",
+            "description": "Priority level (P0-P4)"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "dk_tool_hint": {
+            "type": "string",
+            "description": "Preferred toolchain (codex, claude, opencode, crush)"
+          }
+        }
+      },
+      "CreateIssueRequest": {
+        "type": "object",
+        "required": ["title"],
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "Issue title"
+          },
+          "description": {
+            "type": "string",
+            "description": "Detailed description of the task"
+          },
+          "priority": {
+            "type": "string",
+            "default": "P2",
+            "description": "Priority level (P0-P4)"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Tags for categorization"
+          },
+          "dk_tool_hint": {
+            "type": "string",
+            "description": "Preferred toolchain"
+          }
+        }
+      },
+      "DispatchRequest": {
+        "type": "object",
+        "properties": {
+          "toolchain": {
+            "type": "string",
+            "enum": ["codex", "claude", "opencode", "crush"],
+            "description": "Target toolchain. If not specified, uses routing rules."
+          },
+          "speculate": {
+            "type": "boolean",
+            "default": false,
+            "description": "Enable speculate+vote mode with parallel execution"
+          },
+          "parallelism": {
+            "type": "integer",
+            "default": 2,
+            "minimum": 1,
+            "maximum": 5,
+            "description": "Number of parallel executions in speculate mode"
+          }
+        }
+      },
+      "DispatchResponse": {
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "description": "Unique run identifier for tracking"
+          },
+          "issue_id": {
+            "type": "string"
+          },
+          "toolchain": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "description": "Initial status (usually 'dispatched')"
+          },
+          "stream_url": {
+            "type": "string",
+            "description": "SSE endpoint for real-time progress"
+          }
+        }
+      },
+      "RunStatus": {
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["pending", "running", "success", "failed", "timeout", "partial"]
+          },
+          "proof": {
+            "type": "object",
+            "description": "Execution proof with details"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "Recent execution events"
+          }
+        }
+      },
+      "KernelStatus": {
+        "type": "object",
+        "properties": {
+          "healthy": {
+            "type": "boolean"
+          },
+          "issues": {
+            "type": "object",
+            "properties": {
+              "total": {
+                "type": "integer"
+              },
+              "by_status": {
+                "type": "object"
+              }
+            }
+          },
+          "available_toolchains": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  }
+}

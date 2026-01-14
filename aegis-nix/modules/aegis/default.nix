@@ -52,6 +52,11 @@ let
   });
 
 in {
+  imports = [
+    ./kernel-loader.nix
+    ./microvm-supervisor.nix
+  ];
+
   options.services.aegis = {
     enable = mkEnableOption "Aegis security daemon for Cyntra";
 
@@ -314,6 +319,10 @@ in {
         StateDirectoryMode = "0750";
       };
     };
+
+    # Privileged helpers
+    services.aegis-kernel-loader.enable = true;
+    services.aegis-microvm-supervisor.enable = cfg.providers.microvm.enable;
 
     # Cyntra kernel service (if enabled)
     systemd.services.cyntra-kernel = mkIf cfg.kernel.enable {

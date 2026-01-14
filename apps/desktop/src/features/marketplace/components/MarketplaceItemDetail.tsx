@@ -5,6 +5,7 @@
 import { useState, useCallback } from "react";
 import type { MarketplaceItem } from "../types";
 import { useMarketplace } from "../MarketplaceContext";
+import { TRUST_TIER_LABELS, TRUST_TIER_DESCRIPTIONS } from "@/lib/trustPolicy";
 
 interface MarketplaceItemDetailProps {
   item: MarketplaceItem;
@@ -102,6 +103,13 @@ export function MarketplaceItemDetail({ item, onBack }: MarketplaceItemDetailPro
             )}
           </div>
 
+          <div className="item-trust">
+            <div className={`trust-tier-badge ${item.trustTier}`}>
+              {TRUST_TIER_LABELS[item.trustTier]}
+            </div>
+            <span className="trust-tier-note">{TRUST_TIER_DESCRIPTIONS[item.trustTier]}</span>
+          </div>
+
           <div className="item-stats">
             <div className="stat">
               <span className="stat-value">{item.stats.rating.toFixed(1)}</span>
@@ -154,6 +162,49 @@ export function MarketplaceItemDetail({ item, onBack }: MarketplaceItemDetailPro
           <div className="item-description">
             <h3>Description</h3>
             <p>{item.description}</p>
+          </div>
+
+          <div className="item-proof">
+            <h3>Proof Status</h3>
+            <div className="proof-badges">
+              <span className={`proof-badge ${item.proof.receipt}`}>Receipt {item.proof.receipt}</span>
+              <span className={`proof-badge ${item.proof.attestation}`}>
+                Attestation {item.proof.attestation}
+              </span>
+            </div>
+          </div>
+
+          <div className="item-policy">
+            <h3>Venue Policy</h3>
+            <div className="policy-card">
+              <div className="policy-header">
+                <div className="policy-title">{item.policyEnvelope.label}</div>
+                <div className="policy-mode">{item.policyEnvelope.egressMode.replace("_", " ")}</div>
+              </div>
+              <p className="policy-description">{item.policyEnvelope.description}</p>
+              <div className="policy-grid">
+                <div>
+                  <span>Allowed domains</span>
+                  <strong>
+                    {item.policyEnvelope.allowedDomains.length
+                      ? item.policyEnvelope.allowedDomains.join(", ")
+                      : "Open"}
+                  </strong>
+                </div>
+                <div>
+                  <span>Forbidden paths</span>
+                  <strong>{item.policyEnvelope.forbiddenPaths.length}</strong>
+                </div>
+                <div>
+                  <span>Required guards</span>
+                  <strong>{item.policyEnvelope.requiredGuards.length}</strong>
+                </div>
+                <div>
+                  <span>Max secrets</span>
+                  <strong>{item.policyEnvelope.maxSecrets}</strong>
+                </div>
+              </div>
+            </div>
           </div>
 
           <div className="item-tags">

@@ -33,7 +33,7 @@
   },
   "devDependencies": {
     "@babel/core": "^7.26.0",
-    "@types/react": "18.2.79",
+    "@types/react": "19.2.8",
     "@typescript-eslint/eslint-plugin": "^8.17.0",
     "@typescript-eslint/parser": "^8.17.0",
     "babel-preset-expo": "~11.0.0",

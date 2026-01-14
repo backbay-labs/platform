@@ -1,0 +1,43 @@
+[package]
+name = "aegis-agent"
+version = "0.1.0"
+edition = "2021"
+description = "Guest-side agent for Aegis microVM workcells"
+license = "MIT"
+authors = ["Medica <team@medica.ai>"]
+
+[[bin]]
+name = "aegis-agent"
+path = "src/main.rs"
+
+[dependencies]
+# Serialization
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+# Async runtime
+tokio = { version = "1.0", features = ["full"] }
+
+# Command line parsing
+clap = { version = "4.0", features = ["derive"] }
+
+# Tracing/logging
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+# Error handling
+anyhow = "1.0"
+thiserror = "1.0"
+
+# Time
+chrono = { version = "0.4", features = ["serde"] }
+
+# UUID
+uuid = { version = "1", features = ["v4", "serde"] }
+
+# Vsock communication (for host<->guest)
+vsock = "0.5"
+tar = "0.4"
+
+[dev-dependencies]
+tempfile = "3"

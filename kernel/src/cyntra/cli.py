@@ -198,6 +198,51 @@ def inspect(
 
 
 @main.group()
+def trust() -> None:
+    """Trust/attestation utilities."""
+    pass
+
+
+@trust.command(name="finalize")
+@click.argument("run_dir", type=Path)
+@click.option("--bundle-store", type=Path, default=None, help="Optional bundle store directory")
+def trust_finalize(run_dir: Path, bundle_store: Path | None) -> None:
+    """Finalize trust artifacts for a run directory."""
+    from cyntra.trust.availability import LocalBundleStore
+    from cyntra.trust.pipeline import finalize_run_artifacts
+
+    store = LocalBundleStore(bundle_store) if bundle_store else None
+    receipt = finalize_run_artifacts(run_dir, bundle_store=store)
+    console.print(
+        json.dumps(
+            {"run_id": receipt.run.id, "receipt_hash": receipt.hash()},
+            indent=2,
+        )
+    )
+
+
+@trust.command(name="verify")
+@click.argument("run_dir", type=Path)
+@click.option("--expected", "expected_hash", type=str, default=None)
+def trust_verify(run_dir: Path, expected_hash: str | None) -> None:
+    """Verify a receipt hash for a run directory."""
+    from cyntra.membrane.receipt import RunReceipt
+
+    receipt_path = run_dir / "receipt.json"
+    if not receipt_path.exists():
+        raise click.ClickException(f"receipt.json not found in {run_dir}")
+
+    receipt = RunReceipt.load(receipt_path)
+    receipt_hash = receipt.hash()
+
+    payload = {"receipt_hash": receipt_hash}
+    if expected_hash:
+        payload["matches"] = receipt_hash.lower() == expected_hash.lower()
+
+    console.print(json.dumps(payload, indent=2))
+
+
+@main.group()
 def skills() -> None:
     """Skill registry utilities (PSN foundation)."""
     pass
@@ -879,6 +924,209 @@ def strategy_dist(
         console.print(table)
     finally:
         db.close()
+
+
+@main.group()
+def docs() -> None:
+    """Documentation + corpus indexing utilities."""
+    pass
+
+
+@docs.group()
+def blender() -> None:
+    """Blender documentation indexing + search."""
+    pass
+
+
+def _normalize_doc_prefix(prefix: str) -> str:
+    p = (prefix or "").strip().lstrip("/")
+    if p and not p.endswith("/"):
+        p += "/"
+    return p
+
+
+@blender.command(name="build-index")
+@click.option(
+    "--db-path",
+    type=Path,
+    default=None,
+    help="SQLite path (default: .cyntra/indexes/blender_docs.db)",
+)
+@click.option(
+    "--base-url",
+    type=str,
+    default=None,
+    help="Blender manual base URL (default: https://docs.blender.org/manual/en/dev/)",
+)
+@click.option("--max-pages", type=int, default=500, show_default=True)
+@click.option("--refresh", is_flag=True, help="Refetch even if a page is already indexed")
+@click.option(
+    "--include-all",
+    is_flag=True,
+    help="Index all manual pages (ignore default include prefixes)",
+)
+@click.option("--include-prefix", multiple=True, help="Docname prefix to include (repeatable)")
+@click.option("--exclude-prefix", multiple=True, help="Docname prefix to exclude (repeatable)")
+@click.option("--chunk-chars", type=int, default=1200, show_default=True)
+@click.option("--overlap", type=int, default=150, show_default=True)
+@click.option(
+    "--embed-provider",
+    type=click.Choice(["hash", "sentence_transformers", "sentence-transformers", "st"], case_sensitive=False),
+    default="hash",
+    show_default=True,
+)
+@click.option("--embed-model", type=str, default="nomic-ai/nomic-embed-text-v1.5", show_default=True)
+@click.option("--embed-dim", type=int, default=256, show_default=True, help="Hash embedding dimension")
+@click.option(
+    "--sleep",
+    "request_sleep_s",
+    type=float,
+    default=0.0,
+    show_default=True,
+    help="Sleep between page fetches (seconds)",
+)
+@click.option(
+    "--timeout",
+    "request_timeout_s",
+    type=float,
+    default=20.0,
+    show_default=True,
+    help="HTTP request timeout (seconds)",
+)
+@click.option("--json", "as_json", is_flag=True, help="JSON output")
+@click.pass_context
+def docs_blender_build_index(
+    ctx: click.Context,
+    db_path: Path | None,
+    base_url: str | None,
+    max_pages: int,
+    refresh: bool,
+    include_all: bool,
+    include_prefix: tuple[str, ...],
+    exclude_prefix: tuple[str, ...],
+    chunk_chars: int,
+    overlap: int,
+    embed_provider: str,
+    embed_model: str,
+    embed_dim: int,
+    request_sleep_s: float,
+    request_timeout_s: float,
+    as_json: bool,
+) -> None:
+    """Build a local Blender manual search index (SQLite + FTS)."""
+    from cyntra.indexing.path_rules import discover_repo_root
+
+    config_path = Path(ctx.obj["config_path"])
+    if config_path.exists():
+        repo_root = config_path.parent.parent
+    else:
+        repo_root = discover_repo_root(Path.cwd())
+
+    resolved_db_path = db_path or Path(".cyntra/indexes/blender_docs.db")
+    if not resolved_db_path.is_absolute():
+        resolved_db_path = (repo_root / resolved_db_path).resolve()
+
+    from cyntra.indexing.blender_docs_index import BlenderDocsIndex, BlenderDocsIndexConfig
+
+    inc = tuple(_normalize_doc_prefix(p) for p in include_prefix if _normalize_doc_prefix(p))
+    exc = tuple(_normalize_doc_prefix(p) for p in exclude_prefix if _normalize_doc_prefix(p))
+
+    default_cfg = BlenderDocsIndexConfig()
+    cfg = BlenderDocsIndexConfig(
+        db_path=resolved_db_path,
+        base_url=(base_url or default_cfg.base_url),
+        max_pages=int(max_pages),
+        include_prefixes=() if include_all else (inc or default_cfg.include_prefixes),
+        exclude_prefixes=exc or default_cfg.exclude_prefixes,
+        chunk_chars=int(chunk_chars),
+        chunk_overlap=int(overlap),
+        embed_provider=str(embed_provider).replace("-", "_").lower(),
+        embed_model=str(embed_model),
+        embed_dim=int(embed_dim),
+        request_sleep_s=float(request_sleep_s),
+        request_timeout_s=float(request_timeout_s),
+    )
+
+    idx = BlenderDocsIndex(config=cfg)
+    try:
+        result = idx.build(refresh_existing=refresh)
+    finally:
+        idx.close()
+
+    if as_json:
+        console.print(json.dumps(result, indent=2, sort_keys=True))
+        return
+
+    console.print(
+        f"[green]✓[/green] Blender docs indexed: {result.get('pages_indexed')} page(s), "
+        f"{result.get('chunks_indexed')} chunk(s)"
+    )
+    console.print(f"DB: {result.get('db_path')}")
+    if result.get("errors"):
+        console.print(f"[yellow]Warnings:[/yellow] {len(result['errors'])} error(s) (see --json)")
+
+
+@blender.command(name="search")
+@click.argument("query", type=str)
+@click.option("--db-path", type=Path, default=None, help="SQLite path (default: .cyntra/indexes/blender_docs.db)")
+@click.option("--k", type=int, default=5, show_default=True, help="Top K results")
+@click.option("--no-embeddings", is_flag=True, help="Disable embedding rerank (FTS only)")
+@click.option("--json", "as_json", is_flag=True, help="JSON output")
+@click.pass_context
+def docs_blender_search(
+    ctx: click.Context,
+    query: str,
+    db_path: Path | None,
+    k: int,
+    no_embeddings: bool,
+    as_json: bool,
+) -> None:
+    """Search the local Blender manual index."""
+    from cyntra.indexing.path_rules import discover_repo_root
+
+    config_path = Path(ctx.obj["config_path"])
+    if config_path.exists():
+        repo_root = config_path.parent.parent
+    else:
+        repo_root = discover_repo_root(Path.cwd())
+
+    resolved_db_path = db_path or Path(".cyntra/indexes/blender_docs.db")
+    if not resolved_db_path.is_absolute():
+        resolved_db_path = (repo_root / resolved_db_path).resolve()
+
+    if not resolved_db_path.exists():
+        raise click.ClickException(
+            f"Docs index not found: {resolved_db_path} (run `cyntra docs blender build-index` first)"
+        )
+
+    from cyntra.indexing.blender_docs_index import BlenderDocsIndex, BlenderDocsIndexConfig
+
+    idx = BlenderDocsIndex(config=BlenderDocsIndexConfig(db_path=resolved_db_path))
+    try:
+        hits = idx.search(query, top_k=int(k), use_embeddings=not no_embeddings)
+        if as_json:
+            console.print(
+                json.dumps(
+                    {
+                        "db_path": str(resolved_db_path),
+                        "query": query,
+                        "count": len(hits),
+                        "hits": [h.__dict__ for h in hits],
+                    },
+                    indent=2,
+                    sort_keys=True,
+                )
+            )
+            return
+
+        md = idx.format_hits_markdown(hits)
+        if md:
+            console.print(md)
+        else:
+            console.print("[yellow]No hits[/yellow]")
+    finally:
+        idx.close()
+
 
 @main.group()
 def universe() -> None:
@@ -3846,6 +4094,274 @@ def bench_run(
     console.print(f"[green]✓[/green] Wrote bench report to {report_path}")
 
 
+@bench.command(name="scenario")
+@click.argument("scenario_path", type=Path)
+@click.option("--output", type=Path, help="Output directory for results")
+@click.option("--toolchain", type=str, help="Override toolchain")
+@click.option("--validate-only", is_flag=True, help="Only validate, don't run")
+@click.pass_context
+def bench_scenario(
+    ctx: click.Context,
+    scenario_path: Path,
+    output: Path | None,
+    toolchain: str | None,
+    validate_only: bool,
+) -> None:
+    """Run a benchmark scenario from a YAML file."""
+    from cyntra.bench import load_scenario, run_validators, ValidatorContext
+    from cyntra.kernel.config import KernelConfig
+
+    config = KernelConfig.load(ctx.obj["config_path"])
+
+    # Resolve path
+    if not scenario_path.is_absolute():
+        scenario_path = (config.repo_root / scenario_path).resolve()
+
+    try:
+        scenario = load_scenario(scenario_path)
+    except Exception as e:
+        console.print(f"[red]✗[/red] Failed to load scenario: {e}")
+        raise SystemExit(1)
+
+    console.print(f"[cyan]Scenario:[/cyan] {scenario.name} ({scenario.id})")
+    console.print(f"[dim]Domain:[/dim] {scenario.domain.value} | [dim]Difficulty:[/dim] {scenario.difficulty.value}")
+    console.print(f"[dim]Validators:[/dim] {len(scenario.validation.validators)} | [dim]Events:[/dim] {len(scenario.events)}")
+
+    if validate_only:
+        console.print(f"[green]✓[/green] Scenario is valid")
+        return
+
+    # TODO: Implement full scenario execution with event engine
+    console.print("[yellow]⚠[/yellow] Full scenario execution not yet implemented")
+    console.print("[dim]Use 'cyntra bench run' for traditional bench execution[/dim]")
+
+
+@bench.command(name="list")
+@click.option("--scenarios-dir", type=Path, help="Directory to search for scenarios")
+@click.option("--domain", type=click.Choice(["code", "fab", "data"]), help="Filter by domain")
+@click.option("--difficulty", type=click.Choice(["easy", "medium", "hard", "expert"]), help="Filter by difficulty")
+@click.option("--tag", type=str, multiple=True, help="Filter by tag")
+@click.pass_context
+def bench_list(
+    ctx: click.Context,
+    scenarios_dir: Path | None,
+    domain: str | None,
+    difficulty: str | None,
+    tag: tuple[str, ...],
+) -> None:
+    """List available benchmark scenarios."""
+    from cyntra.bench import load_scenarios_from_dir, discover_scenario_suites, Domain, Difficulty
+    from cyntra.kernel.config import KernelConfig
+
+    config = KernelConfig.load(ctx.obj["config_path"])
+
+    # Default to .cyntra/benchmarks/scenarios
+    if scenarios_dir is None:
+        scenarios_dir = config.kernel_dir / "benchmarks" / "scenarios"
+
+    if not scenarios_dir.exists():
+        console.print(f"[yellow]No scenarios found at {scenarios_dir}[/yellow]")
+        return
+
+    # Parse filters
+    domain_filter = Domain(domain) if domain else None
+    difficulty_filter = Difficulty(difficulty) if difficulty else None
+    tags_filter = list(tag) if tag else None
+
+    scenarios = load_scenarios_from_dir(
+        scenarios_dir,
+        domain=domain_filter,
+        difficulty=difficulty_filter,
+        tags=tags_filter,
+    )
+
+    if not scenarios:
+        console.print("[yellow]No matching scenarios found[/yellow]")
+        return
+
+    # Build table
+    table = Table(title=f"Benchmark Scenarios ({len(scenarios)})")
+    table.add_column("ID", style="cyan")
+    table.add_column("Name")
+    table.add_column("Domain", style="blue")
+    table.add_column("Difficulty", style="magenta")
+    table.add_column("Validators", justify="right")
+    table.add_column("Events", justify="right")
+
+    for s in scenarios:
+        table.add_row(
+            s.id,
+            s.name,
+            s.domain.value,
+            s.difficulty.value,
+            str(len(s.validation.validators)),
+            str(len(s.events)),
+        )
+
+    console.print(table)
+
+
+@bench.command(name="suites")
+@click.option("--scenarios-dir", type=Path, help="Directory to search for scenarios")
+@click.pass_context
+def bench_suites(ctx: click.Context, scenarios_dir: Path | None) -> None:
+    """List benchmark suites (directories containing scenarios)."""
+    from cyntra.bench import discover_scenario_suites
+    from cyntra.kernel.config import KernelConfig
+
+    config = KernelConfig.load(ctx.obj["config_path"])
+
+    if scenarios_dir is None:
+        scenarios_dir = config.kernel_dir / "benchmarks" / "scenarios"
+
+    if not scenarios_dir.exists():
+        console.print(f"[yellow]No scenarios directory at {scenarios_dir}[/yellow]")
+        return
+
+    suites = discover_scenario_suites(scenarios_dir)
+
+    if not suites:
+        console.print("[yellow]No suites found[/yellow]")
+        return
+
+    table = Table(title="Benchmark Suites")
+    table.add_column("Suite", style="cyan")
+    table.add_column("Scenarios", justify="right")
+
+    for suite_name, paths in sorted(suites.items()):
+        table.add_row(suite_name, str(len(paths)))
+
+    console.print(table)
+
+
+@bench.command(name="ultrathink")
+@click.option("--scenarios-dir", type=Path, help="Directory with CyntraBench scenarios")
+@click.option("--output", "-o", type=Path, help="Output directory for run artifacts")
+@click.option("--generations", "-g", type=int, default=5, help="Number of generations")
+@click.option("--population", "-p", type=int, default=8, help="Population size")
+@click.option("--base-genome", type=Path, help="Starting genome YAML path")
+@click.option("--objective", multiple=True, help="Objective (e.g. pass_rate:max cost_usd:min)")
+@click.option("--seed", type=int, default=42, help="Random seed for reproducibility")
+@click.option("--max-concurrent", type=int, default=4, help="Max concurrent workcells")
+@click.option("--scenarios-per-genome", type=int, help="Limit scenarios per genome (stratified sampling)")
+@click.option("--dry-run", is_flag=True, help="Show config without running")
+@click.pass_context
+def bench_ultrathink(
+    ctx: click.Context,
+    scenarios_dir: Path | None,
+    output: Path | None,
+    generations: int,
+    population: int,
+    base_genome: Path | None,
+    objective: tuple[str, ...],
+    seed: int,
+    max_concurrent: int,
+    scenarios_per_genome: int | None,
+    dry_run: bool,
+) -> None:
+    """
+    Run massive prompt evolution training with CyntraBench scenarios.
+
+    This is the "ultrathink" harness that wires together:
+    - CyntraBench scenarios (synthetic workloads)
+    - GEPA prompt evolution (NSGA-II selection)
+    - Kernel execution infrastructure
+    - Quality gates verification
+    - Multi-objective optimization
+
+    Example:
+
+        cyntra bench ultrathink \\
+            --scenarios-dir .cyntra/benchmarks/scenarios/code \\
+            --output .cyntra/runs/evo_001 \\
+            --generations 10 \\
+            --population 16 \\
+            --objective pass_rate:max \\
+            --objective cost_usd:min
+
+    Outputs:
+
+        - frontier.json: Pareto-optimal genomes
+        - genomes/: All evolved prompt genomes
+        - metrics.json: Training metrics
+        - generation_*.json: Per-generation stats
+    """
+    from cyntra.bench.evolution_harness import EvolutionHarness, EvolutionHarnessConfig
+    from cyntra.kernel.config import KernelConfig
+
+    config = KernelConfig.load(ctx.obj["config_path"])
+
+    # Default paths
+    if scenarios_dir is None:
+        scenarios_dir = config.kernel_dir / "benchmarks" / "scenarios" / "code"
+
+    if output is None:
+        import time
+        output = config.kernel_dir / "runs" / f"ultrathink_{int(time.time())}"
+
+    # Parse objectives
+    objectives = _parse_objectives(objective) or {
+        "pass_rate": "max",
+        "avg_score": "max",
+        "cost_usd": "min",
+        "tokens_per_task": "min",
+    }
+
+    harness_config = EvolutionHarnessConfig(
+        generations=generations,
+        population_size=population,
+        seed=seed,
+        objectives=objectives,
+        max_concurrent_workcells=max_concurrent,
+        scenarios_per_genome=scenarios_per_genome,
+    )
+
+    if dry_run:
+        console.print("[bold]Ultrathink Configuration:[/bold]")
+        console.print(f"  Scenarios dir: {scenarios_dir}")
+        console.print(f"  Output dir: {output}")
+        console.print(f"  Generations: {generations}")
+        console.print(f"  Population: {population}")
+        console.print(f"  Objectives: {objectives}")
+        console.print(f"  Seed: {seed}")
+        console.print(f"  Max concurrent: {max_concurrent}")
+        if base_genome:
+            console.print(f"  Base genome: {base_genome}")
+        return
+
+    if not scenarios_dir.exists():
+        raise click.ClickException(f"Scenarios directory not found: {scenarios_dir}")
+
+    console.print(f"[bold cyan]Starting Ultrathink Evolution[/bold cyan]")
+    console.print(f"  Scenarios: {scenarios_dir}")
+    console.print(f"  Output: {output}")
+    console.print(f"  Generations: {generations}, Population: {population}")
+
+    harness = EvolutionHarness(
+        config=harness_config,
+        scenarios_dir=scenarios_dir,
+        output_dir=output,
+        base_genome_path=base_genome,
+    )
+
+    def on_generation(gen: int, population_evals: list) -> None:
+        best = max(population_evals, key=lambda e: e.pass_rate)
+        console.print(
+            f"  [green]Gen {gen}[/green]: best_pass_rate={best.pass_rate:.2%}, "
+            f"best_score={best.avg_score:.3f}, cost=${best.total_cost_usd:.2f}"
+        )
+
+    state = harness.run(on_generation_complete=on_generation)
+
+    console.print()
+    console.print(f"[bold green]✓ Evolution complete[/bold green]")
+    console.print(f"  Best pass rate: {state.best_pass_rate:.2%}")
+    console.print(f"  Best genome: {state.best_genome_id}")
+    console.print(f"  Frontier size: {len(state.frontier)}")
+    console.print(f"  Total evaluations: {state.total_evaluations}")
+    console.print(f"  Output: {state.output_dir}")
+
+
 @main.group()
 def flaky_tests() -> None:
     """Manage flaky tests."""
@@ -6072,6 +6588,796 @@ def temporal_ls(dataset_root: str, as_json: bool) -> None:
         )
 
     console.print(table)
+
+
+# =============================================================================
+# API Commands
+# =============================================================================
+
+
+@main.command()
+@click.option("--host", default="0.0.0.0", help="Host to bind to")
+@click.option("--port", default=8080, type=int, help="Port to listen on")
+@click.option("--reload", is_flag=True, help="Enable auto-reload for development")
+@click.pass_context
+def api(ctx: click.Context, host: str, port: int, reload: bool) -> None:
+    """Start the HTTP API server.
+
+    Provides REST + WebSocket interface for multi-surface orchestration.
+    Use this to connect Claude Code, ChatGPT, Codex, and other AI tools.
+    """
+    try:
+        import uvicorn
+    except ImportError:
+        console.print("[red]Error:[/red] uvicorn not installed. Install with: pip install uvicorn[standard]")
+        raise click.Abort() from None
+
+    from cyntra.api.server import create_app
+
+    config_path = ctx.obj.get("config_path")
+
+    console.print(f"[cyan]Starting Cyntra API server on {host}:{port}[/cyan]")
+    console.print(f"[dim]Config: {config_path}[/dim]")
+    console.print(f"[dim]Docs: http://{host}:{port}/docs[/dim]")
+
+    app = create_app(config_path)
+    uvicorn.run(app, host=host, port=port, reload=reload)
+
+
+@main.group()
+def keys() -> None:
+    """Manage API keys for HTTP API access."""
+    pass
+
+
+@keys.command(name="generate")
+@click.argument("name")
+@click.option("--scopes", multiple=True, default=["read", "write", "dispatch"], help="Permission scopes")
+def keys_generate(name: str, scopes: tuple[str, ...]) -> None:
+    """Generate a new API key.
+
+    The key is displayed once and cannot be retrieved later.
+    Store it securely in your environment variables.
+
+    Examples:
+        cyntra keys generate claude-code
+        cyntra keys generate chatgpt --scopes read --scopes dispatch
+    """
+    from cyntra.api.auth import APIKeyManager
+
+    manager = APIKeyManager()
+    key = manager.generate_key(name, list(scopes))
+
+    console.print(f"[green]Generated API key for '{name}':[/green]")
+    console.print(f"[bold]{key}[/bold]")
+    console.print()
+    console.print("[yellow]Store this key securely - it cannot be retrieved later.[/yellow]")
+    console.print(f"[dim]Scopes: {', '.join(scopes)}[/dim]")
+
+
+@keys.command(name="ls")
+@click.option("--json", "as_json", is_flag=True, help="JSON output")
+def keys_ls(as_json: bool) -> None:
+    """List all registered API keys."""
+    from cyntra.api.auth import APIKeyManager
+
+    manager = APIKeyManager()
+    key_list = manager.list_keys()
+
+    if as_json:
+        console.print(json.dumps({"count": len(key_list), "keys": key_list}, indent=2))
+        return
+
+    if not key_list:
+        console.print("[dim]No API keys registered. Generate one with: cyntra keys generate <name>[/dim]")
+        return
+
+    table = Table(title="API Keys")
+    table.add_column("Name", style="cyan")
+    table.add_column("Hash Prefix", style="dim")
+    table.add_column("Scopes")
+    table.add_column("Created", style="dim")
+
+    for key_data in key_list:
+        table.add_row(
+            key_data.get("name", ""),
+            key_data.get("hash_prefix", ""),
+            ", ".join(key_data.get("scopes", [])),
+            key_data.get("created", "")[:10],  # Date only
+        )
+
+    console.print(table)
+
+
+@keys.command(name="revoke")
+@click.argument("name")
+@click.confirmation_option(prompt="Are you sure you want to revoke this API key?")
+def keys_revoke(name: str) -> None:
+    """Revoke an API key by name."""
+    from cyntra.api.auth import APIKeyManager
+
+    manager = APIKeyManager()
+    if manager.revoke_key(name):
+        console.print(f"[green]Revoked API key '{name}'[/green]")
+    else:
+        console.print(f"[red]API key '{name}' not found[/red]")
+        raise click.Abort()
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# CNP Network Commands (Phase 1 - Gossip Layer)
+# ═══════════════════════════════════════════════════════════════════════════════
+
+
+@main.group()
+def network() -> None:
+    """CNP network operations - trail gossip and peer discovery."""
+    pass
+
+
+@network.command(name="start")
+@click.option("--port", type=int, default=0, help="Listen port (0 for random)")
+@click.option("--bootstrap", multiple=True, help="Bootstrap peer multiaddrs")
+@click.option("--data-dir", type=Path, default=None, help="Data directory")
+def network_start(port: int, bootstrap: tuple[str, ...], data_dir: Path | None) -> None:
+    """Start the CNP network node.
+
+    Enables trail gossip and peer discovery for the local kernel.
+
+    Examples:
+        cyntra network start
+        cyntra network start --port 9000
+        cyntra network start --bootstrap /ip4/192.168.1.100/tcp/9000/p2p/QmPeer...
+    """
+    import asyncio
+    from cyntra.network.node import CNPNode, NodeConfig
+
+    config = NodeConfig(
+        listen_addrs=[f"/ip4/0.0.0.0/tcp/{port}"] if port else ["/ip4/0.0.0.0/tcp/0"],
+        bootstrap_peers=list(bootstrap),
+        data_dir=data_dir or Path(".cyntra/network"),
+    )
+
+    async def run_node():
+        node = CNPNode(config)
+        await node.start()
+        console.print(f"[green]CNP node started:[/green] {node.peer_id}")
+        console.print(f"[dim]Data dir: {config.data_dir}[/dim]")
+        console.print("[dim]Press Ctrl+C to stop[/dim]")
+
+        try:
+            while True:
+                await asyncio.sleep(60)
+                stats = node.stats()
+                console.print(
+                    f"[dim]Peers: {stats.peer_count} | "
+                    f"Trails: {stats.trail_count} | "
+                    f"Received: {stats.trails_received} | "
+                    f"Sent: {stats.trails_sent}[/dim]"
+                )
+        except asyncio.CancelledError:
+            pass
+        finally:
+            await node.stop()
+
+    try:
+        asyncio.run(run_node())
+    except KeyboardInterrupt:
+        console.print("\n[yellow]Shutting down...[/yellow]")
+
+
+@network.command(name="status")
+@click.option("--json", "as_json", is_flag=True, help="JSON output")
+def network_status(as_json: bool) -> None:
+    """Show network status and statistics."""
+    from cyntra.network.store.trails import TrailStore
+    from cyntra.network.store.peers import PeerStore
+
+    data_dir = Path(".cyntra/network")
+
+    if not data_dir.exists():
+        if as_json:
+            console.print(json.dumps({"status": "not_initialized"}))
+        else:
+            console.print("[yellow]Network not initialized. Run 'cyntra network start' first.[/yellow]")
+        return
+
+    trail_store = TrailStore(data_dir / "trails.db")
+    peer_store = PeerStore(data_dir / "peers.db")
+
+    trail_stats = trail_store.stats()
+    peer_counts = peer_store.count()
+
+    if as_json:
+        console.print(json.dumps({
+            "status": "initialized",
+            "trails": trail_stats,
+            "peers": peer_counts,
+        }, indent=2))
+        return
+
+    console.print("[bold]CNP Network Status[/bold]\n")
+
+    # Trails
+    console.print(f"[cyan]Trails:[/cyan] {trail_stats['total_trails']}")
+    console.print(f"  Avg strength: {trail_stats['avg_strength']:.3f}")
+    console.print(f"  Total citations: {trail_stats['total_citations']}")
+    if trail_stats['by_action_type']:
+        console.print("  By type:")
+        for action_type, count in sorted(trail_stats['by_action_type'].items()):
+            console.print(f"    {action_type}: {count}")
+
+    console.print()
+
+    # Peers
+    total_peers = sum(peer_counts.values())
+    console.print(f"[cyan]Peers:[/cyan] {total_peers}")
+    for status, count in sorted(peer_counts.items()):
+        console.print(f"  {status}: {count}")
+
+
+@network.command(name="trails")
+@click.option("--action", type=str, help="Filter by action type")
+@click.option("--language", type=str, help="Filter by language")
+@click.option("--min-strength", type=float, default=0.1, help="Minimum strength")
+@click.option("--limit", type=int, default=20, help="Max results")
+@click.option("--json", "as_json", is_flag=True, help="JSON output")
+def network_trails(
+    action: str | None,
+    language: str | None,
+    min_strength: float,
+    limit: int,
+    as_json: bool,
+) -> None:
+    """List trails in the local store."""
+    from cyntra.network.store.trails import TrailStore
+    from cyntra.network.schemas import TrailQuery, ActionType
+
+    data_dir = Path(".cyntra/network")
+    if not data_dir.exists():
+        console.print("[yellow]Network not initialized.[/yellow]")
+        return
+
+    trail_store = TrailStore(data_dir / "trails.db")
+
+    query = TrailQuery(
+        action_type=ActionType(action) if action else None,
+        language=language,
+        min_strength=min_strength,
+        limit=limit,
+    )
+
+    trails = trail_store.query(query)
+
+    if as_json:
+        from cyntra.network.protocols.trails import trail_to_dict
+        console.print(json.dumps([trail_to_dict(t) for t in trails], indent=2, default=str))
+        return
+
+    if not trails:
+        console.print("[dim]No trails found matching criteria.[/dim]")
+        return
+
+    table = Table(title=f"Trails ({len(trails)})")
+    table.add_column("ID", style="dim", width=8)
+    table.add_column("Action", style="cyan")
+    table.add_column("Language")
+    table.add_column("Success")
+    table.add_column("Strength", justify="right")
+    table.add_column("Citations", justify="right")
+    table.add_column("Description", max_width=40)
+
+    for trail in trails:
+        table.add_row(
+            trail.id[:8],
+            trail.action_type.value,
+            trail.context.language,
+            "[green]✓[/green]" if trail.outcome.success else "[red]✗[/red]",
+            f"{trail.strength:.2f}",
+            str(trail.citations),
+            trail.action_description[:40] + "..." if len(trail.action_description) > 40 else trail.action_description,
+        )
+
+    console.print(table)
+
+
+@network.command(name="peers")
+@click.option("--status", type=str, help="Filter by status (connected, discovered, etc)")
+@click.option("--limit", type=int, default=20, help="Max results")
+@click.option("--json", "as_json", is_flag=True, help="JSON output")
+def network_peers(status: str | None, limit: int, as_json: bool) -> None:
+    """List known peers."""
+    from cyntra.network.store.peers import PeerStore, PeerStatus
+
+    data_dir = Path(".cyntra/network")
+    if not data_dir.exists():
+        console.print("[yellow]Network not initialized.[/yellow]")
+        return
+
+    peer_store = PeerStore(data_dir / "peers.db")
+
+    if status:
+        peers = peer_store.list_by_status(PeerStatus(status), limit=limit)
+    else:
+        peers = peer_store.list_active(limit=limit)
+
+    if as_json:
+        console.print(json.dumps([{
+            "peer_id": p.peer_id,
+            "status": p.status.value,
+            "reputation": p.reputation_score,
+            "trails_received": p.trails_received,
+            "trails_sent": p.trails_sent,
+            "last_seen": p.last_seen.isoformat(),
+        } for p in peers], indent=2))
+        return
+
+    if not peers:
+        console.print("[dim]No peers found.[/dim]")
+        return
+
+    table = Table(title=f"Peers ({len(peers)})")
+    table.add_column("Peer ID", style="cyan", width=20)
+    table.add_column("Status")
+    table.add_column("Reputation", justify="right")
+    table.add_column("Trails ↓", justify="right")
+    table.add_column("Trails ↑", justify="right")
+    table.add_column("Last Seen", style="dim")
+
+    for peer in peers:
+        status_style = {
+            "connected": "green",
+            "discovered": "yellow",
+            "disconnected": "dim",
+            "banned": "red",
+        }.get(peer.status.value, "white")
+
+        table.add_row(
+            peer.peer_id[:20],
+            f"[{status_style}]{peer.status.value}[/{status_style}]",
+            f"{peer.reputation_score:.2f}",
+            str(peer.trails_received),
+            str(peer.trails_sent),
+            peer.last_seen.strftime("%Y-%m-%d %H:%M"),
+        )
+
+    console.print(table)
+
+
+@network.command(name="publish")
+@click.argument("receipt_path", type=Path)
+@click.option("--description", type=str, help="Trail description")
+def network_publish(receipt_path: Path, description: str | None) -> None:
+    """Publish a trail from a run receipt.
+
+    Extracts trail information from a signed run receipt and
+    publishes it to the network for other kernels to discover.
+
+    Examples:
+        cyntra network publish .cyntra/runs/abc123/receipt.json
+        cyntra network publish receipt.json --description "Fixed auth bug"
+    """
+    from cyntra.network.store.trails import TrailStore
+    from cyntra.network.schemas import (
+        Trail, ActionType, StateFeatures, TrailOutcome, TrailContext, TaskComplexity
+    )
+
+    if not receipt_path.exists():
+        console.print(f"[red]Receipt not found: {receipt_path}[/red]")
+        raise click.Abort()
+
+    # Load receipt
+    with open(receipt_path) as f:
+        receipt_data = json.load(f)
+
+    receipt = receipt_data.get("receipt", receipt_data)
+
+    # Extract trail info
+    trail = Trail(
+        action_type=ActionType.OTHER,  # Could infer from commit message
+        action_description=description or receipt.get("task", {}).get("title", "Unknown task"),
+        outcome=TrailOutcome(
+            success=receipt.get("verdict", {}).get("passed", False),
+            tests_passed=receipt.get("verdict", {}).get("gates_passed", 0),
+            tests_failed=receipt.get("verdict", {}).get("gates_failed", 0),
+            token_count=receipt.get("summary", {}).get("tokens", {}).get("total", 0),
+            duration_ms=int(receipt.get("summary", {}).get("duration_ms", 0)),
+        ),
+        context=TrailContext(
+            language="python",  # Could infer from file extensions
+            task_complexity=TaskComplexity.MODERATE,
+        ),
+        receipt_hash=hashlib.sha256(json.dumps(receipt_data).encode()).hexdigest(),
+    )
+
+    # Store trail
+    data_dir = Path(".cyntra/network")
+    data_dir.mkdir(parents=True, exist_ok=True)
+    trail_store = TrailStore(data_dir / "trails.db")
+    trail_store.insert(trail)
+
+    console.print(f"[green]Published trail:[/green] {trail.id[:8]}")
+    console.print(f"  Action: {trail.action_type.value}")
+    console.print(f"  Success: {trail.outcome.success}")
+    console.print(f"  Description: {trail.action_description}")
+
+
+@network.command(name="decay")
+@click.option("--rate", type=float, default=0.01, help="Decay rate per day (default 0.01)")
+@click.option("--prune", is_flag=True, help="Also prune weak trails")
+def network_decay(rate: float, prune: bool) -> None:
+    """Apply decay to all trails and optionally prune weak ones."""
+    from cyntra.network.store.trails import TrailStore
+
+    data_dir = Path(".cyntra/network")
+    if not data_dir.exists():
+        console.print("[yellow]Network not initialized.[/yellow]")
+        return
+
+    trail_store = TrailStore(data_dir / "trails.db")
+
+    # Apply decay
+    updated = trail_store.decay_all(rate)
+    console.print(f"[green]Decayed {updated} trails[/green]")
+
+    # Optionally prune
+    if prune:
+        pruned = trail_store.prune(min_strength=0.01)
+        console.print(f"[yellow]Pruned {pruned} weak trails[/yellow]")
+
+
+# =============================================================================
+# Attestation Commands (CNP Phase 2: Multi-chain attestation)
+# =============================================================================
+
+
+@main.group()
+def attest() -> None:
+    """Multi-chain attestation for run receipts."""
+    pass
+
+
+@attest.command(name="receipt")
+@click.argument("receipt_path", type=click.Path(exists=True))
+@click.option("--rekor/--no-rekor", default=True, help="Publish to Rekor")
+@click.option("--eas/--no-eas", default=False, help="Publish to EAS on Base")
+@click.option("--solana/--no-solana", default=False, help="Publish to Solana")
+@click.option("--key", type=click.Path(exists=True), help="Signing key path")
+@click.option("--output", "-o", type=click.Path(), help="Output bundle path")
+def attest_receipt(
+    receipt_path: str,
+    rekor: bool,
+    eas: bool,
+    solana: bool,
+    key: str | None,
+    output: str | None,
+) -> None:
+    """Attest a run receipt to multiple chains."""
+    import asyncio
+    import json
+    import hashlib
+
+    from cyntra.attestation.pipeline import AttestationPipeline, AttestationConfig
+
+    receipt_path = Path(receipt_path)
+    receipt_data = json.loads(receipt_path.read_text())
+
+    # Compute receipt hash
+    canonical = json.dumps(receipt_data, sort_keys=True, separators=(",", ":"))
+    receipt_hash = hashlib.sha256(canonical.encode()).hexdigest()
+
+    console.print(f"[bold]Receipt hash:[/bold] 0x{receipt_hash}")
+
+    # Configure pipeline
+    config = AttestationConfig(
+        rekor_enabled=rekor,
+        eas_enabled=eas,
+        solana_enabled=solana,
+        signing_key_path=Path(key) if key else None,
+    )
+
+    pipeline = AttestationPipeline(config)
+
+    # Run attestation
+    async def run():
+        return await pipeline.attest(receipt_hash, receipt_data)
+
+    result = asyncio.run(run())
+
+    if result.success:
+        console.print(f"\n[green]Attestation successful![/green]")
+        console.print(f"Chains: {', '.join(result.chains_succeeded)}")
+
+        if result.bundle:
+            for chain in result.bundle.chains:
+                att = result.bundle.get_chain(chain)
+                if hasattr(att, 'uuid'):
+                    console.print(f"  - {chain}: {att.uuid}")
+                elif hasattr(att, 'uid'):
+                    console.print(f"  - {chain}: {att.uid}")
+                elif hasattr(att, 'signature'):
+                    console.print(f"  - {chain}: {att.signature[:20]}...")
+
+            # Save bundle
+            if output:
+                output_path = Path(output)
+            else:
+                output_path = receipt_path.with_suffix(".attestation.json")
+
+            pipeline.save_bundle(result.bundle, output_path)
+            console.print(f"\n[dim]Bundle saved to: {output_path}[/dim]")
+    else:
+        console.print(f"\n[red]Attestation failed![/red]")
+        for error in result.errors:
+            console.print(f"  - {error}")
+
+
+@attest.command(name="verify")
+@click.argument("bundle_path", type=click.Path(exists=True))
+@click.option("--receipt", type=click.Path(exists=True), help="Original receipt for hash comparison")
+def attest_verify(bundle_path: str, receipt: str | None) -> None:
+    """Verify an attestation bundle."""
+    import asyncio
+    import json
+    import hashlib
+
+    from cyntra.attestation.pipeline import AttestationPipeline
+    from cyntra.attestation.schemas import AttestationBundle
+
+    bundle_path = Path(bundle_path)
+    bundle_data = json.loads(bundle_path.read_text())
+    bundle = AttestationBundle.from_dict(bundle_data)
+
+    console.print(f"[bold]Bundle:[/bold] {bundle_path}")
+    console.print(f"[bold]Receipt hash:[/bold] 0x{bundle.receipt_hash}")
+    console.print(f"[bold]Chains:[/bold] {', '.join(bundle.chains)}")
+    console.print(f"[bold]Created:[/bold] {bundle.created_at}")
+
+    # Optionally verify against receipt
+    expected_hash = bundle.receipt_hash
+    if receipt:
+        receipt_path = Path(receipt)
+        receipt_data = json.loads(receipt_path.read_text())
+        canonical = json.dumps(receipt_data, sort_keys=True, separators=(",", ":"))
+        computed_hash = hashlib.sha256(canonical.encode()).hexdigest()
+
+        if computed_hash.lower() == bundle.receipt_hash.lower():
+            console.print("\n[green]Receipt hash matches bundle.[/green]")
+        else:
+            console.print("\n[red]Receipt hash mismatch![/red]")
+            console.print(f"  Expected: 0x{bundle.receipt_hash}")
+            console.print(f"  Computed: 0x{computed_hash}")
+            return
+
+        expected_hash = computed_hash
+
+    # Verify each chain
+    pipeline = AttestationPipeline()
+
+    async def run():
+        return await pipeline.verify(bundle, expected_hash)
+
+    console.print("\n[bold]Verifying attestations...[/bold]")
+    results = asyncio.run(run())
+
+    all_valid = True
+    for chain, valid in results.items():
+        if valid:
+            console.print(f"  [green]{chain}: Valid[/green]")
+        else:
+            console.print(f"  [red]{chain}: Invalid or unverified[/red]")
+            all_valid = False
+
+    if all_valid and results:
+        console.print("\n[green]All attestations verified![/green]")
+
+
+@attest.command(name="status")
+def attest_status() -> None:
+    """Show attestation pipeline status."""
+    console.print("[bold]Attestation Pipeline Status[/bold]\n")
+
+    # Check Rekor availability
+    import httpx
+
+    try:
+        response = httpx.get("https://rekor.sigstore.dev/api/v1/log", timeout=5)
+        if response.status_code == 200:
+            info = response.json()
+            console.print(f"[green]Rekor:[/green] Connected")
+            console.print(f"  Tree size: {info.get('treeSize', 'unknown')}")
+        else:
+            console.print(f"[yellow]Rekor:[/yellow] Status {response.status_code}")
+    except Exception as e:
+        console.print(f"[red]Rekor:[/red] Unavailable ({e})")
+
+    # EAS status
+    console.print(f"[yellow]EAS (Base):[/yellow] Not yet implemented")
+
+    # Solana status
+    console.print(f"[yellow]Solana Aegis:[/yellow] Not yet implemented")
+
+
+@attest.command(name="lookup")
+@click.argument("hash_hex")
+@click.option("--chain", type=click.Choice(["rekor", "eas", "solana"]), default="rekor")
+def attest_lookup(hash_hex: str, chain: str) -> None:
+    """Look up attestation by receipt hash."""
+    import asyncio
+
+    from cyntra.attestation.rekor import RekorClient
+
+    hash_hex = hash_hex.removeprefix("0x")
+    console.print(f"[bold]Looking up:[/bold] 0x{hash_hex}")
+
+    if chain == "rekor":
+        async def search():
+            async with RekorClient() as client:
+                return await client.search_by_hash(hash_hex)
+
+        uuids = asyncio.run(search())
+
+        if uuids:
+            console.print(f"\n[green]Found {len(uuids)} entries in Rekor:[/green]")
+            for uuid in uuids:
+                console.print(f"  - {uuid}")
+                console.print(f"    https://search.sigstore.dev/?uuid={uuid}")
+        else:
+            console.print("\n[yellow]No entries found in Rekor.[/yellow]")
+    else:
+        console.print(f"\n[yellow]{chain} lookup not yet implemented.[/yellow]")
+
+
+# =============================================================================
+# Cockpit - Development environment management
+# =============================================================================
+
+
+@main.group()
+def cockpit() -> None:
+    """Manage development cockpits (scoped environments with skills + knowledge)."""
+    pass
+
+
+@cockpit.command(name="list")
+@click.option("--json", "json_output", is_flag=True, help="Output as JSON")
+def cockpit_list(json_output: bool) -> None:
+    """List all available cockpits."""
+    from cyntra.cockpit.manager import CockpitManager
+    from cyntra.cockpit.registry import BUILTIN_COCKPITS
+
+    manager = CockpitManager(Path.cwd())
+    cockpits = manager.list_cockpits()
+
+    # Include built-in cockpits not on disk
+    cockpit_ids = {c.id for c in cockpits}
+    for cid, cp in BUILTIN_COCKPITS.items():
+        if cid not in cockpit_ids:
+            cockpits.append(cp)
+
+    if json_output:
+        data = [
+            {
+                "id": c.id,
+                "name": c.name,
+                "description": c.config.description[:100] if c.config.description else "",
+                "template": c.config.workcell_template,
+                "tags": c.config.tags,
+            }
+            for c in cockpits
+        ]
+        console.print(json.dumps(data, indent=2))
+        return
+
+    table = Table(title="Available Cockpits")
+    table.add_column("ID", style="cyan")
+    table.add_column("Name", style="green")
+    table.add_column("Template", style="yellow")
+    table.add_column("Tags")
+
+    for cp in sorted(cockpits, key=lambda c: c.id):
+        table.add_row(
+            cp.id,
+            cp.name,
+            cp.config.workcell_template,
+            ", ".join(cp.config.tags[:3]),
+        )
+
+    console.print(table)
+
+
+@cockpit.command(name="info")
+@click.argument("cockpit_id")
+@click.option("--json", "json_output", is_flag=True, help="Output as JSON")
+def cockpit_info(cockpit_id: str, json_output: bool) -> None:
+    """Show detailed information about a cockpit."""
+    from cyntra.cockpit.manager import CockpitManager
+
+    manager = CockpitManager(Path.cwd())
+    cp = manager.get_cockpit(cockpit_id)
+
+    if not cp:
+        console.print(f"[red]Cockpit not found: {cockpit_id}[/red]")
+        raise SystemExit(1)
+
+    cp = manager.resolve_cockpit(cp)
+
+    if json_output:
+        data = {
+            "id": cp.id,
+            "name": cp.name,
+            "description": cp.config.description,
+            "version": cp.config.version,
+            "template": cp.config.workcell_template,
+            "skills": {
+                "core": cp.config.skills.core,
+                "optional": cp.config.skills.optional,
+                "available": cp.get_available_skills(),
+            },
+            "routing": {
+                "default_toolchain": cp.config.routing.default_toolchain,
+                "speculation_enabled": cp.config.routing.speculation_enabled,
+            },
+            "tags": cp.config.tags,
+        }
+        console.print(json.dumps(data, indent=2))
+        return
+
+    console.print(f"\n[bold cyan]{cp.name}[/bold cyan] ({cp.id})")
+    console.print(f"[dim]{cp.config.description}[/dim]\n")
+    console.print(f"[yellow]Template:[/yellow] {cp.config.workcell_template}")
+    console.print(f"[yellow]Version:[/yellow] {cp.config.version}")
+
+    console.print("\n[bold]Skills:[/bold]")
+    console.print(f"  Core: {', '.join(cp.config.skills.core[:5])}")
+    if cp.config.skills.optional:
+        console.print(f"  Optional: {', '.join(cp.config.skills.optional[:5])}")
+
+    console.print("\n[bold]Routing:[/bold]")
+    console.print(f"  Default toolchain: {cp.config.routing.default_toolchain}")
+    console.print(f"  Speculation: {'enabled' if cp.config.routing.speculation_enabled else 'disabled'}")
+
+    if cp.config.tags:
+        console.print(f"\n[bold]Tags:[/bold] {', '.join(cp.config.tags)}")
+
+
+@cockpit.command(name="fork")
+@click.argument("source_id")
+@click.argument("new_id")
+@click.option("--name", "-n", help="New cockpit name")
+def cockpit_fork(source_id: str, new_id: str, name: str | None) -> None:
+    """Fork a cockpit to create a customized version."""
+    from cyntra.cockpit.manager import CockpitManager
+
+    manager = CockpitManager(Path.cwd())
+
+    try:
+        new_cp = manager.fork(source_id, new_id, new_name=name)
+        console.print(f"[green]Forked cockpit:[/green] {source_id} -> {new_id}")
+        console.print(f"  Path: {new_cp.source_path}")
+        console.print("\nEdit the cockpit.yaml to customize your cockpit.")
+    except ValueError as e:
+        console.print(f"[red]Error: {e}[/red]")
+        raise SystemExit(1)
+
+
+@cockpit.command(name="delete")
+@click.argument("cockpit_id")
+@click.option("--force", "-f", is_flag=True, help="Force delete")
+def cockpit_delete(cockpit_id: str, force: bool) -> None:
+    """Delete a user-defined cockpit."""
+    from cyntra.cockpit.manager import CockpitManager
+
+    manager = CockpitManager(Path.cwd())
+
+    try:
+        if manager.delete(cockpit_id, force=force):
+            console.print(f"[green]Deleted cockpit:[/green] {cockpit_id}")
+        else:
+            console.print(f"[yellow]Cockpit not found:[/yellow] {cockpit_id}")
+    except ValueError as e:
+        console.print(f"[red]Error: {e}[/red]")
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

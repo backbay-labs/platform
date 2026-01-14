@@ -156,3 +156,7 @@ train/URM/
 crates/target/
 
 *storybook.log
+
+# Solana test ledger (large files)
+test-ledger/
+solana/test-ledger/

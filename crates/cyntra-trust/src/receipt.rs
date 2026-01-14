@@ -1,0 +1,508 @@
+//! RunReceipt types and signing
+
+use serde::{Deserialize, Serialize};
+use chrono::{DateTime, Utc};
+
+use crate::error::Result;
+use crate::signing::{Keypair, PublicKey, Signature, verify_signature};
+use crate::hashing::{Hash, sha256, keccak256};
+
+/// Toolchain used for execution
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Toolchain {
+    Claude,
+    Codex,
+    OpenCode,
+    Crush,
+    BlenderAgent,
+    Fab,
+}
+
+/// Risk classification level
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RiskLevel {
+    Low,
+    Medium,
+    High,
+    Critical,
+}
+
+/// Universe identifier
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct UniverseRef {
+    pub id: String,
+    pub name: String,
+}
+
+/// World identifier
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct WorldRef {
+    pub id: String,
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+}
+
+/// Run identifier
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct RunRef {
+    pub id: String,
+    pub timestamp: DateTime<Utc>,
+    pub git_sha: String,
+    pub toolchain: Toolchain,
+}
+
+/// Artifact hashes
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Artifacts {
+    pub manifest_hash: Hash,
+    pub proof_hash: Hash,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub primary_asset_hash: Option<Hash>,
+    pub ledger_root: Hash,
+    pub bundle_hash: Hash,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bundle_uri: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bundle_size_bytes: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bundle_sig: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ipfs_cid: Option<String>,
+}
+
+/// Verdict result
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Verdict {
+    pub passed: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gate_id: Option<String>,
+    #[serde(default)]
+    pub scores: std::collections::HashMap<String, f64>,
+    pub risk_classification: RiskLevel,
+}
+
+/// Provider type
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Provider {
+    Local,
+    E2b,
+    Modal,
+    Mcp,
+}
+
+/// Violation reference
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ViolationRef {
+    pub guard: String,
+    pub severity: String,
+    pub message: String,
+}
+
+/// System attestation from NixOS/Aegis daemon
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct SystemAttestation {
+    /// NixOS system closure hash (from nix-store --query --hash /run/current-system)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub nixos_system_hash: Option<String>,
+    /// Hash of NixOS flake.lock for reproducibility
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub nixos_config_hash: Option<String>,
+    /// Kernel version
+    pub kernel_version: String,
+    /// Aegis daemon version
+    pub aegis_daemon_version: String,
+    /// System boot timestamp
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub boot_timestamp: Option<DateTime<Utc>>,
+    /// Hardware ID (TPM attestation if available)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hardware_id: Option<String>,
+    /// CPU model for environment fingerprinting
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cpu_model: Option<String>,
+    /// When attestation was collected
+    pub attested_at: DateTime<Utc>,
+}
+
+impl SystemAttestation {
+    /// Check if running on NixOS
+    pub fn is_nixos(&self) -> bool {
+        self.nixos_system_hash.is_some()
+    }
+}
+
+/// Aegis ledger root for verifiable execution
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct AegisLedgerRef {
+    /// Merkle root of event hashes
+    pub ledger_root: String,
+    /// Number of events in the run
+    pub event_count: usize,
+    /// Number of policy violations
+    pub violation_count: usize,
+}
+
+/// Provenance information
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Provenance {
+    pub kernel_version: String,
+    pub provider: Provider,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub provider_attestation: Option<String>,
+    pub policy_hash: Hash,
+    #[serde(default)]
+    pub violations: Vec<ViolationRef>,
+    /// System attestation from Aegis daemon
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub system_attestation: Option<SystemAttestation>,
+    /// Aegis ledger root for verifiable execution trail
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub aegis_ledger: Option<AegisLedgerRef>,
+}
+
+/// External attestation reference
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct AttestationRef {
+    pub uid: String,
+    pub chain_id: u64,
+    pub attester: String,
+    pub timestamp: DateTime<Utc>,
+}
+
+/// Transparency log entry
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct TransparencyLogRef {
+    pub log_id: String,
+    pub log_index: u64,
+    pub inclusion_proof: String,
+}
+
+/// RunReceipt v2 (unsigned)
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct RunReceipt {
+    pub version: String,
+    pub receipt_id: String,
+    pub universe: UniverseRef,
+    pub world: WorldRef,
+    pub run: RunRef,
+    pub artifacts: Artifacts,
+    pub verdict: Verdict,
+    pub provenance: Provenance,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub attestation: Option<AttestationRef>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub transparency_log: Option<TransparencyLogRef>,
+}
+
+impl RunReceipt {
+    /// Serialize to canonical JSON (sorted keys, no extra whitespace)
+    pub fn to_canonical_json(&self) -> Result<String> {
+        // serde_json with sorted maps
+        let value = serde_json::to_value(self)?;
+        crate::canonical_json::canonicalize(&value)
+    }
+
+    /// Compute SHA-256 hash of canonical JSON
+    pub fn hash_sha256(&self) -> Result<Hash> {
+        let canonical = self.to_canonical_json()?;
+        Ok(sha256(canonical.as_bytes()))
+    }
+
+    /// Compute Keccak-256 hash of canonical JSON (for Ethereum)
+    pub fn hash_keccak256(&self) -> Result<Hash> {
+        let canonical = self.to_canonical_json()?;
+        Ok(keccak256(canonical.as_bytes()))
+    }
+}
+
+/// Signatures on a receipt
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Signatures {
+    pub kernel: Signature,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub verifier: Option<Signature>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub provider: Option<Signature>,
+}
+
+/// Signed RunReceipt
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct SignedRunReceipt {
+    pub receipt: RunReceipt,
+    pub signatures: Signatures,
+}
+
+impl SignedRunReceipt {
+    /// Sign a receipt with the kernel keypair
+    pub fn sign(receipt: RunReceipt, kernel_keypair: &Keypair) -> Result<Self> {
+        let canonical = receipt.to_canonical_json()?;
+        let kernel_sig = kernel_keypair.sign(canonical.as_bytes());
+
+        Ok(Self {
+            receipt,
+            signatures: Signatures {
+                kernel: kernel_sig,
+                verifier: None,
+                provider: None,
+            },
+        })
+    }
+
+    /// Add verifier signature
+    pub fn add_verifier_signature(&mut self, verifier_keypair: &Keypair) -> Result<()> {
+        let canonical = self.receipt.to_canonical_json()?;
+        self.signatures.verifier = Some(verifier_keypair.sign(canonical.as_bytes()));
+        Ok(())
+    }
+
+    /// Add provider signature
+    pub fn add_provider_signature(&mut self, provider_keypair: &Keypair) -> Result<()> {
+        let canonical = self.receipt.to_canonical_json()?;
+        self.signatures.provider = Some(provider_keypair.sign(canonical.as_bytes()));
+        Ok(())
+    }
+
+    /// Verify all signatures
+    pub fn verify(&self, public_keys: &PublicKeySet) -> VerificationResult {
+        let canonical = match self.receipt.to_canonical_json() {
+            Ok(c) => c,
+            Err(e) => {
+                return VerificationResult {
+                    valid: false,
+                    kernel_sig_valid: false,
+                    verifier_sig_valid: None,
+                    provider_sig_valid: None,
+                    errors: vec![format!("Failed to serialize receipt: {}", e)],
+                };
+            }
+        };
+        let message = canonical.as_bytes();
+
+        let mut result = VerificationResult {
+            valid: true,
+            kernel_sig_valid: false,
+            verifier_sig_valid: None,
+            provider_sig_valid: None,
+            errors: vec![],
+        };
+
+        // Verify kernel signature (required)
+        result.kernel_sig_valid = verify_signature(
+            &public_keys.kernel,
+            message,
+            &self.signatures.kernel,
+        );
+        if !result.kernel_sig_valid {
+            result.valid = false;
+            result.errors.push("Invalid kernel signature".to_string());
+        }
+
+        // Verify verifier signature (optional)
+        if let (Some(sig), Some(pk)) = (&self.signatures.verifier, &public_keys.verifier) {
+            let valid = verify_signature(pk, message, sig);
+            result.verifier_sig_valid = Some(valid);
+            if !valid {
+                result.valid = false;
+                result.errors.push("Invalid verifier signature".to_string());
+            }
+        }
+
+        // Verify provider signature (optional)
+        if let (Some(sig), Some(pk)) = (&self.signatures.provider, &public_keys.provider) {
+            let valid = verify_signature(pk, message, sig);
+            result.provider_sig_valid = Some(valid);
+            if !valid {
+                result.valid = false;
+                result.errors.push("Invalid provider signature".to_string());
+            }
+        }
+
+        result
+    }
+
+    /// Serialize to JSON
+    pub fn to_json(&self) -> Result<String> {
+        Ok(serde_json::to_string_pretty(self)?)
+    }
+
+    /// Parse from JSON
+    pub fn from_json(json: &str) -> Result<Self> {
+        Ok(serde_json::from_str(json)?)
+    }
+}
+
+/// Set of public keys for verification
+#[derive(Clone, Debug)]
+pub struct PublicKeySet {
+    pub kernel: PublicKey,
+    pub verifier: Option<PublicKey>,
+    pub provider: Option<PublicKey>,
+}
+
+/// Result of receipt verification
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VerificationResult {
+    pub valid: bool,
+    pub kernel_sig_valid: bool,
+    pub verifier_sig_valid: Option<bool>,
+    pub provider_sig_valid: Option<bool>,
+    pub errors: Vec<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashMap;
+
+    fn make_test_receipt() -> RunReceipt {
+        RunReceipt {
+            version: "2.0.0".to_string(),
+            receipt_id: "test-receipt-001".to_string(),
+            universe: UniverseRef {
+                id: "universe-001".to_string(),
+                name: "Test Universe".to_string(),
+            },
+            world: WorldRef {
+                id: "world-001".to_string(),
+                name: "Test World".to_string(),
+                version: Some("1.0.0".to_string()),
+            },
+            run: RunRef {
+                id: "run-001".to_string(),
+                timestamp: Utc::now(),
+                git_sha: "abc123def456".to_string(),
+                toolchain: Toolchain::Claude,
+            },
+            artifacts: Artifacts {
+                manifest_hash: Hash::zero(),
+                proof_hash: Hash::zero(),
+                primary_asset_hash: None,
+                ledger_root: Hash::zero(),
+                bundle_hash: Hash::zero(),
+                bundle_uri: None,
+                bundle_size_bytes: None,
+                bundle_sig: None,
+                ipfs_cid: None,
+            },
+            verdict: Verdict {
+                passed: true,
+                gate_id: Some("gate-001".to_string()),
+                scores: HashMap::new(),
+                risk_classification: RiskLevel::Low,
+            },
+            provenance: Provenance {
+                kernel_version: "0.1.0".to_string(),
+                provider: Provider::Local,
+                provider_attestation: None,
+                policy_hash: Hash::zero(),
+                violations: vec![],
+                system_attestation: None,
+                aegis_ledger: None,
+            },
+            attestation: None,
+            transparency_log: None,
+        }
+    }
+
+    #[test]
+    fn test_sign_and_verify() {
+        let receipt = make_test_receipt();
+        let kernel_kp = Keypair::generate();
+
+        let signed = SignedRunReceipt::sign(receipt, &kernel_kp).unwrap();
+
+        let keys = PublicKeySet {
+            kernel: kernel_kp.public_key(),
+            verifier: None,
+            provider: None,
+        };
+
+        let result = signed.verify(&keys);
+        assert!(result.valid);
+        assert!(result.kernel_sig_valid);
+    }
+
+    #[test]
+    fn test_sign_with_verifier() {
+        let receipt = make_test_receipt();
+        let kernel_kp = Keypair::generate();
+        let verifier_kp = Keypair::generate();
+
+        let mut signed = SignedRunReceipt::sign(receipt, &kernel_kp).unwrap();
+        signed.add_verifier_signature(&verifier_kp).unwrap();
+
+        let keys = PublicKeySet {
+            kernel: kernel_kp.public_key(),
+            verifier: Some(verifier_kp.public_key()),
+            provider: None,
+        };
+
+        let result = signed.verify(&keys);
+        assert!(result.valid);
+        assert!(result.kernel_sig_valid);
+        assert_eq!(result.verifier_sig_valid, Some(true));
+    }
+
+    #[test]
+    fn test_wrong_key_fails() {
+        let receipt = make_test_receipt();
+        let kernel_kp = Keypair::generate();
+        let wrong_kp = Keypair::generate();
+
+        let signed = SignedRunReceipt::sign(receipt, &kernel_kp).unwrap();
+
+        let keys = PublicKeySet {
+            kernel: wrong_kp.public_key(),  // Wrong key!
+            verifier: None,
+            provider: None,
+        };
+
+        let result = signed.verify(&keys);
+        assert!(!result.valid);
+        assert!(!result.kernel_sig_valid);
+        assert!(result.errors.contains(&"Invalid kernel signature".to_string()));
+    }
+
+    #[test]
+    fn test_canonical_json_deterministic() {
+        let receipt = make_test_receipt();
+        let json1 = receipt.to_canonical_json().unwrap();
+        let json2 = receipt.to_canonical_json().unwrap();
+        assert_eq!(json1, json2);
+    }
+
+    #[test]
+    fn test_canonical_json_sorted() {
+        let receipt = make_test_receipt();
+        let json = receipt.to_canonical_json().unwrap();
+
+        // Check that keys appear in alphabetical order
+        // "artifacts" should come before "provenance"
+        let artifacts_pos = json.find("\"artifacts\"").unwrap();
+        let provenance_pos = json.find("\"provenance\"").unwrap();
+        assert!(artifacts_pos < provenance_pos);
+    }
+
+    #[test]
+    fn test_serialization_roundtrip() {
+        let receipt = make_test_receipt();
+        let kernel_kp = Keypair::generate();
+        let signed = SignedRunReceipt::sign(receipt, &kernel_kp).unwrap();
+
+        let json = signed.to_json().unwrap();
+        let restored = SignedRunReceipt::from_json(&json).unwrap();
+
+        let keys = PublicKeySet {
+            kernel: kernel_kp.public_key(),
+            verifier: None,
+            provider: None,
+        };
+
+        let result = restored.verify(&keys);
+        assert!(result.valid);
+    }
+}

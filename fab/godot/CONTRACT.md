@@ -1,85 +1,63 @@
-# Fab Blender→Godot Game Contract (v0)
+# Fab Blender→Godot Marker Contract (Summary)
 
-This contract defines how Blender-authored scenes (exported as glTF 2.0 `.glb`) encode
-enough metadata for a minimal, testable Godot scene (spawn + collisions + triggers).
+Canonical spec: `docs/fab-godot-marker-contract.md`
 
-This is intentionally simple and name-driven so it survives round-trips and works with
-headless export pipelines.
+This file is a short, stable summary kept near the Godot template and referenced by
+some tooling defaults (e.g. validator scripts). The actual “source of truth” for the
+contract is the spec doc above plus the implementations in the template/harness.
 
 ## Coordinate system & scale
 
 - Author in Blender using **metric** scale: **1 Blender unit = 1 meter**.
 - Blender is Z-up; glTF is Y-up. The Blender glTF exporter performs the axis conversion.
+- For oriented assets, model “front” as **-Y in Blender → +Z in Godot** (matches `kernel/src/cyntra/fab/trajectory_space.py`).
 - Apply transforms deterministically on export (prefer exporter `export_apply=true`).
+- Avoid negative scale; apply transforms before export.
 
-## Required markers (playable)
-
-For a scene to be considered “playable” by the template:
+## Required markers (minimum playable)
 
 1. **Exactly 1 player spawn** marker.
 2. **≥ 1 collider** marker mesh (static collision).
 
-Everything else is optional in v0 (triggers, interactables, nav, etc).
-
 ## Naming conventions (supported aliases)
 
-The loader recognizes both the “Fab” uppercase names and Outora’s `ol_` prefix style.
+The loader recognizes both “Fab” names and Outora’s `ol_` prefix style (case-insensitive).
 
-### Player spawn
+### Player spawn (required)
 
-Use an Empty or any object named:
+Empty (or any Node3D) named:
 
 - `SPAWN_PLAYER` (or `SPAWN_PLAYER_*`)
-- `ol_spawn_player` (or `ol_spawn_player_*`)
+- `OL_SPAWN_PLAYER` (or `OL_SPAWN_PLAYER_*`)
 
-The object transform defines the player start transform.
+### Static colliders (required)
 
-### Static colliders
-
-Use simplified mesh objects named:
+Simplified mesh objects named:
 
 - `COLLIDER_*`
-- `ol_collider_*`
+- `OL_COLLIDER_*`
 
-These meshes are converted into `StaticBody3D` + `CollisionShape3D` (trimesh) at runtime
-by the template loader.
+Converted to `StaticBody3D` + `CollisionShape3D` (trimesh). Keep these meshes low-poly.
 
-### Triggers (optional)
+### Optional markers (supported)
 
-Mesh objects named:
+- Triggers: `TRIGGER_*` / `OL_TRIGGER_*` → `Area3D`
+- Interactables: `INTERACT_*` / `OL_INTERACT_*` → tagged nodes (gameplay decides)
+- Navigation: `NAV_*` / `OL_NAV_*` → navigation regions/mesh
+- NPC spawns: `NPC_SPAWN_*` / `OL_NPC_SPAWN_*`
+- Item spawns: `ITEM_SPAWN_*` / `OL_ITEM_SPAWN_*`
+- Audio zones: `AUDIO_ZONE_*` / `OL_AUDIO_ZONE_*`
+- Waypoints: `WAYPOINT_*` / `OL_WAYPOINT_*`
 
-- `TRIGGER_*`
-- `ol_trigger_*`
+## Pipeline constraints (Fab/Cyntra)
 
-These are converted into `Area3D` triggers at runtime.
+- **Draco**: Godot 4.x does not support `KHR_draco_mesh_compression`. The `fab-godot`
+  harness can decode Draco via Blender when needed (`kernel/src/cyntra/fab/godot.py`).
+- **Web exports**: Godot Web builds require the Compatibility renderer; the harness
+  forces `renderer/rendering_method="gl_compatibility"` for Web exports.
+- **Non-glTF metadata**: Sidecar JSON authored in Blender space must be axis-converted
+  to Godot space (see `kernel/src/cyntra/fab/trajectory_space.py` for the mapping).
 
-### Interactables (optional)
-
-Node names:
-
-- `INTERACT_*`
-- `ol_interact_*`
-
-v0 treats these as “tagged nodes” only; the gameplay layer can decide how to use them.
-
-## Custom properties (optional, future-proof)
-
-If you need more than names, add Blender custom properties (ID properties) on objects.
-When exported with glTF “extras”, these can be read from the glTF node metadata.
-
-Recommended keys (all optional):
-
-- `fab_role`: `spawn_player` | `collider` | `trigger` | `interact`
-- `fab_id`: stable string identifier (e.g. `door_main`)
-- `fab_trigger_kind`: e.g. `enter_area`, `pickup`, `teleport`
-
-## Export rules (Blender)
-
-- Prefer exporting **`.glb`** (binary glTF) for Godot.
-- Include markers in the exported selection/collection.
-- Collider meshes should be low-poly and closed when possible.
-- Avoid negative scale; apply transforms before export.
-
-The Outora Library includes a reference exporter/validator:
+## Reference exporter
 
 - `fab/assets/blender/export_fab_game_glb.py`

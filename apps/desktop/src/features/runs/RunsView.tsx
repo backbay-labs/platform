@@ -4,7 +4,8 @@
  * Uses modular components and hooks for maintainability.
  * Implements artifact caching for performance.
  */
-import { useState, useCallback, useMemo, useEffect } from "react";
+import { useState, useCallback, useMemo, useEffect, useRef } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Panel } from "@/components/layout/Panel";
 import { PanelHeader } from "@/components/layout/PanelHeader";
 import { Button } from "@/components/ui";
@@ -18,6 +19,7 @@ import {
   ArtifactPreview,
   RunOutput,
   NewRunModal,
+  TrustPanel,
 } from "./components";
 
 import { useJobEvents, useArtifacts, useArtifactCache } from "./hooks";
@@ -27,6 +29,10 @@ import { useJobEvents, useArtifacts, useArtifactCache } from "./hooks";
  */
 export function RunsView() {
   const { activeProject, runs, serverInfo, refreshRuns } = useProject();
+  const [searchParams] = useSearchParams();
+  const queryRunId = searchParams.get("runId");
+  const queryTrust = searchParams.get("trust");
+  const queryArtifact = searchParams.get("artifact");
 
   // Run selection
   const [activeRunId, setActiveRunId] = useState<string | null>(null);
@@ -54,6 +60,10 @@ export function RunsView() {
 
   // Error state
   const [error, setError] = useState<string | null>(null);
+
+  // Trust panel visibility
+  const [showTrustPanel, setShowTrustPanel] = useState(queryTrust === "1");
+  const autoSelectArtifactRef = useRef<string | null>(null);
 
   // Derived state
   const activeRun = useMemo(
@@ -86,6 +96,20 @@ export function RunsView() {
     [activeProject, loadArtifacts, selectArtifact]
   );
 
+  useEffect(() => {
+    if (queryTrust === "1") {
+      setShowTrustPanel(true);
+    }
+  }, [queryTrust]);
+
+  useEffect(() => {
+    if (!queryRunId || !activeProject) return;
+    if (activeRunId === queryRunId) return;
+    const exists = runs.some((run) => run.id === queryRunId);
+    if (!exists) return;
+    void handleSelectRun(queryRunId);
+  }, [queryRunId, activeProject, activeRunId, runs, handleSelectRun]);
+
   // Select artifact and load content (with caching)
   const handleSelectArtifact = useCallback(
     async (relPath: string) => {
@@ -114,6 +138,17 @@ export function RunsView() {
     },
     [artifacts, serverInfo, selectArtifact, artifactCache]
   );
+
+  useEffect(() => {
+    if (!queryArtifact || !activeRunId) return;
+    if (queryRunId && activeRunId !== queryRunId) return;
+    const key = `${activeRunId}:${queryArtifact}`;
+    if (autoSelectArtifactRef.current === key) return;
+    const artifact = artifacts.find((a) => a.relPath === queryArtifact);
+    if (!artifact) return;
+    autoSelectArtifactRef.current = key;
+    void handleSelectArtifact(artifact.relPath);
+  }, [queryArtifact, queryRunId, activeRunId, artifacts, handleSelectArtifact]);
 
   // Start new run
   const handleNewRun = useCallback(
@@ -221,6 +256,22 @@ export function RunsView() {
                   exitCode={exitCodes[activeRun.id]}
                   serverInfo={serverInfo}
                 />
+
+                {/* Trust verification toggle */}
+                <div className="run-trust-toggle">
+                  <Button
+                    variant="ghost"
+                    size="small"
+                    onClick={() => setShowTrustPanel((v) => !v)}
+                  >
+                    {showTrustPanel ? "Hide Trust" : "Show Trust"}
+                  </Button>
+                </div>
+
+                {/* Trust verification panel */}
+                {showTrustPanel && serverInfo && (
+                  <TrustPanel runId={activeRun.id} baseUrl={serverInfo.base_url} />
+                )}
 
                 <div className="run-grid">
                   <ArtifactList

@@ -129,6 +129,40 @@ in {
       };
     };
 
+    # Force microVM traffic through Aegis egress proxy via nftables
+    # This ensures all egress from workcells goes through the proxy for policy enforcement
+    networking.nftables = mkIf (cfg.workcells.networkMode == "nat") {
+      enable = true;
+      ruleset = ''
+        table inet aegis-microvm {
+          # Chain for outbound traffic from microVM bridge
+          chain microvm_egress {
+            type filter hook forward priority 0; policy accept;
+            
+            # Allow traffic from microvm interface only to the proxy
+            iifname "microvm" oifname != "lo" ip daddr != 10.0.0.1 tcp dport != 8080 drop comment "Force microVM egress through Aegis proxy"
+            
+            # Allow DNS to proxy's DNS listener
+            iifname "microvm" udp dport 53 accept
+            
+            # Allow established connections back
+            iifname != "microvm" oifname "microvm" ct state established,related accept
+          }
+          
+          # DNAT to redirect HTTP/HTTPS through proxy
+          chain microvm_nat {
+            type nat hook prerouting priority -100; policy accept;
+            
+            # Redirect HTTP to proxy
+            iifname "microvm" tcp dport 80 dnat to 10.0.0.1:8080
+            
+            # Redirect HTTPS to proxy
+            iifname "microvm" tcp dport 443 dnat to 10.0.0.1:8080
+          }
+        }
+      '';
+    };
+
     # Create range directories
     systemd.tmpfiles.rules = [
       "d /var/lib/aegis/ranges 0750 aegis aegis -"
@@ -176,6 +210,25 @@ in {
           # Minimal system for agent execution
           networking.hostName = "workcell";
           
+          # Configure networking to route through host proxy
+          networking = {
+            useDHCP = false;
+            defaultGateway = "10.0.0.1";  # Host bridge IP
+            nameservers = [ "10.0.0.1" ]; # Use host proxy's DNS
+            interfaces.eth0.ipv4.addresses = [{
+              address = "10.0.0.2";
+              prefixLength = 24;
+            }];
+            
+            # Force all egress through proxy via environment
+            proxy = {
+              default = "http://10.0.0.1:8080";
+              httpProxy = "http://10.0.0.1:8080";
+              httpsProxy = "http://10.0.0.1:8080";
+              noProxy = "127.0.0.1,localhost";
+            };
+          };
+          
           # Python + Node for agent execution
           environment.systemPackages = with pkgs; [
             python311
@@ -184,23 +237,50 @@ in {
             git
             curl
             jq
+            # Aegis agent binary
+            aegis-agent
           ];
+          
+          # Set proxy environment variables globally
+          environment.variables = {
+            HTTP_PROXY = "http://10.0.0.1:8080";
+            HTTPS_PROXY = "http://10.0.0.1:8080";
+            http_proxy = "http://10.0.0.1:8080";
+            https_proxy = "http://10.0.0.1:8080";
+            NO_PROXY = "127.0.0.1,localhost";
+          };
 
-          # Aegis agent service
+          # Aegis agent service (communicates with host via vsock)
           systemd.services.aegis-agent = {
             description = "Aegis Workcell Agent";
             wantedBy = [ "multi-user.target" ];
+            after = [ "network.target" ];
             serviceConfig = {
               Type = "simple";
-              ExecStart = "/run/current-system/sw/bin/aegis-agent";
+              ExecStart = "${pkgs.aegis-agent}/bin/aegis-agent --port 5000 --telemetry-port 5001 --workdir /workspace";
               Restart = "always";
+              RestartSec = 1;
+              
+              # Security hardening
+              NoNewPrivileges = true;
+              ProtectSystem = "strict";
+              ProtectHome = true;
+              PrivateTmp = true;
+              
+              # Allow writes only to workspace
+              ReadWritePaths = [ "/workspace" "/tmp" ];
             };
           };
 
           # No SSH, no unnecessary services
           services.openssh.enable = false;
           
-          # Read-only root
+          # Create workspace directory
+          systemd.tmpfiles.rules = [
+            "d /workspace 0755 root root -"
+          ];
+          
+          # Read-only root (with exceptions for agent)
           fileSystems."/" = {
             device = "rootfs";
             fsType = "9p";
@@ -211,6 +291,9 @@ in {
         hypervisor = cfg.hypervisor;
         vcpu = cfg.workcells.defaultVcpu;
         mem = cfg.workcells.defaultMem;
+        
+        # Enable vsock for host communication
+        vsock.cid = 3;
 
         interfaces = mkIf (cfg.workcells.networkMode != "isolated") [
           {

@@ -45,6 +45,7 @@ build:
     env:
       CYCLES_DEVICE: "CPU"
       PYTHONHASHSEED: "0"
+      BLI_USE_GPU_BACKEND: "OPENGL"
 
 parameters:
   defaults:
@@ -56,7 +57,7 @@ parameters:
 
     # Asset type for AI generation
     asset:
-      type: structure  # structure | companion | terrain
+      type: structure  # structure | companion | terrain | spaceship
 
     # Concept generation settings
     concept:
@@ -103,6 +104,60 @@ parameters:
       scale: 1.0
       detail_level: medium  # low | medium | high
 
+    # Spaceship generation
+    spaceship:
+      random_seed: ""  # Empty uses numeric seed
+      seed: 42
+      hull_segments_min: 3
+      hull_segments_max: 6
+      create_asymmetry_segments: true
+      asymmetry_segments_min: 1
+      asymmetry_segments_max: 5
+      create_face_detail: true
+      allow_horizontal_symmetry: true
+      allow_vertical_symmetry: false
+      apply_bevel_modifier: true
+      assign_materials: true
+
+    # Sci-fi props generation
+    props:
+      type: crate  # crate | console | barrel
+      style: industrial  # industrial | futuristic | retro
+      color_hue: 210
+      scale: 1.0
+      seed: 42
+
+    # Modular corridor kit generation
+    corridor:
+      style: industrial  # industrial | futuristic | retro
+      color_hue: 210
+      scale: 1.0
+      seed: 42
+
+    # Weapon generation
+    weapon:
+      type: pistol  # pistol | rifle | melee
+      style: futuristic  # industrial | futuristic | retro
+      color_hue: 15
+      scale: 1.0
+      seed: 42
+
+    # Vehicle generation
+    vehicle:
+      type: car  # car | drone
+      style: futuristic  # industrial | futuristic | retro
+      color_hue: 220
+      scale: 1.0
+      seed: 42
+
+    # Foliage/rock generation
+    foliage:
+      type: tree  # tree | bush | rock
+      style: alien  # alien | temperate | desert
+      color_hue: 110
+      scale: 1.0
+      seed: 42
+
   schema:
     structure.type:
       type: enum
@@ -119,6 +174,33 @@ parameters:
     terrain.feature_type:
       type: enum
       values: [island, bridge, crystal_cluster, pillar, energy_well, rock]
+    asset.type:
+      type: enum
+      values: [structure, companion, terrain, spaceship, props, corridor, weapon, vehicle, foliage]
+    props.type:
+      type: enum
+      values: [crate, console, barrel]
+    corridor.style:
+      type: enum
+      values: [industrial, futuristic, retro]
+    weapon.type:
+      type: enum
+      values: [pistol, rifle, melee]
+    weapon.style:
+      type: enum
+      values: [industrial, futuristic, retro]
+    vehicle.type:
+      type: enum
+      values: [car, drone]
+    vehicle.style:
+      type: enum
+      values: [industrial, futuristic, retro]
+    foliage.type:
+      type: enum
+      values: [tree, bush, rock]
+    foliage.style:
+      type: enum
+      values: [alien, temperate, desert]
 
 stages:
   # ==========================================================================
@@ -255,6 +337,157 @@ stages:
     requires: [terrain_generate]
     params: ["output.format"]
     outputs: ["exports/terrain.glb"]
+
+  # Spaceship generation
+  - id: spaceship_generate
+    type: blender
+    script: blender/stages/spaceship_generate.py
+    params: [
+      "spaceship.random_seed",
+      "spaceship.seed",
+      "spaceship.hull_segments_min",
+      "spaceship.hull_segments_max",
+      "spaceship.create_asymmetry_segments",
+      "spaceship.asymmetry_segments_min",
+      "spaceship.asymmetry_segments_max",
+      "spaceship.create_face_detail",
+      "spaceship.allow_horizontal_symmetry",
+      "spaceship.allow_vertical_symmetry",
+      "spaceship.apply_bevel_modifier",
+      "spaceship.assign_materials"
+    ]
+    outputs: ["stages/spaceship_generate/"]
+
+  - id: spaceship_export
+    type: blender
+    script: blender/stages/export_asset.py
+    requires: [spaceship_generate]
+    params: ["output.format", "output.draco_compression"]
+    outputs: ["exports/spaceship.glb"]
+
+  # Sci-fi props generation
+  - id: props_generate
+    type: blender
+    script: blender/stages/props_generate.py
+    params: [
+      "props.type",
+      "props.style",
+      "props.color_hue",
+      "props.scale",
+      "props.seed"
+    ]
+    outputs: ["stages/props_generate/"]
+
+  - id: props_export
+    type: blender
+    script: blender/stages/export_asset.py
+    requires: [props_generate]
+    params: ["output.format", "output.draco_compression"]
+    outputs: ["exports/props.glb"]
+  - id: props_gate
+    type: gate
+    requires: [props_export]
+    gates: ["gates/realm_asset_quick.yaml"]
+    asset_path: "exports/props.glb"
+
+  # Modular corridor kit generation
+  - id: corridor_generate
+    type: blender
+    script: blender/stages/corridor_generate.py
+    params: [
+      "corridor.style",
+      "corridor.color_hue",
+      "corridor.scale",
+      "corridor.seed"
+    ]
+    outputs: ["stages/corridor_generate/"]
+
+  - id: corridor_export
+    type: blender
+    script: blender/stages/export_asset.py
+    requires: [corridor_generate]
+    params: ["output.format", "output.draco_compression"]
+    outputs: ["exports/corridor.glb"]
+  - id: corridor_gate
+    type: gate
+    requires: [corridor_export]
+    gates: ["gates/realm_asset_quick.yaml"]
+    asset_path: "exports/corridor.glb"
+
+  # Weapon generation
+  - id: weapon_generate
+    type: blender
+    script: blender/stages/weapon_generate.py
+    params: [
+      "weapon.type",
+      "weapon.style",
+      "weapon.color_hue",
+      "weapon.scale",
+      "weapon.seed"
+    ]
+    outputs: ["stages/weapon_generate/"]
+
+  - id: weapon_export
+    type: blender
+    script: blender/stages/export_asset.py
+    requires: [weapon_generate]
+    params: ["output.format", "output.draco_compression"]
+    outputs: ["exports/weapon.glb"]
+  - id: weapon_gate
+    type: gate
+    requires: [weapon_export]
+    gates: ["gates/realm_asset_quick.yaml"]
+    asset_path: "exports/weapon.glb"
+
+  # Vehicle generation
+  - id: vehicle_generate
+    type: blender
+    script: blender/stages/vehicle_generate.py
+    params: [
+      "vehicle.type",
+      "vehicle.style",
+      "vehicle.color_hue",
+      "vehicle.scale",
+      "vehicle.seed"
+    ]
+    outputs: ["stages/vehicle_generate/"]
+
+  - id: vehicle_export
+    type: blender
+    script: blender/stages/export_asset.py
+    requires: [vehicle_generate]
+    params: ["output.format", "output.draco_compression"]
+    outputs: ["exports/vehicle.glb"]
+  - id: vehicle_gate
+    type: gate
+    requires: [vehicle_export]
+    gates: ["gates/realm_asset_quick.yaml"]
+    asset_path: "exports/vehicle.glb"
+
+  # Foliage / rock generation
+  - id: foliage_generate
+    type: blender
+    script: blender/stages/foliage_generate.py
+    params: [
+      "foliage.type",
+      "foliage.style",
+      "foliage.color_hue",
+      "foliage.scale",
+      "foliage.seed"
+    ]
+    outputs: ["stages/foliage_generate/"]
+
+  - id: foliage_export
+    type: blender
+    script: blender/stages/export_asset.py
+    requires: [foliage_generate]
+    params: ["output.format", "output.draco_compression"]
+    outputs: ["exports/foliage.glb"]
+  - id: foliage_gate
+    type: gate
+    requires: [foliage_export]
+    gates: ["gates/realm_asset_quick.yaml"]
+    asset_path: "exports/foliage.glb"
 
   # Batch generation (for multiple assets)
   - id: batch_structures

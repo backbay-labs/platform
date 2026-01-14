@@ -5,6 +5,7 @@
 import { useMemo } from "react";
 import { useWorkOrders } from "../WorkOrderContext";
 import type { WorkOrder, WorkOrderCategory } from "../types";
+import { TRUST_TIER_LABELS } from "@/lib/trustPolicy";
 
 interface WorkOrderCardProps {
   order: WorkOrder;
@@ -91,6 +92,9 @@ export function WorkOrderCard({ order, onClick, showStatus = false }: WorkOrderC
           style={{ backgroundColor: categoryColor }}
         >
           {categoryLabel}
+        </span>
+        <span className={`trust-tier-badge ${order.trustTier ?? "bronze"}`}>
+          {TRUST_TIER_LABELS[order.trustTier ?? "bronze"]}
         </span>
         {showStatus && (
           <span

@@ -8,6 +8,8 @@
  * - Verifier gates validate deliverables automatically
  */
 
+import type { PolicyEnvelope, TrustTier } from "@/types";
+
 // ═══════════════════════════════════════════════════════════════
 // CORE TYPES
 // ═══════════════════════════════════════════════════════════════
@@ -41,6 +43,10 @@ export type WorkOrderCategory =
   | "other";
 
 export type PaymentMethod = "stripe" | "usdc";
+
+export type LeaseType = "agent" | "factory" | "verifier" | "capacity" | "pipeline";
+
+export type LeaseSettlement = "receipt" | "milestone" | "manual";
 
 export type EscrowStatus =
   | "pending" // Awaiting funding
@@ -194,6 +200,24 @@ export interface EscrowRelease {
   transactionId?: string;
 }
 
+export interface LeaseContract {
+  id: string;
+  leaseType: LeaseType;
+  scope: string;
+  duration: string;
+  settlement: LeaseSettlement;
+  leaseHash: string;
+  createdAt: string;
+}
+
+export interface ReceiptAnchor {
+  receiptId: string;
+  receiptHash: string;
+  runId?: string;
+  verdict?: "verified" | "quarantined" | "pending";
+  anchoredAt: string;
+}
+
 /**
  * A dispute on a work order
  */
@@ -243,6 +267,10 @@ export interface WorkOrder {
   description: string;
   category: WorkOrderCategory;
   tags: string[];
+  trustTier?: TrustTier;
+  policyEnvelope?: PolicyEnvelope;
+  lease?: LeaseContract;
+  receiptAnchor?: ReceiptAnchor;
   // Creator
   creator: WorkOrderParticipant;
   // Budget & Timeline
@@ -300,6 +328,13 @@ export interface WorkOrderFormData {
   deadline?: string;
   milestones: MilestoneFormData[];
   paymentMethod: PaymentMethod;
+  trustTier: TrustTier;
+  lease?: {
+    leaseType: LeaseType;
+    scope: string;
+    duration: string;
+    settlement: LeaseSettlement;
+  };
 }
 
 /**
@@ -337,6 +372,7 @@ export type WorkOrderView =
 
 export interface WorkOrderFilters {
   category?: WorkOrderCategory;
+  trustTier?: TrustTier;
   minBudget?: number;
   maxBudget?: number;
   tags?: string[];

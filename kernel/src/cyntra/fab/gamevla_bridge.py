@@ -28,6 +28,7 @@ import io
 import json
 import struct
 import time
+import zlib
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
@@ -81,6 +82,19 @@ class GodotSession:
     frame_count: int = 0
     connected_at: datetime = field(default_factory=datetime.now)
     last_frame_at: float = field(default_factory=time.time)
+    mock_state: "MockPolicyState | None" = None
+
+
+@dataclass
+class MockPolicyState:
+    """State for the built-in mock policy (no NitroGen required)."""
+
+    rng: np.random.Generator
+    last_player_pos: np.ndarray | None = None
+    stuck_steps: int = 0
+    unstuck_steps: int = 0
+    turn_sign: float = 1.0
+    strafe_sign: float = 1.0
 
 
 class GameVLABridge:
@@ -261,9 +275,10 @@ class GameVLABridge:
 
     async def _handle_godot_message(self, session: GodotSession) -> None:
         """Handle a single message from Godot."""
-        # Read header length (4 bytes, big-endian)
+        # Read header length (4 bytes). Godot's PackedByteArray.encode_u32 uses
+        # little-endian, so the bridge must match.
         header_len_bytes = await session.reader.readexactly(4)
-        header_len = struct.unpack(">I", header_len_bytes)[0]
+        header_len = struct.unpack("<I", header_len_bytes)[0]
 
         # Read header JSON
         header_bytes = await session.reader.readexactly(header_len)
@@ -277,7 +292,7 @@ class GameVLABridge:
         elif msg_type == "inference":
             # Read image length and data
             image_len_bytes = await session.reader.readexactly(4)
-            image_len = struct.unpack(">I", image_len_bytes)[0]
+            image_len = struct.unpack("<I", image_len_bytes)[0]
             image_bytes = await session.reader.readexactly(image_len)
 
             await self._handle_inference(session, header, image_bytes)
@@ -304,6 +319,11 @@ class GameVLABridge:
                 self._nitrogen_client.reset()
             except Exception as e:
                 logger.warning("Failed to reset NitroGen session", error=str(e))
+        else:
+            # Initialize per-session mock state so playtests are reproducible.
+            seed_source = session.episode_id or f"{time.time_ns()}"
+            seed = zlib.crc32(seed_source.encode("utf-8")) & 0xFFFFFFFF
+            session.mock_state = MockPolicyState(rng=np.random.default_rng(seed))
 
         # Send acknowledgment
         response = {
@@ -337,7 +357,7 @@ class GameVLABridge:
 
         # Get prediction
         if self.mock_mode:
-            pred = self._mock_predict(frame_index, game_state)
+            pred = self._mock_predict(session, frame_index, game_state)
         else:
             try:
                 pred = self._nitrogen_client.predict(image)
@@ -346,7 +366,7 @@ class GameVLABridge:
                 logger.error("NitroGen prediction failed", error=str(e))
                 self.metrics.errors += 1
                 # Use mock prediction as fallback
-                pred = self._mock_predict(frame_index, game_state)
+                pred = self._mock_predict(session, frame_index, game_state)
 
         # Convert NitroGen output to simplified action format
         action, chunk = self._decode_action(pred)
@@ -425,39 +445,97 @@ class GameVLABridge:
 
         return primary_action, chunk
 
-    def _mock_predict(self, frame_index: int, game_state: dict) -> dict:
-        """Generate mock prediction for testing without GPU."""
-        # Simple exploration heuristic
-        t = frame_index * 0.1
+    def _mock_predict(self, session: GodotSession, frame_index: int, game_state: dict) -> dict:
+        """Generate mock prediction for testing without GPU.
+
+        This is a simple exploration policy with an "unstuck" heuristic driven
+        by `game_state.player_position` to keep playtests moving in environments
+        with obstacles.
+        """
+
+        mock_state = session.mock_state
+        if mock_state is None:
+            seed_source = session.episode_id or f"{time.time_ns()}"
+            seed = zlib.crc32(seed_source.encode("utf-8")) & 0xFFFFFFFF
+            mock_state = MockPolicyState(rng=np.random.default_rng(seed))
+            session.mock_state = mock_state
+
+        player_pos = game_state.get("player_position")
+        player_vel = game_state.get("velocity")
+        pos = None
+        vel_mag = 0.0
+        if isinstance(player_pos, (list, tuple)) and len(player_pos) >= 3:
+            try:
+                pos = np.array(player_pos[:3], dtype=np.float32)
+            except Exception:
+                pos = None
+        if isinstance(player_vel, (list, tuple)) and len(player_vel) >= 3:
+            try:
+                vel = np.array(player_vel[:3], dtype=np.float32)
+                vel_mag = float(np.linalg.norm(vel))
+            except Exception:
+                vel_mag = 0.0
+
+        if pos is not None and mock_state.last_player_pos is not None:
+            dist = float(np.linalg.norm(pos - mock_state.last_player_pos))
+            # Consider "stuck" when commanded movement yields almost no translation.
+            if dist < 0.02 and vel_mag < 0.1:
+                mock_state.stuck_steps += 1
+            else:
+                mock_state.stuck_steps = 0
+        elif pos is not None:
+            mock_state.stuck_steps = 0
+
+        if pos is not None:
+            mock_state.last_player_pos = pos
+
+        # Trigger an unstuck maneuver after ~1s of no progress.
+        if mock_state.unstuck_steps <= 0 and mock_state.stuck_steps >= 8:
+            mock_state.unstuck_steps = 24  # ~2-3 seconds depending on frame rate
+            mock_state.turn_sign = float(mock_state.rng.choice([-1.0, 1.0]))
+            mock_state.strafe_sign = float(mock_state.rng.choice([-1.0, 1.0]))
+            mock_state.stuck_steps = 0
+
         T = self.action_chunk_size
+        j_left: list[list[float]] = []
+        j_right: list[list[float]] = []
+        buttons: list[list[float]] = []
 
-        j_left = []
-        j_right = []
-        buttons = []
+        if mock_state.unstuck_steps > 0:
+            for i in range(T):
+                # Back up + strafe + hard turn to get out of corners.
+                j_left.append([mock_state.strafe_sign * 0.7, -0.9])
+                j_right.append([mock_state.turn_sign * 0.75, 0.0])
+                btn = [0.0] * 21
+                if i == 0:
+                    btn[0] = 1.0  # jump once (help pop over small lips)
+                buttons.append(btn)
+            mock_state.unstuck_steps = max(0, mock_state.unstuck_steps - T)
+        else:
+            # Baseline exploration: gentle forward motion + slow yaw sweep.
+            t = frame_index * 0.1
+            for i in range(T):
+                ti = t + i * 0.1
+                j_left.append(
+                    [
+                        float(np.sin(ti * 0.35) * 0.35),
+                        float(np.cos(ti * 0.18) * 0.75),
+                    ]
+                )
+                j_right.append([float(np.sin(ti * 0.12) * 0.22), 0.0])
+                btn = [0.0] * 21
+                if int(ti * 10) % 70 == 0:
+                    btn[0] = 1.0  # occasional jump
+                nearby = game_state.get("nearby_objects")
+                if nearby and isinstance(nearby, list):
+                    try:
+                        if nearby and float(nearby[0].get("distance", 999.0)) < 2.5:
+                            btn[2] = 1.0  # interact
+                    except Exception:
+                        pass
+                buttons.append(btn)
 
-        for i in range(T):
-            ti = t + i * 0.1
-            j_left.append([
-                float(np.sin(ti * 0.3) * 0.6),
-                float(np.cos(ti * 0.2) * 0.6),
-            ])
-            j_right.append([
-                float(np.sin(ti * 0.1) * 0.2),
-                0.0,
-            ])
-            # Occasional jumps and interactions
-            btn = [0.0] * 21
-            if int(ti * 10) % 50 == 0:
-                btn[0] = 1.0  # jump
-            if int(ti * 10) % 80 == 0:
-                btn[2] = 1.0  # interact
-            buttons.append(btn)
-
-        return {
-            "j_left": j_left,
-            "j_right": j_right,
-            "buttons": buttons,
-        }
+        return {"j_left": j_left, "j_right": j_right, "buttons": buttons}
 
     def _null_action(self) -> dict:
         """Return a null/idle action."""
@@ -478,7 +556,7 @@ class GameVLABridge:
     async def _send_json(self, session: GodotSession, data: dict) -> None:
         """Send JSON response to Godot."""
         json_bytes = json.dumps(data).encode("utf-8")
-        length_bytes = struct.pack(">I", len(json_bytes))
+        length_bytes = struct.pack("<I", len(json_bytes))
 
         session.writer.write(length_bytes + json_bytes)
         await session.writer.drain()

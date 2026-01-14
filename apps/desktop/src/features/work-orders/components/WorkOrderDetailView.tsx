@@ -10,6 +10,7 @@ import { useWorkOrders } from "../WorkOrderContext";
 import { MilestoneTracker } from "./MilestoneTracker";
 import { BidsList } from "./BidsList";
 import type { WorkOrderCategory, PaymentMethod } from "../types";
+import { TRUST_TIER_DESCRIPTIONS, TRUST_TIER_LABELS } from "@/lib/trustPolicy";
 
 const CATEGORY_LABELS: Record<WorkOrderCategory, string> = {
   "3d_asset": "3D Asset",
@@ -70,6 +71,7 @@ export function WorkOrderDetailView() {
     fundEscrow,
     acceptBid,
     verifyMilestone,
+    anchorReceipt,
   } = useWorkOrders();
 
   const { selectedOrder: order, currentUser, loading } = state;
@@ -124,6 +126,15 @@ export function WorkOrderDetailView() {
     },
     [order, verifyMilestone]
   );
+
+  const handleAnchorReceipt = useCallback(async () => {
+    if (!order) return;
+    try {
+      await anchorReceipt(order.id);
+    } catch (err) {
+      console.error("Failed to anchor receipt:", err);
+    }
+  }, [anchorReceipt, order]);
 
   if (!order) {
     return (
@@ -186,6 +197,46 @@ export function WorkOrderDetailView() {
             </section>
           )}
 
+          <section className="detail-section">
+            <h2>Venue Policy</h2>
+            <div className="venue-policy-card">
+              <div className="venue-policy-header">
+                <span className={`trust-tier-badge ${order.trustTier ?? "bronze"}`}>
+                  {TRUST_TIER_LABELS[order.trustTier ?? "bronze"]}
+                </span>
+                <span className="venue-policy-desc">
+                  {TRUST_TIER_DESCRIPTIONS[order.trustTier ?? "bronze"]}
+                </span>
+              </div>
+              <div className="venue-policy-grid">
+                <div>
+                  <span>Egress</span>
+                  <strong>
+                    {order.policyEnvelope?.egressMode
+                      ? order.policyEnvelope.egressMode.replace("_", " ")
+                      : "—"}
+                  </strong>
+                </div>
+                <div>
+                  <span>Domains</span>
+                  <strong>
+                    {order.policyEnvelope?.allowedDomains.length
+                      ? order.policyEnvelope.allowedDomains.join(", ")
+                      : "Open"}
+                  </strong>
+                </div>
+                <div>
+                  <span>Guards</span>
+                  <strong>{order.policyEnvelope?.requiredGuards.length ?? 0}</strong>
+                </div>
+                <div>
+                  <span>Secrets</span>
+                  <strong>{order.policyEnvelope?.maxSecrets ?? 0}</strong>
+                </div>
+              </div>
+            </div>
+          </section>
+
           {/* Milestones */}
           <section className="detail-section">
             <h2>Milestones</h2>
@@ -197,6 +248,34 @@ export function WorkOrderDetailView() {
               onVerify={handleVerifyMilestone}
             />
           </section>
+
+          {order.lease && (
+            <section className="detail-section">
+              <h2>Lease Contract</h2>
+              <div className="lease-contract-card">
+                <div className="lease-row">
+                  <span>Type</span>
+                  <strong>{order.lease.leaseType}</strong>
+                </div>
+                <div className="lease-row">
+                  <span>Duration</span>
+                  <strong>{order.lease.duration}</strong>
+                </div>
+                <div className="lease-row">
+                  <span>Settlement</span>
+                  <strong>{order.lease.settlement}</strong>
+                </div>
+                <div className="lease-row">
+                  <span>Lease Hash</span>
+                  <code>{order.lease.leaseHash}</code>
+                </div>
+                <div className="lease-scope">
+                  <span>Scope</span>
+                  <p>{order.lease.scope}</p>
+                </div>
+              </div>
+            </section>
+          )}
 
           {/* Bids (only show for open orders and creators) */}
           {order.status === "open" && (
@@ -290,6 +369,39 @@ export function WorkOrderDetailView() {
                 <div className="escrow-address">
                   <span className="label">Escrow Address</span>
                   <code>{order.escrow.escrowAddress}</code>
+                </div>
+              )}
+            </div>
+          )}
+
+          {order.lease && (
+            <div className="sidebar-card receipt-card">
+              <h3>Receipt Anchor</h3>
+              {order.receiptAnchor ? (
+                <div className="receipt-details">
+                  <div className="receipt-row">
+                    <span>Receipt ID</span>
+                    <code>{order.receiptAnchor.receiptId}</code>
+                  </div>
+                  <div className="receipt-row">
+                    <span>Receipt Hash</span>
+                    <code>{order.receiptAnchor.receiptHash}</code>
+                  </div>
+                  <div className="receipt-row">
+                    <span>Verdict</span>
+                    <strong>{order.receiptAnchor.verdict ?? "pending"}</strong>
+                  </div>
+                </div>
+              ) : (
+                <div className="receipt-empty">
+                  <p>No receipt anchored yet. Anchor once the lease deliverable is ready.</p>
+                  <button
+                    className="action-btn"
+                    onClick={handleAnchorReceipt}
+                    disabled={loading.action}
+                  >
+                    {loading.action ? "Anchoring..." : "Anchor Receipt"}
+                  </button>
                 </div>
               )}
             </div>

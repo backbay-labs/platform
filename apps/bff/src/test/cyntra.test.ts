@@ -3,6 +3,8 @@
  * Tests for projects, sync push/pull, and conflict detection.
  */
 import { describe, expect, it, beforeEach } from "bun:test";
+import { Value } from "@sinclair/typebox/value";
+import { ActivityQuerySchema } from "../modules/cyntra/cyntra.dto";
 import type {
   ProjectRole,
   IssueDelta,
@@ -518,5 +520,23 @@ describe("World Deltas", () => {
     expect(delta.action).toBe("delete");
     expect(delta.id).toBe("world-456");
     expect(delta.data).toBeUndefined();
+  });
+});
+
+// ─────────────────────────────────────────────────────────────
+// Activity Query Tests
+// ─────────────────────────────────────────────────────────────
+
+describe("Activity Query", () => {
+  it("should accept numeric string limits", () => {
+    expect(Value.Check(ActivityQuerySchema, { limit: "25" })).toBe(true);
+  });
+
+  it("should reject non-numeric limits", () => {
+    expect(Value.Check(ActivityQuerySchema, { limit: "abc" })).toBe(false);
+  });
+
+  it("should reject out-of-range numeric limits", () => {
+    expect(Value.Check(ActivityQuerySchema, { limit: 201 })).toBe(false);
   });
 });

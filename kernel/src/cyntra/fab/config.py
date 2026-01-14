@@ -75,6 +75,7 @@ class TemporalRenderConfig:
 class RenderConfig:
     """Render settings for determinism."""
 
+    enabled: bool = True
     engine: str = "CYCLES"
     device: str = "CPU"
     resolution: tuple[int, int] = (768, 512)
@@ -200,6 +201,7 @@ class GateConfig:
     hard_fail_codes: list[str] = field(default_factory=list)
     repair_playbook: dict[str, dict[str, Any]] = field(default_factory=dict)
     library_checks: dict[str, Any] = field(default_factory=dict)
+    budgets: dict[str, Any] = field(default_factory=dict)
 
     # Dynamics tracking (detailed balance analysis)
     dynamics: DynamicsConfig = field(default_factory=DynamicsConfig)
@@ -286,6 +288,7 @@ def load_gate_config(config_path: Path) -> GateConfig:
     )
 
     render = RenderConfig(
+        enabled=render_raw.get("enabled", True),
         engine=render_raw.get("engine", "CYCLES"),
         device=render_raw.get("device", "CPU"),
         resolution=tuple(render_raw.get("resolution", [768, 512])),
@@ -360,6 +363,7 @@ def load_gate_config(config_path: Path) -> GateConfig:
         hard_fail_codes=raw.get("hard_fail_codes", []),
         repair_playbook=raw.get("repair_playbook", {}),
         library_checks=raw.get("library_checks", {}) or {},
+        budgets=raw.get("budgets", {}) or {},
         dynamics=dynamics,
     )
 

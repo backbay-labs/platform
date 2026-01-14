@@ -270,6 +270,7 @@ interface WorkOrderContextValue {
     submission: MilestoneSubmissionData
   ) => Promise<Milestone>;
   verifyMilestone: (orderId: string, milestoneId: string) => Promise<VerificationResult>;
+  anchorReceipt: (orderId: string) => Promise<void>;
   // Utilities
   formatPrice: (cents: number) => string;
   clearError: () => void;
@@ -524,6 +525,25 @@ export function WorkOrderProvider({ children }: WorkOrderProviderProps) {
     []
   );
 
+  const anchorReceipt = useCallback(
+    async (orderId: string): Promise<void> => {
+      dispatch({ type: "SET_LOADING", key: "action", value: true });
+      try {
+        await workOrderService.anchorReceipt(orderId);
+        const order = await workOrderService.getOrder(orderId);
+        if (order) {
+          dispatch({ type: "UPDATE_ORDER", order });
+        }
+      } catch (err) {
+        dispatch({ type: "SET_ERROR", error: String(err) });
+        throw err;
+      } finally {
+        dispatch({ type: "SET_LOADING", key: "action", value: false });
+      }
+    },
+    []
+  );
+
   // ─────────────────────────────────────────────────────────────
   // Utilities
   // ─────────────────────────────────────────────────────────────
@@ -556,6 +576,7 @@ export function WorkOrderProvider({ children }: WorkOrderProviderProps) {
     acceptBid,
     submitMilestone,
     verifyMilestone,
+    anchorReceipt,
     formatPrice,
     clearError,
   };

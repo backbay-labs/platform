@@ -160,11 +160,82 @@ class SentinelsConfig:
     doc_sync: dict[str, Any] = field(default_factory=dict)
     security: dict[str, Any] = field(default_factory=dict)
     memory_gardener: dict[str, Any] = field(default_factory=dict)
+    shield_ingest: dict[str, Any] = field(default_factory=dict)
 
     # Global sentinel settings
     dry_run: bool = False  # All sentinels run in dry-run mode
     max_runtime_seconds: int = 300
     max_changes_per_run: int = 10
+
+
+@dataclass
+class OracleConfig:
+    """Oracle safety configuration for price-based decisions."""
+
+    enabled: bool = False
+    sources: list[str] = field(default_factory=list)
+    max_age_seconds: int = 600
+    max_deviation_bps: int = 500
+    min_price: float | None = None
+    max_price: float | None = None
+
+
+@dataclass
+class SettlementConfig:
+    """Settlement and verifier economy configuration (Solana)."""
+
+    enabled: bool = False
+    rpc_url: str | None = None
+    registry_program_id: str | None = None
+    staking_program_id: str | None = None
+    fee_market_program_id: str | None = None
+    sas_enabled: bool = False
+    sas_endpoint: str | None = None
+    allowlist: list[str] = field(default_factory=list)
+    oracle: OracleConfig = field(default_factory=OracleConfig)
+    orca: "OrcaConfig" = field(default_factory=lambda: OrcaConfig())
+    treasury: "TreasuryConfig" = field(default_factory=lambda: TreasuryConfig())
+
+
+@dataclass
+class OrcaConfig:
+    """Orca liquidity configuration."""
+
+    enabled: bool = False
+    pool_id: str | None = None
+    slippage_bps: int = 50
+    max_trade_usdc: float | None = None
+
+
+@dataclass
+class TreasuryConfig:
+    """Treasury buyback/distribution configuration."""
+
+    enabled: bool = False
+    buyback_enabled: bool = True
+    interval_seconds: int = 3600
+    treasury_wallet: str | None = None
+    source_mint: str = "USDC"
+    target_mint: str = "AEGIS"
+
+
+@dataclass
+class CCIPConfig:
+    """Chainlink CCIP configuration."""
+
+    enabled: bool = False
+    router_address: str | None = None
+    source_chain: str | None = None
+    target_chains: list[str] = field(default_factory=list)
+    anchor_interval_seconds: int = 300
+
+
+@dataclass
+class FederationConfig:
+    """Cross-chain federation configuration."""
+
+    enabled: bool = False
+    ccip: CCIPConfig = field(default_factory=CCIPConfig)
 
 
 @dataclass
@@ -216,6 +287,35 @@ class RoutingConfig:
 
 
 @dataclass
+class GpuPoolBackendConfig:
+    """Backend configuration for the GPU pool."""
+
+    backend_id: str
+    enabled: bool = True
+    priority: int = 0
+    config: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
+class GpuPoolPoolConfig:
+    """Named pool configuration for GPU backends."""
+
+    id: str
+    backends: list[str] = field(default_factory=list)
+    min_idle: int | None = None
+    max_size: int | None = None
+
+
+@dataclass
+class GpuPoolConfig:
+    """Top-level GPU pool configuration."""
+
+    manager_url: str | None = None
+    backends: dict[str, GpuPoolBackendConfig] = field(default_factory=dict)
+    pools: list[GpuPoolPoolConfig] = field(default_factory=list)
+
+
+@dataclass
 class KernelConfig:
     """Main kernel configuration."""
 
@@ -244,11 +344,14 @@ class KernelConfig:
     gates: GatesConfig = field(default_factory=GatesConfig)
     speculation: SpeculationConfig = field(default_factory=SpeculationConfig)
     routing: RoutingConfig = field(default_factory=RoutingConfig)
+    gpu_pool: GpuPoolConfig = field(default_factory=GpuPoolConfig)
     control: ControlConfig = field(default_factory=ControlConfig)
     post_execution_hooks: PostExecutionHooksConfig = field(default_factory=PostExecutionHooksConfig)
     planner: PlannerConfig = field(default_factory=PlannerConfig)
     strategy: StrategyConfig = field(default_factory=StrategyConfig)
     sentinels: SentinelsConfig = field(default_factory=SentinelsConfig)
+    settlement: SettlementConfig = field(default_factory=SettlementConfig)
+    federation: FederationConfig = field(default_factory=FederationConfig)
     # Raw sleeptime config dict (parsed by SleeptimeConfig.from_dict in runner).
     sleeptime: dict[str, Any] | None = None
 
@@ -308,6 +411,7 @@ class KernelConfig:
         planner_data = data.get("planner") or {}
         strategy_data = data.get("strategy") or {}
         sentinels_data = data.get("sentinels") or {}
+        gpu_pool_data = data.get("gpu_pool") or {}
         sleeptime_data = data.get("sleeptime")
         ralph_data = data.get("ralph")
 
@@ -536,13 +640,94 @@ class KernelConfig:
         if isinstance(ralph_data, dict):
             ralph_cfg = dict(ralph_data)
 
+        settlement_cfg: dict[str, Any] | None = None
+        if isinstance(data.get("settlement"), dict):
+            settlement_cfg = dict(data.get("settlement") or {})
+
+        federation_cfg: dict[str, Any] | None = None
+        if isinstance(data.get("federation"), dict):
+            federation_cfg = dict(data.get("federation") or {})
+
+        gpu_pool_cfg = GpuPoolConfig()
+        if isinstance(gpu_pool_data, dict):
+            manager_url = gpu_pool_data.get("manager_url")
+            backends_data = gpu_pool_data.get("backends")
+            pools_data = gpu_pool_data.get("pools")
+            backend_configs: dict[str, GpuPoolBackendConfig] = {}
+            if isinstance(backends_data, dict):
+                for backend_id, backend_data in backends_data.items():
+                    if isinstance(backend_data, dict):
+                        enabled = bool(backend_data.get("enabled", True))
+                        priority_raw = backend_data.get("priority", 0)
+                        try:
+                            priority = int(priority_raw)
+                        except (TypeError, ValueError):
+                            priority = 0
+                        adapter_config = {
+                            k: v
+                            for k, v in backend_data.items()
+                            if k not in {"enabled", "priority"}
+                        }
+                        backend_configs[backend_id] = GpuPoolBackendConfig(
+                            backend_id=backend_id,
+                            enabled=enabled,
+                            priority=priority,
+                            config=adapter_config,
+                        )
+                    else:
+                        backend_configs[backend_id] = GpuPoolBackendConfig(
+                            backend_id=backend_id,
+                            enabled=bool(backend_data),
+                        )
+
+            pool_configs: list[GpuPoolPoolConfig] = []
+            if isinstance(pools_data, list):
+                for pool_data in pools_data:
+                    if not isinstance(pool_data, dict):
+                        continue
+                    pool_id = pool_data.get("id")
+                    if not pool_id:
+                        continue
+                    backends = pool_data.get("backends")
+                    backend_list = [str(b) for b in backends] if isinstance(backends, list) else []
+                    min_idle = pool_data.get("min_idle")
+                    max_size = pool_data.get("max_size")
+                    try:
+                        min_idle_value = int(min_idle) if min_idle is not None else None
+                    except (TypeError, ValueError):
+                        min_idle_value = None
+                    try:
+                        max_size_value = int(max_size) if max_size is not None else None
+                    except (TypeError, ValueError):
+                        max_size_value = None
+                    pool_configs.append(
+                        GpuPoolPoolConfig(
+                            id=str(pool_id),
+                            backends=backend_list,
+                            min_idle=min_idle_value,
+                            max_size=max_size_value,
+                        )
+                    )
+
+            gpu_pool_cfg = GpuPoolConfig(
+                manager_url=manager_url,
+                backends=backend_configs,
+                pools=pool_configs,
+            )
+
         # Build sentinels config
         sentinels_kwargs = _filter_keys(
             dict(sentinels_data) if isinstance(sentinels_data, dict) else {},
             {"enabled", "dry_run", "max_runtime_seconds", "max_changes_per_run"},
         )
         # Extract per-sentinel configs
-        for sentinel_name in ("bead_gardener", "doc_sync", "security", "memory_gardener"):
+        for sentinel_name in (
+            "bead_gardener",
+            "doc_sync",
+            "security",
+            "memory_gardener",
+            "shield_ingest",
+        ):
             sentinel_cfg = sentinels_data.get(sentinel_name)
             if isinstance(sentinel_cfg, dict):
                 sentinels_kwargs[sentinel_name] = dict(sentinel_cfg)
@@ -559,6 +744,7 @@ class KernelConfig:
             if speculation_kwargs
             else SpeculationConfig(),
             routing=RoutingConfig(rules=routing_rules, fallbacks=fallbacks),
+            gpu_pool=gpu_pool_cfg,
             control=ControlConfig(**control_kwargs) if control_kwargs else ControlConfig(),
             planner=PlannerConfig(**planner_kwargs) if planner_kwargs else PlannerConfig(),
             strategy=StrategyConfig(
@@ -574,6 +760,49 @@ class KernelConfig:
             sentinels=SentinelsConfig(**sentinels_kwargs)
             if sentinels_kwargs
             else SentinelsConfig(),
+            settlement=SettlementConfig(
+                **{
+                    **_filter_keys(
+                        settlement_cfg or {},
+                        {
+                            "enabled",
+                            "rpc_url",
+                            "registry_program_id",
+                            "staking_program_id",
+                            "fee_market_program_id",
+                            "sas_enabled",
+                            "sas_endpoint",
+                            "allowlist",
+                        },
+                    ),
+                    "oracle": OracleConfig(
+                        **(settlement_cfg.get("oracle") or {})
+                    )
+                    if settlement_cfg
+                    else OracleConfig(),
+                    "orca": OrcaConfig(**(settlement_cfg.get("orca") or {}))
+                    if settlement_cfg
+                    else OrcaConfig(),
+                    "treasury": TreasuryConfig(**(settlement_cfg.get("treasury") or {}))
+                    if settlement_cfg
+                    else TreasuryConfig(),
+                }
+            )
+            if settlement_cfg
+            else SettlementConfig(),
+            federation=FederationConfig(
+                **{
+                    **_filter_keys(
+                        federation_cfg or {},
+                        {"enabled"},
+                    ),
+                    "ccip": CCIPConfig(**(federation_cfg.get("ccip") or {}))
+                    if federation_cfg
+                    else CCIPConfig(),
+                }
+            )
+            if federation_cfg
+            else FederationConfig(),
             sleeptime=sleeptime_cfg,
             ralph=ralph_cfg,
         )
@@ -768,12 +997,74 @@ class KernelConfig:
                 ],
                 "fallbacks": self.routing.fallbacks,
             },
+            "gpu_pool": {
+                "manager_url": self.gpu_pool.manager_url,
+                "backends": {
+                    backend_id: {
+                        "enabled": backend_cfg.enabled,
+                        "priority": backend_cfg.priority,
+                        **backend_cfg.config,
+                    }
+                    for backend_id, backend_cfg in self.gpu_pool.backends.items()
+                },
+                "pools": [
+                    {
+                        "id": pool.id,
+                        "backends": pool.backends,
+                        "min_idle": pool.min_idle,
+                        "max_size": pool.max_size,
+                    }
+                    for pool in self.gpu_pool.pools
+                ],
+            },
             "planner": {
                 "mode": self.planner.mode,
                 "bundle_dir": str(self.planner.bundle_dir)
                 if self.planner.bundle_dir is not None
                 else None,
                 "confidence_threshold": self.planner.confidence_threshold,
+            },
+            "settlement": {
+                "enabled": self.settlement.enabled,
+                "rpc_url": self.settlement.rpc_url,
+                "registry_program_id": self.settlement.registry_program_id,
+                "staking_program_id": self.settlement.staking_program_id,
+                "fee_market_program_id": self.settlement.fee_market_program_id,
+                "sas_enabled": self.settlement.sas_enabled,
+                "sas_endpoint": self.settlement.sas_endpoint,
+                "allowlist": self.settlement.allowlist,
+                "oracle": {
+                    "enabled": self.settlement.oracle.enabled,
+                    "sources": self.settlement.oracle.sources,
+                    "max_age_seconds": self.settlement.oracle.max_age_seconds,
+                    "max_deviation_bps": self.settlement.oracle.max_deviation_bps,
+                    "min_price": self.settlement.oracle.min_price,
+                    "max_price": self.settlement.oracle.max_price,
+                },
+                "orca": {
+                    "enabled": self.settlement.orca.enabled,
+                    "pool_id": self.settlement.orca.pool_id,
+                    "slippage_bps": self.settlement.orca.slippage_bps,
+                    "max_trade_usdc": self.settlement.orca.max_trade_usdc,
+                },
+                "treasury": {
+                    "enabled": self.settlement.treasury.enabled,
+                    "buyback_enabled": self.settlement.treasury.buyback_enabled,
+                    "interval_seconds": self.settlement.treasury.interval_seconds,
+                    "treasury_wallet": self.settlement.treasury.treasury_wallet,
+                    "source_mint": self.settlement.treasury.source_mint,
+                    "target_mint": self.settlement.treasury.target_mint,
+                },
+            },
+            "federation": {
+                "enabled": self.federation.enabled,
+                "ccip": {
+                    "enabled": self.federation.ccip.enabled,
+                    "router_address": self.federation.ccip.router_address,
+                    "source_chain": self.federation.ccip.source_chain,
+                    "target_chains": self.federation.ccip.target_chains,
+                    "anchor_interval_seconds": self.federation.ccip.anchor_interval_seconds,
+                },
             },
             "sleeptime": self.sleeptime,
             "ralph": self.ralph,

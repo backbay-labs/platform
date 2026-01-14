@@ -1,0 +1,280 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://cyntra/schemas/aegis/drill-spec.schema.json",
+  "title": "DrillSpec",
+  "description": "Specification for a consensual range drill",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "drill_id",
+    "name",
+    "version",
+    "range_template_ref",
+    "objective",
+    "outputs",
+    "scoring"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0",
+      "description": "Schema version identifier"
+    },
+    "drill_id": {
+      "type": "string",
+      "pattern": "^drill\\.[a-z0-9][a-z0-9._-]{2,63}$",
+      "description": "Drill specification identifier"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Display name"
+    },
+    "description": {
+      "type": "string",
+      "description": "Drill description"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$",
+      "description": "Semantic version"
+    },
+    "range_template_ref": { "$ref": "#/$defs/reference" },
+    "policy_envelope": { "$ref": "#/$defs/policy_envelope" },
+    "roles": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "red": {
+          "type": "string",
+          "enum": ["scripted", "simulated", "player", "agent"],
+          "description": "Red team role type"
+        },
+        "blue": {
+          "type": "string",
+          "enum": ["player", "agent", "guild"],
+          "description": "Blue team role type"
+        },
+        "verifier": {
+          "type": "string",
+          "enum": ["guild", "system", "quorum"],
+          "description": "Verification role type"
+        }
+      }
+    },
+    "objective": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["class", "success_criteria"],
+      "properties": {
+        "class": {
+          "type": "string",
+          "enum": [
+            "data_exfil",
+            "credential_theft",
+            "lateral_movement",
+            "supply_chain",
+            "privilege_escalation",
+            "custom"
+          ],
+          "description": "Objective class"
+        },
+        "description": {
+          "type": "string",
+          "description": "Objective description"
+        },
+        "success_criteria": {
+          "type": "array",
+          "items": { "type": "string" },
+          "minItems": 1,
+          "description": "Success criteria statements"
+        },
+        "timebox_seconds": {
+          "type": "integer",
+          "minimum": 60,
+          "description": "Drill timebox"
+        }
+      }
+    },
+    "inputs": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "detector_bundle_ref": { "$ref": "#/$defs/reference" },
+        "policy_kit_ref": { "$ref": "#/$defs/reference" },
+        "playbook_ref": { "$ref": "#/$defs/reference" },
+        "range_overrides": {
+          "type": "object",
+          "description": "Overrides for range environment"
+        }
+      }
+    },
+    "outputs": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/artifact_spec" },
+      "minItems": 1,
+      "description": "Expected drill outputs"
+    },
+    "scoring": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["overall_threshold", "metrics"],
+      "properties": {
+        "overall_threshold": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Overall score threshold"
+        },
+        "metrics": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/metric" },
+          "minItems": 1,
+          "description": "Metric scoring configuration"
+        }
+      }
+    },
+    "score_gate": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "gate_id": {
+          "type": "string",
+          "description": "Gate identifier"
+        },
+        "command": {
+          "type": "string",
+          "description": "Gate command"
+        },
+        "timeout_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Timeout for gate execution"
+        }
+      }
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Creation timestamp"
+    }
+  },
+  "$defs": {
+    "reference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["hash"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "range_template",
+            "drill_spec",
+            "detector_bundle",
+            "policy_kit",
+            "playbook",
+            "hardening_kit",
+            "proof_bundle"
+          ],
+          "description": "Reference type"
+        },
+        "hash": {
+          "type": "string",
+          "description": "Canonical hash of referenced object"
+        },
+        "uri": {
+          "type": "string",
+          "description": "Optional URI for referenced object"
+        }
+      }
+    },
+    "policy_envelope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["security_policy_hash"],
+      "properties": {
+        "security_policy_hash": {
+          "type": "string",
+          "description": "Hash of SecurityPolicy"
+        },
+        "trust_tier": {
+          "type": "string",
+          "enum": ["bronze", "silver", "gold", "black"],
+          "description": "Minimum trust tier"
+        },
+        "required_capabilities": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Required execution capabilities"
+        },
+        "overrides": {
+          "type": "object",
+          "description": "Policy override fields"
+        }
+      }
+    },
+    "metric": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "weight", "direction", "threshold"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Metric identifier"
+        },
+        "weight": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Weight in overall score (0-1)"
+        },
+        "direction": {
+          "type": "string",
+          "enum": ["higher_is_better", "lower_is_better"],
+          "description": "Direction of improvement"
+        },
+        "threshold": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Pass threshold for the metric"
+        },
+        "max_value": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Optional normalization ceiling"
+        },
+        "description": {
+          "type": "string",
+          "description": "Metric description"
+        }
+      }
+    },
+    "artifact_spec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "required"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "detector_bundle",
+            "playbook",
+            "hardening_kit",
+            "proof_bundle",
+            "run_receipt"
+          ],
+          "description": "Artifact type"
+        },
+        "required": {
+          "type": "boolean",
+          "description": "Whether the artifact is required"
+        },
+        "path_pattern": {
+          "type": "string",
+          "description": "Expected output path pattern"
+        }
+      }
+    }
+  }
+}

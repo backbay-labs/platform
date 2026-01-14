@@ -167,7 +167,7 @@ repair_playbook:
       No spawn point found in scene.
 
       Ensure the Godot project has a marker named SPAWN_PLAYER
-      at the player start position. See docs/specs/fab-godot-marker-contract.md
+      at the player start position. See docs/fab-godot-marker-contract.md
 
   PLAY_LOW_COVERAGE:
     priority: 2

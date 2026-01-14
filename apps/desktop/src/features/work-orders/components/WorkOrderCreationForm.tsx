@@ -8,7 +8,11 @@ import type {
   WorkOrderFormData,
   MilestoneFormData,
   WorkOrderCategory,
+  LeaseType,
+  LeaseSettlement,
+  TrustTier,
 } from "../types";
+import { TRUST_POLICY_ENVELOPES, TRUST_TIER_LABELS } from "@/lib/trustPolicy";
 
 interface WorkOrderCreationFormProps {
   onCancel: () => void;
@@ -33,6 +37,26 @@ const DURATION_OPTIONS = [
   { value: "2+ months", label: "2+ months" },
 ];
 
+const TRUST_TIERS: Array<{ value: TrustTier; label: string }> = [
+  { value: "bronze", label: "Bronze" },
+  { value: "silver", label: "Silver" },
+  { value: "gold", label: "Gold" },
+];
+
+const LEASE_TYPES: Array<{ value: LeaseType; label: string; description: string }> = [
+  { value: "factory", label: "Factory", description: "Pipeline-as-a-service execution." },
+  { value: "agent", label: "Agent", description: "Autonomous worker leasing." },
+  { value: "verifier", label: "Verifier", description: "Third-party attestation + audit." },
+  { value: "capacity", label: "Capacity", description: "Reserved compute or sandbox slots." },
+  { value: "pipeline", label: "Pipeline", description: "Reusable toolchain workflow." },
+];
+
+const LEASE_SETTLEMENTS: Array<{ value: LeaseSettlement; label: string }> = [
+  { value: "receipt", label: "Receipt anchored" },
+  { value: "milestone", label: "Milestone verified" },
+  { value: "manual", label: "Manual acceptance" },
+];
+
 const INITIAL_MILESTONE: MilestoneFormData = {
   title: "",
   description: "",
@@ -53,10 +77,18 @@ export function WorkOrderCreationForm({ onCancel }: WorkOrderCreationFormProps) 
     tags: [],
     budgetCents: 10000,
     estimatedDuration: "1 week",
+    trustTier: "silver",
+    lease: {
+      leaseType: "factory",
+      scope: "",
+      duration: "30 days",
+      settlement: "receipt",
+    },
     milestones: [{ ...INITIAL_MILESTONE }],
   });
   const [tagInput, setTagInput] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [leaseEnabled, setLeaseEnabled] = useState(false);
 
   // ─────────────────────────────────────────────────────────────
   // Form handlers
@@ -209,6 +241,8 @@ export function WorkOrderCreationForm({ onCancel }: WorkOrderCreationFormProps) 
         deadline: formData.deadline,
         milestones: cleanedMilestones,
         paymentMethod: "stripe",
+        trustTier: (formData.trustTier ?? "silver") as TrustTier,
+        lease: leaseEnabled ? formData.lease : undefined,
       };
 
       const order = await createOrder(completeData);
@@ -217,7 +251,7 @@ export function WorkOrderCreationForm({ onCancel }: WorkOrderCreationFormProps) 
     } catch (err) {
       setError(String(err));
     }
-  }, [formData, createOrder, selectOrder, setView]);
+  }, [formData, leaseEnabled, createOrder, selectOrder, setView]);
 
   // ─────────────────────────────────────────────────────────────
   // Calculate totals
@@ -227,6 +261,8 @@ export function WorkOrderCreationForm({ onCancel }: WorkOrderCreationFormProps) 
     (sum, m) => sum + m.amountCents,
     0
   ) ?? 0;
+
+  const selectedPolicy = TRUST_POLICY_ENVELOPES[formData.trustTier ?? "silver"];
 
   // ─────────────────────────────────────────────────────────────
   // Render
@@ -377,6 +413,167 @@ export function WorkOrderCreationForm({ onCancel }: WorkOrderCreationFormProps) 
                 </div>
               )}
             </div>
+
+            <div className="form-group">
+              <label>Venue Trust Tier *</label>
+              <div className="trust-tier-grid">
+                {TRUST_TIERS.map((tier) => (
+                  <button
+                    key={tier.value}
+                    type="button"
+                    className={`trust-tier-option ${
+                      formData.trustTier === tier.value ? "selected" : ""
+                    }`}
+                    onClick={() => updateField("trustTier", tier.value)}
+                  >
+                    <span className="tier-label">{TRUST_TIER_LABELS[tier.value]}</span>
+                    <span className="tier-description">{TRUST_POLICY_ENVELOPES[tier.value].description}</span>
+                  </button>
+                ))}
+              </div>
+
+              <div className="policy-preview">
+                <div className="policy-header">
+                  <span className={`trust-tier-badge ${formData.trustTier ?? "silver"}`}>
+                    {TRUST_TIER_LABELS[formData.trustTier ?? "silver"]}
+                  </span>
+                  <span>{selectedPolicy.label}</span>
+                </div>
+                <div className="policy-grid">
+                  <div>
+                    <span>Egress</span>
+                    <strong>{selectedPolicy.egressMode.replace("_", " ")}</strong>
+                  </div>
+                  <div>
+                    <span>Domains</span>
+                    <strong>{selectedPolicy.allowedDomains.length || "Open"}</strong>
+                  </div>
+                  <div>
+                    <span>Guards</span>
+                    <strong>{selectedPolicy.requiredGuards.length}</strong>
+                  </div>
+                  <div>
+                    <span>Secrets</span>
+                    <strong>{selectedPolicy.maxSecrets}</strong>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="form-group lease-group">
+              <div className="lease-toggle">
+                <label>Lease Contract (optional)</label>
+                <button
+                  type="button"
+                  className={`lease-toggle-btn ${leaseEnabled ? "active" : ""}`}
+                  onClick={() => setLeaseEnabled((prev) => !prev)}
+                >
+                  {leaseEnabled ? "Enabled" : "Disabled"}
+                </button>
+              </div>
+
+              {leaseEnabled && (
+                <div className="lease-fields">
+                  <div className="form-row">
+                    <div className="form-group">
+                      <label>Lease Type</label>
+                      <select
+                        value={formData.lease?.leaseType ?? "factory"}
+                        onChange={(e) =>
+                          updateField("lease", {
+                            ...(formData.lease ?? {
+                              leaseType: "factory",
+                              scope: "",
+                              duration: "30 days",
+                              settlement: "receipt",
+                            }),
+                            leaseType: e.target.value as LeaseType,
+                          })
+                        }
+                      >
+                        {LEASE_TYPES.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="form-group">
+                      <label>Duration</label>
+                      <input
+                        type="text"
+                        value={formData.lease?.duration ?? "30 days"}
+                        onChange={(e) =>
+                          updateField("lease", {
+                            ...(formData.lease ?? {
+                              leaseType: "factory",
+                              scope: "",
+                              duration: "30 days",
+                              settlement: "receipt",
+                            }),
+                            duration: e.target.value,
+                          })
+                        }
+                        placeholder="30 days"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="form-group">
+                    <label>Scope</label>
+                    <textarea
+                      value={formData.lease?.scope ?? ""}
+                      onChange={(e) =>
+                        updateField("lease", {
+                          ...(formData.lease ?? {
+                            leaseType: "factory",
+                            scope: "",
+                            duration: "30 days",
+                            settlement: "receipt",
+                          }),
+                          scope: e.target.value,
+                        })
+                      }
+                      rows={3}
+                      placeholder="Describe what the lease covers (deliverables, limits, SLAs)."
+                    />
+                  </div>
+
+                  <div className="form-group">
+                    <label>Settlement Trigger</label>
+                    <select
+                      value={formData.lease?.settlement ?? "receipt"}
+                      onChange={(e) =>
+                        updateField("lease", {
+                          ...(formData.lease ?? {
+                            leaseType: "factory",
+                            scope: "",
+                            duration: "30 days",
+                            settlement: "receipt",
+                          }),
+                          settlement: e.target.value as LeaseSettlement,
+                        })
+                      }
+                    >
+                      {LEASE_SETTLEMENTS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="lease-type-hint">
+                    {
+                      LEASE_TYPES.find(
+                        (opt) => opt.value === (formData.lease?.leaseType ?? "factory")
+                      )?.description
+                    }
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         )}
 
@@ -505,6 +702,8 @@ export function WorkOrderCreationForm({ onCancel }: WorkOrderCreationFormProps) 
                 <dd>{formatPrice(formData.budgetCents ?? 0)}</dd>
                 <dt>Duration</dt>
                 <dd>{formData.estimatedDuration}</dd>
+                <dt>Trust Tier</dt>
+                <dd>{TRUST_TIER_LABELS[formData.trustTier ?? "silver"]}</dd>
                 {formData.deadline && (
                   <>
                     <dt>Deadline</dt>
@@ -517,6 +716,24 @@ export function WorkOrderCreationForm({ onCancel }: WorkOrderCreationFormProps) 
                 <p>{formData.description}</p>
               </div>
             </div>
+
+            {leaseEnabled && formData.lease && (
+              <div className="review-section">
+                <h3>Lease Contract</h3>
+                <dl className="review-details">
+                  <dt>Type</dt>
+                  <dd>{formData.lease.leaseType}</dd>
+                  <dt>Duration</dt>
+                  <dd>{formData.lease.duration}</dd>
+                  <dt>Settlement</dt>
+                  <dd>{formData.lease.settlement}</dd>
+                </dl>
+                <div className="review-description">
+                  <h4>Scope</h4>
+                  <p>{formData.lease.scope}</p>
+                </div>
+              </div>
+            )}
 
             <div className="review-section">
               <h3>Milestones ({formData.milestones?.length})</h3>

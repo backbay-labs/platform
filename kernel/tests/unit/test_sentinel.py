@@ -1094,6 +1094,7 @@ class TestSentinelFactoryFunction:
         assert scheduler.get_sentinel("bead_gardener") is not None
         assert scheduler.get_sentinel("doc_sync") is not None
         assert scheduler.get_sentinel("security") is not None
+        assert scheduler.get_sentinel("shield_ingest") is not None
         # memory_gardener is disabled by default
         assert scheduler.get_sentinel("memory_gardener") is None
 

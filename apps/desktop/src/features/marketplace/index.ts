@@ -17,6 +17,7 @@ export { MarketplaceItemCard } from "./components/MarketplaceItemCard";
 export { MarketplaceItemDetail } from "./components/MarketplaceItemDetail";
 export { CheckoutModal } from "./components/CheckoutModal";
 export { PurchasesView } from "./components/PurchasesView";
+export { MarketDeskView } from "./components/MarketDeskView";
 
 // Types
 export type {

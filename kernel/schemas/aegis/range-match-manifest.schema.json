@@ -1,0 +1,113 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://cyntra/schemas/aegis/range-match-manifest.schema.json",
+  "title": "RangeMatchManifest",
+  "description": "Envelope manifest for a range raid match.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "match_id",
+    "tournament_id",
+    "range_template_ref",
+    "drill_spec_ref",
+    "manifest"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0",
+      "description": "Schema version identifier"
+    },
+    "match_id": {
+      "type": "string",
+      "pattern": "^match_[a-z0-9][a-z0-9._-]{2,63}$",
+      "description": "Match identifier"
+    },
+    "tournament_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Tournament or season identifier"
+    },
+    "name": {
+      "type": "string",
+      "description": "Display name"
+    },
+    "description": {
+      "type": "string",
+      "description": "Match description"
+    },
+    "range_template_ref": { "$ref": "#/$defs/reference" },
+    "drill_spec_ref": { "$ref": "#/$defs/reference" },
+    "manifest": {
+      "type": "object",
+      "description": "Embedded ToolchainManifest payload",
+      "additionalProperties": true
+    },
+    "policy_envelope": { "$ref": "#/$defs/policy_envelope" },
+    "scorecard_ref": { "$ref": "#/$defs/reference" },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Creation timestamp"
+    }
+  },
+  "$defs": {
+    "reference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["hash"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "range_template",
+            "drill_spec",
+            "manifest",
+            "scorecard",
+            "bundle",
+            "run_receipt"
+          ],
+          "description": "Reference type"
+        },
+        "hash": {
+          "type": "string",
+          "description": "Canonical hash of referenced object"
+        },
+        "uri": {
+          "type": "string",
+          "description": "Optional URI for referenced object"
+        }
+      }
+    },
+    "policy_envelope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["security_policy_hash"],
+      "properties": {
+        "security_policy_hash": {
+          "type": "string",
+          "description": "Hash of SecurityPolicy"
+        },
+        "trust_tier": {
+          "type": "string",
+          "enum": ["bronze", "silver", "gold", "black"],
+          "description": "Minimum trust tier"
+        },
+        "required_capabilities": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Required execution capabilities"
+        },
+        "overrides": {
+          "type": "object",
+          "description": "Policy override fields"
+        }
+      }
+    }
+  }
+}

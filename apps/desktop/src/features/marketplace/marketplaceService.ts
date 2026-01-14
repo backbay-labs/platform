@@ -19,10 +19,14 @@ import type {
   RealmInstallManifest,
 } from "./types";
 import type { Structure, StructureType, Color } from "../realm/types";
+import type { TrustTier } from "@/types";
+import { buildProofBadge, getPolicyEnvelope } from "@/lib/trustPolicy";
 
 // =============================================================================
 // MOCK DATA
 // =============================================================================
+
+const PURCHASES_STORAGE_KEY = "cyntra.marketplace.purchases.v1";
 
 const MOCK_CREATORS = [
   { id: "creator-1", username: "PixelForge", avatarUrl: undefined, verified: true, totalSales: 1247, rating: 4.8 },
@@ -44,6 +48,7 @@ function generateMockItem(
 ): MarketplaceItem {
   const creator = MOCK_CREATORS[Math.floor(Math.random() * MOCK_CREATORS.length)];
   const hue = Math.random() * 360;
+  const trustTier = resolveTrustTier(type);
 
   return {
     id,
@@ -84,6 +89,9 @@ function generateMockItem(
       },
       data: {},
     },
+    trustTier,
+    policyEnvelope: getPolicyEnvelope(trustTier),
+    proof: buildProofBadge(trustTier),
     tags: generateTags(type),
     category: type === "template" ? "templates" : type === "companion" ? "companions" : type === "verifier" ? "verifiers" : type === "asset" ? "assets" : "genomes",
     compatibleWith: ["cyntra-kernel", "realm-v1"],
@@ -91,6 +99,29 @@ function generateMockItem(
     updatedAt: new Date(Date.now() - Math.random() * 7 * 24 * 60 * 60 * 1000).toISOString(),
     owned: false,
     favorited: false,
+  };
+}
+
+function resolveTrustTier(type: MarketplaceItemType): TrustTier {
+  switch (type) {
+    case "verifier":
+      return "gold";
+    case "template":
+      return "silver";
+    case "genome":
+      return "silver";
+    default:
+      return "bronze";
+  }
+}
+
+function normalizeItem(item: MarketplaceItem): MarketplaceItem {
+  const trustTier = item.trustTier ?? resolveTrustTier(item.type);
+  return {
+    ...item,
+    trustTier,
+    policyEnvelope: item.policyEnvelope ?? getPolicyEnvelope(trustTier),
+    proof: item.proof ?? buildProofBadge(trustTier),
   };
 }
 
@@ -138,6 +169,22 @@ const MOCK_ITEMS: MarketplaceItem[] = [
   generateMockItem("gene-004", "genome", "Architecture Planner", 899, "garden"),
 ];
 
+function isStorageAvailable(): boolean {
+  try {
+    return typeof localStorage !== "undefined";
+  } catch {
+    return false;
+  }
+}
+
+function hydratePurchaseItem(purchase: Purchase): Purchase {
+  if (purchase.item && typeof purchase.item === "object") {
+    return { ...purchase, item: normalizeItem(purchase.item) };
+  }
+  const matched = MOCK_ITEMS.find((item) => item.id === purchase.itemId);
+  return matched ? { ...purchase, item: normalizeItem(matched) } : purchase;
+}
+
 // Add some featured items
 MOCK_ITEMS[0].category = "featured";
 MOCK_ITEMS[5].category = "featured";
@@ -151,6 +198,34 @@ class MarketplaceService {
   private baseUrl = "/api/marketplace";
   private purchases: Purchase[] = [];
   private cart: Cart = { items: [], subtotalCents: 0, platformFeeCents: 0, totalCents: 0 };
+
+  constructor() {
+    this.purchases = this.loadPurchasesFromStorage();
+  }
+
+  private loadPurchasesFromStorage(): Purchase[] {
+    if (!isStorageAvailable()) return [];
+    try {
+      const raw = localStorage.getItem(PURCHASES_STORAGE_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return [];
+      return parsed
+        .filter((item) => item && typeof item === "object" && typeof item.id === "string")
+        .map((item) => hydratePurchaseItem(item as Purchase));
+    } catch {
+      return [];
+    }
+  }
+
+  private persistPurchases(): void {
+    if (!isStorageAvailable()) return;
+    try {
+      localStorage.setItem(PURCHASES_STORAGE_KEY, JSON.stringify(this.purchases));
+    } catch {
+      // Best-effort persistence.
+    }
+  }
 
   // ---------------------------------------------------------------------------
   // Browse & Search
@@ -171,6 +246,11 @@ class MarketplaceService {
     }
     if (filters.category === "featured") {
       items = items.filter((i) => i.category === "featured");
+    }
+    if (filters.trustTier) {
+      items = items.filter(
+        (i) => (i.trustTier ?? resolveTrustTier(i.type)) === filters.trustTier
+      );
     }
     if (filters.query) {
       const q = filters.query.toLowerCase();
@@ -223,7 +303,7 @@ class MarketplaceService {
       owned: ownedIds.has(i.id),
     }));
 
-    return items;
+    return items.map((item) => normalizeItem(item));
   }
 
   async getItem(id: string): Promise<MarketplaceItem | null> {
@@ -232,7 +312,7 @@ class MarketplaceService {
     if (!item) return null;
 
     const owned = this.purchases.some((p) => p.itemId === id);
-    return { ...item, owned };
+    return normalizeItem({ ...item, owned });
   }
 
   async getFeaturedItems(): Promise<MarketplaceItem[]> {
@@ -354,10 +434,19 @@ class MarketplaceService {
       pricePaidCents: ci.item.pricing.priceUsdCents,
       paymentMethod: "stripe",
       transactionId: `txn-${Date.now()}`,
+      receiptId:
+        typeof ci.item.realmManifest.data === "object"
+          ? (ci.item.realmManifest.data as { receiptId?: string }).receiptId
+          : undefined,
+      runId:
+        typeof ci.item.realmManifest.data === "object"
+          ? (ci.item.realmManifest.data as { runId?: string }).runId
+          : undefined,
       purchasedAt: now,
     }));
 
     this.purchases.push(...newPurchases);
+    this.persistPurchases();
     await this.clearCart();
 
     return newPurchases;
@@ -396,6 +485,7 @@ class MarketplaceService {
     // Mark as installed
     purchase.installedAt = new Date().toISOString();
     purchase.realmStructureId = structureId;
+    this.persistPurchases();
 
     return {
       structureId,

@@ -23,6 +23,8 @@ from cyntra.kernel.sentinel import (
     MemoryGardenerSentinel,
     SecurityConfig,
     SecuritySentinel,
+    ShieldIngestConfig,
+    ShieldIngestSentinel,
     SentinelConfig,
     SentinelSchedule,
     SentinelScheduler,
@@ -45,6 +47,8 @@ __all__ = [
     "DocSyncSentinel",
     "SecurityConfig",
     "SecuritySentinel",
+    "ShieldIngestConfig",
+    "ShieldIngestSentinel",
     "MemoryGardenerSentinel",
     "create_sentinel_scheduler_from_config",
 ]

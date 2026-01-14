@@ -1,0 +1,392 @@
+# Fab Studio Cockpit v2
+# Complete 3D asset pipeline from concept to playable
+
+id: fab-studio
+name: "Fab Studio"
+description: |
+  Complete 3D asset pipeline from concept to playable.
+
+  This cockpit provides everything needed for:
+  - Asset generation with quality gates
+  - Blender rendering and lookdev
+  - Godot integration and marker compliance
+  - Multi-signal critic evaluation
+  - Automated playtesting validation
+
+version: "2.0.0"
+icon: "🎨"
+
+# =============================================================================
+# Scope - What the agent SEES
+# =============================================================================
+scope:
+  mode: sparse
+
+  include:
+    # Fab pipeline
+    - fab/gates/
+    - fab/lookdev/
+    - fab/worlds/
+    - fab/critics/
+
+    # Kernel fab code
+    - kernel/src/cyntra/fab/
+
+    # Documentation
+    - docs/fab-*.md
+    - docs/architecture/fab-*.md
+
+    # Config
+    - .cyntra/config.yaml
+    - .cyntra/benchmarks/scenarios/fab/
+
+  exclude:
+    - "**/__pycache__/"
+    - "**/*.pyc"
+    - "**/*.blend1"
+    - "**/*.blend2"
+
+  symlinks:
+    - path: fab/outora-library
+      target: ${REPO_ROOT}/fab/outora-library
+      mode: readonly
+    - path: fab/vault
+      target: ${REPO_ROOT}/fab/vault
+      mode: readonly
+
+  virtual:
+    - path: .cockpit/available-gates.md
+      generator: list-gate-configs
+    - path: .cockpit/marker-reference.md
+      generator: extract-marker-docs
+
+# =============================================================================
+# Skills - What the agent CAN DO
+# =============================================================================
+skills:
+  core:
+    - id: fab-gate-evaluator
+      config:
+        default_gate: godot_integration_v001
+        output_format: json
+
+    - id: blender-deterministic-render
+      config:
+        cpu_only: true
+        seed: 42
+
+    - id: godot-integration-validator
+      config:
+        strict_markers: true
+
+    - id: lookdev-render-harness
+      config:
+        resolution: [1024, 1024]
+        views: [front, side, top, perspective]
+
+    - id: asset-proof-packager
+
+  optional:
+    - id: sverchok-scaffold-generator
+      enabled: false
+      config:
+        templates_dir: fab/vault/sverchok/
+
+    - id: material-library-sampler
+      enabled: true
+      config:
+        library: fab/outora-library/materials/
+
+    - id: multi-signal-critic
+      enabled: true
+      config:
+        critics: [geometry, material, category, realism]
+        aggregation: weighted_mean
+
+    - id: asset-repair-playbook
+      enabled: true
+
+    - id: deterministic-world-builder
+      enabled: false
+
+  bundles:
+    - id: quality-gates
+      name: "Quality Gates"
+      description: "All quality checking skills"
+      skills:
+        - fab-gate-evaluator
+        - multi-signal-critic
+        - godot-integration-validator
+
+    - id: rendering
+      name: "Rendering Pipeline"
+      description: "Blender rendering and lookdev"
+      skills:
+        - blender-deterministic-render
+        - lookdev-render-harness
+
+# =============================================================================
+# Knowledge - What the agent KNOWS
+# =============================================================================
+knowledge:
+  static:
+    - path: docs/fab-godot-marker-contract.md
+      priority: 100
+      max_tokens: 1500
+
+    - path: CLAUDE.md
+      priority: 90
+      max_tokens: 2000
+
+    - path: docs/fab-gate-configs.md
+      priority: 80
+      max_tokens: 1000
+
+  dynamic:
+    - source: learned_context
+      paths:
+        - .cyntra/learned_context/fab/
+      max_tokens: 2000
+      recency_weight: 0.8
+
+    - source: codebase_index
+      query_budget: 3
+      max_tokens: 1500
+
+  generated:
+    - id: gate-summary
+      generator: summarize-gate-configs
+      args:
+        gates_dir: fab/gates/
+      cache_ttl: 3600
+
+    - id: recent-fab-changes
+      generator: git-diff-summary
+      args:
+        paths: ["fab/"]
+        since: "7 days ago"
+      cache_ttl: 1800
+
+  total_budget: 8000
+  strategy: priority_then_recency
+
+# =============================================================================
+# Routing - How the agent BEHAVES
+# =============================================================================
+routing:
+  default_toolchain: claude
+
+  models:
+    default: claude-sonnet-4-20250514
+    complex: claude-opus-4-20250514
+    fast: claude-haiku-3-5-20250620
+
+  task_routing:
+    - match:
+        tags: [render, blender]
+      toolchain: claude
+      model: default
+
+    - match:
+        tags: [repair, fix]
+      toolchain: codex
+      model: fast
+
+    - match:
+        domain: fab
+        risk: high
+      toolchain: claude
+      model: complex
+      speculate: true
+      speculate_count: 2
+
+    - match:
+        tags: [gate, quality]
+      toolchain: claude
+      model: default
+
+  speculation:
+    enabled: true
+    threshold: medium
+    max_parallel: 2
+    vote_strategy: best_passing
+
+  limits:
+    max_concurrent_workcells: 2
+    max_api_calls_per_hour: 50
+    max_tokens_per_task: 40000
+
+# =============================================================================
+# Resources - GPU pool allocation
+# =============================================================================
+resources:
+  gpu_pool: fab-default
+  gpu_share: 0.4
+  max_concurrent: 2
+  max_gpu_hours_per_day: 12
+  priority: 5
+  gpu_backends:
+    - runpod
+    - akash
+  gpu_backend_policy: balanced
+
+# =============================================================================
+# Personality - Agent behavior tuning
+# =============================================================================
+personality:
+  style: professional
+  risk_tolerance: moderate
+  autonomy: high
+
+  system_prompt_additions: |
+    You are working in a fab asset pipeline cockpit.
+
+    Key principles:
+    1. Always verify marker naming conventions (SPAWN_*, COLLIDER_*, etc.)
+    2. Prefer deterministic operations (fixed seeds, CPU rendering)
+    3. Run quality gates before considering work complete
+    4. Keep triangle counts under budget (check GLB size)
+
+    Marker naming convention:
+    - SPAWN_PLAYER: Player spawn point
+    - SPAWN_NPC_<role>: NPC spawn with role
+    - COLLIDER_<name>: Static collision shape
+    - TRIGGER_<event>: Area trigger
+    - NAV_REGION_<area>: Navigation region
+
+  behaviors:
+    auto_commit: false
+    auto_test: true
+    ask_before_delete: true
+    prefer_edit_over_write: true
+
+# =============================================================================
+# Environment - Setup and tools
+# =============================================================================
+environment:
+  required_tools:
+    - name: python
+      version: ">=3.11"
+    - name: blender
+      version: ">=4.0"
+      optional: true
+    - name: godot
+      version: ">=4.2"
+      optional: true
+
+  setup:
+    - pip install -e kernel/[fab] --quiet
+
+  activate:
+    - export BLENDER_CPU_ONLY=1
+    - export FAB_DETERMINISTIC=1
+
+  variables:
+    BLENDER_CPU_ONLY: "1"
+    FAB_DETERMINISTIC: "1"
+    FAB_DEFAULT_GATE: "godot_integration_v001"
+
+# =============================================================================
+# Secrets - Credentials
+# =============================================================================
+secrets:
+  sources:
+    - type: env
+    - type: keychain
+
+  required:
+    - ANTHROPIC_API_KEY
+
+  optional:
+    - REPLICATE_API_TOKEN
+    - RUNPOD_API_KEY
+    - COMFYUI_API_KEY
+
+  policy:
+    inject_to_env: true
+    inject_to_files: false
+    audit_access: true
+
+# =============================================================================
+# UI - User interaction
+# =============================================================================
+ui:
+  type: terminal
+
+  terminal:
+    theme: dark
+    show_progress: true
+    show_token_usage: true
+    show_cost: true
+
+  keybindings:
+    cancel: ctrl+c
+    approve: enter
+    reject: escape
+    toggle_verbose: ctrl+v
+
+# =============================================================================
+# Testing - Validation
+# =============================================================================
+testing:
+  smoke:
+    - name: skills_available
+      type: skill_check
+      skills:
+        - fab-gate-evaluator
+        - blender-deterministic-render
+        - godot-integration-validator
+
+    - name: python_installed
+      type: command
+      command: python --version
+
+    - name: secrets_available
+      type: secret_check
+      secrets:
+        - ANTHROPIC_API_KEY
+
+    - name: gates_exist
+      type: file_exists
+      path: fab/gates/godot_integration_v001.yaml
+
+  benchmarks:
+    scenarios:
+      - .cyntra/benchmarks/scenarios/fab/godot/contract-compliance-001.yaml
+      - .cyntra/benchmarks/scenarios/fab/blender/sverchok-procedural-city-001.yaml
+      - .cyntra/benchmarks/scenarios/fab/pipeline/world-building-001.yaml
+    min_pass_rate: 0.6
+    timeout_minutes: 90
+
+# =============================================================================
+# Metadata
+# =============================================================================
+metadata:
+  author: "Cyntra Team"
+  repository: "https://github.com/medica/glia-fab"
+  license: "MIT"
+  tags:
+    - fab
+    - blender
+    - godot
+    - 3d
+    - asset
+    - pipeline
+    - quality-gates
+
+  changelog:
+    - version: "2.0.0"
+      date: "2025-01-12"
+      changes:
+        - Migrated to v2 schema
+        - Added full scope configuration
+        - Added skill bundles
+        - Added knowledge generation
+        - Added task routing rules
+        - Added personality configuration
+        - Added smoke tests and benchmarks
+
+    - version: "1.0.0"
+      date: "2025-01-10"
+      changes:
+        - Initial release

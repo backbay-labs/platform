@@ -38,13 +38,21 @@ def execute(
             "errors": ["Blender Python (bpy) not available"],
         }
 
-    # Load baked scene
+    # Prefer navmesh stage output (contains NAV_* meshes) if present; fallback to baked scene.
+    navmesh_dir = inputs.get("navmesh")
+    navmesh_blend: Path | None = None
+    if navmesh_dir:
+        candidate = navmesh_dir / "navmesh.blend" if navmesh_dir.is_dir() else navmesh_dir
+        if candidate.exists():
+            navmesh_blend = candidate
+
     bake_output = run_dir / "world" / "outora_library_baked.blend"
-    if not bake_output.exists():
-        errors.append(f"Baked blend file not found: {bake_output}")
+    source_blend = navmesh_blend or bake_output
+    if not source_blend.exists():
+        errors.append(f"Blend file not found: {source_blend}")
         return {"success": False, "outputs": [], "metadata": {}, "errors": errors}
 
-    bpy.ops.wm.open_mainfile(filepath=str(bake_output))
+    bpy.ops.wm.open_mainfile(filepath=str(source_blend))
 
     # Inject determinism
     seed = manifest.get("determinism", {}).get("seed", 42)
@@ -64,11 +72,10 @@ def execute(
     metadata["color_palette"] = color_palette
 
     # Import and run materials module
-    repo_root = Path(__file__).resolve().parents[5]
-    original_blender_dir = repo_root / "fab" / "assets" / "blender"
+    lib_dir = Path(__file__).resolve().parents[1] / "lib"
 
-    if str(original_blender_dir) not in sys.path:
-        sys.path.insert(0, str(original_blender_dir))
+    if str(lib_dir) not in sys.path:
+        sys.path.insert(0, str(lib_dir))
 
     try:
         import gothic_materials as materials
@@ -78,7 +85,11 @@ def execute(
 
         print(f"Applying materials (stone={stone_variant}, wood={wood_variant})...")
         materials.create_all_materials()
-        materials.apply_materials_to_scene()
+        materials.apply_materials_to_scene(
+            stone_variant=stone_variant,
+            wood_variant=wood_variant,
+            color_palette=color_palette,
+        )
 
         metadata["materials_applied"] = True
         metadata["material_count"] = len(bpy.data.materials)

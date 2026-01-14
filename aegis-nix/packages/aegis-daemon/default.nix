@@ -15,8 +15,8 @@ rustPlatform.buildRustPackage rec {
   pname = "aegis-daemon";
   version = "0.1.0";
 
-  # For development, use local source
-  src = ../../../../crates/cyntra-core;
+  # For development, use local source (the aegis-daemon crate)
+  src = ../../../../crates/aegis-daemon;
 
   # Or fetch from GitHub:
   # src = fetchFromGitHub {
@@ -25,7 +25,7 @@ rustPlatform.buildRustPackage rec {
   #   rev = "v${version}";
   #   sha256 = lib.fakeSha256;
   # };
-  # sourceRoot = "source/crates/cyntra-core";
+  # sourceRoot = "source/crates/aegis-daemon";
 
   cargoLock = {
     lockFile = ../../../../crates/Cargo.lock;
@@ -44,19 +44,22 @@ rustPlatform.buildRustPackage rec {
     sqlite
   ];
 
-  # Build only the aegis-daemon binary
-  cargoBuildFlags = [ "--bin" "cyntra-cli" ];
-
-  # Rename the binary
-  postInstall = ''
-    mv $out/bin/cyntra-cli $out/bin/aegis-daemon
-  '';
+  # Build the daemon and its helper CLIs
+  cargoBuildFlags = [
+    "--bin" "aegis-daemon"
+    "--bin" "aegis-microvm-exec"
+  ];
 
   # Run tests
   doCheck = true;
   checkFlags = [
     # Skip integration tests that need network
     "--skip=integration"
+  ];
+
+  # Optional features
+  buildFeatures = [
+    "firecracker" # Enable MicroVM support
   ];
 
   meta = with lib; {

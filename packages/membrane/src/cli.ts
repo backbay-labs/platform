@@ -88,7 +88,7 @@ OPTIONS:
 ENVIRONMENT VARIABLES:
   MEMBRANE_PORT              Server port
   MEMBRANE_CHAIN             Chain to use (base-sepolia, base, optimism)
-  MEMBRANE_SCHEMA_UID        EAS schema UID for attestations
+  MEMBRANE_SCHEMA_UID        EAS schema UID for attestations (RunReceipt v2)
   MEMBRANE_PRIVATE_KEY       Private key for signing (0x prefixed)
   MEMBRANE_W3UP_SPACE_DID    w3up space DID
   MEMBRANE_IPFS_GATEWAY      IPFS gateway URL template
@@ -151,6 +151,7 @@ async function cmdSetup() {
     console.log();
     console.log("2. Register the schema (one-time):");
     console.log("   MEMBRANE_PRIVATE_KEY=0x... bun run scripts/register-schemas.ts");
+    console.log("   (Use the latest schema to include receiptHash)");
     console.log();
     console.log("3. Set environment variables:");
     console.log('   export MEMBRANE_CHAIN="base-sepolia"');

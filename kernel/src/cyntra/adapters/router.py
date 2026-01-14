@@ -19,6 +19,8 @@ from cyntra.adapters.base import ToolchainAdapter
 from cyntra.adapters.claude import ClaudeAdapter
 from cyntra.adapters.codex import CodexAdapter
 from cyntra.adapters.crush import CrushAdapter
+from cyntra.adapters.opencode import OpenCodeAdapter
+from cyntra.adapters.youtu_agent import YoutuAgentAdapter
 
 if TYPE_CHECKING:
     from cyntra.kernel.config import KernelConfig
@@ -75,6 +77,22 @@ DEFAULT_PROFILES: dict[str, ToolchainProfile] = {
         speed_tier="fast",
         reliability=0.85,
     ),
+    "opencode": ToolchainProfile(
+        name="opencode",
+        max_complexity="M",
+        best_for=["quick-fix", "simple", "low-risk"],
+        cost_tier="low",
+        speed_tier="fast",
+        reliability=0.7,
+    ),
+    "youtu-agent": ToolchainProfile(
+        name="youtu-agent",
+        max_complexity="M",
+        best_for=["quick-fix", "simple", "low-risk"],
+        cost_tier="low",
+        speed_tier="fast",
+        reliability=0.65,
+    ),
 }
 
 
@@ -106,6 +124,8 @@ class ToolchainRouter:
             "codex": CodexAdapter,
             "claude": ClaudeAdapter,
             "crush": CrushAdapter,
+            "opencode": OpenCodeAdapter,
+            "youtu-agent": YoutuAgentAdapter,
         }
 
         for name in self.config.toolchain_priority:

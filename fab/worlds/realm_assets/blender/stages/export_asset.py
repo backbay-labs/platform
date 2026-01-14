@@ -12,16 +12,32 @@ import bpy
 from pathlib import Path
 
 
-def execute(context):
+def _coerce_context(context, *, run_dir, stage_dir, inputs, params, manifest):
+    if context is not None:
+        return context
+    return {
+        "run_dir": run_dir,
+        "stage_dir": stage_dir,
+        "inputs": inputs or {},
+        "params": params or {},
+        "manifest": manifest or {},
+        "output_dir": stage_dir,
+    }
+
+
+def execute(context=None, *, run_dir=None, stage_dir=None, inputs=None, params=None, manifest=None):
     """
     Export the generated asset.
 
     Args:
         context: Stage execution context with params, inputs, output_dir
     """
+    context = _coerce_context(context, run_dir=run_dir, stage_dir=stage_dir, inputs=inputs, params=params, manifest=manifest)
+
     params = context["params"]
     inputs = context["inputs"]
     output_dir = context["output_dir"]
+    run_dir = context.get("run_dir")
 
     output_format = params.get("output.format", "glb")
     draco = params.get("output.draco_compression", True)
@@ -60,11 +76,25 @@ def execute(context):
             output_name = "companion"
         elif "terrain" in stage_id:
             output_name = "terrain"
+        elif "spaceship" in stage_id:
+            output_name = "spaceship"
+        elif "props" in stage_id:
+            output_name = "props"
+        elif "corridor" in stage_id:
+            output_name = "corridor"
+        elif "weapon" in stage_id:
+            output_name = "weapon"
+        elif "vehicle" in stage_id:
+            output_name = "vehicle"
+        elif "foliage" in stage_id:
+            output_name = "foliage"
         break
 
-    output_path = output_dir / f"{output_name}.{output_format}"
+    export_dir = Path(run_dir) / "exports" if run_dir else output_dir
+    export_dir.mkdir(parents=True, exist_ok=True)
+    output_path = export_dir / f"{output_name}.{output_format}"
 
-    # Export settings
+    # Export settings (filter to operator-supported keys for current Blender).
     export_settings = {
         "filepath": str(output_path),
         "use_selection": True,
@@ -72,7 +102,7 @@ def execute(context):
         "export_texcoords": True,
         "export_normals": True,
         "export_materials": "EXPORT",
-        "export_colors": True,
+        "export_vertex_color": True,
         "export_cameras": False,
         "export_lights": False,
         "export_apply": True,
@@ -84,7 +114,15 @@ def execute(context):
         export_settings["export_draco_mesh_compression_level"] = 6
 
     # Export
-    bpy.ops.export_scene.gltf(**export_settings)
+    props = bpy.ops.export_scene.gltf.get_rna_type().properties
+    supported_keys = {prop.identifier for prop in props}
+    vertex_color_prop = props.get("export_vertex_color") if "export_vertex_color" in supported_keys else None
+    if vertex_color_prop and vertex_color_prop.type == "ENUM":
+        export_settings["export_vertex_color"] = "ACTIVE" if export_settings["export_vertex_color"] else "NONE"
+    filtered_settings = {
+        key: value for key, value in export_settings.items() if key in supported_keys
+    }
+    bpy.ops.export_scene.gltf(**filtered_settings)
 
     # Get stats
     total_verts = sum(len(obj.data.vertices) for obj in bpy.context.selected_objects if obj.type == "MESH")

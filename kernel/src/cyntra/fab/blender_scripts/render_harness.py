@@ -112,43 +112,68 @@ def import_asset(asset_path: str) -> list:
             obj.select_set(True)
     bpy.ops.object.delete()
 
+    existing_names = set(bpy.data.objects.keys())
+
     # Import GLB
     bpy.ops.import_scene.gltf(filepath=asset_path)
 
-    # Get imported objects
-    imported = [obj for obj in bpy.context.selected_objects]
-
-    return imported
+    # Collect all newly created objects (selection is not always reliable).
+    return [obj for obj in bpy.data.objects if obj.name not in existing_names]
 
 
 def normalize_asset(objects: list) -> None:
-    """Normalize asset origin and position."""
+    """Normalize asset origin and position for consistent lookdev renders."""
     if not objects:
         return
 
-    # Join objects to compute bounds
-    bpy.ops.object.select_all(action="DESELECT")
-    for obj in objects:
-        if obj.type == "MESH":
-            obj.select_set(True)
+    min_v = Vector((float("inf"), float("inf"), float("inf")))
+    max_v = Vector((float("-inf"), float("-inf"), float("-inf")))
 
-    if not bpy.context.selected_objects:
+    for obj in objects:
+        if obj.type != "MESH":
+            continue
+        for v in obj.data.vertices:
+            world_co = obj.matrix_world @ v.co
+            min_v.x = min(min_v.x, world_co.x)
+            min_v.y = min(min_v.y, world_co.y)
+            min_v.z = min(min_v.z, world_co.z)
+            max_v.x = max(max_v.x, world_co.x)
+            max_v.y = max(max_v.y, world_co.y)
+            max_v.z = max(max_v.z, world_co.z)
+
+    if not all(map(lambda x: x != float("inf"), (min_v.x, min_v.y, min_v.z))):
         return
 
-    bpy.context.view_layer.objects.active = bpy.context.selected_objects[0]
+    center_xy = Vector(((min_v.x + max_v.x) * 0.5, (min_v.y + max_v.y) * 0.5, 0.0))
+    offset = Vector((center_xy.x, center_xy.y, min_v.z))
 
-    # Compute bounding box
-    min_z = float("inf")
+    # Translate only root imported objects (preserves any glTF hierarchy transforms).
+    roots = [obj for obj in objects if obj.parent is None] or list(objects)
+    for obj in roots:
+        obj.location -= offset
+
+
+def compute_asset_bounds(objects: list) -> tuple[Vector, Vector]:
+    """Return world-space (min, max) bounds for mesh objects."""
+    min_v = Vector((float("inf"), float("inf"), float("inf")))
+    max_v = Vector((float("-inf"), float("-inf"), float("-inf")))
+
     for obj in objects:
-        if obj.type == "MESH":
-            for v in obj.data.vertices:
-                world_co = obj.matrix_world @ v.co
-                min_z = min(min_z, world_co.z)
+        if obj.type != "MESH":
+            continue
+        for v in obj.data.vertices:
+            world_co = obj.matrix_world @ v.co
+            min_v.x = min(min_v.x, world_co.x)
+            min_v.y = min(min_v.y, world_co.y)
+            min_v.z = min(min_v.z, world_co.z)
+            max_v.x = max(max_v.x, world_co.x)
+            max_v.y = max(max_v.y, world_co.y)
+            max_v.z = max(max_v.z, world_co.z)
 
-    # Move to ground
-    if min_z != float("inf"):
-        for obj in objects:
-            obj.location.z -= min_z
+    if not all(map(lambda x: x != float("inf"), (min_v.x, min_v.y, min_v.z))):
+        return Vector((0.0, 0.0, 0.0)), Vector((0.0, 0.0, 0.0))
+
+    return min_v, max_v
 
 
 def get_camera(config: dict) -> bpy.types.Object:
@@ -175,13 +200,19 @@ def set_camera_look_at(cam: bpy.types.Object, target: Vector) -> None:
     cam.rotation_euler = rot_quat.to_euler()
 
 
-def setup_camera_turntable(cam: bpy.types.Object, angle_rad: float, distance: float, elevation_deg: float) -> None:
+def setup_camera_turntable(
+    cam: bpy.types.Object,
+    angle_rad: float,
+    distance: float,
+    elevation_deg: float,
+    target: Vector,
+) -> None:
     """Position camera on a turntable orbit."""
     elev_rad = math.radians(elevation_deg)
-    cam.location.x = math.sin(angle_rad) * math.cos(elev_rad) * distance
-    cam.location.y = -math.cos(angle_rad) * math.cos(elev_rad) * distance
-    cam.location.z = math.sin(elev_rad) * distance
-    set_camera_look_at(cam, Vector((0, 0, 0.5)))
+    cam.location.x = target.x + (math.sin(angle_rad) * math.cos(elev_rad) * distance)
+    cam.location.y = target.y + (-math.cos(angle_rad) * math.cos(elev_rad) * distance)
+    cam.location.z = target.z + (math.sin(elev_rad) * distance)
+    set_camera_look_at(cam, target)
 
 
 def setup_lighting(config: dict | None = None) -> None:
@@ -192,7 +223,7 @@ def setup_lighting(config: dict | None = None) -> None:
             bpy.data.objects.remove(obj)
 
     lighting = config.get("lighting", {}) if config else {}
-    preset_data = lighting.get("preset_data", {})
+    preset_data = lighting.get("preset_data") or {}
 
     # Use preset data if available, otherwise use inline config or defaults
     if preset_data:
@@ -332,7 +363,8 @@ def setup_hdri_environment(hdri_name: str, strength: float = 0.5, rotation: floa
 
 def setup_ground() -> None:
     """Setup ground plane with shadow catcher."""
-    bpy.ops.mesh.primitive_plane_add(size=20, location=(0, 0, 0))
+    # Slightly below Z=0 to avoid z-fighting with assets that sit on the ground.
+    bpy.ops.mesh.primitive_plane_add(size=20, location=(0, 0, -0.01))
     ground = bpy.context.object
     ground.name = "Ground"
 
@@ -378,10 +410,12 @@ def apply_clay_material(objects: list, clay_mat: bpy.types.Material) -> None:
             obj.data.materials.append(clay_mat)
 
 
-def render_views(output_dir: str, mode: str, output_ext: str) -> None:
+def render_views(output_dir: str, mode: str, output_ext: str, target: Vector, radius: float) -> None:
     """Render multiple static views."""
     output_path = Path(output_dir) / mode
     output_path.mkdir(exist_ok=True)
+
+    distance = max(5.0, radius * 2.5)
 
     fixed_views = [
         ("front_3q", 45, 15),
@@ -394,14 +428,19 @@ def render_views(output_dir: str, mode: str, output_ext: str) -> None:
     for name, azimuth, elevation in fixed_views:
         angle_rad = math.radians(azimuth)
         elev_rad = math.radians(elevation)
-        distance = 5.0
 
         cam = bpy.data.objects.get("Camera") or bpy.context.scene.camera
         if cam:
-            cam.location.x = math.sin(angle_rad) * math.cos(elev_rad) * distance
-            cam.location.y = -math.cos(angle_rad) * math.cos(elev_rad) * distance
-            cam.location.z = math.sin(elev_rad) * distance
-            set_camera_look_at(cam, Vector((0, 0, 0.5)))
+            # Ensure the asset isn't clipped out when we're framing large scenes.
+            if hasattr(cam.data, "clip_end"):
+                cam.data.clip_end = max(float(cam.data.clip_end), 1000.0, distance * 4.0)
+            if hasattr(cam.data, "clip_start"):
+                cam.data.clip_start = min(float(cam.data.clip_start), 0.01)
+
+            cam.location.x = target.x + (math.sin(angle_rad) * math.cos(elev_rad) * distance)
+            cam.location.y = target.y + (-math.cos(angle_rad) * math.cos(elev_rad) * distance)
+            cam.location.z = target.z + (math.sin(elev_rad) * distance)
+            set_camera_look_at(cam, target)
 
         filepath = str(output_path / f"{mode}_{name}.{output_ext}")
         bpy.context.scene.render.filepath = filepath
@@ -412,7 +451,11 @@ def render_views(output_dir: str, mode: str, output_ext: str) -> None:
         angle_rad = (i / 12.0) * 2 * math.pi
         cam = bpy.data.objects.get("Camera") or bpy.context.scene.camera
         if cam:
-            setup_camera_turntable(cam, angle_rad, distance=5.0, elevation_deg=15.0)
+            if hasattr(cam.data, "clip_end"):
+                cam.data.clip_end = max(float(cam.data.clip_end), 1000.0, distance * 4.0)
+            if hasattr(cam.data, "clip_start"):
+                cam.data.clip_start = min(float(cam.data.clip_start), 0.01)
+            setup_camera_turntable(cam, angle_rad, distance=distance, elevation_deg=15.0, target=target)
         filepath = str(output_path / f"{mode}_turntable_f{i:02d}.{output_ext}")
         bpy.context.scene.render.filepath = filepath
         bpy.ops.render.render(write_still=True)
@@ -426,13 +469,17 @@ def render_static_views(objects: list, output_dir: str, output_ext: str) -> None
         if obj.type == "MESH":
             original_materials[obj.name] = list(obj.data.materials)
 
+    min_v, max_v = compute_asset_bounds(objects)
+    target = (min_v + max_v) * 0.5
+    radius = max((max_v - min_v).length * 0.5, 1.0)
+
     print("\nRendering beauty views...")
-    render_views(output_dir, "beauty", output_ext)
+    render_views(output_dir, "beauty", output_ext, target=target, radius=radius)
 
     print("\nRendering clay views...")
     clay_mat = create_clay_material()
     apply_clay_material(objects, clay_mat)
-    render_views(output_dir, "clay", output_ext)
+    render_views(output_dir, "clay", output_ext, target=target, radius=radius)
 
     for obj_name, mats in original_materials.items():
         obj = bpy.data.objects.get(obj_name)
@@ -723,7 +770,7 @@ def render_temporal_sequence(
             else:
                 t = 0.0
             angle = azimuth_start + (azimuth_end - azimuth_start) * t
-            setup_camera_turntable(cam, angle, distance=distance, elevation_deg=elevation)
+            setup_camera_turntable(cam, angle, distance=distance, elevation_deg=elevation, target=Vector((0, 0, 0.5)))
         elif mode == "trajectory" and trajectory is not None:
             frame_data = trajectory[idx]
             pose = frame_data.get("camera_pose")
@@ -820,10 +867,10 @@ def main() -> None:
     load_lookdev_scene(config)
     setup_render_settings(config)
     setup_lighting(config)
-    setup_ground()
 
     objects = import_asset(asset_path)
     normalize_asset(objects)
+    setup_ground()
 
     cam = get_camera(config)
 

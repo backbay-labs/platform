@@ -12,3 +12,4 @@ export * from "./ui";
 export * from "./gameplay";
 export * from "./viewport";
 export * from "./sync";
+export * from "./trust";

@@ -8,12 +8,14 @@
  */
 
 import { useState, useCallback, useEffect, useRef } from "react";
+import { useNavigate } from "react-router-dom";
 import { useMarketplace } from "../MarketplaceContext";
 import { MarketplaceItemCard } from "./MarketplaceItemCard";
 import { MarketplaceItemDetail } from "./MarketplaceItemDetail";
 import { CheckoutModal } from "./CheckoutModal";
 import { PurchasesView } from "./PurchasesView";
 import type { MarketplaceItemCategory, MarketplaceFilters } from "../types";
+import { TRUST_TIER_LABELS, TRUST_TIER_ORDER } from "@/lib/trustPolicy";
 
 import "../marketplace.css";
 
@@ -34,7 +36,16 @@ const SORT_OPTIONS: { value: MarketplaceFilters["sortBy"]; label: string }[] = [
   { value: "price_high", label: "Price: High to Low" },
 ];
 
+const TRUST_TIER_OPTIONS = [
+  { value: "all", label: "All Tiers" },
+  ...TRUST_TIER_ORDER.map((tier) => ({
+    value: tier,
+    label: TRUST_TIER_LABELS[tier],
+  })),
+];
+
 export function MarketplaceView() {
+  const navigate = useNavigate();
   const {
     state,
     selectItem,
@@ -102,6 +113,16 @@ export function MarketplaceView() {
     [setFilters]
   );
 
+  const handleTierChange = useCallback(
+    (e: React.ChangeEvent<HTMLSelectElement>) => {
+      const value = e.target.value;
+      setFilters({
+        trustTier: value === "all" ? undefined : (value as MarketplaceFilters["trustTier"]),
+      });
+    },
+    [setFilters]
+  );
+
   // Handle item selection
   const handleSelectItem = useCallback(
     (id: string) => {
@@ -115,6 +136,10 @@ export function MarketplaceView() {
     closeCheckout();
     setView("purchases");
   }, [closeCheckout, setView]);
+
+  const handleOpenDesk = useCallback(() => {
+    navigate("/marketplace/desk");
+  }, [navigate]);
 
   // Render item detail view
   if (ui.view === "item" && selectedItem) {
@@ -157,6 +182,9 @@ export function MarketplaceView() {
           <p className="subtitle">Exchange network for templates, companions, and assets</p>
         </div>
         <div className="header-right">
+          <button className="purchases-btn" onClick={handleOpenDesk}>
+            Market Desk
+          </button>
           <button
             className="purchases-btn"
             onClick={() => setView("purchases")}
@@ -188,6 +216,17 @@ export function MarketplaceView() {
           </button>
         </form>
         <div className="toolbar-right">
+          <select
+            className="sort-select"
+            value={ui.filters.trustTier ?? "all"}
+            onChange={handleTierChange}
+          >
+            {TRUST_TIER_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
           <select
             className="sort-select"
             value={ui.filters.sortBy || "popular"}

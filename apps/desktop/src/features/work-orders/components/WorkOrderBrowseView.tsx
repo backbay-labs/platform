@@ -8,6 +8,7 @@ import { useCallback } from "react";
 import { useWorkOrders } from "../WorkOrderContext";
 import { WorkOrderCard } from "./WorkOrderCard";
 import type { WorkOrder, WorkOrderCategory, WorkOrderFilters } from "../types";
+import { TRUST_TIER_LABELS, TRUST_TIER_ORDER } from "@/lib/trustPolicy";
 
 interface WorkOrderBrowseViewProps {
   orders: WorkOrder[];
@@ -33,6 +34,14 @@ const SORT_OPTIONS: Array<{ value: WorkOrderFilters["sortBy"]; label: string }> 
   { value: "deadline", label: "Deadline: Soonest" },
 ];
 
+const TRUST_TIER_OPTIONS = [
+  { value: "all", label: "All Tiers" },
+  ...TRUST_TIER_ORDER.map((tier) => ({
+    value: tier,
+    label: TRUST_TIER_LABELS[tier],
+  })),
+];
+
 export function WorkOrderBrowseView({ orders, loading }: WorkOrderBrowseViewProps) {
   const { state, setFilters, selectOrder, loadBrowseOrders } = useWorkOrders();
   const { filters } = state.ui;
@@ -48,6 +57,14 @@ export function WorkOrderBrowseView({ orders, loading }: WorkOrderBrowseViewProp
   const handleSortChange = useCallback(
     (sortBy: WorkOrderFilters["sortBy"]) => {
       setFilters({ sortBy });
+      setTimeout(() => loadBrowseOrders(), 0);
+    },
+    [setFilters, loadBrowseOrders]
+  );
+
+  const handleTierChange = useCallback(
+    (tier: string) => {
+      setFilters({ trustTier: tier === "all" ? undefined : (tier as WorkOrderFilters["trustTier"]) });
       setTimeout(() => loadBrowseOrders(), 0);
     },
     [setFilters, loadBrowseOrders]
@@ -94,6 +111,20 @@ export function WorkOrderBrowseView({ orders, loading }: WorkOrderBrowseViewProp
             onChange={(e) => handleSortChange(e.target.value as WorkOrderFilters["sortBy"])}
           >
             {SORT_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="filter-group">
+          <label>Trust Tier</label>
+          <select
+            value={filters.trustTier ?? "all"}
+            onChange={(e) => handleTierChange(e.target.value)}
+          >
+            {TRUST_TIER_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>
                 {opt.label}
               </option>

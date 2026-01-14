@@ -14,8 +14,8 @@ UV_PYTHON = "{{env.HOME}}/.local/share/mise/installs/python/3.12/bin/python"
 [tasks.dev]
 description = "Start desktop app in dev mode"
 run = """
-cd packages/ag-ui-ext && bun run build
-cd apps/desktop && bun run tauri dev
+(cd packages/ag-ui-ext && bun run build)
+(cd apps/desktop && bun run tauri dev)
 """
 
 [tasks.kernel]

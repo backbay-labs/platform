@@ -17,7 +17,10 @@ import type {
   WorkOrderParticipant,
   WorkOrderFilters,
   PaymentMethod,
+  ReceiptAnchor,
 } from "./types";
+import type { TrustTier } from "@/types";
+import { getPolicyEnvelope } from "@/lib/trustPolicy";
 
 // ═══════════════════════════════════════════════════════════════
 // MOCK DATA
@@ -87,6 +90,8 @@ const MOCK_OPEN_ORDERS: WorkOrder[] = [
       "Need a stylized low-poly medieval castle for a strategy game. Should include main keep, walls, towers, and gate. Must pass our geometry and UV mapping quality gates.",
     category: "3d_asset",
     tags: ["3d", "low-poly", "medieval", "game-asset"],
+    trustTier: "silver",
+    policyEnvelope: getPolicyEnvelope("silver"),
     creator: MOCK_USER,
     budgetCents: 15000,
     estimatedDuration: "1 week",
@@ -151,6 +156,8 @@ const MOCK_OPEN_ORDERS: WorkOrder[] = [
       "Create a Godot 4 GDScript for procedural terrain generation. Must support multiple biomes, erosion simulation, and export to heightmap.",
     category: "code",
     tags: ["godot", "procedural", "terrain", "gdscript"],
+    trustTier: "gold",
+    policyEnvelope: getPolicyEnvelope("gold"),
     creator: MOCK_USER,
     budgetCents: 25000,
     estimatedDuration: "2 weeks",
@@ -221,6 +228,8 @@ const MOCK_OPEN_ORDERS: WorkOrder[] = [
       "Build a dialogue system that uses LLM to generate contextual NPC responses based on game state. Must integrate with existing quest system.",
     category: "ai_training",
     tags: ["ai", "dialogue", "npc", "llm"],
+    trustTier: "bronze",
+    policyEnvelope: getPolicyEnvelope("bronze"),
     creator: MOCK_USER,
     budgetCents: 50000,
     estimatedDuration: "3 weeks",
@@ -319,22 +328,77 @@ async function simulateLatency(ms = 500): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function hashString(input: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < input.length; i += 1) {
+    hash ^= input.charCodeAt(i);
+    hash = (hash * 0x01000193) >>> 0;
+  }
+  return hash.toString(16).padStart(8, "0");
+}
+
+function buildLeaseHash(order: WorkOrder, trustTier: TrustTier): string {
+  const lease = order.lease;
+  if (!lease) return "";
+  const payload = JSON.stringify({
+    leaseType: lease.leaseType,
+    scope: lease.scope,
+    duration: lease.duration,
+    settlement: lease.settlement,
+    policyId: order.policyEnvelope?.id ?? trustTier,
+    trustTier,
+  });
+  return `lease_${hashString(payload)}`;
+}
+
+function normalizeOrder(order: WorkOrder): WorkOrder {
+  const trustTier = order.trustTier ?? "bronze";
+  const policyEnvelope = order.policyEnvelope ?? getPolicyEnvelope(trustTier);
+  let lease = order.lease;
+  if (lease && !lease.leaseHash) {
+    lease = { ...lease, leaseHash: buildLeaseHash({ ...order, lease }, trustTier) };
+  }
+  return {
+    ...order,
+    trustTier,
+    policyEnvelope,
+    lease,
+  };
+}
+
+function normalizeOrders(orders: WorkOrder[]): WorkOrder[] {
+  return orders.map((order) => normalizeOrder(order));
+}
+
+function createReceiptAnchor(order: WorkOrder): ReceiptAnchor {
+  const receiptId = generateId("receipt");
+  const receiptHash = `rcpt_${hashString(`${order.id}:${receiptId}:${Date.now()}`)}`;
+  return {
+    receiptId,
+    receiptHash,
+    runId: generateId("run"),
+    verdict: "verified",
+    anchoredAt: new Date().toISOString(),
+  };
+}
+
 function getStoredOrders(): WorkOrder[] {
   try {
     const stored = localStorage.getItem(STORAGE_KEYS.WORK_ORDERS);
     if (stored) {
-      return JSON.parse(stored);
+      return normalizeOrders(JSON.parse(stored));
     }
   } catch {
     // Fall through to mock data
   }
   // Initialize with mock data
-  localStorage.setItem(STORAGE_KEYS.WORK_ORDERS, JSON.stringify(MOCK_OPEN_ORDERS));
-  return MOCK_OPEN_ORDERS;
+  const seeded = normalizeOrders(MOCK_OPEN_ORDERS);
+  localStorage.setItem(STORAGE_KEYS.WORK_ORDERS, JSON.stringify(seeded));
+  return seeded;
 }
 
 function saveOrders(orders: WorkOrder[]): void {
-  localStorage.setItem(STORAGE_KEYS.WORK_ORDERS, JSON.stringify(orders));
+  localStorage.setItem(STORAGE_KEYS.WORK_ORDERS, JSON.stringify(normalizeOrders(orders)));
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -360,6 +424,11 @@ export const workOrderService = {
     if (filters) {
       if (filters.category) {
         orders = orders.filter((o) => o.category === filters.category);
+      }
+      if (filters.trustTier) {
+        orders = orders.filter(
+          (o) => (o.trustTier ?? "bronze") === filters.trustTier
+        );
       }
       if (filters.minBudget !== undefined) {
         orders = orders.filter((o) => o.budgetCents >= filters.minBudget!);
@@ -447,12 +516,30 @@ export const workOrderService = {
       status: "pending",
     }));
 
+    const trustTier = formData.trustTier ?? "bronze";
+    const policyEnvelope = getPolicyEnvelope(trustTier);
+    const lease =
+      formData.lease && formData.lease.scope.trim()
+        ? {
+            id: generateId("lease"),
+            leaseType: formData.lease.leaseType,
+            scope: formData.lease.scope,
+            duration: formData.lease.duration,
+            settlement: formData.lease.settlement,
+            leaseHash: "",
+            createdAt: now,
+          }
+        : undefined;
+
     const order: WorkOrder = {
       id: orderId,
       title: formData.title,
       description: formData.description,
       category: formData.category,
       tags: formData.tags,
+      trustTier,
+      policyEnvelope,
+      lease,
       creator: MOCK_USER,
       budgetCents: formData.budgetCents,
       estimatedDuration: formData.estimatedDuration,
@@ -464,6 +551,10 @@ export const workOrderService = {
       createdAt: now,
       updatedAt: now,
     };
+
+    if (order.lease) {
+      order.lease.leaseHash = buildLeaseHash(order, trustTier);
+    }
 
     const orders = getStoredOrders();
     orders.push(order);
@@ -701,6 +792,10 @@ export const workOrderService = {
         milestone.transactionId = release.transactionId;
       }
 
+      if (order.lease && !order.receiptAnchor) {
+        order.receiptAnchor = createReceiptAnchor(order);
+      }
+
       // Start next milestone or complete order
       const nextMilestone = order.milestones.find((m) => m.status === "pending");
       if (nextMilestone) {
@@ -720,6 +815,24 @@ export const workOrderService = {
     saveOrders(orders);
 
     return result;
+  },
+
+  /**
+   * Anchor a receipt hash for leasing provenance.
+   */
+  async anchorReceipt(orderId: string): Promise<ReceiptAnchor> {
+    await simulateLatency(600);
+
+    const orders = getStoredOrders();
+    const order = orders.find((o) => o.id === orderId);
+    if (!order) throw new Error("Order not found");
+
+    const anchor = order.receiptAnchor ?? createReceiptAnchor(order);
+    order.receiptAnchor = anchor;
+    order.updatedAt = new Date().toISOString();
+
+    saveOrders(orders);
+    return anchor;
   },
 
   /**
