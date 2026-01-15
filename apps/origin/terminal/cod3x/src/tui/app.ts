@@ -47,16 +47,16 @@ const THEME = {
   italic: "\x1b[3m",
 } as const
 
-// Gothic ASCII logo with ornamental styling
+// Gothic ASCII logo - elegant and simple
 const LOGO_MODERN = [
-  "         ╔═══════════════════════════════════════════╗",
-  "         ║  ▄████▄  ▒█████  ▓█████▄  ██████  ▒██   ██▒║",
-  "         ║ ▒██▀ ▀█ ▒██▒  ██▒▒██▀ ██▌▒██    ▒ ▒▒ █ █ ▒░║",
-  "         ║ ▒▓█    ▄▒██░  ██▒░██   █▌░ ▓██▄   ░░  █   ░║",
-  "         ║ ▒▓▓▄ ▄██▒██   ██░░▓█▄   ▌  ▒   ██▒ ░ █ █ ▒ ║",
-  "         ║ ▒ ▓███▀ ░ ████▓▒░░▒████▓ ▒██████▒▒▒██▒ ▒██▒║",
-  "         ║ ░ ░▒ ▒  ░ ▒░▒░▒░  ▒▒▓  ▒ ▒ ▒▓▒ ▒ ░▒▒ ░ ░▓ ░║",
-  "         ╚═══════════════════════════════════════════╝",
+  "  ◆═══════════════════════════════◆",
+  "  ║  ██████╗ ██████╗ ██████╗ ██╗  ║",
+  "  ║ ██╔════╝██╔═══██╗██╔══██╗╚═██╗║",
+  "  ║ ██║     ██║   ██║██║  ██║  ██║║",
+  "  ║ ██║     ██║   ██║██║  ██║ ██╔╝║",
+  "  ║ ╚██████╗╚██████╔╝██████╔╝██╔╝ ║",
+  "  ║  ╚═════╝ ╚═════╝ ╚═════╝ ╚═╝  ║",
+  "  ◆═══════════════════════════════◆",
 ]
 
 // ANSI escape sequences
@@ -395,14 +395,19 @@ export class TUIApp {
     // Apply background to each line by padding to full width
     const lines = screenContent.split("\n")
     const paddedLines = lines.map((line) => {
-      // Strip ANSI codes to get visible length
-      const visibleLen = line.replace(/\x1b\[[0-9;]*m/g, "").length
+      // Strip all ANSI escape sequences to get visible length
+      const visibleLen = this.stripAnsi(line).length
       const padding = Math.max(0, this.width - visibleLen)
       return THEME.bg + line + " ".repeat(padding) + THEME.reset
     })
 
     output += paddedLines.join("\n")
     process.stdout.write(output)
+  }
+
+  private stripAnsi(str: string): string {
+    // Comprehensive ANSI escape sequence removal
+    return str.replace(/\x1b\[[0-9;]*[a-zA-Z]/g, "").replace(/\x1b\].*?\x07/g, "")
   }
 
   private renderMainScreen(): string {
@@ -433,11 +438,13 @@ export class TUIApp {
     lines.push("")
 
     // Command palette with gothic styling
-    const menuWidth = 56
+    // Content: │ + 3 (selector) + 14 (command) + 25 (desc) + 1 (shortcut) + 1 (space) + │ = 46
+    const menuWidth = 46
     const menuPad = Math.max(0, Math.floor((this.width - menuWidth) / 2))
+    const menuBorder = "─".repeat(menuWidth - 2)
 
     // Gothic ornamental header
-    lines.push(" ".repeat(menuPad) + THEME.dim + "┌─────────────────────────────────────────────────────┐" + THEME.reset)
+    lines.push(" ".repeat(menuPad) + THEME.dim + "┌" + menuBorder + "┐" + THEME.reset)
 
     for (let i = 0; i < this.commands.length; i++) {
       const cmd = this.commands[i]
@@ -448,27 +455,29 @@ export class TUIApp {
       const shortcutColor = THEME.dim
 
       const commandCol = cmd.command.padEnd(14)
-      const descCol = cmd.description.padEnd(25)
+      const descCol = cmd.description.padEnd(24)
       const shortcut = cmd.shortcut || cmd.key
 
-      const line = `${cmdColor}${commandCol}${THEME.reset}${descColor}${descCol}${THEME.reset}${shortcutColor}${shortcut}${THEME.reset}`
-
       if (isSelected) {
-        lines.push(" ".repeat(menuPad) + THEME.dim + "│" + THEME.reset + THEME.secondary + " ◆ " + THEME.reset + line + THEME.dim + " │" + THEME.reset)
+        lines.push(" ".repeat(menuPad) + THEME.dim + "│" + THEME.secondary + " ◆ " + cmdColor + commandCol + THEME.reset + descColor + descCol + shortcutColor + shortcut + THEME.dim + "│" + THEME.reset)
       } else {
-        lines.push(" ".repeat(menuPad) + THEME.dim + "│   " + THEME.reset + line + THEME.dim + " │" + THEME.reset)
+        lines.push(" ".repeat(menuPad) + THEME.dim + "│   " + cmdColor + commandCol + THEME.reset + descColor + descCol + shortcutColor + shortcut + THEME.dim + "│" + THEME.reset)
       }
     }
 
     // Gothic ornamental footer
-    lines.push(" ".repeat(menuPad) + THEME.dim + "└─────────────────────────────────────────────────────┘" + THEME.reset)
+    lines.push(" ".repeat(menuPad) + THEME.dim + "└" + menuBorder + "┘" + THEME.reset)
     lines.push("")
 
     // Input prompt area with gothic styling
-    const promptPad = Math.max(0, Math.floor((this.width - 60) / 2))
-    lines.push(" ".repeat(promptPad) + THEME.dim + "╭─────────────────────────────────────────────────────╮" + THEME.reset)
-    lines.push(" ".repeat(promptPad) + THEME.dim + "│  " + THEME.secondary + "›" + THEME.reset + THEME.muted + " type to search or invoke command" + THEME.reset + " ".repeat(18) + THEME.dim + "│" + THEME.reset)
-    lines.push(" ".repeat(promptPad) + THEME.dim + "╰─────────────────────────────────────────────────────╯" + THEME.reset)
+    const promptWidth = 46
+    const promptPad = Math.max(0, Math.floor((this.width - promptWidth) / 2))
+    const promptBorder = "─".repeat(promptWidth - 2)
+    const promptText = "› type to search or invoke command"
+    const promptInnerPad = promptWidth - 4 - promptText.length
+    lines.push(" ".repeat(promptPad) + THEME.dim + "╭" + promptBorder + "╮" + THEME.reset)
+    lines.push(" ".repeat(promptPad) + THEME.dim + "│ " + THEME.secondary + promptText + THEME.reset + " ".repeat(promptInnerPad) + THEME.dim + " │" + THEME.reset)
+    lines.push(" ".repeat(promptPad) + THEME.dim + "╰" + promptBorder + "╯" + THEME.reset)
 
     // Status message
     if (this.state.statusMessage) {
