@@ -9,6 +9,9 @@ This module provides deterministic asset evaluation through:
 
 from pathlib import Path
 
+from .api import WorldRunner
+from .core import PipelineOrchestrator, StageContext, StageSpec, StageTypeRegistry
+
 from .config import GateConfig, find_gate_config, load_gate_config
 from .gate import GateResult, run_gate
 from .iteration import (
@@ -102,6 +105,27 @@ except ImportError:
     Gen3RRunPodManager = None  # type: ignore
     get_gen3r_endpoint = None  # type: ignore
 
+# Point cloud processing (optional - requires open3d)
+try:
+    from .point_cloud import (
+        MeshBackend as PointCloudMeshBackend,
+        MeshResult as PointCloudMeshResult,
+        PointCloudConverter,
+        PointCloudInfo,
+        ply_to_glb,
+        ply_to_mesh,
+    )
+
+    _HAS_POINT_CLOUD = True
+except ImportError:
+    _HAS_POINT_CLOUD = False
+    PointCloudMeshBackend = None  # type: ignore
+    PointCloudMeshResult = None  # type: ignore
+    PointCloudConverter = None  # type: ignore
+    PointCloudInfo = None  # type: ignore
+    ply_to_glb = None  # type: ignore
+    ply_to_mesh = None  # type: ignore
+
 __version__ = "0.1.0"
 
 # Module paths
@@ -112,6 +136,12 @@ __all__ = [
     "__version__",
     "FAB_ROOT",
     "SCHEMAS_ROOT",
+    # Core API
+    "WorldRunner",
+    "PipelineOrchestrator",
+    "StageContext",
+    "StageSpec",
+    "StageTypeRegistry",
     # Config
     "GateConfig",
     "load_gate_config",
@@ -172,4 +202,11 @@ __all__ = [
     "Gen3REndpoint",
     "Gen3RPodConfig",
     "get_gen3r_endpoint",
+    # Point cloud processing
+    "PointCloudConverter",
+    "PointCloudInfo",
+    "PointCloudMeshBackend",
+    "PointCloudMeshResult",
+    "ply_to_glb",
+    "ply_to_mesh",
 ]

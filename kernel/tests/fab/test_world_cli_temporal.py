@@ -25,6 +25,8 @@ def test_cmd_build_sets_temporal_trajectory_space_default(
         seed: int | None = None,
         param_overrides: dict[str, object] | None = None,
         until_stage: str | None = None,
+        from_stage: str | None = None,
+        resume: bool = False,
         prune_intermediates: bool = False,
     ) -> bool:
         captured["param_overrides"] = param_overrides or {}

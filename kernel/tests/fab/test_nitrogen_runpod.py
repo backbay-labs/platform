@@ -538,7 +538,7 @@ class TestNitroGenRunPodManager:
 
     @pytest.mark.asyncio
     async def test_context_manager(self, mock_runpod_config):
-        with patch("cyntra.fab.nitrogen_runpod.RunPodManager") as mock_rm_cls:
+        with patch("cyntra.fab.adapters.runpod.nitrogen.RunPodManager") as mock_rm_cls:
             mock_rm_instance = AsyncMock()
             mock_rm_instance.__aenter__ = AsyncMock(return_value=mock_rm_instance)
             mock_rm_instance.__aexit__ = AsyncMock()

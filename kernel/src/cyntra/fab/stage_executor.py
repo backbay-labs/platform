@@ -1006,6 +1006,7 @@ def execute_gate_stage(
     run_dir: Path,
     stage_dir: Path,
     asset_path: Path | None = None,
+    inputs: Mapping[str, Path] | None = None,
 ) -> dict[str, Any]:
     """
     Execute a gate validation stage.
@@ -1016,33 +1017,69 @@ def execute_gate_stage(
     metadata: dict[str, Any] = {"gates": []}
     outputs: list[str] = []
 
+    def resolve_input_path(value: str | Path) -> Path:
+        if isinstance(value, Path):
+            return value
+        raw = str(value)
+        parts = raw.split("/", 1)
+        if inputs and len(parts) == 2 and parts[0] in inputs:
+            return inputs[parts[0]] / parts[1]
+        if len(parts) == 2:
+            candidate = run_dir / "stages" / parts[0] / parts[1]
+            if candidate.exists():
+                return candidate
+        return run_dir / raw
+
+    main_glb: Path | None = None
     if asset_path is not None:
         main_glb = asset_path
     else:
-        stage_asset = stage.get("asset_path") or stage.get("asset_glob")
-        if stage_asset:
-            candidate = (run_dir / stage_asset).resolve()
-            if candidate.exists():
-                main_glb = candidate
-            else:
-                matches = sorted((run_dir).glob(stage_asset))
-                main_glb = matches[0] if matches else candidate
-        else:
-            world_dir = run_dir / "world"
-            world_id = getattr(world_config, "world_id", "world")
-            main_glb = world_dir / f"{world_id}.glb"
-            if not main_glb.exists():
-                selected = _select_world_glb(run_dir=run_dir, world_id=world_id)
-                if selected is not None:
-                    main_glb = selected
+        stage_inputs = stage.get("inputs") or {}
+        input_asset: Any = None
+        if isinstance(stage_inputs, dict):
+            for key in ("asset", "mesh", "glb", "model", "asset_path"):
+                if key in stage_inputs:
+                    input_asset = stage_inputs[key]
+                    break
+            if input_asset is None and len(stage_inputs) == 1:
+                input_asset = next(iter(stage_inputs.values()))
 
-    if not main_glb.exists():
+        if input_asset is not None:
+            candidates = input_asset if isinstance(input_asset, list) else [input_asset]
+            for candidate in candidates:
+                if isinstance(candidate, (str, Path)):
+                    resolved = resolve_input_path(candidate)
+                    if resolved.exists():
+                        main_glb = resolved
+                        break
+
+        if main_glb is None:
+            stage_asset = stage.get("asset_path") or stage.get("asset_glob")
+            if stage_asset:
+                candidate = (run_dir / stage_asset).resolve()
+                if candidate.exists():
+                    main_glb = candidate
+                else:
+                    matches = sorted((run_dir).glob(stage_asset))
+                    main_glb = matches[0] if matches else candidate
+            else:
+                world_dir = run_dir / "world"
+                world_id = getattr(world_config, "world_id", "world")
+                main_glb = world_dir / f"{world_id}.glb"
+                if not main_glb.exists():
+                    selected = _select_world_glb(run_dir=run_dir, world_id=world_id)
+                    if selected is not None:
+                        main_glb = selected
+
+    if main_glb is None or not main_glb.exists():
         return {
             "success": False,
             "outputs": [],
             "metadata": {},
             "errors": [f"GLB not found: {main_glb}"],
         }
+
+    metadata["asset_path"] = str(main_glb)
 
     gate_refs = stage.get("gates", []) or []
     if not gate_refs:
@@ -1062,6 +1099,17 @@ def execute_gate_stage(
             if (candidate / ".git").exists():
                 repo_root = candidate
                 break
+
+    episodes_root: Path | None = None
+    if repo_root is not None:
+        episodes_root = repo_root / ".cyntra" / "playtest" / "episodes"
+    else:
+        for parent in [run_dir, *run_dir.parents]:
+            if parent.name == ".cyntra":
+                episodes_root = parent / "playtest" / "episodes"
+                break
+    if episodes_root is not None and not episodes_root.exists():
+        episodes_root = None
 
     python_exe = _resolve_fab_python()
     env = _fab_subprocess_env(repo_root=repo_root)
@@ -1294,6 +1342,33 @@ def execute_gate_stage(
         for candidate in candidate_outputs:
             if candidate.exists():
                 outputs.append(str(candidate))
+
+        if is_playability_gate:
+            playtest_results_path = gate_out / "playtest_results.json"
+            if playtest_results_path.exists():
+                outputs.append(str(playtest_results_path))
+                episode_id = None
+                try:
+                    import json
+
+                    playtest_payload = json.loads(playtest_results_path.read_text())
+                    if isinstance(playtest_payload, dict):
+                        episode_id = playtest_payload.get("episode_id")
+                except Exception:
+                    episode_id = None
+
+                if isinstance(episode_id, str) and episode_id.strip() and episodes_root is not None:
+                    episode_dir = episodes_root / episode_id
+                    if episode_dir.exists():
+                        for name in ("episode.json", "episode_v1.json", "playtest_results.json"):
+                            episode_file = episode_dir / name
+                            if episode_file.exists():
+                                outputs.append(str(episode_file))
+                        metadata.setdefault("episodes", []).append({
+                            "gate": gate_name,
+                            "episode_id": episode_id,
+                            "episode_dir": str(episode_dir),
+                        })
 
         if not passed:
             reason = verdict_reason
@@ -2414,6 +2489,7 @@ def execute_stage(
             world_config=world_config,
             run_dir=run_dir,
             stage_dir=stage_dir,
+            inputs=inputs,
         )
 
     elif stage_type == "godot":

@@ -20,7 +20,7 @@ from datetime import datetime, UTC
 from pathlib import Path
 from typing import Any
 
-from .theme import ThemeConfig, load_theme
+from cyntra.fab.domain.themes.theme import ThemeConfig, load_theme
 
 logger = logging.getLogger(__name__)
 

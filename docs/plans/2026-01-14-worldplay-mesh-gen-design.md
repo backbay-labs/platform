@@ -1248,24 +1248,44 @@ stages:
   # ═══════════════════════════════════════════════════════════════
   # PHASE 6: GODOT EXPORT
   # ═══════════════════════════════════════════════════════════════
+  # NOTE (repo reality): `type: godot` currently invokes the `fab-godot` harness
+  # (`kernel/src/cyntra/fab/godot.py`) which expects the Blender→Godot marker
+  # contract (`docs/fab-godot-marker-contract.md`). Collision generation and
+  # marker injection should happen *before* this stage. See:
+  # `docs/plans/2026-01-15-godot-simready-offline-pipeline.md`
+  - id: sim_ready_compile
+    type: blender
+    depends_on: [assemble_scene, analyze_scene]
+    script: ../_shared/blender/stages/sim_ready_compile.py
+    inputs:
+      mesh: "assembled/crystal_cave_scene.glb"
+      spawn_analysis: "scene/spawn_analysis.json"
+      scene_graph: "scene/hierarchy.json"
+    params:
+      markers:
+        inject_player_spawn: true
+      collision:
+        mode: trimesh            # worlds: static colliders via COLLIDER_* markers
+        emit_marker_meshes: true # COLLIDER_* meshes consumed by FabLevelLoader/post_import
+      physics_defaults:
+        write_sidecar: true      # physics.json (MVP) + any existing sidecars (e.g. water_volumes.json)
+    outputs:
+      mesh: "assembled/crystal_cave_scene_simready.glb"
+      physics: "assembled/physics.json"
+
   - id: gate_godot
     type: gate
-    depends_on: [analyze_scene]
+    depends_on: [sim_ready_compile]
     config: "fab/gates/godot_integration_v001.yaml"
 
   - id: export_godot
     type: godot
     depends_on: [gate_godot]
     inputs:
-      mesh: "assembled/crystal_cave_scene.glb"
+      mesh: "assembled/crystal_cave_scene_simready.glb"
       scene_graph: "scene/hierarchy.json"
     params:
-      generate_collision: true
-      collision_shape: "trimesh"       # trimesh | convex_decomposition
-      generate_navmesh: true
-      navmesh_agent_radius: 0.5
-      lod_levels: [1.0, 0.5, 0.25]
-      apply_semantic_groups: true      # Use scene graph for node hierarchy
+      export_preset: "Web"
     outputs:
       scene: "export/crystal_cave.tscn"
       mesh: "export/crystal_cave.glb"
@@ -1345,13 +1365,35 @@ stages:
       enabled: true
       max_attempts: 3
 
-  - id: export
-    type: godot
+  - id: sim_ready_compile
+    type: blender
     depends_on: [gate_quality]
+    script: ../_shared/blender/stages/sim_ready_compile.py
+    inputs:
+      mesh: "crystal.glb"
     params:
-      generate_collision: true
-      collision_shape: "convex"
-    outputs: ["crystal_prop.tscn"]
+      # For prop/rigid-body use cases, prefer convex collision (decomposition if needed).
+      collision:
+        mode: convex_decomposition
+        emit_marker_meshes: true
+      # Minimal wrapper to satisfy `fab-godot` harness expectations (spawn + collider markers).
+      markers:
+        inject_player_spawn: true
+      physics_defaults:
+        write_sidecar: true
+    outputs:
+      mesh: "crystal_simready.glb"
+      physics: "physics.json"
+
+  - id: gate_godot
+    type: gate
+    depends_on: [sim_ready_compile]
+    config: "fab/gates/godot_integration_v001.yaml"
+
+  - id: godot
+    type: godot
+    depends_on: [gate_godot]
+    outputs: ["godot/project/", "godot/index.html", "godot/godot_report.json"]
 ```
 
 ### Example 3: Multi-Object Scene (MIDI-3D)

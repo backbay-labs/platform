@@ -618,6 +618,12 @@ def main():
         action="store_true",
         help="Delete intermediate stage directories after they are no longer needed",
     )
+    build_parser.add_argument(
+        "--pipeline",
+        choices=["legacy", "core"],
+        default="legacy",
+        help="Select pipeline implementation (default: legacy)",
+    )
 
     # Validate command
     validate_parser = subparsers.add_parser(

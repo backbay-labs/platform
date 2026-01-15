@@ -141,12 +141,18 @@ stages:
   - id: understand_scene  # Semantic labels, spawns (NEW)
     type: scene_understanding
 
+  - id: sim_ready_compile # Inject markers + colliders + physics defaults (NEW)
+    type: blender         # (future: dedicated stage type)
+
   - id: export_godot      # GLB + navmesh
     type: godot
 
   - id: instantiate_game  # Apply fps_explorer template (NEW)
     type: template
 ```
+
+See `docs/plans/2026-01-15-godot-simready-offline-pipeline.md` for the “SimReady”/physics-compiler
+spec that grounds `sim_ready_compile` in existing Fab Godot gates and templates.
 
 ### Agent-Driven Repair Integration
 
