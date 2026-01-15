@@ -35,6 +35,8 @@ const THEME = {
   dim: "\x1b[38;5;240m",
   // White text - ivory/pearl
   white: "\x1b[38;5;188m",
+  // Background - deep obsidian black
+  bg: "\x1b[48;2;12;12;16m",
   // Reset
   reset: "\x1b[0m",
   // Bold
@@ -378,16 +380,28 @@ export class TUIApp {
   // ===========================================================================
 
   private render(): void {
+    // Set background color and clear screen
     let output = ESC.clearScreen + ESC.moveTo(1, 1)
 
+    let screenContent: string
     if (this.state.inputMode === "prompt") {
-      output += this.renderPromptScreen()
+      screenContent = this.renderPromptScreen()
     } else if (this.state.inputMode === "integrations") {
-      output += this.renderIntegrationsScreen()
+      screenContent = this.renderIntegrationsScreen()
     } else {
-      output += this.renderMainScreen()
+      screenContent = this.renderMainScreen()
     }
 
+    // Apply background to each line by padding to full width
+    const lines = screenContent.split("\n")
+    const paddedLines = lines.map((line) => {
+      // Strip ANSI codes to get visible length
+      const visibleLen = line.replace(/\x1b\[[0-9;]*m/g, "").length
+      const padding = Math.max(0, this.width - visibleLen)
+      return THEME.bg + line + " ".repeat(padding) + THEME.reset
+    })
+
+    output += paddedLines.join("\n")
     process.stdout.write(output)
   }
 
