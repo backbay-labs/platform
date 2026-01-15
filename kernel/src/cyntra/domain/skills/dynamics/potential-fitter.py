@@ -39,7 +39,7 @@ def execute(
         }
     """
     try:
-        from cyntra.dynamics.potential import fit_potential
+        from cyntra.cognition.dynamics.potential import fit_potential
 
         result = fit_potential(
             transition_matrix=transition_matrix,

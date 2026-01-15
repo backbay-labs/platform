@@ -6,7 +6,7 @@ from uuid import uuid4
 
 import pytest
 
-from cyntra.memory.models import AgentMemory, MemoryScope, MemoryType
+from cyntra.cognition.memory.models import AgentMemory, MemoryScope, MemoryType
 
 
 class TestPromotionCriteria:
@@ -14,7 +14,7 @@ class TestPromotionCriteria:
 
     def test_default_values(self):
         """Test default criteria values."""
-        from cyntra.memory.collective import PromotionCriteria
+        from cyntra.cognition.memory.collective import PromotionCriteria
 
         criteria = PromotionCriteria()
 
@@ -27,7 +27,7 @@ class TestPromotionCriteria:
 
     def test_custom_values(self):
         """Test custom criteria values."""
-        from cyntra.memory.collective import PromotionCriteria
+        from cyntra.cognition.memory.collective import PromotionCriteria
 
         criteria = PromotionCriteria(
             pattern_min_agents=5,
@@ -55,7 +55,7 @@ class TestCollectiveMemoryService:
     @pytest.fixture
     def service(self, mock_store):
         """Create collective memory service."""
-        from cyntra.memory.collective import CollectiveMemoryService
+        from cyntra.cognition.memory.collective import CollectiveMemoryService
 
         return CollectiveMemoryService(store=mock_store)
 
@@ -162,7 +162,7 @@ class TestPromotionCriteriaChecks:
     @pytest.fixture
     def service(self, mock_store):
         """Create service with default criteria."""
-        from cyntra.memory.collective import CollectiveMemoryService
+        from cyntra.cognition.memory.collective import CollectiveMemoryService
 
         return CollectiveMemoryService(store=mock_store)
 
@@ -284,7 +284,7 @@ class TestCollectiveQueries:
     @pytest.fixture
     def service(self, mock_store):
         """Create service."""
-        from cyntra.memory.collective import CollectiveMemoryService
+        from cyntra.cognition.memory.collective import CollectiveMemoryService
 
         return CollectiveMemoryService(store=mock_store)
 

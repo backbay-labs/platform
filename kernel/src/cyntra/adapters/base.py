@@ -257,7 +257,7 @@ class ToolchainAdapter(ABC):
             )
             membox_section_lines: list[str] = []
             try:
-                from cyntra.memory.membox.retrieval import render_membox_context_section
+                from cyntra.cognition.memory.membox.retrieval import render_membox_context_section
 
                 if isinstance(membox, dict):
                     membox_section_lines = render_membox_context_section(membox)

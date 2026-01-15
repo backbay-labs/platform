@@ -6,8 +6,8 @@ import pytest
 
 
 def test_membox_store_roundtrip():
-    from cyntra.memory.membox.membox_store import MemboxStore, MemboxStoreConfig
-    from cyntra.memory.membox.models import Membox, MemboxMessage
+    from cyntra.cognition.memory.membox.membox_store import MemboxStore, MemboxStoreConfig
+    from cyntra.cognition.memory.membox.models import Membox, MemboxMessage
 
     with tempfile.TemporaryDirectory() as tmpdir:
         db_path = Path(tmpdir) / "mem.db"
@@ -38,9 +38,9 @@ def test_membox_store_roundtrip():
 
 
 def test_membox_retrieval_ranks_by_overlap_and_respects_token_budget(tmp_path: Path) -> None:
-    from cyntra.memory.membox.membox_store import MemboxStore, MemboxStoreConfig
-    from cyntra.memory.membox.models import Membox, MemboxMessage
-    from cyntra.memory.membox.retrieval import MemboxRetrieval, RetrievalConfig, render_membox_context_section
+    from cyntra.cognition.memory.membox.membox_store import MemboxStore, MemboxStoreConfig
+    from cyntra.cognition.memory.membox.models import Membox, MemboxMessage
+    from cyntra.cognition.memory.membox.retrieval import MemboxRetrieval, RetrievalConfig, render_membox_context_section
 
     db_path = tmp_path / "mem.db"
     store = MemboxStore(config=MemboxStoreConfig(db_path=db_path))
@@ -93,8 +93,8 @@ def test_membox_retrieval_ranks_by_overlap_and_respects_token_budget(tmp_path: P
 
 @pytest.mark.asyncio
 async def test_topic_loom_seals_on_discontinuity_and_flushes_tail():
-    from cyntra.memory.membox.models import MemboxMessage
-    from cyntra.memory.membox.topic_loom import TopicLoom, TopicLoomConfig
+    from cyntra.cognition.memory.membox.models import MemboxMessage
+    from cyntra.cognition.memory.membox.topic_loom import TopicLoom, TopicLoomConfig
 
     loom = TopicLoom(config=TopicLoomConfig(heuristic_overlap_min=1, min_box_size=2))
 
@@ -116,8 +116,8 @@ async def test_topic_loom_seals_on_discontinuity_and_flushes_tail():
 
 @pytest.mark.asyncio
 async def test_trace_weaver_appends_to_best_overlap_trace():
-    from cyntra.memory.membox.models import EventTrace, Membox
-    from cyntra.memory.membox.trace_weaver import TraceWeaver, TraceWeaverConfig
+    from cyntra.cognition.memory.membox.models import EventTrace, Membox
+    from cyntra.cognition.memory.membox.trace_weaver import TraceWeaver, TraceWeaverConfig
 
     weaver = TraceWeaver(config=TraceWeaverConfig(similarity_threshold=0.3))
     weaver.set_traces(
@@ -151,8 +151,8 @@ async def test_trace_weaver_appends_to_best_overlap_trace():
 
 @pytest.mark.asyncio
 async def test_membox_kernel_bridge_ingests_episode_events(tmp_path: Path):
-    from cyntra.memory.membox.integration import MemboxKernelBridge
-    from cyntra.memory.membox.membox_store import MemboxStore, MemboxStoreConfig
+    from cyntra.cognition.memory.membox.integration import MemboxKernelBridge
+    from cyntra.cognition.memory.membox.membox_store import MemboxStore, MemboxStoreConfig
 
     episode_dir = tmp_path / "episodes" / "ep_1"
     episode_dir.mkdir(parents=True)
@@ -177,8 +177,8 @@ async def test_membox_kernel_bridge_ingests_episode_events(tmp_path: Path):
 
 
 def test_memory_coherence_gate_fails_when_no_workcell_membox_entries(tmp_path: Path) -> None:
-    from cyntra.memory.database import MemoryDB
-    from cyntra.memory.membox.gates import evaluate_memory_coherence_v001
+    from cyntra.cognition.memory.database import MemoryDB
+    from cyntra.cognition.memory.membox.gates import evaluate_memory_coherence_v001
 
     db_path = tmp_path / "mem.db"
     memdb = MemoryDB(db_path)
@@ -194,10 +194,10 @@ def test_memory_coherence_gate_fails_when_no_workcell_membox_entries(tmp_path: P
 
 
 def test_memory_coherence_gate_flags_empty_retrieval_for_nontrivial_run(tmp_path: Path) -> None:
-    from cyntra.memory.database import MemoryDB
-    from cyntra.memory.membox.gates import evaluate_memory_coherence_v001
-    from cyntra.memory.membox.membox_store import MemboxStore, MemboxStoreConfig
-    from cyntra.memory.membox.models import Membox, MemboxMessage
+    from cyntra.cognition.memory.database import MemoryDB
+    from cyntra.cognition.memory.membox.gates import evaluate_memory_coherence_v001
+    from cyntra.cognition.memory.membox.membox_store import MemboxStore, MemboxStoreConfig
+    from cyntra.cognition.memory.membox.models import Membox, MemboxMessage
 
     db_path = tmp_path / "mem.db"
 

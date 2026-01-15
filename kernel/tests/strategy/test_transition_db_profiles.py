@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from cyntra.dynamics.transition_db import TransitionDB
+from cyntra.cognition.dynamics.transition_db import TransitionDB
 from cyntra.strategy.profile import DimensionValue, StrategyProfile
 
 

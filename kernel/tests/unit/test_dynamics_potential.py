@@ -6,7 +6,7 @@ import math
 
 import pytest
 
-from cyntra.dynamics.potential import estimate_potential
+from cyntra.cognition.dynamics.potential import estimate_potential
 
 
 def test_estimate_potential_two_state() -> None:

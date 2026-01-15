@@ -3,7 +3,7 @@
 from datetime import datetime
 from uuid import uuid4
 
-from cyntra.memory.models import (
+from cyntra.cognition.memory.models import (
     AgentMemory,
     ConsolidationCluster,
     ExtractedMemory,

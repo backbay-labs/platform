@@ -54,7 +54,7 @@ def execute(
         }
 
     try:
-        from cyntra.dynamics.action import compute_action
+        from cyntra.cognition.dynamics.action import compute_action
 
         result = compute_action(
             rollout=rollout,

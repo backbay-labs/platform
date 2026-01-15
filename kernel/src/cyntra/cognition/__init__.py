@@ -8,6 +8,8 @@ Sub-packages:
     evolve/     Prompt evolution
     sleeptime/  Background optimization
     planner/    Task planning
+    rollouts/   Rollout tracking
+    topics/     Topic modeling
 """
 
 __all__: list[str] = []

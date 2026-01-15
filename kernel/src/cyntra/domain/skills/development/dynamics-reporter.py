@@ -50,14 +50,14 @@ def execute(
         }
     """
     try:
-        from cyntra.dynamics.action import compute_action_summary
-        from cyntra.dynamics.balance import (
+        from cyntra.cognition.dynamics.action import compute_action_summary
+        from cyntra.cognition.dynamics.balance import (
             compute_equilibrium_score,
             identify_non_equilibrium_drives,
             verify_detailed_balance,
         )
-        from cyntra.dynamics.potential import estimate_potential
-        from cyntra.dynamics.transition_db import TransitionDB
+        from cyntra.cognition.dynamics.potential import estimate_potential
+        from cyntra.cognition.dynamics.transition_db import TransitionDB
 
         db_path = Path(dynamics_db_path)
         if not db_path.exists():

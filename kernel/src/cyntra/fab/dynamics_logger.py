@@ -89,7 +89,7 @@ class FabDynamicsLogger:
     def db(self):
         """Lazy-load the transition database."""
         if self._db is None and self.config.log_to_db:
-            from cyntra.dynamics.transition_db import TransitionDB
+            from cyntra.cognition.dynamics.transition_db import TransitionDB
 
             db_path = self.config.db_path
             if not db_path:

@@ -20,7 +20,7 @@ if kernel_src.exists():
 
 def extract_states_from_rollout(rollout: dict[str, Any], domain: str) -> list[dict[str, Any]]:
     """Extract T1 states from rollout."""
-    from cyntra.dynamics.state_t1 import bucket_diff_lines, bucket_files_touched, build_state_t1
+    from cyntra.cognition.dynamics.state_t1 import bucket_diff_lines, bucket_files_touched, build_state_t1
 
     job_type = rollout.get("job_type", "code")
     policy = rollout.get("policy", {})
@@ -129,7 +129,7 @@ def execute(
 
     # Initialize DB
     try:
-        from cyntra.dynamics.transition_db import TransitionDB
+        from cyntra.cognition.dynamics.transition_db import TransitionDB
 
         db = TransitionDB(db_path)
     except Exception as e:

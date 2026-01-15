@@ -64,7 +64,7 @@ def extract_transitions(rollout: dict[str, Any]) -> list[dict[str, Any]]:
 
     This is a simplified version - full implementation would parse telemetry.
     """
-    from cyntra.dynamics.state_t1 import bucket_diff_lines, bucket_files_touched, build_state_t1
+    from cyntra.cognition.dynamics.state_t1 import bucket_diff_lines, bucket_files_touched, build_state_t1
 
     # Get basic state info
     job_type = rollout.get("job_type", "code")

@@ -11,7 +11,7 @@ class TestMemoryHooksInit:
 
     def test_init_defaults(self):
         """Test initialization with defaults."""
-        from cyntra.memory.hooks import MemoryHooks
+        from cyntra.cognition.memory.hooks import MemoryHooks
 
         with tempfile.TemporaryDirectory() as tmpdir:
             db_path = Path(tmpdir) / "test.db"
@@ -25,7 +25,7 @@ class TestMemoryHooksInit:
 
     def test_init_custom_params(self):
         """Test initialization with custom parameters."""
-        from cyntra.memory.hooks import MemoryHooks
+        from cyntra.cognition.memory.hooks import MemoryHooks
 
         with tempfile.TemporaryDirectory() as tmpdir:
             db_path = Path(tmpdir) / "test.db"
@@ -47,7 +47,7 @@ class TestWorkcellStart:
     @pytest.fixture
     def hooks(self):
         """Create hooks instance."""
-        from cyntra.memory.hooks import MemoryHooks
+        from cyntra.cognition.memory.hooks import MemoryHooks
 
         with tempfile.TemporaryDirectory() as tmpdir:
             db_path = Path(tmpdir) / "test.db"
@@ -101,7 +101,7 @@ class TestToolUse:
     @pytest.fixture
     def hooks(self):
         """Create hooks with active session."""
-        from cyntra.memory.hooks import MemoryHooks
+        from cyntra.cognition.memory.hooks import MemoryHooks
 
         with tempfile.TemporaryDirectory() as tmpdir:
             db_path = Path(tmpdir) / "test.db"
@@ -136,7 +136,7 @@ class TestToolUse:
 
     def test_tool_use_without_session(self):
         """Test tool_use without active session."""
-        from cyntra.memory.hooks import MemoryHooks
+        from cyntra.cognition.memory.hooks import MemoryHooks
 
         with tempfile.TemporaryDirectory() as tmpdir:
             db_path = Path(tmpdir) / "test.db"
@@ -159,7 +159,7 @@ class TestGateResult:
     @pytest.fixture
     def hooks(self):
         """Create hooks with active session."""
-        from cyntra.memory.hooks import MemoryHooks
+        from cyntra.cognition.memory.hooks import MemoryHooks
 
         with tempfile.TemporaryDirectory() as tmpdir:
             db_path = Path(tmpdir) / "test.db"
@@ -214,7 +214,7 @@ class TestGenerateSummary:
     @pytest.fixture
     def hooks(self):
         """Create hooks with observations."""
-        from cyntra.memory.hooks import MemoryHooks
+        from cyntra.cognition.memory.hooks import MemoryHooks
 
         with tempfile.TemporaryDirectory() as tmpdir:
             db_path = Path(tmpdir) / "test.db"
@@ -239,7 +239,7 @@ class TestGenerateSummary:
 
     def test_generate_summary_no_session(self):
         """Test summary generation without session."""
-        from cyntra.memory.hooks import MemoryHooks
+        from cyntra.cognition.memory.hooks import MemoryHooks
 
         with tempfile.TemporaryDirectory() as tmpdir:
             db_path = Path(tmpdir) / "test.db"
@@ -257,7 +257,7 @@ class TestWorkcellEnd:
     @pytest.fixture
     def hooks(self):
         """Create hooks with active session."""
-        from cyntra.memory.hooks import MemoryHooks
+        from cyntra.cognition.memory.hooks import MemoryHooks
 
         with tempfile.TemporaryDirectory() as tmpdir:
             db_path = Path(tmpdir) / "test.db"
@@ -285,7 +285,7 @@ class TestWorkcellEnd:
 
     def test_workcell_end_without_session(self):
         """Test workcell_end without active session."""
-        from cyntra.memory.hooks import MemoryHooks
+        from cyntra.cognition.memory.hooks import MemoryHooks
 
         with tempfile.TemporaryDirectory() as tmpdir:
             db_path = Path(tmpdir) / "test.db"
@@ -304,7 +304,7 @@ class TestUtilityMethods:
     @pytest.fixture
     def hooks(self):
         """Create hooks with session."""
-        from cyntra.memory.hooks import MemoryHooks
+        from cyntra.cognition.memory.hooks import MemoryHooks
 
         with tempfile.TemporaryDirectory() as tmpdir:
             db_path = Path(tmpdir) / "test.db"
@@ -349,7 +349,7 @@ class TestSessionIdGeneration:
 
     def test_generate_session_id(self):
         """Test session ID format."""
-        from cyntra.memory.hooks import _generate_session_id
+        from cyntra.cognition.memory.hooks import _generate_session_id
 
         session_id = _generate_session_id("wc-42")
 
@@ -358,7 +358,7 @@ class TestSessionIdGeneration:
 
     def test_generate_summary_id(self):
         """Test summary ID format."""
-        from cyntra.memory.hooks import _generate_summary_id
+        from cyntra.cognition.memory.hooks import _generate_summary_id
 
         summary_id = _generate_summary_id("sess_test_123")
 

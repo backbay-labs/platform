@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from cyntra.planner.dataset import build_and_write_dataset
+from cyntra.cognition.planner.dataset import build_and_write_dataset
 
 
 def _write_json(path: Path, data: dict) -> None:

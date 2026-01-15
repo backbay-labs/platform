@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from cyntra.evolve.genome import create_genome, genome_id_from_data
+from cyntra.cognition.evolve.genome import create_genome, genome_id_from_data
 
 
 def test_genome_id_deterministic() -> None:

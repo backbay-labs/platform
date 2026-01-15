@@ -6,7 +6,7 @@ from uuid import uuid4
 
 import pytest
 
-from cyntra.memory.models import (
+from cyntra.cognition.memory.models import (
     AgentMemory,
     LinkType,
     MemoryLink,
@@ -62,7 +62,7 @@ class TestLinkingService:
 
     def test_linking_config_defaults(self):
         """Test default linking configuration."""
-        from cyntra.memory.linking import LinkingConfig
+        from cyntra.cognition.memory.linking import LinkingConfig
 
         config = LinkingConfig()
 
@@ -73,7 +73,7 @@ class TestLinkingService:
     @pytest.mark.asyncio
     async def test_find_link_candidates(self, mock_store, mock_vector_ops, sample_memory):
         """Test finding candidate memories for linking."""
-        from cyntra.memory.linking import LinkingService
+        from cyntra.cognition.memory.linking import LinkingService
 
         # Setup mock to return candidate memories
         candidate = AgentMemory(
@@ -105,7 +105,7 @@ class TestLinkingService:
         self, mock_store, mock_vector_ops, mock_llm_client, sample_memory
     ):
         """Test classifying relationship as supersedes."""
-        from cyntra.memory.linking import LinkingService
+        from cyntra.cognition.memory.linking import LinkingService
 
         # Setup LLM to return supersedes relationship
         mock_llm_client.messages.create.return_value = MagicMock(
@@ -140,7 +140,7 @@ class TestLinkingService:
         self, mock_store, mock_vector_ops, mock_llm_client, sample_memory
     ):
         """Test when no relationship is found."""
-        from cyntra.memory.linking import LinkingService
+        from cyntra.cognition.memory.linking import LinkingService
 
         # Setup LLM to return no relationship
         mock_llm_client.messages.create.return_value = MagicMock(
@@ -171,7 +171,7 @@ class TestLinkingService:
     @pytest.mark.asyncio
     async def test_create_bidirectional_link(self, mock_store, mock_vector_ops):
         """Test creating bidirectional links."""
-        from cyntra.memory.linking import LinkingService
+        from cyntra.cognition.memory.linking import LinkingService
 
         link = MemoryLink(
             source_id=uuid4(),
@@ -193,7 +193,7 @@ class TestLinkingService:
     @pytest.mark.asyncio
     async def test_traverse_related(self, mock_store, mock_vector_ops, sample_memory):
         """Test traversing related memories."""
-        from cyntra.memory.linking import LinkingService
+        from cyntra.cognition.memory.linking import LinkingService
 
         related_memory = AgentMemory(
             id=uuid4(),

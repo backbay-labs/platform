@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any
 import structlog
 
 from cyntra.adapters.telemetry import read_telemetry_events
-from cyntra.dynamics.transition_db import TransitionDB
+from cyntra.cognition.dynamics.transition_db import TransitionDB
 from cyntra.strategy import extract_profile
 
 if TYPE_CHECKING:

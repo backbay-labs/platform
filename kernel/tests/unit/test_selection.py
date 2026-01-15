@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from cyntra.evolve.selection import non_dominated_sort, select_survivors
+from cyntra.cognition.evolve.selection import non_dominated_sort, select_survivors
 
 
 def test_non_dominated_sort_and_select_survivors() -> None:

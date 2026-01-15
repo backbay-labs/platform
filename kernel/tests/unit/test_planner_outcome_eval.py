@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from cyntra.planner import outcome_eval
+from cyntra.cognition.planner import outcome_eval
 
 
 def test_evaluate_outcome_dataset_uses_model_to_choose_candidate(

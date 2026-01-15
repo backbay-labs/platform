@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from cyntra.evolve.pareto import pareto_frontier
+from cyntra.cognition.evolve.pareto import pareto_frontier
 from cyntra.universe.run_context import read_run_context
 
 

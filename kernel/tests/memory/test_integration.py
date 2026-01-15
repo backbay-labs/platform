@@ -10,7 +10,7 @@ from uuid import uuid4
 
 import pytest
 
-from cyntra.memory.models import (
+from cyntra.cognition.memory.models import (
     AgentMemory,
     MemoryScope,
     MemoryType,
@@ -64,7 +64,7 @@ class TestExtractionPipeline:
     @pytest.mark.asyncio
     async def test_full_extraction_pipeline(self, mock_dependencies):
         """Test complete extraction from run to stored memory."""
-        from cyntra.memory.extraction import MemoryExtractor
+        from cyntra.cognition.memory.extraction import MemoryExtractor
 
         extractor = MemoryExtractor(
             llm_client=mock_dependencies["llm_client"],
@@ -149,7 +149,7 @@ class TestSurfacingPipeline:
     @pytest.mark.asyncio
     async def test_multi_signal_surfacing(self, mock_store, mock_vector_ops):
         """Test surfacing with multiple signals."""
-        from cyntra.memory.surfacing import MemorySurfacingService
+        from cyntra.cognition.memory.surfacing import MemorySurfacingService
 
         service = MemorySurfacingService(
             store=mock_store,
@@ -197,7 +197,7 @@ class TestSleeptimePipeline:
     @pytest.mark.asyncio
     async def test_sleeptime_processing(self, mock_store, mock_vector_ops):
         """Test complete sleeptime processing."""
-        from cyntra.memory.sleeptime import SleeptimeProcessor
+        from cyntra.cognition.memory.sleeptime import SleeptimeProcessor
 
         processor = SleeptimeProcessor(
             store=mock_store,
@@ -214,7 +214,7 @@ class TestSleeptimePipeline:
     @pytest.mark.asyncio
     async def test_consolidation_with_similar_memories(self, mock_store, mock_vector_ops):
         """Test memory consolidation."""
-        from cyntra.memory.consolidation import ConsolidationHandler
+        from cyntra.cognition.memory.consolidation import ConsolidationHandler
 
         # Create similar memories for consolidation
         similar_memories = [
@@ -312,8 +312,8 @@ class TestEventHandlers:
     @pytest.mark.asyncio
     async def test_run_completed_handler(self, mock_dependencies):
         """Test handling run completed event."""
-        from cyntra.memory.events import RunCompletedEvent
-        from cyntra.memory.handlers import MemoryEventHandler
+        from cyntra.cognition.memory.events import RunCompletedEvent
+        from cyntra.cognition.memory.handlers import MemoryEventHandler
 
         handler = MemoryEventHandler(
             store=mock_dependencies["store"],
@@ -347,8 +347,8 @@ class TestEventHandlers:
     @pytest.mark.asyncio
     async def test_event_bus_publish(self, mock_dependencies):
         """Test event bus publishing."""
-        from cyntra.memory.events import MemoryEvent
-        from cyntra.memory.handlers import MemoryEventBus, MemoryEventHandler
+        from cyntra.cognition.memory.events import MemoryEvent
+        from cyntra.cognition.memory.handlers import MemoryEventBus, MemoryEventHandler
 
         handler = MemoryEventHandler(
             store=mock_dependencies["store"],

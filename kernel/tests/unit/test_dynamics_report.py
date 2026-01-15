@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from cyntra.dynamics.report import build_report
-from cyntra.dynamics.state_t1 import build_state_t1
-from cyntra.dynamics.transition_db import TransitionDB
+from cyntra.cognition.dynamics.report import build_report
+from cyntra.cognition.dynamics.state_t1 import build_state_t1
+from cyntra.cognition.dynamics.transition_db import TransitionDB
 
 
 def test_build_report_smoke(tmp_path: Path) -> None:

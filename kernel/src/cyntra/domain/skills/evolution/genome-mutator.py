@@ -56,8 +56,8 @@ def execute(
         }
 
     try:
-        from cyntra.evolve.genome import genome_id_from_data, load_genome
-        from cyntra.evolve.mutation import mutate_genome as _mutate_genome
+        from cyntra.cognition.evolve.genome import genome_id_from_data, load_genome
+        from cyntra.cognition.evolve.mutation import mutate_genome as _mutate_genome
 
         parent_genome = load_genome(genome_path)
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from cyntra.evolve.kernel_eval import CaseResult, aggregate_case_results, resolve_bench_issues
+from cyntra.cognition.evolve.kernel_eval import CaseResult, aggregate_case_results, resolve_bench_issues
 from cyntra.kernel.config import KernelConfig
 
 

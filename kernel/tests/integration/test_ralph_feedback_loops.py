@@ -21,7 +21,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from cyntra.dynamics.transition_db import TransitionDB
+from cyntra.cognition.dynamics.transition_db import TransitionDB
 from cyntra.kernel.circuit_breaker import CircuitBreaker, CircuitBreakerConfig, CircuitState
 from cyntra.kernel.config import KernelConfig, SpeculationConfig
 from cyntra.kernel.ralph import (
@@ -398,7 +398,7 @@ class TestSleeptimeToRalphFeedback:
 
     def test_sleeptime_orchestrator_has_notify_ralph(self) -> None:
         """Sleeptime orchestrator should have notify_ralph method."""
-        from cyntra.sleeptime.orchestrator import SleeptimeOrchestrator
+        from cyntra.cognition.sleeptime.orchestrator import SleeptimeOrchestrator
 
         assert hasattr(SleeptimeOrchestrator, "notify_ralph")
 
@@ -407,8 +407,8 @@ class TestSleeptimeToRalphFeedback:
         After sleeptime consolidation, notify_ralph should refresh
         Ralph's learned patterns.
         """
-        from cyntra.sleeptime.config import SleeptimeConfig
-        from cyntra.sleeptime.orchestrator import ConsolidationResult, SleeptimeOrchestrator
+        from cyntra.cognition.sleeptime.config import SleeptimeConfig
+        from cyntra.cognition.sleeptime.orchestrator import ConsolidationResult, SleeptimeOrchestrator
 
         # Create mock Ralph integration
         ralph = MagicMock()

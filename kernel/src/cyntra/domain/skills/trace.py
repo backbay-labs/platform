@@ -97,7 +97,7 @@ class TraceRecorder:
         return out_path
 
     def append_to_memory_db(self, trace: InvocationTrace, *, session_id: str) -> None:
-        from cyntra.memory.database import MemoryDB
+        from cyntra.cognition.memory.database import MemoryDB
 
         db = MemoryDB()
         db.add_observation(

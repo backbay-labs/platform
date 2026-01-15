@@ -11,14 +11,14 @@ class TestVectorOps:
     @pytest.fixture
     def vector_ops(self):
         """Create VectorOps instance without loading model."""
-        from cyntra.memory.vector_ops import VectorOps
+        from cyntra.cognition.memory.vector_ops import VectorOps
 
         ops = VectorOps(model_name="test-model", cache_size=10)
         return ops
 
     def test_init_defaults(self):
         """Test VectorOps initialization with defaults."""
-        from cyntra.memory.vector_ops import DEFAULT_MODEL, VectorOps
+        from cyntra.cognition.memory.vector_ops import DEFAULT_MODEL, VectorOps
 
         ops = VectorOps()
 
@@ -29,7 +29,7 @@ class TestVectorOps:
 
     def test_init_openai(self):
         """Test VectorOps initialization with OpenAI."""
-        from cyntra.memory.vector_ops import VectorOps
+        from cyntra.cognition.memory.vector_ops import VectorOps
 
         ops = VectorOps(use_openai=True, openai_model="text-embedding-3-large")
 
@@ -115,7 +115,7 @@ class TestCosineSimilarity:
 
     def test_identical_vectors(self):
         """Test similarity of identical vectors."""
-        from cyntra.memory.vector_ops import VectorOps
+        from cyntra.cognition.memory.vector_ops import VectorOps
 
         a = [1.0, 0.0, 0.0]
         b = [1.0, 0.0, 0.0]
@@ -126,7 +126,7 @@ class TestCosineSimilarity:
 
     def test_orthogonal_vectors(self):
         """Test similarity of orthogonal vectors."""
-        from cyntra.memory.vector_ops import VectorOps
+        from cyntra.cognition.memory.vector_ops import VectorOps
 
         a = [1.0, 0.0, 0.0]
         b = [0.0, 1.0, 0.0]
@@ -137,7 +137,7 @@ class TestCosineSimilarity:
 
     def test_opposite_vectors(self):
         """Test similarity of opposite vectors."""
-        from cyntra.memory.vector_ops import VectorOps
+        from cyntra.cognition.memory.vector_ops import VectorOps
 
         a = [1.0, 0.0, 0.0]
         b = [-1.0, 0.0, 0.0]
@@ -148,7 +148,7 @@ class TestCosineSimilarity:
 
     def test_partial_similarity(self):
         """Test partial similarity."""
-        from cyntra.memory.vector_ops import VectorOps
+        from cyntra.cognition.memory.vector_ops import VectorOps
 
         a = [1.0, 1.0, 0.0]
         b = [1.0, 0.0, 0.0]
@@ -160,7 +160,7 @@ class TestCosineSimilarity:
 
     def test_zero_vector(self):
         """Test similarity with zero vector."""
-        from cyntra.memory.vector_ops import VectorOps
+        from cyntra.cognition.memory.vector_ops import VectorOps
 
         a = [1.0, 1.0, 1.0]
         b = [0.0, 0.0, 0.0]
@@ -175,7 +175,7 @@ class TestEuclideanDistance:
 
     def test_identical_vectors(self):
         """Test distance between identical vectors."""
-        from cyntra.memory.vector_ops import VectorOps
+        from cyntra.cognition.memory.vector_ops import VectorOps
 
         a = [1.0, 2.0, 3.0]
         b = [1.0, 2.0, 3.0]
@@ -186,7 +186,7 @@ class TestEuclideanDistance:
 
     def test_unit_distance(self):
         """Test unit distance."""
-        from cyntra.memory.vector_ops import VectorOps
+        from cyntra.cognition.memory.vector_ops import VectorOps
 
         a = [0.0, 0.0, 0.0]
         b = [1.0, 0.0, 0.0]
@@ -197,7 +197,7 @@ class TestEuclideanDistance:
 
     def test_3d_distance(self):
         """Test 3D distance calculation."""
-        from cyntra.memory.vector_ops import VectorOps
+        from cyntra.cognition.memory.vector_ops import VectorOps
 
         a = [0.0, 0.0, 0.0]
         b = [1.0, 1.0, 1.0]
@@ -213,7 +213,7 @@ class TestGetVectorOps:
 
     def test_singleton_pattern(self):
         """Test singleton returns same instance."""
-        from cyntra.memory import vector_ops as vo_module
+        from cyntra.cognition.memory import vector_ops as vo_module
 
         # Reset singleton
         vo_module._default_ops = None
@@ -225,7 +225,7 @@ class TestGetVectorOps:
 
     def test_singleton_with_params(self):
         """Test singleton with custom parameters."""
-        from cyntra.memory import vector_ops as vo_module
+        from cyntra.cognition.memory import vector_ops as vo_module
 
         # Reset singleton
         vo_module._default_ops = None

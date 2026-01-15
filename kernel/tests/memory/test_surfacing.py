@@ -6,7 +6,7 @@ from uuid import uuid4
 
 import pytest
 
-from cyntra.memory.models import AgentMemory, MemoryScope, MemoryType
+from cyntra.cognition.memory.models import AgentMemory, MemoryScope, MemoryType
 
 
 class TestSurfacingConfig:
@@ -14,7 +14,7 @@ class TestSurfacingConfig:
 
     def test_default_values(self):
         """Test default configuration values."""
-        from cyntra.memory.surfacing import SurfacingConfig
+        from cyntra.cognition.memory.surfacing import SurfacingConfig
 
         config = SurfacingConfig()
 
@@ -30,7 +30,7 @@ class TestSurfacingConfig:
 
     def test_weights_sum_to_one(self):
         """Test that weights approximately sum to 1."""
-        from cyntra.memory.surfacing import SurfacingConfig
+        from cyntra.cognition.memory.surfacing import SurfacingConfig
 
         config = SurfacingConfig()
 
@@ -40,7 +40,7 @@ class TestSurfacingConfig:
 
     def test_custom_values(self):
         """Test custom configuration."""
-        from cyntra.memory.surfacing import SurfacingConfig
+        from cyntra.cognition.memory.surfacing import SurfacingConfig
 
         config = SurfacingConfig(
             max_memories=50,
@@ -80,7 +80,7 @@ class TestMemorySurfacingService:
     @pytest.fixture
     def service(self, mock_store, mock_vector_ops, mock_linking_service):
         """Create surfacing service."""
-        from cyntra.memory.surfacing import MemorySurfacingService
+        from cyntra.cognition.memory.surfacing import MemorySurfacingService
 
         return MemorySurfacingService(
             store=mock_store,
@@ -208,7 +208,7 @@ class TestGenerateFingerprint:
     @pytest.fixture
     def service(self):
         """Create service with mock dependencies."""
-        from cyntra.memory.surfacing import MemorySurfacingService
+        from cyntra.cognition.memory.surfacing import MemorySurfacingService
 
         store = MagicMock()
         vector_ops = MagicMock()
@@ -250,7 +250,7 @@ class TestExpandViaLinks:
     @pytest.fixture
     def service(self, mock_linking_service):
         """Create surfacing service."""
-        from cyntra.memory.surfacing import MemorySurfacingService
+        from cyntra.cognition.memory.surfacing import MemorySurfacingService
 
         store = MagicMock()
         vector_ops = MagicMock()
@@ -298,7 +298,7 @@ class TestExpandViaLinks:
     @pytest.mark.asyncio
     async def test_expand_via_links_no_service(self):
         """Test expansion without linking service."""
-        from cyntra.memory.surfacing import MemorySurfacingService
+        from cyntra.cognition.memory.surfacing import MemorySurfacingService
 
         service = MemorySurfacingService(
             store=MagicMock(),
@@ -317,7 +317,7 @@ class TestAddMemoryScoring:
     @pytest.fixture
     def service(self):
         """Create service."""
-        from cyntra.memory.surfacing import MemorySurfacingService
+        from cyntra.cognition.memory.surfacing import MemorySurfacingService
 
         return MemorySurfacingService(
             store=MagicMock(),
@@ -395,7 +395,7 @@ class TestIssueFingerprinter:
     @pytest.fixture
     def fingerprinter(self, mock_vector_ops):
         """Create fingerprinter."""
-        from cyntra.memory.surfacing import IssueFingerprinter
+        from cyntra.cognition.memory.surfacing import IssueFingerprinter
 
         return IssueFingerprinter(vector_ops=mock_vector_ops)
 

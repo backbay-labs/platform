@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urljoin
 
-from cyntra.topics.embedding import hash_bow_embedding
+from cyntra.cognition.topics.embedding import hash_bow_embedding
 
 
 def _utc_now_iso() -> str:

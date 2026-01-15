@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from cyntra.planner.candidates import select_candidate_actions
+from cyntra.cognition.planner.candidates import select_candidate_actions
 
 
 def test_select_candidate_actions_is_deterministic_and_includes_baseline() -> None:

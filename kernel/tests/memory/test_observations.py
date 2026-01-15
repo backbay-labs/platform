@@ -8,7 +8,7 @@ class TestObservationType:
 
     def test_all_types_have_values(self):
         """Test that all types have string values."""
-        from cyntra.memory.observations import ObservationType
+        from cyntra.cognition.memory.observations import ObservationType
 
         for obs_type in ObservationType:
             assert isinstance(obs_type.value, str)
@@ -16,7 +16,7 @@ class TestObservationType:
 
     def test_claude_mem_types(self):
         """Test claude-mem standard types exist."""
-        from cyntra.memory.observations import ObservationType
+        from cyntra.cognition.memory.observations import ObservationType
 
         claude_mem_types = ["decision", "bugfix", "feature", "refactor", "discovery", "change"]
 
@@ -25,7 +25,7 @@ class TestObservationType:
 
     def test_cyntra_extension_types(self):
         """Test Cyntra-specific types exist."""
-        from cyntra.memory.observations import ObservationType
+        from cyntra.cognition.memory.observations import ObservationType
 
         cyntra_types = ["gate_result", "tool_sequence", "trap_warning", "repair_strategy"]
 
@@ -38,7 +38,7 @@ class TestConcept:
 
     def test_all_concepts(self):
         """Test all concept values."""
-        from cyntra.memory.observations import Concept
+        from cyntra.cognition.memory.observations import Concept
 
         expected = {
             "discovery",
@@ -58,7 +58,7 @@ class TestImportance:
 
     def test_importance_levels(self):
         """Test importance level values."""
-        from cyntra.memory.observations import Importance
+        from cyntra.cognition.memory.observations import Importance
 
         assert Importance.CRITICAL.value == "critical"
         assert Importance.DECISION.value == "decision"
@@ -70,7 +70,7 @@ class TestObservation:
 
     def test_basic_creation(self):
         """Test basic observation creation."""
-        from cyntra.memory.observations import (
+        from cyntra.cognition.memory.observations import (
             Importance,
             Observation,
             ObservationType,
@@ -90,7 +90,7 @@ class TestObservation:
 
     def test_id_generation(self):
         """Test deterministic ID generation."""
-        from cyntra.memory.observations import Observation, ObservationType
+        from cyntra.cognition.memory.observations import Observation, ObservationType
 
         obs1 = Observation(
             session_id="sess_123",
@@ -108,7 +108,7 @@ class TestObservation:
 
     def test_id_different_for_different_content(self):
         """Test ID differs for different content."""
-        from cyntra.memory.observations import Observation, ObservationType
+        from cyntra.cognition.memory.observations import Observation, ObservationType
 
         obs1 = Observation(
             session_id="sess_123",
@@ -125,7 +125,7 @@ class TestObservation:
 
     def test_token_estimation(self):
         """Test token count estimation."""
-        from cyntra.memory.observations import Observation, ObservationType
+        from cyntra.cognition.memory.observations import Observation, ObservationType
 
         obs = Observation(
             session_id="sess_123",
@@ -139,7 +139,7 @@ class TestObservation:
 
     def test_to_dict(self):
         """Test conversion to dictionary."""
-        from cyntra.memory.observations import (
+        from cyntra.cognition.memory.observations import (
             Concept,
             Importance,
             Observation,
@@ -170,7 +170,7 @@ class TestObservationFactories:
 
     def test_from_tool_use_edit(self):
         """Test observation from Edit tool use."""
-        from cyntra.memory.observations import Concept, Observation, ObservationType
+        from cyntra.cognition.memory.observations import Concept, Observation, ObservationType
 
         obs = Observation.from_tool_use(
             session_id="sess_tool",
@@ -188,7 +188,7 @@ class TestObservationFactories:
 
     def test_from_tool_use_read(self):
         """Test observation from Read tool use."""
-        from cyntra.memory.observations import Concept, Observation
+        from cyntra.cognition.memory.observations import Concept, Observation
 
         obs = Observation.from_tool_use(
             session_id="sess_tool",
@@ -202,7 +202,7 @@ class TestObservationFactories:
 
     def test_from_tool_use_error(self):
         """Test observation from failed tool use."""
-        from cyntra.memory.observations import Observation
+        from cyntra.cognition.memory.observations import Observation
 
         obs = Observation.from_tool_use(
             session_id="sess_tool",
@@ -215,7 +215,7 @@ class TestObservationFactories:
 
     def test_from_gate_result_pass(self):
         """Test observation from passing gate."""
-        from cyntra.memory.observations import (
+        from cyntra.cognition.memory.observations import (
             Importance,
             Observation,
             ObservationType,
@@ -236,7 +236,7 @@ class TestObservationFactories:
 
     def test_from_gate_result_fail(self):
         """Test observation from failing gate."""
-        from cyntra.memory.observations import (
+        from cyntra.cognition.memory.observations import (
             Concept,
             Importance,
             Observation,
@@ -257,7 +257,7 @@ class TestObservationFactories:
 
     def test_from_decision(self):
         """Test observation from decision."""
-        from cyntra.memory.observations import (
+        from cyntra.cognition.memory.observations import (
             Concept,
             Importance,
             Observation,
@@ -279,7 +279,7 @@ class TestObservationFactories:
 
     def test_from_discovery(self):
         """Test observation from discovery."""
-        from cyntra.memory.observations import (
+        from cyntra.cognition.memory.observations import (
             Concept,
             Observation,
             ObservationType,
@@ -298,7 +298,7 @@ class TestObservationFactories:
 
     def test_from_tool_sequence(self):
         """Test observation from tool sequence."""
-        from cyntra.memory.observations import (
+        from cyntra.cognition.memory.observations import (
             Concept,
             Importance,
             Observation,
@@ -320,7 +320,7 @@ class TestObservationFactories:
 
     def test_from_tool_sequence_low_success(self):
         """Test observation from low-success tool sequence."""
-        from cyntra.memory.observations import Concept, Observation
+        from cyntra.cognition.memory.observations import Concept, Observation
 
         obs = Observation.from_tool_sequence(
             session_id="sess_seq",
@@ -333,7 +333,7 @@ class TestObservationFactories:
 
     def test_from_trap_warning(self):
         """Test observation from trap warning."""
-        from cyntra.memory.observations import (
+        from cyntra.cognition.memory.observations import (
             Concept,
             Importance,
             Observation,
@@ -358,7 +358,7 @@ class TestObservationWithCyntraFields:
 
     def test_gate_fields(self):
         """Test gate-specific fields."""
-        from cyntra.memory.observations import Observation, ObservationType
+        from cyntra.cognition.memory.observations import Observation, ObservationType
 
         obs = Observation(
             session_id="sess_123",
@@ -375,7 +375,7 @@ class TestObservationWithCyntraFields:
 
     def test_file_refs(self):
         """Test file references."""
-        from cyntra.memory.observations import Observation, ObservationType
+        from cyntra.cognition.memory.observations import Observation, ObservationType
 
         obs = Observation(
             session_id="sess_123",
@@ -389,7 +389,7 @@ class TestObservationWithCyntraFields:
 
     def test_created_at_default(self):
         """Test created_at default value."""
-        from cyntra.memory.observations import Observation, ObservationType
+        from cyntra.cognition.memory.observations import Observation, ObservationType
 
         before = datetime.now(UTC)
         obs = Observation(

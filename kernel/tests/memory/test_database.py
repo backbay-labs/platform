@@ -11,7 +11,7 @@ class TestMemoryDBInit:
 
     def test_init_creates_directory(self):
         """Test that initialization creates parent directories."""
-        from cyntra.memory.database import MemoryDB
+        from cyntra.cognition.memory.database import MemoryDB
 
         with tempfile.TemporaryDirectory() as tmpdir:
             db_path = Path(tmpdir) / "subdir" / "test.db"
@@ -22,7 +22,7 @@ class TestMemoryDBInit:
 
     def test_init_creates_tables(self):
         """Test that initialization creates required tables."""
-        from cyntra.memory.database import MemoryDB
+        from cyntra.cognition.memory.database import MemoryDB
 
         with tempfile.TemporaryDirectory() as tmpdir:
             db_path = Path(tmpdir) / "test.db"
@@ -47,7 +47,7 @@ class TestSessionOperations:
     @pytest.fixture
     def db(self):
         """Create temporary database."""
-        from cyntra.memory.database import MemoryDB
+        from cyntra.cognition.memory.database import MemoryDB
 
         with tempfile.TemporaryDirectory() as tmpdir:
             db_path = Path(tmpdir) / "test.db"
@@ -101,7 +101,7 @@ class TestObservationOperations:
     @pytest.fixture
     def db(self):
         """Create temporary database with session."""
-        from cyntra.memory.database import MemoryDB
+        from cyntra.cognition.memory.database import MemoryDB
 
         with tempfile.TemporaryDirectory() as tmpdir:
             db_path = Path(tmpdir) / "test.db"
@@ -195,7 +195,7 @@ class TestFTS5Search:
     @pytest.fixture
     def db(self):
         """Create database with searchable content."""
-        from cyntra.memory.database import MemoryDB
+        from cyntra.cognition.memory.database import MemoryDB
 
         with tempfile.TemporaryDirectory() as tmpdir:
             db_path = Path(tmpdir) / "test.db"
@@ -257,7 +257,7 @@ class TestSummaryOperations:
     @pytest.fixture
     def db(self):
         """Create database with session."""
-        from cyntra.memory.database import MemoryDB
+        from cyntra.cognition.memory.database import MemoryDB
 
         with tempfile.TemporaryDirectory() as tmpdir:
             db_path = Path(tmpdir) / "test.db"
@@ -318,7 +318,7 @@ class TestContextInjection:
     @pytest.fixture
     def db(self):
         """Create database with context data."""
-        from cyntra.memory.database import MemoryDB
+        from cyntra.cognition.memory.database import MemoryDB
 
         with tempfile.TemporaryDirectory() as tmpdir:
             db_path = Path(tmpdir) / "test.db"

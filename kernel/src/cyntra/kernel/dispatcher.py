@@ -971,7 +971,7 @@ class Dispatcher:
             return {}
 
         try:
-            from cyntra.dynamics.transition_db import TransitionDB
+            from cyntra.cognition.dynamics.transition_db import TransitionDB
 
             outcome = str(getattr(routing, "outcome", "passed") or "passed")
             min_conf = float(getattr(routing, "min_confidence", 0.5) or 0.5)

@@ -674,7 +674,7 @@ def maturity_ls(
 ) -> None:
     """List skill maturity scores (from MemoryDB)."""
     from cyntra.indexing.path_rules import discover_repo_root
-    from cyntra.memory.database import MemoryDB
+    from cyntra.cognition.memory.database import MemoryDB
     from cyntra.domain.skills.maturity import SkillMaturity, SkillMaturityStore
 
     config_path = Path(ctx.obj["config_path"])
@@ -826,7 +826,7 @@ def strategy_optimal(
     as_json: bool,
 ) -> None:
     """Show dataset-wide optimal patterns (most common among successful runs)."""
-    from cyntra.dynamics.transition_db import TransitionDB
+    from cyntra.cognition.dynamics.transition_db import TransitionDB
     from cyntra.strategy.rubric import CYNTRA_V1_RUBRIC
 
     from cyntra.kernel.config import KernelConfig
@@ -889,7 +889,7 @@ def strategy_dist(
     as_json: bool,
 ) -> None:
     """Show distribution of pattern values for a given dimension."""
-    from cyntra.dynamics.transition_db import TransitionDB
+    from cyntra.cognition.dynamics.transition_db import TransitionDB
     from cyntra.kernel.config import KernelConfig
 
     config = KernelConfig.load(ctx.obj["config_path"])
@@ -1804,8 +1804,8 @@ def playtest_ingest(
 ) -> None:
     """Ingest an EpisodeTrace directory into the Membox memory system."""
     from cyntra.indexing.path_rules import discover_repo_root
-    from cyntra.memory.membox.integration import MemboxKernelBridge
-    from cyntra.memory.membox.membox_store import MemboxStore, MemboxStoreConfig
+    from cyntra.cognition.memory.membox.integration import MemboxKernelBridge
+    from cyntra.cognition.memory.membox.membox_store import MemboxStore, MemboxStoreConfig
 
     if episode_dir is None and trace_path is None:
         raise click.ClickException("Provide --episode-dir (preferred) or --trace")
@@ -2776,7 +2776,7 @@ def strategy() -> None:
 @click.pass_context
 def strategy_stats(ctx: click.Context, toolchain: str | None, as_json: bool) -> None:
     """Show strategy profile statistics."""
-    from cyntra.dynamics.transition_db import TransitionDB
+    from cyntra.cognition.dynamics.transition_db import TransitionDB
     from cyntra.kernel.config import KernelConfig
     from cyntra.strategy import CYNTRA_V1_RUBRIC
 
@@ -2847,7 +2847,7 @@ def strategy_list(
     as_json: bool,
 ) -> None:
     """List recent strategy profiles."""
-    from cyntra.dynamics.transition_db import TransitionDB
+    from cyntra.cognition.dynamics.transition_db import TransitionDB
     from cyntra.kernel.config import KernelConfig
 
     config = KernelConfig.load(ctx.obj["config_path"])
@@ -2906,7 +2906,7 @@ def strategy_optimal(
     as_json: bool,
 ) -> None:
     """Show optimal strategy patterns based on successful executions."""
-    from cyntra.dynamics.transition_db import TransitionDB
+    from cyntra.cognition.dynamics.transition_db import TransitionDB
     from cyntra.kernel.config import KernelConfig
     from cyntra.strategy import CYNTRA_V1_RUBRIC
 
@@ -3252,8 +3252,8 @@ def _run_dynamics_ingest(
     archives_dir: Path | None,
     limit: int | None,
 ) -> tuple[int, int, Path] | None:
-    from cyntra.dynamics.transition_db import TransitionDB
-    from cyntra.dynamics.transition_logger import build_transitions
+    from cyntra.cognition.dynamics.transition_db import TransitionDB
+    from cyntra.cognition.dynamics.transition_logger import build_transitions
     from cyntra.kernel.config import KernelConfig
 
     config = KernelConfig.load(config_path)
@@ -3324,7 +3324,7 @@ def dynamics_ingest(
 @click.pass_context
 def dynamics_stats(ctx: click.Context, db: Path | None, limit: int) -> None:
     """Show transition counts and probabilities."""
-    from cyntra.dynamics.transition_db import TransitionDB
+    from cyntra.cognition.dynamics.transition_db import TransitionDB
     from cyntra.kernel.config import KernelConfig
 
     config = KernelConfig.load(ctx.obj["config_path"])
@@ -3381,7 +3381,7 @@ def dynamics_report(
     ingest: bool,
 ) -> None:
     """Generate a dynamics report (potential + action)."""
-    from cyntra.dynamics.report import write_report
+    from cyntra.cognition.dynamics.report import write_report
     from cyntra.kernel.config import KernelConfig
 
     config = KernelConfig.load(ctx.obj["config_path"])
@@ -3762,14 +3762,14 @@ def evolve_run(
     """Run GEPA on a bench and produce genomes/frontier."""
     import yaml
 
-    from cyntra.evolve.bench import load_bench
-    from cyntra.evolve.evaluation import (
+    from cyntra.cognition.evolve.bench import load_bench
+    from cyntra.cognition.evolve.evaluation import (
         build_result_payload,
         evaluate_program,
         run_gepa,
     )
-    from cyntra.evolve.genome import create_genome, save_genome
-    from cyntra.evolve.pareto import pareto_frontier
+    from cyntra.cognition.evolve.genome import create_genome, save_genome
+    from cyntra.cognition.evolve.pareto import pareto_frontier
     from cyntra.kernel.config import KernelConfig
 
     config = KernelConfig.load(ctx.obj["config_path"])
@@ -3910,8 +3910,8 @@ def evolve_loop(
     max_cases: int | None,
 ) -> None:
     """Run a Cyntra-native prompt evolution loop on a bench."""
-    from cyntra.evolve.bench import load_bench
-    from cyntra.evolve.loop import run_evolution_loop
+    from cyntra.cognition.evolve.bench import load_bench
+    from cyntra.cognition.evolve.loop import run_evolution_loop
     from cyntra.kernel.config import KernelConfig
 
     config = KernelConfig.load(ctx.obj["config_path"])
@@ -3964,7 +3964,7 @@ def evolve_loop(
 @click.option("--objective", multiple=True, help="Metric objective (e.g. quality:max)")
 def evolve_frontier(run_dir: Path, objective: tuple[str, ...]) -> None:
     """Compute Pareto frontier for an evolve run."""
-    from cyntra.evolve.pareto import pareto_frontier
+    from cyntra.cognition.evolve.pareto import pareto_frontier
 
     run_file = run_dir / "evolve_run.json"
     if not run_file.exists():
@@ -4039,7 +4039,7 @@ def bench_run(
         write_bench_config_snapshot,
         write_bench_report,
     )
-    from cyntra.evolve.bench import load_bench
+    from cyntra.cognition.evolve.bench import load_bench
     from cyntra.kernel.config import KernelConfig
     from cyntra.kernel.runner import KernelRunner
 
@@ -4443,7 +4443,7 @@ def planner() -> None:
 @click.pass_context
 def planner_stats(ctx: click.Context, include_world: bool, as_json: bool) -> None:
     """Summarize available planner training examples from local artifacts."""
-    from cyntra.planner.dataset import collect_run_summaries, infer_default_universe_id
+    from cyntra.cognition.planner.dataset import collect_run_summaries, infer_default_universe_id
 
     config_path = Path(ctx.obj.get("config_path") or Path(".cyntra/config.yaml")).resolve()
     repo_root = config_path.parent.parent
@@ -4500,7 +4500,7 @@ def planner_build_dataset(
     include_world: bool,
 ) -> None:
     """Build a deterministic planner dataset from `.cyntra/*` and `.beads/*` artifacts."""
-    from cyntra.planner.dataset import build_and_write_dataset
+    from cyntra.cognition.planner.dataset import build_and_write_dataset
 
     config_path = Path(ctx.obj.get("config_path") or Path(".cyntra/config.yaml")).resolve()
     repo_root = config_path.parent.parent
@@ -4536,7 +4536,7 @@ def planner_build_dataset(
 def planner_build_outcome_dataset(ctx: click.Context, bench_dir: Path, out_dir: Path) -> None:
     """Build a winner-labeled dataset from a best-of-K bench run (Stage B labels)."""
     from cyntra.kernel.config import KernelConfig
-    from cyntra.planner.outcome_dataset import (
+    from cyntra.cognition.planner.outcome_dataset import (
         build_outcome_dataset_rows,
         resolve_bench_run_dir,
         write_outcome_dataset,
@@ -4600,7 +4600,7 @@ def planner_train(
     seed: int,
 ) -> None:
     """Train a baseline planner policy (MLP) from a dataset."""
-    from cyntra.planner.training.train import TrainConfig, train_mlp
+    from cyntra.cognition.planner.training.train import TrainConfig, train_mlp
 
     config_path = Path(ctx.obj.get("config_path") or Path(".cyntra/config.yaml")).resolve()
     repo_root = config_path.parent.parent
@@ -4669,7 +4669,7 @@ def planner_train_transformer(
     seed: int,
 ) -> None:
     """Train a Transformer encoder baseline planner from a dataset."""
-    from cyntra.planner.training.train import TrainConfig, train_transformer
+    from cyntra.cognition.planner.training.train import TrainConfig, train_transformer
 
     config_path = Path(ctx.obj.get("config_path") or Path(".cyntra/config.yaml")).resolve()
     repo_root = config_path.parent.parent
@@ -4740,7 +4740,7 @@ def planner_train_recurrent(
     seed: int,
 ) -> None:
     """Train a recurrent (GRU) planner model with truncated BPTT."""
-    from cyntra.planner.training.train import TrainConfig, train_recurrent
+    from cyntra.cognition.planner.training.train import TrainConfig, train_recurrent
 
     config_path = Path(ctx.obj.get("config_path") or Path(".cyntra/config.yaml")).resolve()
     repo_root = config_path.parent.parent
@@ -4789,18 +4789,18 @@ def planner_infer(
     """Run planner inference on an issue using an ONNX bundle (offline)."""
     from cyntra.kernel.config import KernelConfig
     from cyntra.kernel.dispatcher import Dispatcher
-    from cyntra.planner.action_space import action_space_for_swarms
-    from cyntra.planner.artifacts import (
+    from cyntra.cognition.planner.action_space import action_space_for_swarms
+    from cyntra.cognition.planner.artifacts import (
         build_planner_input_v1,
         collect_history_candidates,
         system_state_snapshot,
     )
-    from cyntra.planner.dataset import (
+    from cyntra.cognition.planner.dataset import (
         infer_default_universe_id,
         load_universe_defaults,
         load_universe_swarm_ids,
     )
-    from cyntra.planner.inference import OnnxPlanner
+    from cyntra.cognition.planner.inference import OnnxPlanner
     from cyntra.state.manager import StateManager
 
     config = KernelConfig.load(Path(ctx.obj.get("config_path") or Path(".cyntra/config.yaml")))
@@ -4884,9 +4884,9 @@ def planner_eval(
 ) -> None:
     """Offline evaluation for planner datasets (baselines + optional ONNX bundle)."""
     from cyntra.kernel.config import KernelConfig
-    from cyntra.planner.action_space import NA
-    from cyntra.planner.eval import action_tuple, evaluate_predictions, load_dataset_rows
-    from cyntra.planner.inference import OnnxPlanner
+    from cyntra.cognition.planner.action_space import NA
+    from cyntra.cognition.planner.eval import action_tuple, evaluate_predictions, load_dataset_rows
+    from cyntra.cognition.planner.inference import OnnxPlanner
 
     config = KernelConfig.load(Path(ctx.obj.get("config_path") or Path(".cyntra/config.yaml")))
     repo_root = config.repo_root
@@ -5026,8 +5026,8 @@ def planner_ablate(
     import statistics
 
     from cyntra.kernel.config import KernelConfig
-    from cyntra.planner.eval import action_tuple, evaluate_predictions, load_dataset_rows
-    from cyntra.planner.inference import OnnxPlanner
+    from cyntra.cognition.planner.eval import action_tuple, evaluate_predictions, load_dataset_rows
+    from cyntra.cognition.planner.inference import OnnxPlanner
 
     def _quantile(values: list[float], q: float) -> float | None:
         if not values:
@@ -5045,7 +5045,7 @@ def planner_ablate(
     if split.lower() != "all":
         rows = [r for r in rows if str(r.get("split") or "").lower() == split.lower()]
 
-    from cyntra.planner.action_space import NA
+    from cyntra.cognition.planner.action_space import NA
 
     def _default_baseline(row: dict) -> tuple | None:
         pi = row.get("planner_input")
@@ -5202,7 +5202,7 @@ def planner_eval_outcomes(
 ) -> None:
     """Evaluate policies against best-of-K outcomes (pass rate / regret vs oracle-in-bench)."""
     from cyntra.kernel.config import KernelConfig
-    from cyntra.planner.outcome_eval import evaluate_outcome_dataset
+    from cyntra.cognition.planner.outcome_eval import evaluate_outcome_dataset
 
     config = KernelConfig.load(Path(ctx.obj.get("config_path") or Path(".cyntra/config.yaml")))
     repo_root = config.repo_root
@@ -5266,7 +5266,7 @@ def planner_ablate_outcomes(
 ) -> None:
     """Compare multiple planner bundles on outcome metrics (regret/pass rate vs oracle-in-bench)."""
     from cyntra.kernel.config import KernelConfig
-    from cyntra.planner.outcome_eval import evaluate_outcome_dataset
+    from cyntra.cognition.planner.outcome_eval import evaluate_outcome_dataset
 
     config = KernelConfig.load(Path(ctx.obj.get("config_path") or Path(".cyntra/config.yaml")))
     repo_root = config.repo_root
@@ -5363,10 +5363,10 @@ def planner_best_of_k(
     import asyncio
 
     from cyntra.kernel.config import KernelConfig
-    from cyntra.planner.action_space import action_space_for_swarms
-    from cyntra.planner.artifacts import collect_history_candidates
-    from cyntra.planner.bench import BenchConfig, run_best_of_k_bench
-    from cyntra.planner.dataset import (
+    from cyntra.cognition.planner.action_space import action_space_for_swarms
+    from cyntra.cognition.planner.artifacts import collect_history_candidates
+    from cyntra.cognition.planner.bench import BenchConfig, run_best_of_k_bench
+    from cyntra.cognition.planner.dataset import (
         infer_default_universe_id,
         load_universe_defaults,
         load_universe_swarm_ids,
@@ -5533,8 +5533,8 @@ def membox() -> None:
 )
 def membox_ingest_episodes(episodes_root: Path, db_path: Path) -> None:
     """Ingest EpisodeTrace episode directories into Membox tables."""
-    from cyntra.memory.membox.integration import MemboxKernelBridge, MemboxKernelBridgeConfig
-    from cyntra.memory.membox.membox_store import MemboxStore, MemboxStoreConfig
+    from cyntra.cognition.memory.membox.integration import MemboxKernelBridge, MemboxKernelBridgeConfig
+    from cyntra.cognition.memory.membox.membox_store import MemboxStore, MemboxStoreConfig
 
     resolved_db = db_path
     resolved_episodes_root = episodes_root
@@ -5575,7 +5575,7 @@ def membox_ingest_episodes(episodes_root: Path, db_path: Path) -> None:
 @click.option("--json", "as_json", is_flag=True, help="JSON output")
 def membox_ls(db_path: Path, limit: int, as_json: bool) -> None:
     """List recent memboxes (topic-continuous memory segments)."""
-    from cyntra.memory.membox.membox_store import MemboxStore, MemboxStoreConfig
+    from cyntra.cognition.memory.membox.membox_store import MemboxStore, MemboxStoreConfig
 
     resolved_db = db_path
     if not db_path.is_absolute():
@@ -5633,7 +5633,7 @@ def membox_ls(db_path: Path, limit: int, as_json: bool) -> None:
 @click.option("--json", "as_json", is_flag=True, help="JSON output")
 def membox_traces(db_path: Path, limit: int, as_json: bool) -> None:
     """List recent event traces (cross-membox links)."""
-    from cyntra.memory.membox.membox_store import MemboxStore, MemboxStoreConfig
+    from cyntra.cognition.memory.membox.membox_store import MemboxStore, MemboxStoreConfig
 
     resolved_db = db_path
     if not db_path.is_absolute():
@@ -5704,8 +5704,8 @@ def membox_preview_context(
 ) -> None:
     """Preview what Membox context would be injected (and why)."""
     from cyntra.kernel.config import KernelConfig
-    from cyntra.memory.membox.membox_store import MemboxStore, MemboxStoreConfig
-    from cyntra.memory.membox.retrieval import (
+    from cyntra.cognition.memory.membox.membox_store import MemboxStore, MemboxStoreConfig
+    from cyntra.cognition.memory.membox.retrieval import (
         MemboxRetrieval,
         RetrievalConfig,
         build_membox_query_text,
@@ -5905,7 +5905,7 @@ def membox_gate_coherence(
 ) -> None:
     """Run the lightweight `memory_coherence_v001` gate (Membox ingestion + retrieval sanity)."""
     from cyntra.indexing.path_rules import discover_repo_root
-    from cyntra.memory.membox.gates import MemoryCoherenceGateConfig, evaluate_memory_coherence_v001
+    from cyntra.cognition.memory.membox.gates import MemoryCoherenceGateConfig, evaluate_memory_coherence_v001
 
     repo_root = discover_repo_root(Path.cwd())
     resolved_db = db_path if db_path.is_absolute() else (repo_root / db_path).resolve()

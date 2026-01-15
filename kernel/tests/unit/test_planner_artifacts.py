@@ -4,13 +4,13 @@ from datetime import UTC, datetime
 
 import jsonschema
 
-from cyntra.planner.action_space import action_space_for_swarms
-from cyntra.planner.artifacts import (
+from cyntra.cognition.planner.action_space import action_space_for_swarms
+from cyntra.cognition.planner.artifacts import (
     build_executed_plan_v1,
     build_planner_action_v1,
     build_planner_input_v1,
 )
-from cyntra.planner.schemas import (
+from cyntra.cognition.planner.schemas import (
     load_executed_plan_schema,
     load_planner_action_schema,
     load_planner_input_schema,

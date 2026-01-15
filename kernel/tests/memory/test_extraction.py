@@ -5,7 +5,7 @@ from uuid import uuid4
 
 import pytest
 
-from cyntra.memory.models import ExtractedMemory, MemoryType
+from cyntra.cognition.memory.models import ExtractedMemory, MemoryType
 
 
 class TestMemoryExtractor:
@@ -38,7 +38,7 @@ class TestMemoryExtractor:
 
     def test_extraction_config_defaults(self):
         """Test default extraction configuration."""
-        from cyntra.memory.extraction import ExtractionConfig
+        from cyntra.cognition.memory.extraction import ExtractionConfig
 
         config = ExtractionConfig()
 
@@ -49,7 +49,7 @@ class TestMemoryExtractor:
     @pytest.mark.asyncio
     async def test_extract_from_run_success(self, mock_llm_client, mock_store, mock_vector_ops):
         """Test successful memory extraction from run."""
-        from cyntra.memory.extraction import MemoryExtractor
+        from cyntra.cognition.memory.extraction import MemoryExtractor
 
         # Configure LLM response
         mock_llm_client.messages.create.return_value = MagicMock(
@@ -105,7 +105,7 @@ Assistant: Fixed the permission issue.
         self, mock_llm_client, mock_store, mock_vector_ops
     ):
         """Test extraction with empty transcript."""
-        from cyntra.memory.extraction import MemoryExtractor
+        from cyntra.cognition.memory.extraction import MemoryExtractor
 
         extractor = MemoryExtractor(
             llm_client=mock_llm_client,
@@ -125,7 +125,7 @@ Assistant: Fixed the permission issue.
     @pytest.mark.asyncio
     async def test_deduplication(self, mock_llm_client, mock_store, mock_vector_ops):
         """Test memory deduplication."""
-        from cyntra.memory.extraction import MemoryExtractor
+        from cyntra.cognition.memory.extraction import MemoryExtractor
 
         extractor = MemoryExtractor(
             llm_client=mock_llm_client,
@@ -161,7 +161,7 @@ Assistant: Fixed the permission issue.
 
     def test_parse_llm_response_valid_json(self):
         """Test parsing valid LLM response."""
-        from cyntra.memory.extraction import MemoryExtractor
+        from cyntra.cognition.memory.extraction import MemoryExtractor
 
         extractor = MemoryExtractor.__new__(MemoryExtractor)
 
@@ -183,7 +183,7 @@ Assistant: Fixed the permission issue.
 
     def test_parse_llm_response_invalid_json(self):
         """Test parsing invalid LLM response."""
-        from cyntra.memory.extraction import MemoryExtractor
+        from cyntra.cognition.memory.extraction import MemoryExtractor
 
         extractor = MemoryExtractor.__new__(MemoryExtractor)
 
@@ -213,7 +213,7 @@ class TestExtractionBatchService:
     @pytest.mark.asyncio
     async def test_create_batch(self, mock_extractor, mock_store):
         """Test batch creation."""
-        from cyntra.memory.extraction import ExtractionBatchService
+        from cyntra.cognition.memory.extraction import ExtractionBatchService
 
         service = ExtractionBatchService(
             extractor=mock_extractor,
@@ -231,7 +231,7 @@ class TestExtractionBatchService:
     @pytest.mark.asyncio
     async def test_process_batch(self, mock_extractor, mock_store):
         """Test batch processing."""
-        from cyntra.memory.extraction import ExtractionBatchService
+        from cyntra.cognition.memory.extraction import ExtractionBatchService
 
         # Setup mock to return extracted memories
         mock_extractor.extract_from_run.return_value = [

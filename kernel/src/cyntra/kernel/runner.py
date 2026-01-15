@@ -26,8 +26,8 @@ from rich.panel import Panel
 from rich.table import Table
 
 from cyntra.control.exploration_controller import ExplorationController
-from cyntra.dynamics.state_t1 import build_state_t1
-from cyntra.dynamics.transition_db import TransitionDB
+from cyntra.cognition.dynamics.state_t1 import build_state_t1
+from cyntra.cognition.dynamics.transition_db import TransitionDB
 from cyntra.kernel.config import KernelConfig
 from cyntra.kernel.dispatcher import Dispatcher, DispatchResult
 from cyntra.kernel.memory_integration import KernelMemoryBridge
@@ -42,12 +42,12 @@ from cyntra.kernel.scheduler import (
 from cyntra.kernel.sentinel import create_sentinel_scheduler_from_config
 from cyntra.kernel.strategy_integration import StrategyIntegration
 from cyntra.kernel.verifier import Verifier
-from cyntra.sleeptime import SleeptimeConfig, SleeptimeOrchestrator
+from cyntra.cognition.sleeptime import SleeptimeConfig, SleeptimeOrchestrator
 from cyntra.state.manager import StateManager
 from cyntra.workcell.manager import WorkcellManager
 
 if TYPE_CHECKING:
-    from cyntra.planner.action_space import ActionSpace
+    from cyntra.cognition.planner.action_space import ActionSpace
     from cyntra.state.models import BeadsGraph, Issue
 
 logger = structlog.get_logger()
@@ -321,7 +321,7 @@ class KernelRunner:
                 self.scheduler.should_speculate(issue, critical_path) for issue in ready_set
             )
             if should_speculate:
-                from cyntra.planner.artifacts import collect_history_candidates
+                from cyntra.cognition.planner.artifacts import collect_history_candidates
 
                 history_candidates = collect_history_candidates(
                     repo_root=self.config.repo_root,
@@ -348,7 +348,7 @@ class KernelRunner:
                         f"[yellow]Target issue not ready ({reason}); forcing one-shot run[/yellow]"
                     )
                     if not history_candidates:
-                        from cyntra.planner.artifacts import collect_history_candidates
+                        from cyntra.cognition.planner.artifacts import collect_history_candidates
 
                         history_candidates = collect_history_candidates(
                             repo_root=self.config.repo_root,
@@ -360,7 +360,7 @@ class KernelRunner:
             return False
 
         if not history_candidates:
-            from cyntra.planner.artifacts import collect_history_candidates
+            from cyntra.cognition.planner.artifacts import collect_history_candidates
 
             history_candidates = collect_history_candidates(
                 repo_root=self.config.repo_root,
@@ -540,7 +540,7 @@ class KernelRunner:
             planner_universe_id, planner_universe_defaults, planner_action_space = (
                 self._planner_universe_context()
             )
-            from cyntra.planner.artifacts import system_state_snapshot
+            from cyntra.cognition.planner.artifacts import system_state_snapshot
 
             now_ms = int(time.time() * 1000)
             system_state = system_state_snapshot(
@@ -823,7 +823,7 @@ class KernelRunner:
         planner_universe_id, planner_universe_defaults, planner_action_space = (
             self._planner_universe_context()
         )
-        from cyntra.planner.artifacts import system_state_snapshot
+        from cyntra.cognition.planner.artifacts import system_state_snapshot
 
         now_ms = int(time.time() * 1000)
         system_state = system_state_snapshot(
@@ -1812,7 +1812,7 @@ class KernelRunner:
 
         Returns (universe_id, universe_defaults, action_space).
         """
-        from cyntra.planner.action_space import action_space_for_swarms
+        from cyntra.cognition.planner.action_space import action_space_for_swarms
 
         universe_id = self.universe_id or "unknown"
         universe_defaults: dict[str, Any] = {"swarm_id": None, "objective_id": None}

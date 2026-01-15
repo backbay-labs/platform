@@ -993,8 +993,8 @@ def _run_single_playtest(
 
         # Phase 1: automatic Membox ingestion (best-effort; does not affect gate result).
         try:
-            from cyntra.memory.membox.integration import MemboxKernelBridge
-            from cyntra.memory.membox.membox_store import MemboxStore, MemboxStoreConfig
+            from cyntra.cognition.memory.membox.integration import MemboxKernelBridge
+            from cyntra.cognition.memory.membox.membox_store import MemboxStore, MemboxStoreConfig
 
             store = MemboxStore(
                 config=MemboxStoreConfig(

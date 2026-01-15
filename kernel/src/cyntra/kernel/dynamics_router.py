@@ -19,8 +19,8 @@ from typing import TYPE_CHECKING, Any
 
 import structlog
 
-from cyntra.dynamics.state_t1 import build_state_t1
-from cyntra.dynamics.transition_db import TransitionDB
+from cyntra.cognition.dynamics.state_t1 import build_state_t1
+from cyntra.cognition.dynamics.transition_db import TransitionDB
 
 if TYPE_CHECKING:
     pass

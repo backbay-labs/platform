@@ -50,7 +50,7 @@ def execute(
         }
     """
     try:
-        from cyntra.dynamics.balance import (
+        from cyntra.cognition.dynamics.balance import (
             compute_equilibrium_score,
             identify_non_equilibrium_drives,
             verify_detailed_balance_from_db,

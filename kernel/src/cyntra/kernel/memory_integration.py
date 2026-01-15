@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, Any
 import structlog
 
 from cyntra.adapters.telemetry import read_telemetry_events
-from cyntra.memory import MemoryHooks
+from cyntra.cognition.memory import MemoryHooks
 
 if TYPE_CHECKING:
     from cyntra.adapters.base import PatchProof
@@ -94,8 +94,8 @@ class KernelMemoryBridge:
 
         # Membox (Phase 1 scaffolding): attach recent topic-continuous memory
         try:
-            from cyntra.memory.membox.membox_store import MemboxStore, MemboxStoreConfig
-            from cyntra.memory.membox.retrieval import (
+            from cyntra.cognition.memory.membox.membox_store import MemboxStore, MemboxStoreConfig
+            from cyntra.cognition.memory.membox.retrieval import (
                 MemboxRetrieval,
                 RetrievalConfig,
                 build_membox_query_text,
@@ -141,7 +141,7 @@ class KernelMemoryBridge:
                         BlenderDocsIndex,
                         BlenderDocsIndexConfig,
                     )
-                    from cyntra.memory.membox.retrieval import build_membox_query_text
+                    from cyntra.cognition.memory.membox.retrieval import build_membox_query_text
 
                     docs_idx = BlenderDocsIndex(config=BlenderDocsIndexConfig(db_path=docs_db_path))
                     try:
@@ -266,9 +266,9 @@ class KernelMemoryBridge:
 
         # Membox (Phase 1): ingest workcell telemetry + summary to reduce swarm amnesia.
         try:
-            from cyntra.memory.membox.integration import MemboxKernelBridge
-            from cyntra.memory.membox.membox_store import MemboxStore, MemboxStoreConfig
-            from cyntra.memory.membox.models import MemboxMessage
+            from cyntra.cognition.memory.membox.integration import MemboxKernelBridge
+            from cyntra.cognition.memory.membox.membox_store import MemboxStore, MemboxStoreConfig
+            from cyntra.cognition.memory.membox.models import MemboxMessage
 
             source = f"workcell:{workcell_id}"
             messages: list[MemboxMessage] = []

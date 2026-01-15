@@ -3,8 +3,8 @@
 from datetime import datetime
 from uuid import uuid4
 
-from cyntra.memory.models import AgentMemory, MemoryScope, MemoryType
-from cyntra.memory.scoring import (
+from cyntra.cognition.memory.models import AgentMemory, MemoryScope, MemoryType
+from cyntra.cognition.memory.scoring import (
     ScoringConstants,
     calculate_importance,
     estimate_decay_time,

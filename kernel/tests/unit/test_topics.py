@@ -1,17 +1,17 @@
 import math
 
 from cyntra.bench.schema import Domain, Scenario, TaskConfig
-from cyntra.evolve.curriculum import CurriculumController
-from cyntra.topics.config import (
+from cyntra.cognition.evolve.curriculum import CurriculumController
+from cyntra.cognition.topics.config import (
     TopicClusteringConfig,
     TopicEmbeddingConfig,
     TopicStoreConfig,
     TopicSystemConfig,
     TopicWeightsConfig,
 )
-from cyntra.topics.embedding import hash_bow_embedding
-from cyntra.topics.models import TopicCandidate, TopicRunContext, utc_now_iso
-from cyntra.topics.system import TopicSystem
+from cyntra.cognition.topics.embedding import hash_bow_embedding
+from cyntra.cognition.topics.models import TopicCandidate, TopicRunContext, utc_now_iso
+from cyntra.cognition.topics.system import TopicSystem
 
 
 def _dot(a: list[float], b: list[float]) -> float:

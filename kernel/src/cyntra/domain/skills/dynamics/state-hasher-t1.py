@@ -39,7 +39,7 @@ def execute(
         }
     """
     try:
-        from cyntra.dynamics.state_t1 import build_state_t1
+        from cyntra.cognition.dynamics.state_t1 import build_state_t1
 
         features = snapshot.get("features", {})
         policy_key = snapshot.get("policy_key")

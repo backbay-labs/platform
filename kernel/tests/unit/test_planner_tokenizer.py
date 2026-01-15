@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from cyntra.planner.tokenizer import BOS, EOS, SEP, tag_hash_token, tokenize_planner_input
-from cyntra.planner.vocab import build_vocab_from_token_streams
+from cyntra.cognition.planner.tokenizer import BOS, EOS, SEP, tag_hash_token, tokenize_planner_input
+from cyntra.cognition.planner.vocab import build_vocab_from_token_streams
 
 
 def test_tokenizer_is_deterministic_and_order_invariant_for_tags() -> None:

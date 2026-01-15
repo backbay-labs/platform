@@ -23,7 +23,7 @@ import structlog
 from cyntra.adapters.base import PatchProof
 from cyntra.gates.runner import GateRunner
 from cyntra.hooks import HookContext, HookRunner, HookTrigger
-from cyntra.rollouts.builder import write_rollout
+from cyntra.cognition.rollouts.builder import write_rollout
 
 if TYPE_CHECKING:
     from cyntra.kernel.config import KernelConfig
@@ -250,7 +250,7 @@ class Verifier:
 
         db_path = self.config.repo_root / ".cyntra" / "memory" / "cyntra-mem.db"
         try:
-            from cyntra.memory.database import MemoryDB
+            from cyntra.cognition.memory.database import MemoryDB
             from cyntra.domain.skills.maturity import SkillMaturity
 
             db = MemoryDB(db_path)

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from cyntra.evolve.pareto import pareto_frontier
+from cyntra.cognition.evolve.pareto import pareto_frontier
 
 
 def test_pareto_frontier_basic() -> None:

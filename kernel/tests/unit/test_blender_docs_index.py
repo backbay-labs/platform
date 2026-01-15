@@ -9,7 +9,7 @@ from cyntra.indexing.blender_docs_index import (
     extract_blender_manual_page,
     parse_sphinx_searchindex_js,
 )
-from cyntra.topics.embedding import hash_bow_embedding
+from cyntra.cognition.topics.embedding import hash_bow_embedding
 
 
 def _sha256(text: str) -> str:

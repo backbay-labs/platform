@@ -202,7 +202,7 @@ class EvolutionHarness:
         """Initialize dynamics DB, memory store, and sleeptime."""
         if self.config.enable_dynamics:
             try:
-                from cyntra.dynamics.transition_db import TransitionDB
+                from cyntra.cognition.dynamics.transition_db import TransitionDB
                 db_path = self.output_dir / "dynamics.db"
                 self._dynamics_db = TransitionDB(db_path)
                 logger.info("dynamics_db_initialized", path=str(db_path))
@@ -211,7 +211,7 @@ class EvolutionHarness:
 
         if self.config.enable_memory:
             try:
-                from cyntra.memory.database import MemoryDB
+                from cyntra.cognition.memory.database import MemoryDB
                 db_path = self.output_dir / "memory.db"
                 self._memory_store = MemoryDB(db_path)
                 logger.info("memory_store_initialized", path=str(db_path))
@@ -221,7 +221,7 @@ class EvolutionHarness:
         # Initialize ultrathink integration for trace-informed evolution
         if self.config.enable_ultrathink:
             try:
-                from cyntra.evolve.ultrathink_integration import (
+                from cyntra.cognition.evolve.ultrathink_integration import (
                     UltrathinkConfig,
                     UltrathinkIntegration,
                 )
@@ -247,7 +247,7 @@ class EvolutionHarness:
         # Initialize topic system (best-effort)
         if self.config.enable_topics:
             try:
-                from cyntra.topics import TopicSystem
+                from cyntra.cognition.topics import TopicSystem
 
                 self._topics = TopicSystem()
                 logger.info("topic_system_initialized")
@@ -424,8 +424,8 @@ class EvolutionHarness:
             return
 
         try:
-            from cyntra.sleeptime.orchestrator import SleeptimeOrchestrator
-            from cyntra.sleeptime.config import SleeptimeConfig
+            from cyntra.cognition.sleeptime.orchestrator import SleeptimeOrchestrator
+            from cyntra.cognition.sleeptime.config import SleeptimeConfig
 
             config = SleeptimeConfig()
             orchestrator = SleeptimeOrchestrator(config, self.output_dir.parent.parent)
@@ -536,8 +536,8 @@ class EvolutionHarness:
 
     def _initialize_population(self) -> None:
         """Initialize starting population via mutations."""
-        from cyntra.evolve.genome import create_genome, load_genome, save_genome
-        from cyntra.evolve.mutation import mutate_genome
+        from cyntra.cognition.evolve.genome import create_genome, load_genome, save_genome
+        from cyntra.cognition.evolve.mutation import mutate_genome
         import random
 
         rng = random.Random(self.config.seed)
@@ -663,7 +663,7 @@ class EvolutionHarness:
 
     def _evaluate_genome(self, genome_eval: GenomeEvaluation) -> list[ScenarioResult]:
         """Evaluate a single genome against scenarios."""
-        from cyntra.evolve.genome import load_genome
+        from cyntra.cognition.evolve.genome import load_genome
 
         genome = load_genome(genome_eval.genome_path)
 
@@ -744,7 +744,7 @@ class EvolutionHarness:
 
     def _update_frontier(self) -> None:
         """Update Pareto frontier with current population."""
-        from cyntra.evolve.pareto import pareto_frontier
+        from cyntra.cognition.evolve.pareto import pareto_frontier
 
         # Build items for frontier computation
         items = []
@@ -775,9 +775,9 @@ class EvolutionHarness:
 
     def _select_and_mutate(self) -> None:
         """Select survivors and create next generation with trace-informed mutation."""
-        from cyntra.evolve.selection import select_survivors
-        from cyntra.evolve.mutation import mutate_genome
-        from cyntra.evolve.genome import load_genome, save_genome
+        from cyntra.cognition.evolve.selection import select_survivors
+        from cyntra.cognition.evolve.mutation import mutate_genome
+        from cyntra.cognition.evolve.genome import load_genome, save_genome
         import random
 
         rng = random.Random(self.config.seed + self.state.generation)
@@ -786,7 +786,7 @@ class EvolutionHarness:
         mutate_fn = mutate_genome
         if self._ultrathink and self._current_feedback:
             try:
-                from cyntra.evolve.trace_informed_mutation import mutate_genome_with_feedback
+                from cyntra.cognition.evolve.trace_informed_mutation import mutate_genome_with_feedback
 
                 def feedback_mutate(parent, rng_arg, **kwargs):
                     return mutate_genome_with_feedback(

@@ -10,7 +10,7 @@ from uuid import uuid4
 
 import pytest
 
-from cyntra.memory.models import (
+from cyntra.cognition.memory.models import (
     ExtractedMemory,
     MemoryScope,
     MemoryType,
@@ -30,7 +30,7 @@ class TestMemoryStoreUnit:
     @pytest.fixture
     def mock_store(self, mock_pool):
         """Create a store with mocked pool."""
-        from cyntra.memory.store import MemoryStore
+        from cyntra.cognition.memory.store import MemoryStore
 
         store = MemoryStore.__new__(MemoryStore)
         store.pool = mock_pool
@@ -152,7 +152,7 @@ class TestMemoryStoreIntegration:
         if not db_url:
             pytest.skip("DATABASE_URL not set")
 
-        from cyntra.memory.store import MemoryStore
+        from cyntra.cognition.memory.store import MemoryStore
 
         store = MemoryStore(db_url=db_url)
         await store.initialize()

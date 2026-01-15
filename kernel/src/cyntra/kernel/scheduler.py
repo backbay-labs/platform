@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from cyntra.control.exploration_controller import ExplorationController
 
 if TYPE_CHECKING:
-    from cyntra.dynamics.transition_db import TransitionDB
+    from cyntra.cognition.dynamics.transition_db import TransitionDB
     from cyntra.kernel.config import KernelConfig
     from cyntra.state.models import BeadsGraph, Issue
 

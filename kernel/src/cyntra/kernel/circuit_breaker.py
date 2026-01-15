@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING, Any
 import structlog
 
 if TYPE_CHECKING:
-    from cyntra.dynamics.transition_db import TransitionDB
+    from cyntra.cognition.dynamics.transition_db import TransitionDB
     from cyntra.kernel.memory_integration import KernelMemoryBridge
 
 logger = structlog.get_logger()

@@ -6,8 +6,8 @@ from uuid import uuid4
 
 import pytest
 
-from cyntra.memory.models import AgentMemory, MemoryScope, MemoryType
-from cyntra.memory.trinkets.base import RunContext
+from cyntra.cognition.memory.models import AgentMemory, MemoryScope, MemoryType
+from cyntra.cognition.memory.trinkets.base import RunContext
 
 
 class TestRunContext:
@@ -56,8 +56,8 @@ class TestAgentTrinket:
 
     def test_trinket_priority(self):
         """Test trinket priority ordering."""
-        from cyntra.memory.trinkets.patterns import PatternsTrinket
-        from cyntra.memory.trinkets.task_context import TaskContextTrinket
+        from cyntra.cognition.memory.trinkets.patterns import PatternsTrinket
+        from cyntra.cognition.memory.trinkets.task_context import TaskContextTrinket
 
         task_trinket = TaskContextTrinket()
         patterns_trinket = PatternsTrinket(store=MagicMock())
@@ -67,8 +67,8 @@ class TestAgentTrinket:
 
     def test_trinket_cache_policy(self):
         """Test trinket cache policy settings."""
-        from cyntra.memory.trinkets.codebase import CodebaseTrinket
-        from cyntra.memory.trinkets.task_context import TaskContextTrinket
+        from cyntra.cognition.memory.trinkets.codebase import CodebaseTrinket
+        from cyntra.cognition.memory.trinkets.task_context import TaskContextTrinket
 
         task_trinket = TaskContextTrinket()
         codebase_trinket = CodebaseTrinket(store=MagicMock())
@@ -85,7 +85,7 @@ class TestTaskContextTrinket:
     @pytest.fixture
     def trinket(self):
         """Create task context trinket."""
-        from cyntra.memory.trinkets.task_context import TaskContextTrinket
+        from cyntra.cognition.memory.trinkets.task_context import TaskContextTrinket
 
         return TaskContextTrinket()
 
@@ -151,7 +151,7 @@ class TestPatternsTrinket:
     @pytest.fixture
     def trinket(self, mock_store, mock_vector_ops):
         """Create patterns trinket."""
-        from cyntra.memory.trinkets.patterns import PatternsTrinket
+        from cyntra.cognition.memory.trinkets.patterns import PatternsTrinket
 
         return PatternsTrinket(store=mock_store, vector_ops=mock_vector_ops)
 
@@ -207,7 +207,7 @@ class TestFailuresTrinket:
     @pytest.fixture
     def trinket(self, mock_store):
         """Create failures trinket."""
-        from cyntra.memory.trinkets.failures import FailuresTrinket
+        from cyntra.cognition.memory.trinkets.failures import FailuresTrinket
 
         return FailuresTrinket(store=mock_store)
 
@@ -250,7 +250,7 @@ class TestDynamicsTrinket:
     @pytest.fixture
     def trinket(self, mock_store):
         """Create dynamics trinket."""
-        from cyntra.memory.trinkets.dynamics import DynamicsTrinket
+        from cyntra.cognition.memory.trinkets.dynamics import DynamicsTrinket
 
         return DynamicsTrinket(store=mock_store)
 
@@ -304,7 +304,7 @@ class TestComposer:
     @pytest.mark.asyncio
     async def test_compose_basic(self, mock_trinkets):
         """Test basic prompt composition."""
-        from cyntra.memory.composer import AgentPromptComposer
+        from cyntra.cognition.memory.composer import AgentPromptComposer
 
         composer = AgentPromptComposer(
             trinkets=mock_trinkets,
@@ -321,7 +321,7 @@ class TestComposer:
     @pytest.mark.asyncio
     async def test_compose_respects_priority(self, mock_trinkets):
         """Test that composition respects trinket priority."""
-        from cyntra.memory.composer import AgentPromptComposer
+        from cyntra.cognition.memory.composer import AgentPromptComposer
 
         composer = AgentPromptComposer(trinkets=mock_trinkets)
 
@@ -339,7 +339,7 @@ class TestComposer:
     @pytest.mark.asyncio
     async def test_compose_skips_excluded_trinkets(self):
         """Test that excluded trinkets are skipped."""
-        from cyntra.memory.composer import AgentPromptComposer
+        from cyntra.cognition.memory.composer import AgentPromptComposer
 
         excluded_trinket = MagicMock()
         excluded_trinket.priority = 50
@@ -375,7 +375,7 @@ class TestPlaybookTrinket:
     @pytest.fixture
     def trinket(self, mock_store, mock_vector_ops):
         """Create playbook trinket."""
-        from cyntra.memory.trinkets.playbook import PlaybookTrinket
+        from cyntra.cognition.memory.trinkets.playbook import PlaybookTrinket
 
         return PlaybookTrinket(
             store=mock_store,
@@ -485,7 +485,7 @@ class TestCodebaseTrinket:
     @pytest.fixture
     def trinket(self, mock_store):
         """Create codebase trinket."""
-        from cyntra.memory.trinkets.codebase import CodebaseTrinket
+        from cyntra.cognition.memory.trinkets.codebase import CodebaseTrinket
 
         return CodebaseTrinket(store=mock_store, max_context=5)
 

@@ -107,7 +107,7 @@ def execute(
         current_frontier = []
 
     try:
-        from cyntra.evolve.pareto import pareto_frontier
+        from cyntra.cognition.evolve.pareto import pareto_frontier
 
         objective_directions = _parse_objectives(existing_objectives)
 

@@ -43,7 +43,7 @@ def execute(
         return {"success": False, "error": f"Workcell path does not exist: {workcell_path}"}
 
     # Build and write rollout
-    from cyntra.rollouts.builder import write_rollout
+    from cyntra.cognition.rollouts.builder import write_rollout
 
     rollout_path = write_rollout(wc_path)
 

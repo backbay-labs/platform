@@ -5,8 +5,8 @@ from pathlib import Path
 from typing import Any
 
 from cyntra.kernel.config import KernelConfig
-from cyntra.planner.action_space import NA, ActionSpace, BudgetBin, is_valid_action
-from cyntra.planner.artifacts import (
+from cyntra.cognition.planner.action_space import NA, ActionSpace, BudgetBin, is_valid_action
+from cyntra.cognition.planner.artifacts import (
     build_executed_plan_v1,
     build_planner_action_v1,
     build_planner_input_v1,
@@ -92,7 +92,7 @@ class KernelPlannerIntegration:
             return None
 
         try:
-            from cyntra.planner.inference import OnnxPlanner
+            from cyntra.cognition.planner.inference import OnnxPlanner
         except Exception as exc:
             self._planner_error = f"onnx_import_failed:{exc}"
             return None

@@ -6,7 +6,7 @@ import pytest
 
 from cyntra.kernel.config import KernelConfig
 from cyntra.kernel.planner_integration import KernelPlannerIntegration
-from cyntra.planner.action_space import action_space_for_swarms
+from cyntra.cognition.planner.action_space import action_space_for_swarms
 from cyntra.state.models import Issue
 
 

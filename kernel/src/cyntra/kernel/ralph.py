@@ -43,7 +43,7 @@ from cyntra.kernel.session_manager import (
 )
 
 if TYPE_CHECKING:
-    from cyntra.dynamics.transition_db import TransitionDB
+    from cyntra.cognition.dynamics.transition_db import TransitionDB
     from cyntra.kernel.memory_integration import KernelMemoryBridge
     from cyntra.state.models import Issue
 

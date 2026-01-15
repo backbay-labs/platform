@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import random
 
-from cyntra.evolve.genome import create_genome
-from cyntra.evolve.mutation import mutate_genome
+from cyntra.cognition.evolve.genome import create_genome
+from cyntra.cognition.evolve.mutation import mutate_genome
 
 
 def test_mutate_genome_is_deterministic_and_links_parent() -> None:

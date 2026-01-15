@@ -7,8 +7,8 @@ from pathlib import Path
 
 import jsonschema
 
-from cyntra.rollouts.builder import build_rollout
-from cyntra.rollouts.schemas import load_rollout_schema
+from cyntra.cognition.rollouts.builder import build_rollout
+from cyntra.cognition.rollouts.schemas import load_rollout_schema
 
 
 def _write_json(path: Path, data: dict) -> None:
