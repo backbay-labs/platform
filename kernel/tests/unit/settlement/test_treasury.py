@@ -1,6 +1,6 @@
 """Tests for treasury bot scaffolding."""
 
-from cyntra.kernel.config import OrcaConfig, TreasuryConfig
+from cyntra.core.scheduler.routing import OrcaConfig, TreasuryConfig
 from cyntra.trust.settlement.orca import OrcaClient
 from cyntra.trust.settlement.treasury import TreasuryBot
 

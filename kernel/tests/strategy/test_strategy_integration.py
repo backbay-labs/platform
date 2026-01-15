@@ -8,7 +8,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from cyntra.cognition.dynamics.transition_db import TransitionDB
-from cyntra.kernel.strategy_integration import StrategyIntegration
+from cyntra.core.strategy_integration import StrategyIntegration
 
 
 class MockIssue:

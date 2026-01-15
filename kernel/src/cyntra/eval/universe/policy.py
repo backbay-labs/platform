@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from cyntra.kernel.config import KernelConfig, RoutingRule
+from cyntra.core.scheduler.routing import KernelConfig, RoutingRule
 from cyntra.eval.universe.config import UniverseConfig
 
 

@@ -30,10 +30,10 @@ from cyntra.domain.cockpit.schema import (
     UIType,
     ResourcesConfig,
 )
-from cyntra.workcell.templates import TemplateApplicator, WorkcellTemplate
+from cyntra.core.workcell.templates import TemplateApplicator, WorkcellTemplate
 
 if TYPE_CHECKING:
-    from cyntra.workcell.manager import WorkcellManager
+    from cyntra.core.workcell.manager import WorkcellManager
 
 logger = structlog.get_logger()
 

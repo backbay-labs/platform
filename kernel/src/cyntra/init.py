@@ -13,7 +13,7 @@ from pathlib import Path
 import yaml
 from rich.console import Console
 
-from cyntra.kernel.init import _create_default_config
+from cyntra.core.init import _create_default_config
 
 console = Console()
 

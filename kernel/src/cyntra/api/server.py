@@ -17,9 +17,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from cyntra.api.auth import verify_api_key
 
 if TYPE_CHECKING:
-    from cyntra.kernel.config import KernelConfig
+    from cyntra.core.scheduler.routing import KernelConfig
     from cyntra.observability.events import EventReader
-    from cyntra.state.manager import StateManager
+    from cyntra.core.state.manager import StateManager
 
 
 class AppState:
@@ -45,7 +45,7 @@ def get_config() -> "KernelConfig":
     """Get the kernel configuration."""
     state = get_state()
     if state.config is None:
-        from cyntra.kernel.config import KernelConfig
+        from cyntra.core.scheduler.routing import KernelConfig
 
         state.config = KernelConfig.load(state.config_path)
     return state.config
@@ -55,7 +55,7 @@ def get_state_manager() -> "StateManager":
     """Get the state manager."""
     state = get_state()
     if state.state_manager is None:
-        from cyntra.state.manager import StateManager
+        from cyntra.core.state.manager import StateManager
 
         state.state_manager = StateManager(get_config())
     return state.state_manager

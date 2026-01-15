@@ -5,9 +5,9 @@ from datetime import UTC, datetime
 
 import pytest
 
-from cyntra.kernel.config import KernelConfig, SpeculationConfig
-from cyntra.kernel.scheduler import SchedulePlan, Scheduler, SchedulingSignals
-from cyntra.state.models import BeadsGraph, Dep, Issue
+from cyntra.core.scheduler.routing import KernelConfig, SpeculationConfig
+from cyntra.core.scheduler import SchedulePlan, Scheduler, SchedulingSignals
+from cyntra.core.state.models import BeadsGraph, Dep, Issue
 
 
 def _now() -> datetime:

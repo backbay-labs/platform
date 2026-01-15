@@ -6,7 +6,7 @@ import sys
 import jsonschema
 
 from cyntra.trust.aegis.schemas import load_scorecard_schema
-from cyntra.gates import workbench_score
+from cyntra.core.gates import workbench_score
 
 
 def test_workbench_score_schema(tmp_path, monkeypatch) -> None:

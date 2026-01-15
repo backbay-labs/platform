@@ -3,10 +3,10 @@
 import pytest
 from datetime import timedelta
 
-from cyntra.providers.base import ExecutionProvider, ExecutionContext, ExecutionResult
-from cyntra.providers.capabilities import ExecutionCapabilities
-from cyntra.providers.registry import register_provider, clear_registry
-from cyntra.providers.router import (
+from cyntra.core.providers.base import ExecutionProvider, ExecutionContext, ExecutionResult
+from cyntra.core.providers.capabilities import ExecutionCapabilities
+from cyntra.core.providers.registry import register_provider, clear_registry
+from cyntra.core.providers.router import (
     ProviderRouter,
     RoutingStrategy,
     RoutingDecision,
@@ -17,7 +17,7 @@ from cyntra.providers.router import (
     PROVIDER_COSTS,
     PROVIDER_LATENCIES,
 )
-from cyntra.manifests.schema import ToolchainManifest, TaskSpec, RuntimeConfig
+from cyntra.core.manifests.schema import ToolchainManifest, TaskSpec, RuntimeConfig
 
 
 class MockLocalProvider(ExecutionProvider):

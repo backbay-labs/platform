@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from cyntra.trust.aegis.engine import AegisEngine
-from cyntra.manifests.schema import ShieldSpec
+from cyntra.core.manifests.schema import ShieldSpec
 from cyntra.trust.shields.aegis_shield import AegisShield
 from cyntra.trust.shields.file_exporter import FileExporterShield
 from cyntra.trust.shields.ingest.file_alert_ingest import FileAlertIngestShield

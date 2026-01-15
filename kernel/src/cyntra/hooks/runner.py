@@ -24,7 +24,7 @@ from cyntra.hooks.types import (
 )
 
 if TYPE_CHECKING:
-    from cyntra.kernel.config import KernelConfig, PostExecutionHooksConfig
+    from cyntra.core.scheduler.routing import KernelConfig, PostExecutionHooksConfig
 
 logger = structlog.get_logger()
 

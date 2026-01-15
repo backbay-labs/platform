@@ -5,7 +5,7 @@ Test telemetry collection.
 import tempfile
 from pathlib import Path
 
-from cyntra.adapters.telemetry import TelemetryWriter, read_telemetry_events
+from cyntra.core.adapters.telemetry import TelemetryWriter, read_telemetry_events
 
 
 def test_telemetry_writer_basic():

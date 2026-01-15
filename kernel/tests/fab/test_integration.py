@@ -75,7 +75,7 @@ class TestFabIntegration:
 
     def test_manifest_includes_fab_gate_for_asset_tags(self):
         """Test that dispatcher includes fab-realism gate for asset-tagged issues."""
-        from cyntra.kernel.dispatcher import Dispatcher
+        from cyntra.core.dispatcher import Dispatcher
 
         # Create mock config
         mock_config = MagicMock()
@@ -98,7 +98,7 @@ class TestFabIntegration:
 
     def test_manifest_asset_only_disables_code_gates(self):
         """Test that gate:asset-only disables code gates."""
-        from cyntra.kernel.dispatcher import Dispatcher
+        from cyntra.core.dispatcher import Dispatcher
 
         mock_config = MagicMock()
         mock_config.gates.test_command = "pytest"
@@ -120,7 +120,7 @@ class TestFabIntegration:
 
     def test_manifest_includes_fab_godot_when_tagged(self):
         """Test that gate:godot adds the fab-godot engine integration gate."""
-        from cyntra.kernel.dispatcher import Dispatcher
+        from cyntra.core.dispatcher import Dispatcher
 
         mock_config = MagicMock()
         mock_config.gates.test_command = "pytest"
@@ -141,7 +141,7 @@ class TestFabIntegration:
 
     def test_manifest_maps_interior_category_to_existing_gate_config(self):
         """Test that interior asset tags map to the interior_library_v001 gate config."""
-        from cyntra.kernel.dispatcher import Dispatcher
+        from cyntra.core.dispatcher import Dispatcher
 
         mock_config = MagicMock()
         mock_config.gates.test_command = "pytest"
@@ -308,7 +308,7 @@ class TestFabIntegration:
 
     def test_archive_preserves_nested_structure(self, temp_dir):
         """Test that archive preserves nested directory structure."""
-        from cyntra.workcell.manager import WorkcellManager
+        from cyntra.core.workcell.manager import WorkcellManager
 
         # Create mock workcell structure
         workcell_path = temp_dir / "wc-test-123"

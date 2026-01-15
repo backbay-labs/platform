@@ -221,7 +221,7 @@ def mock_adapter(monkeypatch):
 
     This allows testing the full flow without actually running LLM agents.
     """
-    from cyntra.adapters.base import PatchProof
+    from cyntra.core.adapters.base import PatchProof
 
     def mock_execute_sync(self, manifest, workcell_path, timeout_seconds=1800):
         """Mock execute that creates a successful proof."""
@@ -266,8 +266,8 @@ def mock_adapter(monkeypatch):
         )
 
     # Patch both adapters
-    from cyntra.adapters.claude import ClaudeAdapter
-    from cyntra.adapters.codex import CodexAdapter
+    from cyntra.core.adapters.claude import ClaudeAdapter
+    from cyntra.core.adapters.codex import CodexAdapter
 
     monkeypatch.setattr(CodexAdapter, "execute_sync", mock_execute_sync)
     monkeypatch.setattr(ClaudeAdapter, "execute_sync", mock_execute_sync)
@@ -280,7 +280,7 @@ def mock_adapter(monkeypatch):
 @pytest.fixture
 def mock_workcell_manager(monkeypatch, tmp_path):
     """Mock workcell manager to avoid actual git worktree operations."""
-    from cyntra.workcell.manager import WorkcellManager
+    from cyntra.core.workcell.manager import WorkcellManager
 
     workcells_dir = tmp_path / ".workcells"
     workcells_dir.mkdir()

@@ -359,13 +359,13 @@ def find_ui_gate_config(gate_config_id: str, search_paths: list[Path] | None = N
         FileNotFoundError: If config not found
     """
     if search_paths is None:
-        search_paths = [Path("ui-gates"), Path(".ui-gates")]
+        search_paths = [Path("fab/gates"), Path(".ui-gates")]
 
         # Search upwards from CWD
         cwd = Path.cwd().resolve()
         for parent in [cwd, *cwd.parents]:
-            search_paths.append(parent / "ui-gates")
-            search_paths.append(parent / "apps" / "desktop" / "ui-gates")
+            search_paths.append(parent / "fab" / "gates")
+            search_paths.append(parent / "apps" / "desktop" / "fab" / "gates")
 
         # De-duplicate
         seen: set[Path] = set()

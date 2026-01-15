@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from cyntra.gates.runner import GateConfig, GateResult, GateRunner
+from cyntra.core.gates.runner import GateConfig, GateResult, GateRunner
 
 
 @pytest.fixture

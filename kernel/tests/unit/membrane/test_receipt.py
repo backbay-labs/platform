@@ -1,7 +1,7 @@
 import hashlib
 
 from cyntra.trust.membrane.receipt import Artifacts, Run, RunReceipt, Universe, Verdict, World
-from cyntra.trust.canonical_json import canonicalize as canonicalize_json
+from cyntra.trust.primitives.canonical_json import canonicalize as canonicalize_json
 
 
 def test_run_receipt_hash_uses_sha256() -> None:

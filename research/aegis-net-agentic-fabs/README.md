@@ -3,7 +3,7 @@
 - Investor/manifesto draft: `whitepaper.md`
 - Academic-style draft: `paper.md`
 - BibTeX refs (optional): `references.bib`
-- Swarm reviewer tool (OpenAI Agents SDK): `tools/whitepaper-swarm/README.md`
+- Swarm reviewer tool (OpenAI Agents SDK): `archive/whitepaper-swarm/README.md` (archived)
 - Repo-grounded specs referenced throughout:
   - `docs/architecture/cyntra_architecture_as_is.md`
   - `docs/architecture/execution-everywhere.md`

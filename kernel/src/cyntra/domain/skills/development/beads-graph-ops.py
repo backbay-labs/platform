@@ -41,8 +41,8 @@ def execute(
         }
     """
     try:
-        from cyntra.state.manager import StateManager
-        from cyntra.state.models import Issue
+        from cyntra.core.state.manager import StateManager
+        from cyntra.core.state.models import Issue
 
         state_mgr = StateManager(repo_root=repo_root)
     except Exception as e:

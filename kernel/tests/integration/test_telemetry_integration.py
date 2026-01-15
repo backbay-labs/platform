@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from cyntra.adapters.telemetry import TelemetryWriter, read_telemetry_events
+from cyntra.core.adapters.telemetry import TelemetryWriter, read_telemetry_events
 
 
 @pytest.mark.asyncio

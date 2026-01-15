@@ -12,8 +12,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from cyntra.adapters.base import CostEstimate, PatchProof
-from cyntra.adapters.comfyui import ComfyUIAdapter
+from cyntra.core.adapters.base import CostEstimate, PatchProof
+from cyntra.core.adapters.comfyui import ComfyUIAdapter
 from cyntra.fab.comfyui_client import (
     ComfyUIConnectionError,
     ComfyUIExecutionError,
@@ -554,7 +554,7 @@ class TestComfyUIAdapterRegistry:
     """Tests for adapter registry integration."""
 
     def test_get_adapter(self) -> None:
-        from cyntra.adapters import get_adapter
+        from cyntra.core.adapters import get_adapter
 
         adapter = get_adapter("comfyui")
 
@@ -563,7 +563,7 @@ class TestComfyUIAdapterRegistry:
         assert adapter.name == "comfyui"
 
     def test_get_adapter_with_config(self) -> None:
-        from cyntra.adapters import get_adapter
+        from cyntra.core.adapters import get_adapter
 
         adapter = get_adapter("comfyui", {"host": "custom.host", "port": 9000})
 
@@ -572,7 +572,7 @@ class TestComfyUIAdapterRegistry:
         assert adapter.port == 9000
 
     def test_lazy_import(self) -> None:
-        from cyntra.adapters import ComfyUIAdapter as LazyAdapter
+        from cyntra.core.adapters import ComfyUIAdapter as LazyAdapter
 
         assert LazyAdapter is ComfyUIAdapter
 

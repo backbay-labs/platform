@@ -18,7 +18,7 @@ from cyntra.cognition.planner.keywords import extract_keywords
 from cyntra.cognition.planner.run_summaries import iter_archive_run_summaries, iter_world_run_summaries
 from cyntra.cognition.planner.similar_runs import SimilarRunsQuery, select_similar_runs
 from cyntra.cognition.planner.time_utils import ms_to_rfc3339
-from cyntra.state.models import Issue
+from cyntra.core.state.models import Issue
 
 
 def _utc_now_ms() -> int:

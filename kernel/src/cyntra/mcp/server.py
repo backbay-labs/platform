@@ -62,10 +62,10 @@ except ImportError:
     types = None
     stdio = None
 
-from cyntra.kernel.config import KernelConfig
-from cyntra.kernel.scheduler import Scheduler, SchedulingSignals
+from cyntra.core.scheduler.routing import KernelConfig
+from cyntra.core.scheduler import Scheduler, SchedulingSignals
 from cyntra.observability.events import EventReader
-from cyntra.state.manager import StateManager
+from cyntra.core.state.manager import StateManager
 
 logger = logging.getLogger(__name__)
 

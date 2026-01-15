@@ -29,7 +29,7 @@ from cyntra.cognition.planner.run_summaries import (
 from cyntra.cognition.planner.similar_runs import SimilarRunsQuery, select_similar_runs
 from cyntra.cognition.planner.time_utils import ms_to_rfc3339
 from cyntra.cognition.planner.tokenizer import tokenize_planner_input
-from cyntra.state.models import Issue
+from cyntra.core.state.models import Issue
 
 logger = structlog.get_logger()
 

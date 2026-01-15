@@ -16,7 +16,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from cyntra.adapters.base import PatchProof
+from cyntra.core.adapters.base import PatchProof
 from cyntra.hooks import HookContext
 from cyntra.hooks.code_reviewer import (
     CODE_REVIEWER_HOOK,

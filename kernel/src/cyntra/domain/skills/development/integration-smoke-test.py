@@ -78,7 +78,7 @@ def execute(
         kernel_src = repo_root / "kernel" / "src"
         if str(kernel_src) not in sys.path:
             sys.path.insert(0, str(kernel_src))
-        from cyntra.kernel import scheduler  # noqa: F401
+        from cyntra.core import scheduler  # noqa: F401
 
         stages["kernel_imports"] = {"passed": True}
     except Exception as e:

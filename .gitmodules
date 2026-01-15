@@ -1,5 +1,5 @@
-[submodule "train/URM"]
-	path = train/URM
+[submodule "infra/train/URM"]
+	path = infra/train/URM
 	url = https://github.com/zitian-gao/URM.git
 [submodule "research/logos"]
 	path = research/logos

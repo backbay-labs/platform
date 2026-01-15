@@ -9,7 +9,7 @@ from cyntra.trust.aegis.guards import EgressAllowlistGuard, ForbiddenPathGuard, 
 from cyntra.trust.aegis.guards.base import Guard
 from cyntra.trust.aegis.state import AegisRunState, AegisViolation
 from cyntra.trust.ledger.events import LedgerEvent
-from cyntra.manifests.schema import SecurityPolicy
+from cyntra.core.manifests.schema import SecurityPolicy
 
 
 ResponseHandler = Callable[[AegisViolation, LedgerEvent], Awaitable[None] | None]

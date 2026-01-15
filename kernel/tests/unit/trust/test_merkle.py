@@ -3,7 +3,7 @@
 from datetime import datetime, timezone
 
 from cyntra.trust.ledger.events import EventType, LedgerEvent
-from cyntra.trust.merkle import EventMerkleTree
+from cyntra.trust.primitives.merkle import EventMerkleTree
 
 
 def test_merkle_root_and_proof() -> None:

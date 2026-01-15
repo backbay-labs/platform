@@ -7,7 +7,7 @@ import fnmatch
 from cyntra.trust.aegis.guards.base import Guard
 from cyntra.trust.aegis.state import AegisRunState, AegisViolation
 from cyntra.trust.ledger.events import EventType, LedgerEvent
-from cyntra.manifests.schema import SecurityPolicy
+from cyntra.core.manifests.schema import SecurityPolicy
 
 
 class MCPToolGuard(Guard):

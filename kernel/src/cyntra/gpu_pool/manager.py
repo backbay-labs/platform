@@ -9,7 +9,7 @@ from uuid import uuid4
 import structlog
 
 from cyntra.gpu_pool.adapters import AkashAdapter, AkashAdapterConfig, BackendAdapter, WorkerLease
-from cyntra.kernel.config import GpuPoolBackendConfig, GpuPoolConfig, KernelConfig
+from cyntra.core.scheduler.routing import GpuPoolBackendConfig, GpuPoolConfig, KernelConfig
 
 logger = structlog.get_logger()
 

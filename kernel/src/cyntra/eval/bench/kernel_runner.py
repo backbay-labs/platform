@@ -33,8 +33,8 @@ from cyntra.eval.bench.schema import (
 from cyntra.eval.bench.trajectory import TrajectoryRecorder, save_trajectory
 
 if TYPE_CHECKING:
-    from cyntra.kernel.config import KernelConfig
-    from cyntra.kernel.runner import KernelRunner as CyntraKernelRunner
+    from cyntra.core.scheduler.routing import KernelConfig
+    from cyntra.core.runner import KernelRunner as CyntraKernelRunner
 
 logger = structlog.get_logger()
 
@@ -176,7 +176,7 @@ class KernelBenchRunner:
         try:
             # Load kernel config
             if self.base_config is None:
-                from cyntra.kernel.config import KernelConfig
+                from cyntra.core.scheduler.routing import KernelConfig
                 self.base_config = KernelConfig()
 
             # Prepare bench-isolated config
@@ -263,7 +263,7 @@ class KernelBenchRunner:
         on_progress: Callable[[str, float], None] | None = None,
     ) -> None:
         """Run the kernel for benchmark execution."""
-        from cyntra.kernel.runner import KernelRunner
+        from cyntra.core.runner import KernelRunner
 
         runner = KernelRunner(
             config=config,

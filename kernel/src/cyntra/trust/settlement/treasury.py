@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from cyntra.kernel.config import TreasuryConfig
+from cyntra.core.scheduler.routing import TreasuryConfig
 from cyntra.trust.settlement.orca import OrcaClient, OrcaClientError
 
 

@@ -4,10 +4,10 @@ from datetime import UTC, datetime
 
 import pytest
 
-from cyntra.kernel.config import KernelConfig
-from cyntra.kernel.planner_integration import KernelPlannerIntegration
+from cyntra.core.scheduler.routing import KernelConfig
+from cyntra.core.planner_integration import KernelPlannerIntegration
 from cyntra.cognition.planner.action_space import action_space_for_swarms
-from cyntra.state.models import Issue
+from cyntra.core.state.models import Issue
 
 
 def _issue(issue_id: str = "1") -> Issue:

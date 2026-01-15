@@ -4,9 +4,9 @@ import pytest
 from datetime import timedelta
 from unittest.mock import MagicMock, AsyncMock
 
-from cyntra.providers.base import ExecutionProvider, ExecutionContext, ExecutionResult
-from cyntra.providers.capabilities import ExecutionCapabilities
-from cyntra.providers.registry import (
+from cyntra.core.providers.base import ExecutionProvider, ExecutionContext, ExecutionResult
+from cyntra.core.providers.capabilities import ExecutionCapabilities
+from cyntra.core.providers.registry import (
     register_provider,
     unregister_provider,
     get_provider,

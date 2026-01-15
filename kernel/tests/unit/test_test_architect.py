@@ -18,8 +18,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from cyntra.adapters.base import PatchProof
-from cyntra.adapters.test_architect import TestArchitectAdapter
+from cyntra.core.adapters.base import PatchProof
+from cyntra.core.adapters.test_architect import TestArchitectAdapter
 
 
 @pytest.fixture

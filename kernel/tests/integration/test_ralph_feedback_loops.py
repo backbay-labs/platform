@@ -22,17 +22,17 @@ from unittest.mock import MagicMock
 import pytest
 
 from cyntra.cognition.dynamics.transition_db import TransitionDB
-from cyntra.kernel.circuit_breaker import CircuitBreaker, CircuitBreakerConfig, CircuitState
-from cyntra.kernel.config import KernelConfig, SpeculationConfig
-from cyntra.kernel.ralph import (
+from cyntra.core.circuit_breaker import CircuitBreaker, CircuitBreakerConfig, CircuitState
+from cyntra.core.scheduler.routing import KernelConfig, SpeculationConfig
+from cyntra.core.ralph import (
     EnsembleExitDecision,
     EnsembleExitDetector,
     RalphConfig,
     RalphIntegration,
 )
-from cyntra.kernel.response_analyzer import AnalysisResult, CompletionSignal, ResponseAnalyzer
-from cyntra.kernel.scheduler import Scheduler, SchedulingSignals, SchedulingSignalsBuilder
-from cyntra.state.models import BeadsGraph, Issue
+from cyntra.core.response_analyzer import AnalysisResult, CompletionSignal, ResponseAnalyzer
+from cyntra.core.scheduler import Scheduler, SchedulingSignals, SchedulingSignalsBuilder
+from cyntra.core.state.models import BeadsGraph, Issue
 
 
 def _now() -> datetime:

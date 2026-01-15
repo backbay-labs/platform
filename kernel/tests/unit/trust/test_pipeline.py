@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 
-from cyntra.trust.pipeline import finalize_run_artifacts
+from cyntra.trust.primitives.pipeline import finalize_run_artifacts
 
 
 def test_finalize_run_artifacts_creates_receipt(tmp_path: Path) -> None:

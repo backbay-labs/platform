@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from cyntra.trust.bundle import build_bundle_manifest
+from cyntra.trust.primitives.bundle import build_bundle_manifest
 
 
 def test_bundle_manifest_hash_is_deterministic(tmp_path: Path) -> None:

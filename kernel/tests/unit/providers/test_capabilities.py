@@ -3,7 +3,7 @@
 import pytest
 from datetime import timedelta
 
-from cyntra.providers.capabilities import (
+from cyntra.core.providers.capabilities import (
     ExecutionCapabilities,
     CAPABILITY_PRESETS,
     get_preset,

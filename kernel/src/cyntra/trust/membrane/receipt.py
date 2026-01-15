@@ -14,7 +14,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
-from cyntra.trust.canonical_json import canonicalize as canonicalize_json
+from cyntra.trust.primitives.canonical_json import canonicalize as canonicalize_json
 
 @dataclass
 class Universe:

@@ -5,13 +5,13 @@ from pathlib import Path
 
 import pytest
 
-from cyntra.adapters.base import PatchProof
-from cyntra.kernel.config import KernelConfig
-from cyntra.kernel.dispatcher import DispatchResult, Dispatcher
-from cyntra.kernel.planner_integration import PlannerSelection
-from cyntra.kernel.runner import KernelRunner
-from cyntra.kernel.scheduler import Scheduler, SchedulingSignals
-from cyntra.state.manager import StateManager
+from cyntra.core.adapters.base import PatchProof
+from cyntra.core.scheduler.routing import KernelConfig
+from cyntra.core.dispatcher import DispatchResult, Dispatcher
+from cyntra.core.planner_integration import PlannerSelection
+from cyntra.core.runner import KernelRunner
+from cyntra.core.scheduler import Scheduler, SchedulingSignals
+from cyntra.core.state.manager import StateManager
 
 
 class TestBeadsLoading:

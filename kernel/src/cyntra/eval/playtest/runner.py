@@ -17,7 +17,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from ..fab.godot import find_godot
+from cyntra.fab.godot import find_godot
 
 
 @dataclass

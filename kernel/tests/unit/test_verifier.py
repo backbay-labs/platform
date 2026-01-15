@@ -3,9 +3,9 @@
 import json
 from pathlib import Path
 
-from cyntra.adapters.base import PatchProof
-from cyntra.kernel.config import GatesConfig, KernelConfig, PostExecutionHooksConfig
-from cyntra.kernel.verifier import Verifier
+from cyntra.core.adapters.base import PatchProof
+from cyntra.core.scheduler.routing import GatesConfig, KernelConfig, PostExecutionHooksConfig
+from cyntra.core.verifier import Verifier
 
 
 def test_verifier_never_passes_failed_execution(tmp_path: Path) -> None:

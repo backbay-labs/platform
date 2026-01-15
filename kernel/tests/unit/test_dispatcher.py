@@ -6,10 +6,10 @@ from pathlib import Path
 
 import pytest
 
-from cyntra.adapters.base import PatchProof
-from cyntra.kernel.config import GatesConfig, KernelConfig
-from cyntra.kernel.dispatcher import Dispatcher, DispatchResult
-from cyntra.state.models import Issue
+from cyntra.core.adapters.base import PatchProof
+from cyntra.core.scheduler.routing import GatesConfig, KernelConfig
+from cyntra.core.dispatcher import Dispatcher, DispatchResult
+from cyntra.core.state.models import Issue
 
 
 def _now() -> datetime:

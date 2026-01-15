@@ -45,8 +45,8 @@ def execute(
     if forbidden_paths is None:
         forbidden_paths = [".beads/", ".cyntra/", ".cyntra/secrets/"]
 
-    from cyntra.kernel.config import KernelConfig
-    from cyntra.workcell.manager import WorkcellManager
+    from cyntra.core.scheduler.routing import KernelConfig
+    from cyntra.core.workcell.manager import WorkcellManager
 
     # Load kernel config
     try:

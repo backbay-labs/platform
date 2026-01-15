@@ -3,7 +3,7 @@
 import pytest
 from datetime import timedelta
 
-from cyntra.manifests.schema import (
+from cyntra.core.manifests.schema import (
     ToolchainManifest,
     TaskSpec,
     RuntimeConfig,
@@ -18,7 +18,7 @@ from cyntra.manifests.schema import (
     create_drill_manifest,
     create_workbench_manifest,
 )
-from cyntra.providers.capabilities import ExecutionCapabilities
+from cyntra.core.providers.capabilities import ExecutionCapabilities
 
 
 class TestTaskSpec:

@@ -23,7 +23,7 @@ from cyntra.cognition.evolve.kernel_eval import evaluate_genome_on_issues_sync, 
 from cyntra.cognition.evolve.mutation import mutate_genome
 from cyntra.cognition.evolve.pareto import pareto_frontier
 from cyntra.cognition.evolve.selection import select_survivors
-from cyntra.kernel.config import KernelConfig
+from cyntra.core.scheduler.routing import KernelConfig
 
 logger = structlog.get_logger()
 

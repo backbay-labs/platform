@@ -11,7 +11,7 @@ from pathlib import Path
 from rich.console import Console
 from rich.table import Table
 
-from cyntra.kernel.config import KernelConfig
+from cyntra.core.scheduler.routing import KernelConfig
 
 console = Console()
 

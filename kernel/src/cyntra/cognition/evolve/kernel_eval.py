@@ -17,12 +17,12 @@ import asyncio
 from dataclasses import dataclass
 from typing import Any
 
-from cyntra.kernel.config import KernelConfig
-from cyntra.kernel.dispatcher import Dispatcher
-from cyntra.kernel.verifier import Verifier
-from cyntra.state.manager import StateManager
-from cyntra.state.models import Issue
-from cyntra.workcell.manager import WorkcellManager
+from cyntra.core.scheduler.routing import KernelConfig
+from cyntra.core.dispatcher import Dispatcher
+from cyntra.core.verifier import Verifier
+from cyntra.core.state.manager import StateManager
+from cyntra.core.state.models import Issue
+from cyntra.core.workcell.manager import WorkcellManager
 
 
 def _diff_lines(patch: Any) -> int:

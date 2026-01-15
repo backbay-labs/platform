@@ -12,9 +12,9 @@ Modules:
     sentinel    - Periodic background agents for system health
 """
 
-from cyntra.kernel.dispatcher import Dispatcher
-from cyntra.kernel.scheduler import Scheduler
-from cyntra.kernel.sentinel import (
+from cyntra.core.dispatcher import Dispatcher
+from cyntra.core.scheduler import Scheduler
+from cyntra.core.sentinel import (
     BaseSentinel,
     BeadGardenerConfig,
     BeadGardenerSentinel,
@@ -30,7 +30,7 @@ from cyntra.kernel.sentinel import (
     SentinelScheduler,
     create_sentinel_scheduler_from_config,
 )
-from cyntra.kernel.verifier import Verifier
+from cyntra.core.verifier import Verifier
 
 __all__ = [
     "Scheduler",

@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from cyntra.manifests.schema import ShieldSpec
+from cyntra.core.manifests.schema import ShieldSpec
 from cyntra.trust.shields.base import Shield
 
 

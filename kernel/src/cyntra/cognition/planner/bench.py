@@ -10,16 +10,16 @@ from typing import Any
 import structlog
 
 from cyntra.eval.bench.runner import prepare_bench_config
-from cyntra.kernel.config import KernelConfig
-from cyntra.kernel.dispatcher import Dispatcher, DispatchResult
-from cyntra.kernel.routing import speculate_parallelism, speculate_toolchains
-from cyntra.kernel.verifier import Verifier
+from cyntra.core.scheduler.routing import KernelConfig
+from cyntra.core.dispatcher import Dispatcher, DispatchResult
+from cyntra.core.routing import speculate_parallelism, speculate_toolchains
+from cyntra.core.verifier import Verifier
 from cyntra.cognition.planner.action_space import NA, ActionSpace, ActionTuple, valid_actions
 from cyntra.cognition.planner.artifacts import planner_manifest_bundle
 from cyntra.cognition.planner.candidates import select_candidate_actions
 from cyntra.cognition.planner.time_utils import ms_to_rfc3339
-from cyntra.state.models import Issue
-from cyntra.workcell.manager import WorkcellManager
+from cyntra.core.state.models import Issue
+from cyntra.core.workcell.manager import WorkcellManager
 
 logger = structlog.get_logger()
 

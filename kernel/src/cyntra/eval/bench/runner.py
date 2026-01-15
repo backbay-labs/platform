@@ -13,7 +13,7 @@ from typing import Any
 
 import structlog
 
-from cyntra.kernel.config import KernelConfig
+from cyntra.core.scheduler.routing import KernelConfig
 
 logger = structlog.get_logger()
 

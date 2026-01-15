@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from cyntra.kernel.ralph import RalphConfig, RalphIntegration
-from cyntra.kernel.ralph_metrics import (
+from cyntra.core.ralph import RalphConfig, RalphIntegration
+from cyntra.core.ralph_metrics import (
     CircuitBreakerMetrics,
     EnsembleExitMetrics,
     IntegrationHealthMetrics,

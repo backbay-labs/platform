@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from cyntra.state.manager import FileLock, LockManager, StateManager
-from cyntra.state.models import VersionConflictError
+from cyntra.core.state.manager import FileLock, LockManager, StateManager
+from cyntra.core.state.models import VersionConflictError
 
 
 @pytest.fixture

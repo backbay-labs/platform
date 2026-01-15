@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from cyntra.kernel.config import KernelConfig, RoutingRule, ToolchainConfig
+from cyntra.core.scheduler.routing import KernelConfig, RoutingRule, ToolchainConfig
 from cyntra.eval.universe.config import UniverseConfig
 from cyntra.eval.universe.policy import apply_universe_policies
 

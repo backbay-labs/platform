@@ -81,7 +81,7 @@ class TestAdapterHealthCheck:
     @pytest.mark.asyncio
     async def test_adapter_health_check(self):
         """Test adapter health check against real server."""
-        from cyntra.adapters.comfyui import ComfyUIAdapter
+        from cyntra.core.adapters.comfyui import ComfyUIAdapter
 
         host, port = get_server_config()
         adapter = ComfyUIAdapter({"host": host, "port": port})
@@ -93,7 +93,7 @@ class TestAdapterHealthCheck:
 
     def test_adapter_cost_estimate(self):
         """Test that adapter reports zero cost (local execution)."""
-        from cyntra.adapters.comfyui import ComfyUIAdapter
+        from cyntra.core.adapters.comfyui import ComfyUIAdapter
 
         adapter = ComfyUIAdapter({})
         estimate = adapter.estimate_cost({})

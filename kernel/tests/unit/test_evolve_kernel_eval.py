@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from cyntra.cognition.evolve.kernel_eval import CaseResult, aggregate_case_results, resolve_bench_issues
-from cyntra.kernel.config import KernelConfig
+from cyntra.core.scheduler.routing import KernelConfig
 
 
 def test_resolve_bench_issues_accepts_inline_case_dict(tmp_path: Path) -> None:

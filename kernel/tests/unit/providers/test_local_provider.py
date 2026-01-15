@@ -8,10 +8,10 @@ from datetime import timedelta
 from pathlib import Path
 from unittest.mock import patch, MagicMock, AsyncMock
 
-from cyntra.providers.local import LocalProvider
-from cyntra.providers.base import ExecutionContext, ExecutionResult
-from cyntra.providers.capabilities import ExecutionCapabilities
-from cyntra.manifests.schema import ToolchainManifest, TaskSpec, RuntimeConfig, GateSpec
+from cyntra.core.providers.local import LocalProvider
+from cyntra.core.providers.base import ExecutionContext, ExecutionResult
+from cyntra.core.providers.capabilities import ExecutionCapabilities
+from cyntra.core.manifests.schema import ToolchainManifest, TaskSpec, RuntimeConfig, GateSpec
 
 
 @pytest.fixture

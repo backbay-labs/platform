@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from cyntra.kernel.config import OracleConfig
+from cyntra.core.scheduler.routing import OracleConfig
 
 
 @dataclass

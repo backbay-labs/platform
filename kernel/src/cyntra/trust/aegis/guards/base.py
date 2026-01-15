@@ -6,7 +6,7 @@ from abc import ABC, abstractmethod
 
 from cyntra.trust.aegis.state import AegisRunState, AegisViolation
 from cyntra.trust.ledger.events import LedgerEvent
-from cyntra.manifests.schema import SecurityPolicy
+from cyntra.core.manifests.schema import SecurityPolicy
 
 
 class Guard(ABC):

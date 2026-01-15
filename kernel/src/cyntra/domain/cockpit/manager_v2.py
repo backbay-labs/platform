@@ -30,7 +30,7 @@ from cyntra.domain.cockpit.skills import SkillLoader, SkillNetwork
 from cyntra.domain.cockpit.testing import SmokeTestRunner, ValidationReport
 
 if TYPE_CHECKING:
-    from cyntra.workcell.manager import WorkcellManager
+    from cyntra.core.workcell.manager import WorkcellManager
 
 logger = structlog.get_logger()
 

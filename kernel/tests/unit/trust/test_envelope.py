@@ -1,6 +1,6 @@
 """Tests for encryption envelope helpers."""
 
-from cyntra.trust.envelope import (
+from cyntra.trust.primitives.envelope import (
     create_envelope,
     generate_data_key,
     generate_x25519_keypair,

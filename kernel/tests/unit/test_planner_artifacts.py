@@ -15,7 +15,7 @@ from cyntra.cognition.planner.schemas import (
     load_planner_action_schema,
     load_planner_input_schema,
 )
-from cyntra.state.models import Issue
+from cyntra.core.state.models import Issue
 
 
 def _make_issue() -> Issue:

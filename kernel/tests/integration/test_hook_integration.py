@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from cyntra.adapters.base import PatchProof
+from cyntra.core.adapters.base import PatchProof
 from cyntra.hooks import (
     HookContext,
     HookDefinition,
@@ -20,7 +20,7 @@ from cyntra.hooks import (
     HookRunner,
     HookTrigger,
 )
-from cyntra.kernel.config import (
+from cyntra.core.scheduler.routing import (
     CodeReviewerHookConfig,
     DebugSpecialistHookConfig,
     GatesConfig,

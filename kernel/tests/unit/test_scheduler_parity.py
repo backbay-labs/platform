@@ -3,9 +3,9 @@
 import json
 from pathlib import Path
 
-from cyntra.kernel.config import KernelConfig, SpeculationConfig
-from cyntra.kernel.scheduler import Scheduler, SchedulingSignals
-from cyntra.state.models import BeadsGraph, Issue
+from cyntra.core.scheduler.routing import KernelConfig, SpeculationConfig
+from cyntra.core.scheduler import Scheduler, SchedulingSignals
+from cyntra.core.state.models import BeadsGraph, Issue
 
 
 def _load_fixture() -> dict:

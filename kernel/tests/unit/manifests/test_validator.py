@@ -3,14 +3,14 @@
 import pytest
 from datetime import timedelta
 
-from cyntra.manifests.schema import ToolchainManifest, TaskSpec, RuntimeConfig, GateSpec, ShieldSpec
-from cyntra.manifests.validator import (
+from cyntra.core.manifests.schema import ToolchainManifest, TaskSpec, RuntimeConfig, GateSpec, ShieldSpec
+from cyntra.core.manifests.validator import (
     validate_manifest,
     validate_manifest_dict,
     ValidationResult,
     ManifestValidationError,
 )
-from cyntra.providers.capabilities import ExecutionCapabilities
+from cyntra.core.providers.capabilities import ExecutionCapabilities
 
 
 class TestValidationResult:

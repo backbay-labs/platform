@@ -89,19 +89,19 @@ run = "cd research/backbay-imperium && ./scripts/build_godot_bridge.sh --run"
 
 [tasks.index-db-up]
 description = "Start CocoIndex Postgres (pgvector)"
-run = "docker compose -f services/cocoindex/compose.yaml up -d"
+run = "docker compose -f infra/services/cocoindex/compose.yaml up -d"
 
 [tasks.index-db-down]
 description = "Stop CocoIndex Postgres (pgvector)"
-run = "docker compose -f services/cocoindex/compose.yaml down"
+run = "docker compose -f infra/services/cocoindex/compose.yaml down"
 
 [tasks.index-neo4j-up]
 description = "Start Neo4j (optional graph export)"
-run = "docker compose -f services/cocoindex/compose.neo4j.yaml up -d"
+run = "docker compose -f infra/services/cocoindex/compose.neo4j.yaml up -d"
 
 [tasks.index-neo4j-down]
 description = "Stop Neo4j (optional graph export)"
-run = "docker compose -f services/cocoindex/compose.neo4j.yaml down"
+run = "docker compose -f infra/services/cocoindex/compose.neo4j.yaml down"
 
 [tasks.index-setup]
 description = "CocoIndex: setup internal schemas"

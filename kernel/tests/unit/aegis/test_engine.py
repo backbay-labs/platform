@@ -10,7 +10,7 @@ from cyntra.trust.aegis.guards import (
     SecretLeakGuard,
 )
 from cyntra.trust.ledger.events import EventType, LedgerEvent
-from cyntra.manifests.schema import SecurityPolicy
+from cyntra.core.manifests.schema import SecurityPolicy
 
 
 @pytest.mark.asyncio

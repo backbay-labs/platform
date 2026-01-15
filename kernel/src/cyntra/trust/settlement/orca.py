@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from cyntra.kernel.config import OrcaConfig
+from cyntra.core.scheduler.routing import OrcaConfig
 
 
 class OrcaClientError(RuntimeError):

@@ -70,9 +70,9 @@ async def _execute_dispatch(
     """
     import json
 
-    from cyntra.kernel.dispatcher import Dispatcher
-    from cyntra.trust.pipeline import finalize_run_artifacts
-    from cyntra.workcell.manager import WorkcellManager
+    from cyntra.core.dispatcher import Dispatcher
+    from cyntra.trust.primitives.pipeline import finalize_run_artifacts
+    from cyntra.core.workcell.manager import WorkcellManager
 
     # Create workcell
     wc_manager = WorkcellManager(config)

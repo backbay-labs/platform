@@ -2,8 +2,8 @@
 
 import pytest
 
-from cyntra.adapters import ClaudeAdapter, CodexAdapter, CrushAdapter, get_adapter
-from cyntra.adapters.base import PatchProof
+from cyntra.core.adapters import ClaudeAdapter, CodexAdapter, CrushAdapter, get_adapter
+from cyntra.core.adapters.base import PatchProof
 
 
 @pytest.fixture

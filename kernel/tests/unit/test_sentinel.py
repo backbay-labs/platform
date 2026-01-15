@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from cyntra.kernel.sentinel import (
+from cyntra.core.sentinel import (
     BaseSentinel,
     BeadGardenerConfig,
     BeadGardenerSentinel,
@@ -20,8 +20,8 @@ from cyntra.kernel.sentinel import (
     SentinelState,
     create_sentinel_scheduler_from_config,
 )
-from cyntra.kernel.config import SentinelsConfig
-from cyntra.state.models import BeadsGraph, Dep, Issue
+from cyntra.core.scheduler.routing import SentinelsConfig
+from cyntra.core.state.models import BeadsGraph, Dep, Issue
 
 
 def _now() -> datetime:

@@ -15,7 +15,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from cyntra.kernel.config import KernelConfig
+    from cyntra.core.scheduler.routing import KernelConfig
     from cyntra.cognition.sleeptime.orchestrator import ConsolidationResult, SleeptimeOrchestrator
 
 logger = logging.getLogger(__name__)

@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from typing import Any, Optional
 from datetime import datetime
 
-from cyntra.kernel.config import SettlementConfig
+from cyntra.core.scheduler.routing import SettlementConfig
 
 
 class SolanaClientError(RuntimeError):

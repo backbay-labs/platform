@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from cyntra.adapters.base import PatchProof
+from cyntra.core.adapters.base import PatchProof
 from cyntra.hooks import HookContext
 from cyntra.hooks.debug_specialist import (
     DEBUG_SPECIALIST_HOOK,

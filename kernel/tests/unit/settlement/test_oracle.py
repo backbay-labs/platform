@@ -1,6 +1,6 @@
 """Tests for oracle guardrails."""
 
-from cyntra.kernel.config import OracleConfig
+from cyntra.core.scheduler.routing import OracleConfig
 from cyntra.trust.settlement.oracle import OracleGuardrails
 
 

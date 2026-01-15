@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from cyntra.adapters.base import PatchProof
+    from cyntra.core.adapters.base import PatchProof
 
 
 class HookTrigger(Enum):

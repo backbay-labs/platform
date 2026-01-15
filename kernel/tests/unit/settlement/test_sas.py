@@ -1,6 +1,6 @@
 """Tests for SAS gatekeeper."""
 
-from cyntra.kernel.config import SettlementConfig
+from cyntra.core.scheduler.routing import SettlementConfig
 from cyntra.trust.settlement.sas import SASGatekeeper
 
 
