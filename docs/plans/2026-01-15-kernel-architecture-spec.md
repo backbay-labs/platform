@@ -15,7 +15,7 @@ This document defines the target architecture for `kernel/src/cyntra/`, reorgani
 | Metric | Value |
 |--------|-------|
 | First-level packages | 50 |
-| Root files (e.g., cli.py) | 13 |
+| Root files (e.g., cli.py) | 3 (`__init__.py`, `cli.py`, `init.py`) |
 | Total lines of code | ~237,000 |
 | Packages with zero test coverage | 21 |
 | Fab legacy files pending migration | 65 |
@@ -774,6 +774,48 @@ __all__ = [
 
 ---
 
+### Unmapped Packages
+
+The following packages were not included in the initial super-package assignments and need explicit mapping:
+
+| Current Package | Target Super-Package | Rationale |
+|-----------------|---------------------|-----------|
+| `benches/` | `eval/benches/` | Benchmark definitions, related to eval |
+| `cloud/` | `infra/cloud/` | Cloud provider integrations |
+| `control/` | `core/control/` | Control flow utilities for kernel |
+| `critics/` (top-level) | `eval/critics/` | General critics, distinct from `fab/critics/` |
+| `gpu_pool/` | `infra/gpu_pool/` | GPU resource management |
+| `indexing/` | `infra/indexing/` | Documentation/code indexing |
+| `manifests/` | `core/manifests/` | Manifest schemas for kernel |
+| `providers/` | `core/providers/` | LLM provider abstractions |
+| `rollouts/` | `cognition/rollouts/` | Rollout tracking for learning |
+| `strategy/` | `eval/strategy/` | Evaluation strategies |
+| `topics/` | `cognition/topics/` | Topic modeling for memory |
+
+**Updated source mappings to add:**
+
+```
+# Phase 3 additions (domain → various)
+benches/    → eval/benches/
+cloud/      → infra/cloud/
+critics/    → eval/critics/
+
+# Phase 4 additions (cognition)
+rollouts/   → cognition/rollouts/
+topics/     → cognition/topics/
+
+# Phase 6 additions (core)
+control/    → core/control/
+manifests/  → core/manifests/
+providers/  → core/providers/
+
+# Phase 7 additions (infra)
+gpu_pool/   → infra/gpu_pool/
+indexing/   → infra/indexing/
+```
+
+---
+
 ## Dependency Rules
 
 ### Dependency Graph
@@ -846,11 +888,18 @@ layers =
 containers =
     cyntra
 
-[importlinter:contract:trust-independence]
-name = Trust package has no internal dependencies
-type = independence
-modules =
+[importlinter:contract:trust-isolation]
+name = Trust package has no dependencies on other super-packages
+type = forbidden
+source_modules =
     cyntra.trust
+forbidden_modules =
+    cyntra.core
+    cyntra.fab
+    cyntra.cognition
+    cyntra.eval
+    cyntra.infra
+    cyntra.domain
 
 [importlinter:contract:domain-isolation]
 name = Domain modules only depend on trust
@@ -887,38 +936,90 @@ modules =
 Within each super-package, sub-packages follow their architectural style:
 
 **`core/` (Layered):**
+
+The orchestration flow is: runner coordinates everything, calling scheduler → dispatcher → verifier.
+
 ```
-runner → dispatcher → scheduler
-           ↓
-       verifier → gates
-           ↓
-        state ← workcell
-           ↓
-       adapters
+                 ┌─────────┐
+                 │ runner  │  (orchestrates)
+                 └────┬────┘
+        ┌─────────────┼─────────────┐
+        ▼             ▼             ▼
+   ┌─────────┐  ┌───────────┐  ┌──────────┐
+   │scheduler│  │dispatcher │  │ verifier │
+   └────┬────┘  └─────┬─────┘  └────┬─────┘
+        │             │             │
+        │        ┌────┴────┐        │
+        │        ▼         ▼        │
+        │   ┌────────┐ ┌───────┐    │
+        │   │workcell│ │adapters│   │
+        │   └────────┘ └───────┘    │
+        │                           │
+        └───────────┬───────────────┘
+                    ▼
+              ┌───────────┐
+              │   state   │  (shared)
+              └─────┬─────┘
+                    ▼
+              ┌───────────┐
+              │   gates   │
+              └───────────┘
 ```
 
 **`trust/` (Layered):**
+
+Lower layers are more primitive; higher layers build on them.
+
 ```
-federation → settlement → network
-                ↓
-            aegis → shields
-                ↓
-          attestation → membrane
-                ↓
-           primitives → ledger
+        ┌───────────────────────────────────┐
+        │           High-level APIs         │
+        │  federation, settlement, network  │
+        └─────────────────┬─────────────────┘
+                          ▼
+        ┌───────────────────────────────────┐
+        │         Security Policies         │
+        │         aegis, shields            │
+        └─────────────────┬─────────────────┘
+                          ▼
+        ┌───────────────────────────────────┐
+        │       Trust Infrastructure        │
+        │     attestation, membrane         │
+        └─────────────────┬─────────────────┘
+                          ▼
+        ┌───────────────────────────────────┐
+        │       Crypto Primitives           │
+        │      primitives, ledger           │
+        └───────────────────────────────────┘
 ```
 
 **`fab/` (Hexagonal):**
+
+Core domain is isolated; adapters and stages plug in via ports.
+
 ```
-        ┌─── api ───┐
-        │           │
-    stages ← core → critics
-        │           │
-        └─ adapters ┘
-              ↓
-           domain
-              ↓
-           infra
+        ┌─────────────────────────────────────┐
+        │              api                    │  (public surface)
+        └──────────────┬──────────────────────┘
+                       │
+        ┌──────────────┼──────────────┐
+        ▼              ▼              ▼
+   ┌─────────┐    ┌─────────┐    ┌─────────┐
+   │ stages  │ ←→ │  core   │ ←→ │ critics │
+   └────┬────┘    └────┬────┘    └────┬────┘
+        │              │              │
+        └──────────────┼──────────────┘
+                       ▼
+              ┌────────────────┐
+              │    adapters    │  (external integrations)
+              └────────┬───────┘
+                       ▼
+              ┌────────────────┐
+              │     domain     │  (business logic)
+              └────────┬───────┘
+                       ▼
+              ┌────────────────┐
+              │     infra      │  (config, storage)
+              └────────────────┘
 ```
 
 ---
@@ -935,13 +1036,19 @@ federation → settlement → network
 
 ### Enforcement
 
-**Ruff configuration (`pyproject.toml`):**
+**Ruff configuration (`kernel/pyproject.toml`):**
+
+> **Note:** Enabling `D` (pydocstyle) and `ANN` (annotations) wholesale will surface
+> thousands of violations in the existing codebase. Recommend enabling incrementally:
+> first for new super-package `__init__.py` files, then expanding per-package.
 
 ```toml
 [tool.ruff.lint]
 select = [
-    "D",      # pydocstyle - docstring checks
-    "ANN",    # flake8-annotations - type annotations
+    "E", "F", "I", "N", "W", "UP", "B", "C4", "SIM",  # existing
+    # Phase in gradually:
+    # "D",      # pydocstyle - docstring checks (enable per-package)
+    # "ANN",    # flake8-annotations - type annotations (enable per-package)
 ]
 
 [tool.ruff.lint.pydocstyle]
@@ -949,6 +1056,9 @@ convention = "google"
 
 [tool.ruff.lint.per-file-ignores]
 "**/__init__.py" = ["F401"]  # Allow unused imports in __init__.py (re-exports)
+# Enable D/ANN incrementally:
+# "cyntra/core/**" = []  # Full enforcement after migration
+# "cyntra/trust/**" = []  # Full enforcement after migration
 ```
 
 **Custom check for `__all__` (added to CI):**
@@ -959,17 +1069,30 @@ convention = "google"
 import ast
 from pathlib import Path
 
+
+def _has_all_definition(tree: ast.Module) -> bool:
+    """Check if AST contains __all__ definition (Assign or AnnAssign)."""
+    for node in tree.body:
+        # Handle: __all__ = [...]
+        if isinstance(node, ast.Assign):
+            if any(
+                isinstance(t, ast.Name) and t.id == "__all__"
+                for t in node.targets
+            ):
+                return True
+        # Handle: __all__: list[str] = [...]
+        if isinstance(node, ast.AnnAssign):
+            if isinstance(node.target, ast.Name) and node.target.id == "__all__":
+                return True
+    return False
+
+
 def check_init_files():
     errors = []
     for init_file in Path("kernel/src/cyntra").rglob("__init__.py"):
         content = init_file.read_text()
         tree = ast.parse(content)
-        has_all = any(
-            isinstance(node, ast.Assign)
-            and any(t.id == "__all__" for t in node.targets if isinstance(t, ast.Name))
-            for node in tree.body
-        )
-        if not has_all:
+        if not _has_all_definition(tree):
             errors.append(str(init_file))
 
     if errors:
@@ -978,6 +1101,7 @@ def check_init_files():
             print(f"  {e}")
         exit(1)
     print("All __init__.py files define __all__")
+
 
 if __name__ == "__main__":
     check_init_files()
@@ -1181,33 +1305,43 @@ ledger/         → trust/ledger/
 
 **Script:**
 ```bash
-# Move packages
-mv kernel/src/cyntra/trust kernel/src/cyntra/trust_old
-mkdir -p kernel/src/cyntra/trust/primitives
-mv kernel/src/cyntra/trust_old/* kernel/src/cyntra/trust/primitives/
-rmdir kernel/src/cyntra/trust_old
+#!/bin/bash
+# scripts/migrate_phase2_trust.sh
+# Cross-platform: works on macOS and Linux
 
-mv kernel/src/cyntra/attestation kernel/src/cyntra/trust/
-mv kernel/src/cyntra/shields kernel/src/cyntra/trust/
-mv kernel/src/cyntra/aegis kernel/src/cyntra/trust/
-mv kernel/src/cyntra/membrane kernel/src/cyntra/trust/
-mv kernel/src/cyntra/federation kernel/src/cyntra/trust/
-mv kernel/src/cyntra/settlement kernel/src/cyntra/trust/
-mv kernel/src/cyntra/network kernel/src/cyntra/trust/
-mv kernel/src/cyntra/ledger kernel/src/cyntra/trust/
+set -e
+cd kernel/src/cyntra
 
-# Update all imports
-find kernel/src kernel/tests -name "*.py" -exec sed -i '' \
-  -e 's/from cyntra\.trust\./from cyntra.trust.primitives./g' \
-  -e 's/from cyntra\.attestation/from cyntra.trust.attestation/g' \
-  -e 's/from cyntra\.shields/from cyntra.trust.shields/g' \
-  -e 's/from cyntra\.aegis/from cyntra.trust.aegis/g' \
-  -e 's/from cyntra\.membrane/from cyntra.trust.membrane/g' \
-  -e 's/from cyntra\.federation/from cyntra.trust.federation/g' \
-  -e 's/from cyntra\.settlement/from cyntra.trust.settlement/g' \
-  -e 's/from cyntra\.network/from cyntra.trust.network/g' \
-  -e 's/from cyntra\.ledger/from cyntra.trust.ledger/g' \
-  {} \;
+# Move packages (use git mv to preserve history)
+mkdir -p trust_new/primitives
+git mv trust/* trust_new/primitives/ 2>/dev/null || true
+rmdir trust
+git mv trust_new trust
+
+git mv attestation trust/
+git mv shields trust/
+git mv aegis trust/
+git mv membrane trust/
+git mv federation trust/
+git mv settlement trust/
+git mv network trust/
+git mv ledger trust/
+
+cd ../../..
+
+# Update all imports (cross-platform sed)
+# Use perl for reliable cross-platform in-place editing
+find kernel/src kernel/tests -name "*.py" -exec perl -i -pe '
+  s/from cyntra\.trust\./from cyntra.trust.primitives./g;
+  s/from cyntra\.attestation/from cyntra.trust.attestation/g;
+  s/from cyntra\.shields/from cyntra.trust.shields/g;
+  s/from cyntra\.aegis/from cyntra.trust.aegis/g;
+  s/from cyntra\.membrane/from cyntra.trust.membrane/g;
+  s/from cyntra\.federation/from cyntra.trust.federation/g;
+  s/from cyntra\.settlement/from cyntra.trust.settlement/g;
+  s/from cyntra\.network/from cyntra.trust.network/g;
+  s/from cyntra\.ledger/from cyntra.trust.ledger/g;
+' {} +
 ```
 
 **Validation:**
@@ -1360,16 +1494,53 @@ if __name__ == "__main__":
     main()
 ```
 
-**Update `pyproject.toml` entry points:**
+**Update `kernel/pyproject.toml` entry points:**
+
+All entry points must be updated to point to new locations:
+
+| Entry Point | Current | Target |
+|-------------|---------|--------|
+| `cyntra` | `cyntra.cli:main` | `cyntra.infra.cli:main` |
+| `workcell` | `cyntra.workcell.cli:main` | `cyntra.core.workcell.cli:main` |
+| `fab-gate` | `cyntra.fab.gate:main` | `cyntra.fab.api.gate:main` |
+| `fab-render` | `cyntra.fab.render:main` | **DELETE** (superseded) |
+| `fab-godot` | `cyntra.fab.godot:main` | `cyntra.fab.adapters.godot:main` |
+| `fab-asset` | `cyntra.fab.publish_asset:main` | `cyntra.fab.domain.publishing:main` |
+| `fab-critics` | `cyntra.fab.critics.cli:main` | `cyntra.fab.critics:main` |
+| `fab-regression` | `cyntra.fab.regression:main` | `cyntra.fab.domain.testing:main` |
+| `fab-scaffold` | `cyntra.fab.scaffolds.cli:main` | `cyntra.fab.domain.scaffolds:main` |
+| `fab-world` | `cyntra.fab.world:main` | `cyntra.fab.api.cli:main` |
+| `fab-terraform` | `cyntra.terraform.cli:main` | `cyntra.domain.terraform.cli:main` |
+
 ```toml
 [project.scripts]
+# Main CLI
 cyntra = "cyntra.infra.cli:main"
+
+# Core tools
+workcell = "cyntra.core.workcell.cli:main"
+
+# Fab tools
+fab-gate = "cyntra.fab.api.gate:main"
+fab-godot = "cyntra.fab.adapters.godot:main"
+fab-asset = "cyntra.fab.domain.publishing:main"
+fab-critics = "cyntra.fab.critics:main"
+fab-regression = "cyntra.fab.domain.testing:main"
+fab-scaffold = "cyntra.fab.domain.scaffolds:main"
+fab-world = "cyntra.fab.api.cli:main"
+
+# Domain tools
+fab-terraform = "cyntra.domain.terraform.cli:main"
 ```
+
+> **Note:** `fab-render` is removed as it's superseded by `fab/adapters/blender/`.
+> Existing users should migrate to `fab-world` or direct Blender adapter calls.
 
 **Validation:**
 - `cyntra --help` works
 - All CLI commands function correctly
 - Entry point unchanged for users
+- `pip install -e kernel/ && which cyntra` points to correct location
 
 ---
 
@@ -1495,59 +1666,79 @@ Execute the plan in `2026-01-15-fab-legacy-migration.md`:
 ```bash
 #!/bin/bash
 # scripts/migrate_imports.sh
+# Cross-platform import migration using perl (works on macOS and Linux)
 
 set -e
 
-# Phase 2: trust
-sed -i '' 's/from cyntra\.trust\./from cyntra.trust.primitives./g' "$@"
-sed -i '' 's/from cyntra\.attestation/from cyntra.trust.attestation/g' "$@"
-sed -i '' 's/from cyntra\.shields/from cyntra.trust.shields/g' "$@"
-sed -i '' 's/from cyntra\.aegis/from cyntra.trust.aegis/g' "$@"
-sed -i '' 's/from cyntra\.membrane/from cyntra.trust.membrane/g' "$@"
-sed -i '' 's/from cyntra\.federation/from cyntra.trust.federation/g' "$@"
-sed -i '' 's/from cyntra\.settlement/from cyntra.trust.settlement/g' "$@"
-sed -i '' 's/from cyntra\.network/from cyntra.trust.network/g' "$@"
-sed -i '' 's/from cyntra\.ledger/from cyntra.trust.ledger/g' "$@"
+if [ $# -eq 0 ]; then
+    echo "Usage: $0 <files...>"
+    echo "Example: find kernel/src kernel/tests -name '*.py' -exec $0 {} +"
+    exit 1
+fi
 
-# Phase 3: domain
-sed -i '' 's/from cyntra\.skills/from cyntra.domain.skills/g' "$@"
-sed -i '' 's/from cyntra\.terraform/from cyntra.domain.terraform/g' "$@"
-sed -i '' 's/from cyntra\.ui/from cyntra.domain.ui/g' "$@"
-sed -i '' 's/from cyntra\.audio/from cyntra.domain.audio/g' "$@"
-sed -i '' 's/from cyntra\.backbay/from cyntra.domain.backbay/g' "$@"
-sed -i '' 's/from cyntra\.cockpit/from cyntra.domain.cockpit/g' "$@"
-sed -i '' 's/from cyntra\.research/from cyntra.domain.research/g' "$@"
-sed -i '' 's/from cyntra\.immersa/from cyntra.domain.immersa/g' "$@"
+perl -i -pe '
+    # Phase 2: trust
+    s/from cyntra\.trust\./from cyntra.trust.primitives./g;
+    s/from cyntra\.attestation/from cyntra.trust.attestation/g;
+    s/from cyntra\.shields/from cyntra.trust.shields/g;
+    s/from cyntra\.aegis/from cyntra.trust.aegis/g;
+    s/from cyntra\.membrane/from cyntra.trust.membrane/g;
+    s/from cyntra\.federation/from cyntra.trust.federation/g;
+    s/from cyntra\.settlement/from cyntra.trust.settlement/g;
+    s/from cyntra\.network/from cyntra.trust.network/g;
+    s/from cyntra\.ledger/from cyntra.trust.ledger/g;
 
-# Phase 4: cognition
-sed -i '' 's/from cyntra\.memory/from cyntra.cognition.memory/g' "$@"
-sed -i '' 's/from cyntra\.dynamics/from cyntra.cognition.dynamics/g' "$@"
-sed -i '' 's/from cyntra\.evolve/from cyntra.cognition.evolve/g' "$@"
-sed -i '' 's/from cyntra\.sleeptime/from cyntra.cognition.sleeptime/g' "$@"
-sed -i '' 's/from cyntra\.planner/from cyntra.cognition.planner/g' "$@"
+    # Phase 3: domain
+    s/from cyntra\.skills/from cyntra.domain.skills/g;
+    s/from cyntra\.terraform/from cyntra.domain.terraform/g;
+    s/from cyntra\.ui/from cyntra.domain.ui/g;
+    s/from cyntra\.audio/from cyntra.domain.audio/g;
+    s/from cyntra\.backbay/from cyntra.domain.backbay/g;
+    s/from cyntra\.cockpit/from cyntra.domain.cockpit/g;
+    s/from cyntra\.research/from cyntra.domain.research/g;
+    s/from cyntra\.immersa/from cyntra.domain.immersa/g;
 
-# Phase 5: eval
-sed -i '' 's/from cyntra\.bench/from cyntra.eval.bench/g' "$@"
-sed -i '' 's/from cyntra\.playtest/from cyntra.eval.playtest/g' "$@"
-sed -i '' 's/from cyntra\.universe/from cyntra.eval.universe/g' "$@"
-sed -i '' 's/from cyntra\.scenarios/from cyntra.eval.scenarios/g' "$@"
-sed -i '' 's/from cyntra\.tournaments/from cyntra.eval.tournaments/g' "$@"
+    # Phase 4: cognition
+    s/from cyntra\.memory/from cyntra.cognition.memory/g;
+    s/from cyntra\.dynamics/from cyntra.cognition.dynamics/g;
+    s/from cyntra\.evolve/from cyntra.cognition.evolve/g;
+    s/from cyntra\.sleeptime/from cyntra.cognition.sleeptime/g;
+    s/from cyntra\.planner/from cyntra.cognition.planner/g;
+    s/from cyntra\.rollouts/from cyntra.cognition.rollouts/g;
+    s/from cyntra\.topics/from cyntra.cognition.topics/g;
 
-# Phase 6: core
-sed -i '' 's/from cyntra\.kernel/from cyntra.core/g' "$@"
-sed -i '' 's/from cyntra\.state/from cyntra.core.state/g' "$@"
-sed -i '' 's/from cyntra\.workcell/from cyntra.core.workcell/g' "$@"
-sed -i '' 's/from cyntra\.adapters/from cyntra.core.adapters/g' "$@"
-sed -i '' 's/from cyntra\.gates/from cyntra.core.gates/g' "$@"
+    # Phase 5: eval
+    s/from cyntra\.bench/from cyntra.eval.bench/g;
+    s/from cyntra\.benches/from cyntra.eval.benches/g;
+    s/from cyntra\.playtest/from cyntra.eval.playtest/g;
+    s/from cyntra\.universe/from cyntra.eval.universe/g;
+    s/from cyntra\.scenarios/from cyntra.eval.scenarios/g;
+    s/from cyntra\.tournaments/from cyntra.eval.tournaments/g;
+    s/from cyntra\.strategy/from cyntra.eval.strategy/g;
+    s/from cyntra\.critics(?!\.)/from cyntra.eval.critics/g;
 
-# Phase 7: infra
-sed -i '' 's/from cyntra\.api/from cyntra.infra.api/g' "$@"
-sed -i '' 's/from cyntra\.mcp/from cyntra.infra.mcp/g' "$@"
-sed -i '' 's/from cyntra\.observability/from cyntra.infra.observability/g' "$@"
-sed -i '' 's/from cyntra\.hooks/from cyntra.infra.hooks/g' "$@"
-sed -i '' 's/from cyntra\.prompts/from cyntra.infra.prompts/g' "$@"
+    # Phase 6: core
+    s/from cyntra\.kernel/from cyntra.core/g;
+    s/from cyntra\.state/from cyntra.core.state/g;
+    s/from cyntra\.workcell/from cyntra.core.workcell/g;
+    s/from cyntra\.adapters/from cyntra.core.adapters/g;
+    s/from cyntra\.gates/from cyntra.core.gates/g;
+    s/from cyntra\.control/from cyntra.core.control/g;
+    s/from cyntra\.manifests/from cyntra.core.manifests/g;
+    s/from cyntra\.providers/from cyntra.core.providers/g;
 
-echo "Import migration complete"
+    # Phase 7: infra
+    s/from cyntra\.api/from cyntra.infra.api/g;
+    s/from cyntra\.mcp/from cyntra.infra.mcp/g;
+    s/from cyntra\.observability/from cyntra.infra.observability/g;
+    s/from cyntra\.hooks/from cyntra.infra.hooks/g;
+    s/from cyntra\.prompts/from cyntra.infra.prompts/g;
+    s/from cyntra\.cloud/from cyntra.infra.cloud/g;
+    s/from cyntra\.gpu_pool/from cyntra.infra.gpu_pool/g;
+    s/from cyntra\.indexing/from cyntra.infra.indexing/g;
+' "$@"
+
+echo "Import migration complete for $# files"
 ```
 
 **Usage:**
@@ -1619,4 +1810,5 @@ If specific super-package has issues:
 
 | Date | Version | Changes |
 |------|---------|---------|
+| 2026-01-15 | 0.1.1 | Fixes: root file count, import-linter contracts, AST check for AnnAssign, ruff config path, missing packages (11 added), cross-platform scripts, entry points enumeration, dependency diagrams |
 | 2026-01-15 | 0.1.0 | Initial draft |
