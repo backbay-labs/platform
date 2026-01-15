@@ -16,29 +16,32 @@ import { MCP } from "../mcp"
 // THEME - Techno Classical Gothic
 // =============================================================================
 
+// Background color - deep obsidian black (defined first so reset can use it)
+const BG_COLOR = "\x1b[48;2;12;12;16m"
+
 const THEME = {
   // Primary accent - deep crimson (gothic blood)
-  accent: "\x1b[38;5;124m",
+  accent: BG_COLOR + "\x1b[38;5;124m",
   // Secondary accent - antique gold (classical elegance)
-  secondary: "\x1b[38;5;178m",
+  secondary: BG_COLOR + "\x1b[38;5;178m",
   // Tertiary - deep violet (gothic shadow)
-  tertiary: "\x1b[38;5;97m",
+  tertiary: BG_COLOR + "\x1b[38;5;97m",
   // Success - verdigris/aged copper
-  success: "\x1b[38;5;30m",
+  success: BG_COLOR + "\x1b[38;5;30m",
   // Warning - burnt sienna
-  warning: "\x1b[38;5;166m",
+  warning: BG_COLOR + "\x1b[38;5;166m",
   // Error - dark crimson
-  error: "\x1b[38;5;160m",
+  error: BG_COLOR + "\x1b[38;5;160m",
   // Muted text - stone gray
-  muted: "\x1b[38;5;246m",
+  muted: BG_COLOR + "\x1b[38;5;246m",
   // Dimmer muted - charcoal
-  dim: "\x1b[38;5;240m",
+  dim: BG_COLOR + "\x1b[38;5;240m",
   // White text - ivory/pearl
-  white: "\x1b[38;5;188m",
+  white: BG_COLOR + "\x1b[38;5;188m",
   // Background - deep obsidian black
-  bg: "\x1b[48;2;12;12;16m",
-  // Reset
-  reset: "\x1b[0m",
+  bg: BG_COLOR,
+  // Reset - resets foreground but keeps background
+  reset: "\x1b[0m" + BG_COLOR,
   // Bold
   bold: "\x1b[1m",
   // Dim
