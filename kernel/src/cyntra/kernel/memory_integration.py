@@ -409,7 +409,7 @@ class KernelMemoryBridge:
             return
 
         try:
-            from cyntra.skills.trace import ingest_invocation_traces_jsonl
+            from cyntra.domain.skills.trace import ingest_invocation_traces_jsonl
         except Exception as exc:
             logger.debug(
                 "Failed to import InvocationTrace helpers; skipping PSN ingestion",

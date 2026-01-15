@@ -3,9 +3,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from cyntra.skills.registry import SkillRegistry
-from cyntra.skills.runner import SkillRunner
-from cyntra.skills.trace import TraceRecorder
+from cyntra.domain.skills.registry import SkillRegistry
+from cyntra.domain.skills.runner import SkillRunner
+from cyntra.domain.skills.trace import TraceRecorder
 
 
 def test_skill_runner_runs_execute_and_records_trace(tmp_path: Path) -> None:

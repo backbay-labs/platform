@@ -187,8 +187,8 @@ class SleeptimeOrchestrator:
         logger.info("Starting sleeptime consolidation")
 
         try:
-            from cyntra.skills.runner import SkillRunner
-            from cyntra.skills.trace import TraceRecorder
+            from cyntra.domain.skills.runner import SkillRunner
+            from cyntra.domain.skills.trace import TraceRecorder
 
             runner = SkillRunner()
             trace_recorder = TraceRecorder(self.repo_root / ".cyntra" / "logs" / "psn")

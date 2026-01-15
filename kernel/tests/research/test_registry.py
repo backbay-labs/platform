@@ -15,8 +15,8 @@ from pathlib import Path
 
 import pytest
 
-from cyntra.research.models import ResearchProgram, ResearchRun, RunStatus, ScheduleConfig
-from cyntra.research.registry import (
+from cyntra.domain.research.models import ResearchProgram, ResearchRun, RunStatus, ScheduleConfig
+from cyntra.domain.research.registry import (
     DomainSafetyConfig,
     Registry,
     RunLedger,
@@ -333,7 +333,7 @@ blocked_domains:
             schedule=ScheduleConfig(cadence="0 0 * * *"),
         )
         # Add a web source with unknown domain
-        from cyntra.research.models import SourceConfig, WebSource
+        from cyntra.domain.research.models import SourceConfig, WebSource
 
         program.sources = SourceConfig(
             web=[WebSource(domain="unknown-blocked-domain.com", paths=["/"])]

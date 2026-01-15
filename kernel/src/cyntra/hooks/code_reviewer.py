@@ -48,8 +48,8 @@ def get_git_diff(workcell_path: Path) -> str:
 def _get_skill_runner():
     global _SKILL_RUNNER
     if _SKILL_RUNNER is None:
-        from cyntra.skills.registry import SkillRegistry
-        from cyntra.skills.runner import SkillRunner
+        from cyntra.domain.skills.registry import SkillRegistry
+        from cyntra.domain.skills.runner import SkillRunner
 
         registry = SkillRegistry(skills_root=SKILLS_ROOT)
         registry.load(strict=True)
@@ -142,7 +142,7 @@ def code_reviewer_handler(context: HookContext) -> HookResult:
     }
 
     # Invoke analyze-diff skill
-    from cyntra.skills.trace import TraceRecorder
+    from cyntra.domain.skills.trace import TraceRecorder
 
     trace_recorder = TraceRecorder(workcell_path / "logs" / "psn")
     review_result = invoke_analyze_diff(

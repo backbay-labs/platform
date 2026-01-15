@@ -36,7 +36,7 @@ class TestFreesoundConfig:
 
     def test_default_config(self):
         """Test default configuration values."""
-        from cyntra.audio.freesound_client import FreesoundConfig
+        from cyntra.domain.audio.freesound_client import FreesoundConfig
 
         config = FreesoundConfig()
         assert config.max_cache_size_mb == 500
@@ -45,7 +45,7 @@ class TestFreesoundConfig:
 
     def test_config_with_string_cache_dir(self):
         """Test that string cache_dir is converted to Path."""
-        from cyntra.audio.freesound_client import FreesoundConfig
+        from cyntra.domain.audio.freesound_client import FreesoundConfig
 
         config = FreesoundConfig(cache_dir="/tmp/test_cache")
         assert isinstance(config.cache_dir, Path)
@@ -53,7 +53,7 @@ class TestFreesoundConfig:
 
     def test_config_api_key_from_env(self):
         """Test API key is read from environment."""
-        from cyntra.audio.freesound_client import FreesoundConfig
+        from cyntra.domain.audio.freesound_client import FreesoundConfig
 
         with patch.dict(os.environ, {"FREESOUND_API_KEY": "test_key_123"}):
             config = FreesoundConfig()
@@ -65,7 +65,7 @@ class TestSoundResult:
 
     def test_from_api_response(self):
         """Test creating SoundResult from API response."""
-        from cyntra.audio.freesound_client import SoundResult
+        from cyntra.domain.audio.freesound_client import SoundResult
 
         api_data = {
             "id": 12345,
@@ -101,7 +101,7 @@ class TestSearchFilters:
 
     def test_to_filter_string(self):
         """Test converting filters to query string."""
-        from cyntra.audio.freesound_client import SearchFilters
+        from cyntra.domain.audio.freesound_client import SearchFilters
 
         filters = SearchFilters(
             min_duration=1.0,
@@ -117,7 +117,7 @@ class TestSearchFilters:
 
     def test_empty_filters(self):
         """Test empty filters produce empty string."""
-        from cyntra.audio.freesound_client import SearchFilters
+        from cyntra.domain.audio.freesound_client import SearchFilters
 
         filters = SearchFilters()
         assert filters.to_filter_string() == ""
@@ -128,7 +128,7 @@ class TestFreesoundClient:
 
     def test_is_available_without_key(self):
         """Test availability check without API key."""
-        from cyntra.audio.freesound_client import FreesoundClient, FreesoundConfig
+        from cyntra.domain.audio.freesound_client import FreesoundClient, FreesoundConfig
 
         with patch.dict(os.environ, {}, clear=True):
             # Remove FREESOUND_API_KEY if it exists
@@ -139,7 +139,7 @@ class TestFreesoundClient:
 
     def test_is_available_with_key(self, tmp_path):
         """Test availability check with API key."""
-        from cyntra.audio.freesound_client import FreesoundClient, FreesoundConfig
+        from cyntra.domain.audio.freesound_client import FreesoundClient, FreesoundConfig
 
         config = FreesoundConfig(api_key="test_key", cache_dir=tmp_path)
         client = FreesoundClient(config)
@@ -149,7 +149,7 @@ class TestFreesoundClient:
 
     def test_get_cached_nonexistent(self, tmp_path):
         """Test getting non-existent cached sound."""
-        from cyntra.audio.freesound_client import FreesoundClient, FreesoundConfig
+        from cyntra.domain.audio.freesound_client import FreesoundClient, FreesoundConfig
 
         config = FreesoundConfig(cache_dir=tmp_path)
         client = FreesoundClient(config)
@@ -159,7 +159,7 @@ class TestFreesoundClient:
 
     def test_get_cached_exists(self, tmp_path):
         """Test getting existing cached sound."""
-        from cyntra.audio.freesound_client import FreesoundClient, FreesoundConfig
+        from cyntra.domain.audio.freesound_client import FreesoundClient, FreesoundConfig
 
         # Create a cached file
         cached_file = tmp_path / "12345.wav"
@@ -177,7 +177,7 @@ class TestRateLimiter:
 
     def test_acquire_under_limit(self):
         """Test acquiring when under rate limit."""
-        from cyntra.audio.freesound_client import RateLimiter
+        from cyntra.domain.audio.freesound_client import RateLimiter
 
         limiter = RateLimiter(max_requests=10, time_window=60.0)
 
@@ -187,7 +187,7 @@ class TestRateLimiter:
 
     def test_acquire_at_limit(self):
         """Test acquiring when at rate limit."""
-        from cyntra.audio.freesound_client import RateLimiter
+        from cyntra.domain.audio.freesound_client import RateLimiter
 
         limiter = RateLimiter(max_requests=2, time_window=60.0)
 
@@ -210,7 +210,7 @@ class TestSampleCache:
 
     def test_init_creates_db(self, tmp_path):
         """Test that initialization creates database."""
-        from cyntra.audio.sample_cache import SampleCache
+        from cyntra.domain.audio.sample_cache import SampleCache
 
         cache = SampleCache(tmp_path, max_size_mb=100)
 
@@ -221,7 +221,7 @@ class TestSampleCache:
 
     def test_get_nonexistent(self, tmp_path):
         """Test getting non-existent sample."""
-        from cyntra.audio.sample_cache import SampleCache
+        from cyntra.domain.audio.sample_cache import SampleCache
 
         cache = SampleCache(tmp_path)
 
@@ -232,7 +232,7 @@ class TestSampleCache:
 
     def test_put_and_get(self, tmp_path):
         """Test storing and retrieving a sample."""
-        from cyntra.audio.sample_cache import SampleCache
+        from cyntra.domain.audio.sample_cache import SampleCache
 
         cache = SampleCache(tmp_path)
 
@@ -264,7 +264,7 @@ class TestSampleCache:
 
     def test_search_local_by_tags(self, tmp_path):
         """Test searching by tags."""
-        from cyntra.audio.sample_cache import SampleCache
+        from cyntra.domain.audio.sample_cache import SampleCache
 
         cache = SampleCache(tmp_path)
 
@@ -294,7 +294,7 @@ class TestSampleCache:
 
     def test_remove(self, tmp_path):
         """Test removing a sample."""
-        from cyntra.audio.sample_cache import SampleCache
+        from cyntra.domain.audio.sample_cache import SampleCache
 
         cache = SampleCache(tmp_path)
 
@@ -317,7 +317,7 @@ class TestSampleCache:
 
     def test_get_stats(self, tmp_path):
         """Test getting cache statistics."""
-        from cyntra.audio.sample_cache import SampleCache
+        from cyntra.domain.audio.sample_cache import SampleCache
 
         cache = SampleCache(tmp_path, max_size_mb=100)
 
@@ -331,7 +331,7 @@ class TestSampleCache:
 
     def test_evict_lru(self, tmp_path):
         """Test LRU eviction."""
-        from cyntra.audio.sample_cache import SampleCache
+        from cyntra.domain.audio.sample_cache import SampleCache
         import time
 
         cache = SampleCache(tmp_path, max_size_mb=1)  # Small cache
@@ -355,7 +355,7 @@ class TestSampleCache:
 
     def test_vacuum(self, tmp_path):
         """Test vacuuming orphaned entries."""
-        from cyntra.audio.sample_cache import SampleCache
+        from cyntra.domain.audio.sample_cache import SampleCache
 
         cache = SampleCache(tmp_path)
 
@@ -379,7 +379,7 @@ class TestCachedSample:
 
     def test_to_dict_and_back(self):
         """Test serialization round-trip."""
-        from cyntra.audio.sample_cache import CachedSample
+        from cyntra.domain.audio.sample_cache import CachedSample
 
         sample = CachedSample(
             id="test_id",
@@ -417,7 +417,7 @@ class TestHybridSampler:
 
     def test_init(self, tmp_path):
         """Test initialization creates cache directory."""
-        from cyntra.audio.hybrid_sampler import HybridSampler
+        from cyntra.domain.audio.hybrid_sampler import HybridSampler
 
         sampler = HybridSampler(cache_dir=tmp_path)
         assert tmp_path.exists()
@@ -425,7 +425,7 @@ class TestHybridSampler:
 
     def test_get_cache_stats(self, tmp_path):
         """Test getting cache statistics."""
-        from cyntra.audio.hybrid_sampler import HybridSampler
+        from cyntra.domain.audio.hybrid_sampler import HybridSampler
 
         sampler = HybridSampler(cache_dir=tmp_path)
         stats = sampler.get_cache_stats()
@@ -438,7 +438,7 @@ class TestHybridSampler:
     @pytest.mark.skipif(not _numpy_available(), reason="numpy not available")
     def test_get_sound_procedural_fallback(self, tmp_path):
         """Test procedural synthesis fallback."""
-        from cyntra.audio.hybrid_sampler import HybridSampler
+        from cyntra.domain.audio.hybrid_sampler import HybridSampler
 
         sampler = HybridSampler(cache_dir=tmp_path)
 
@@ -459,7 +459,7 @@ class TestHybridSampler:
     @pytest.mark.skipif(not _numpy_available(), reason="numpy not available")
     def test_get_sound_different_categories(self, tmp_path):
         """Test getting sounds from different categories."""
-        from cyntra.audio.hybrid_sampler import HybridSampler
+        from cyntra.domain.audio.hybrid_sampler import HybridSampler
 
         sampler = HybridSampler(cache_dir=tmp_path)
 
@@ -478,7 +478,7 @@ class TestHybridSampler:
     @pytest.mark.skipif(not _numpy_available(), reason="numpy not available")
     def test_get_sound_cached(self, tmp_path):
         """Test that sounds are cached after generation."""
-        from cyntra.audio.hybrid_sampler import HybridSampler
+        from cyntra.domain.audio.hybrid_sampler import HybridSampler
 
         sampler = HybridSampler(cache_dir=tmp_path)
 
@@ -505,7 +505,7 @@ class TestHybridSampler:
 
     def test_get_sound_no_fallback(self, tmp_path):
         """Test failure when no sample found and fallback disabled."""
-        from cyntra.audio.hybrid_sampler import HybridSampler
+        from cyntra.domain.audio.hybrid_sampler import HybridSampler
 
         sampler = HybridSampler(cache_dir=tmp_path)
 
@@ -521,7 +521,7 @@ class TestHybridSampler:
 
     def test_clear_cache(self, tmp_path):
         """Test clearing the cache."""
-        from cyntra.audio.hybrid_sampler import HybridSampler
+        from cyntra.domain.audio.hybrid_sampler import HybridSampler
 
         sampler = HybridSampler(cache_dir=tmp_path)
 
@@ -546,7 +546,7 @@ class TestSynthesizeSound:
     @pytest.mark.skipif(not _numpy_available(), reason="numpy not available")
     def test_synth_impact(self):
         """Test impact sound synthesis."""
-        from cyntra.audio.hybrid_sampler import synthesize_sound
+        from cyntra.domain.audio.hybrid_sampler import synthesize_sound
         import numpy as np
 
         audio = synthesize_sound(
@@ -562,7 +562,7 @@ class TestSynthesizeSound:
     @pytest.mark.skipif(not _numpy_available(), reason="numpy not available")
     def test_synth_whoosh(self):
         """Test whoosh sound synthesis."""
-        from cyntra.audio.hybrid_sampler import synthesize_sound
+        from cyntra.domain.audio.hybrid_sampler import synthesize_sound
         import numpy as np
 
         audio = synthesize_sound(
@@ -577,7 +577,7 @@ class TestSynthesizeSound:
     @pytest.mark.skipif(not _numpy_available(), reason="numpy not available")
     def test_synth_ambient(self):
         """Test ambient sound synthesis."""
-        from cyntra.audio.hybrid_sampler import synthesize_sound
+        from cyntra.domain.audio.hybrid_sampler import synthesize_sound
         import numpy as np
 
         audio = synthesize_sound(
@@ -593,7 +593,7 @@ class TestSynthesizeSound:
     @pytest.mark.skipif(not _numpy_available(), reason="numpy not available")
     def test_synth_click(self):
         """Test click sound synthesis."""
-        from cyntra.audio.hybrid_sampler import synthesize_sound
+        from cyntra.domain.audio.hybrid_sampler import synthesize_sound
         import numpy as np
 
         audio = synthesize_sound(
@@ -607,7 +607,7 @@ class TestSynthesizeSound:
     @pytest.mark.skipif(not _numpy_available(), reason="numpy not available")
     def test_synth_deterministic(self):
         """Test that synthesis is deterministic with same seed."""
-        from cyntra.audio.hybrid_sampler import synthesize_sound
+        from cyntra.domain.audio.hybrid_sampler import synthesize_sound
         import numpy as np
 
         audio1 = synthesize_sound(synth_type="impact", seed=42)
@@ -618,7 +618,7 @@ class TestSynthesizeSound:
     @pytest.mark.skipif(not _numpy_available(), reason="numpy not available")
     def test_synth_different_seeds(self):
         """Test that different seeds produce different audio."""
-        from cyntra.audio.hybrid_sampler import synthesize_sound
+        from cyntra.domain.audio.hybrid_sampler import synthesize_sound
         import numpy as np
 
         audio1 = synthesize_sound(synth_type="impact", seed=42)
@@ -639,8 +639,8 @@ class TestAudioLibraryIntegration:
     @pytest.mark.skipif(not _numpy_available(), reason="numpy not available")
     def test_full_workflow(self, tmp_path):
         """Test complete workflow: cache -> sampler -> generate."""
-        from cyntra.audio.sample_cache import SampleCache
-        from cyntra.audio.hybrid_sampler import HybridSampler, synthesize_sound
+        from cyntra.domain.audio.sample_cache import SampleCache
+        from cyntra.domain.audio.hybrid_sampler import HybridSampler, synthesize_sound
 
         # Set up cache
         cache = SampleCache(tmp_path / "cache", max_size_mb=50)
@@ -670,7 +670,7 @@ class TestAudioLibraryIntegration:
     @pytest.mark.skipif(not _numpy_available(), reason="numpy not available")
     def test_sample_variations(self, tmp_path):
         """Test generating multiple variations."""
-        from cyntra.audio.hybrid_sampler import HybridSampler
+        from cyntra.domain.audio.hybrid_sampler import HybridSampler
         import asyncio
 
         sampler = HybridSampler(cache_dir=tmp_path)

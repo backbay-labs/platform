@@ -251,7 +251,7 @@ class Verifier:
         db_path = self.config.repo_root / ".cyntra" / "memory" / "cyntra-mem.db"
         try:
             from cyntra.memory.database import MemoryDB
-            from cyntra.skills.maturity import SkillMaturity
+            from cyntra.domain.skills.maturity import SkillMaturity
 
             db = MemoryDB(db_path)
         except Exception:
@@ -352,10 +352,10 @@ class Verifier:
 
         started = time.perf_counter()
         try:
-            from cyntra.skills.registry import SkillRegistry
-            from cyntra.skills.runner import SkillRunner
-            from cyntra.skills.testing import run_skill_tests
-            from cyntra.skills.trace import TraceRecorder
+            from cyntra.domain.skills.registry import SkillRegistry
+            from cyntra.domain.skills.runner import SkillRunner
+            from cyntra.domain.skills.testing import run_skill_tests
+            from cyntra.domain.skills.trace import TraceRecorder
 
             registry = SkillRegistry(skills_root=skills_root)
             runner = SkillRunner(registry=registry)

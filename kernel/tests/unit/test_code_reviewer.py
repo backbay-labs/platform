@@ -24,7 +24,7 @@ from cyntra.hooks.code_reviewer import (
     get_git_diff,
     invoke_analyze_diff,
 )
-from cyntra.skills.trace import TraceRecorder
+from cyntra.domain.skills.trace import TraceRecorder
 
 
 @pytest.fixture

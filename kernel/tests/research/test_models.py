@@ -13,7 +13,7 @@ from datetime import UTC, datetime
 import pytest
 from pydantic import ValidationError
 
-from cyntra.research.models import (
+from cyntra.domain.research.models import (
     BudgetConfig,
     Citation,
     CitationKind,
@@ -384,7 +384,7 @@ class TestResearchManifest:
 
     def test_manifest_serialization(self):
         """Manifest should serialize to JSON."""
-        from cyntra.research.models import ManifestInputs
+        from cyntra.domain.research.models import ManifestInputs
 
         manifest = ResearchManifest(
             run_id="research_test_20250129T100000Z",
@@ -405,7 +405,7 @@ class TestResearchManifest:
 
     def test_manifest_roundtrip(self):
         """Manifest should survive JSON roundtrip."""
-        from cyntra.research.models import ManifestInputs
+        from cyntra.domain.research.models import ManifestInputs
 
         original = ResearchManifest(
             run_id="research_test_20250129T100000Z",

@@ -252,7 +252,7 @@ def skills() -> None:
 @click.option("--json", "as_json", is_flag=True, help="JSON output")
 def skills_ls(as_json: bool) -> None:
     """List skills discovered from YAML specs."""
-    from cyntra.skills.registry import SkillRegistry
+    from cyntra.domain.skills.registry import SkillRegistry
 
     registry = SkillRegistry()
     registry.load()
@@ -295,7 +295,7 @@ def skills_ls(as_json: bool) -> None:
 @click.option("--json", "as_json", is_flag=True, help="JSON output")
 def skills_validate(as_json: bool) -> None:
     """Validate all skill YAML specs."""
-    from cyntra.skills.registry import SkillLoadError, SkillRegistry
+    from cyntra.domain.skills.registry import SkillLoadError, SkillRegistry
 
     registry = SkillRegistry()
     try:
@@ -340,8 +340,8 @@ def skills_run(
 ) -> None:
     """Run a skill by skill_id (loads YAML + Python implementation)."""
     from cyntra.indexing.path_rules import discover_repo_root
-    from cyntra.skills.runner import SkillRunner, SkillRunnerError
-    from cyntra.skills.trace import TraceRecorder
+    from cyntra.domain.skills.runner import SkillRunner, SkillRunnerError
+    from cyntra.domain.skills.trace import TraceRecorder
 
     config_path = Path(ctx.obj["config_path"])
     if config_path.exists():
@@ -416,10 +416,10 @@ def skills_test(
 ) -> None:
     """Run runnable YAML examples as smoke tests."""
     from cyntra.indexing.path_rules import discover_repo_root
-    from cyntra.skills.registry import SkillRegistry
-    from cyntra.skills.runner import SkillRunner
-    from cyntra.skills.testing import run_skill_tests
-    from cyntra.skills.trace import TraceRecorder
+    from cyntra.domain.skills.registry import SkillRegistry
+    from cyntra.domain.skills.runner import SkillRunner
+    from cyntra.domain.skills.testing import run_skill_tests
+    from cyntra.domain.skills.trace import TraceRecorder
 
     config_path = Path(ctx.obj["config_path"])
     if config_path.exists():
@@ -675,7 +675,7 @@ def maturity_ls(
     """List skill maturity scores (from MemoryDB)."""
     from cyntra.indexing.path_rules import discover_repo_root
     from cyntra.memory.database import MemoryDB
-    from cyntra.skills.maturity import SkillMaturity, SkillMaturityStore
+    from cyntra.domain.skills.maturity import SkillMaturity, SkillMaturityStore
 
     config_path = Path(ctx.obj["config_path"])
     if config_path.exists():
@@ -3666,7 +3666,7 @@ def immersa_generate(
     output: Path | None,
 ) -> None:
     """Generate an Immersa presentation from GLB assets in the repo."""
-    from cyntra.immersa.generator import generate_deck, scan_glb_assets, write_deck_json
+    from cyntra.domain.immersa.generator import generate_deck, scan_glb_assets, write_deck_json
 
     repo_root = repo.resolve()
     output_path = output
@@ -3712,7 +3712,7 @@ def immersa_watch(
     output: Path | None,
 ) -> None:
     """Watch for GLB changes and keep an Immersa presentation updated."""
-    from cyntra.immersa.generator import watch_deck
+    from cyntra.domain.immersa.generator import watch_deck
 
     repo_root = repo.resolve()
     output_path = output
@@ -7243,8 +7243,8 @@ def cockpit() -> None:
 @click.option("--json", "json_output", is_flag=True, help="Output as JSON")
 def cockpit_list(json_output: bool) -> None:
     """List all available cockpits."""
-    from cyntra.cockpit.manager import CockpitManager
-    from cyntra.cockpit.registry import BUILTIN_COCKPITS
+    from cyntra.domain.cockpit.manager import CockpitManager
+    from cyntra.domain.cockpit.registry import BUILTIN_COCKPITS
 
     manager = CockpitManager(Path.cwd())
     cockpits = manager.list_cockpits()
@@ -7291,7 +7291,7 @@ def cockpit_list(json_output: bool) -> None:
 @click.option("--json", "json_output", is_flag=True, help="Output as JSON")
 def cockpit_info(cockpit_id: str, json_output: bool) -> None:
     """Show detailed information about a cockpit."""
-    from cyntra.cockpit.manager import CockpitManager
+    from cyntra.domain.cockpit.manager import CockpitManager
 
     manager = CockpitManager(Path.cwd())
     cp = manager.get_cockpit(cockpit_id)
@@ -7347,7 +7347,7 @@ def cockpit_info(cockpit_id: str, json_output: bool) -> None:
 @click.option("--name", "-n", help="New cockpit name")
 def cockpit_fork(source_id: str, new_id: str, name: str | None) -> None:
     """Fork a cockpit to create a customized version."""
-    from cyntra.cockpit.manager import CockpitManager
+    from cyntra.domain.cockpit.manager import CockpitManager
 
     manager = CockpitManager(Path.cwd())
 
@@ -7366,7 +7366,7 @@ def cockpit_fork(source_id: str, new_id: str, name: str | None) -> None:
 @click.option("--force", "-f", is_flag=True, help="Force delete")
 def cockpit_delete(cockpit_id: str, force: bool) -> None:
     """Delete a user-defined cockpit."""
-    from cyntra.cockpit.manager import CockpitManager
+    from cyntra.domain.cockpit.manager import CockpitManager
 
     manager = CockpitManager(Path.cwd())
 

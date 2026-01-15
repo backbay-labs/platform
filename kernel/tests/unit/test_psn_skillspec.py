@@ -3,10 +3,10 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from cyntra.skills.maturity import SkillMaturity, SkillMaturityStore
-from cyntra.skills.registry import SkillRegistry
-from cyntra.skills.spec import load_skill_spec
-from cyntra.skills.trace import TraceRecorder, record_invocation
+from cyntra.domain.skills.maturity import SkillMaturity, SkillMaturityStore
+from cyntra.domain.skills.registry import SkillRegistry
+from cyntra.domain.skills.spec import load_skill_spec
+from cyntra.domain.skills.trace import TraceRecorder, record_invocation
 
 
 def test_load_skill_spec_parses_existing_yaml() -> None:

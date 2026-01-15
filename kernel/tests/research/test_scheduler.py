@@ -12,14 +12,14 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from cyntra.research.models import (
+from cyntra.domain.research.models import (
     BudgetConfig,
     OutputConfig,
     OutputType,
     ResearchProgram,
     ScheduleConfig,
 )
-from cyntra.research.scheduler import (
+from cyntra.domain.research.scheduler import (
     BudgetTracker,
     CronExpression,
     CronField,
@@ -232,7 +232,7 @@ class TestBudgetTracker:
     @pytest.fixture
     def mock_registry(self, tmp_path):
         """Create a mock registry for testing."""
-        from cyntra.research.registry import Registry
+        from cyntra.domain.research.registry import Registry
 
         # Create minimal registry structure
         (tmp_path / "knowledge" / "research" / "programs").mkdir(parents=True)
@@ -361,7 +361,7 @@ class TestPriorityRanker:
     @pytest.fixture
     def mock_registry(self, tmp_path):
         """Create a mock registry for testing."""
-        from cyntra.research.registry import Registry
+        from cyntra.domain.research.registry import Registry
 
         (tmp_path / "knowledge" / "research" / "programs").mkdir(parents=True)
         (tmp_path / "knowledge" / "research" / "domains").mkdir(parents=True)
@@ -540,7 +540,7 @@ class TestScheduler:
     @pytest.fixture
     def test_registry(self, tmp_path):
         """Create a test registry with a program."""
-        from cyntra.research.registry import Registry
+        from cyntra.domain.research.registry import Registry
 
         programs_dir = tmp_path / "knowledge" / "research" / "programs"
         domains_dir = tmp_path / "knowledge" / "research" / "domains"

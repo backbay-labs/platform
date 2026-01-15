@@ -23,7 +23,7 @@ from cyntra.hooks.debug_specialist import (
     invoke_explain_failure,
     read_gate_logs,
 )
-from cyntra.skills.trace import TraceRecorder
+from cyntra.domain.skills.trace import TraceRecorder
 
 
 @pytest.fixture

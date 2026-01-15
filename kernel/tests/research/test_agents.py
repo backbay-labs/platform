@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from cyntra.research.agents import (
+from cyntra.domain.research.agents import (
     AgentContext,
     CollectedEvidence,
     CollectorAgent,
@@ -26,7 +26,7 @@ from cyntra.research.agents import (
     VerifierInput,
     create_scout_input,
 )
-from cyntra.research.models import (
+from cyntra.domain.research.models import (
     Citation,
     CitationKind,
     DraftMemory,

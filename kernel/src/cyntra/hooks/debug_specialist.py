@@ -57,8 +57,8 @@ def read_gate_logs(workcell_path: Path, gate_name: str) -> str:
 def _get_skill_runner():
     global _SKILL_RUNNER
     if _SKILL_RUNNER is None:
-        from cyntra.skills.registry import SkillRegistry
-        from cyntra.skills.runner import SkillRunner
+        from cyntra.domain.skills.registry import SkillRegistry
+        from cyntra.domain.skills.runner import SkillRunner
 
         registry = SkillRegistry(skills_root=SKILLS_ROOT)
         registry.load(strict=True)
@@ -169,7 +169,7 @@ def debug_specialist_handler(context: HookContext) -> HookResult:
             continue
 
         # Invoke explain-failure skill
-        from cyntra.skills.trace import TraceRecorder
+        from cyntra.domain.skills.trace import TraceRecorder
 
         trace_recorder = TraceRecorder(workcell_path / "logs" / "psn")
         diagnosis = invoke_explain_failure(

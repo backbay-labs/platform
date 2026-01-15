@@ -4,7 +4,7 @@ import json
 import uuid
 from pathlib import Path
 
-from cyntra.immersa.generator import (
+from cyntra.domain.immersa.generator import (
     IMMERSA_NAMESPACE,
     ImmersaAsset,
     generate_deck,

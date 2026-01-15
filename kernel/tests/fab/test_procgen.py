@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from cyntra.terraform.procgen import (
+from cyntra.domain.terraform.procgen import (
     BiomeClassifier,
     BiomeType,
     ClimateParams,
