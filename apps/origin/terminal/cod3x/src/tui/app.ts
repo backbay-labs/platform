@@ -485,11 +485,14 @@ export class TUIApp {
       lines.push(" ".repeat(statusPad) + this.state.statusMessage)
     }
 
-    // Fill remaining space
+    // Fill remaining space (leave room for status bar)
     const currentLines = lines.length
-    for (let i = currentLines; i < this.height; i++) {
+    for (let i = currentLines; i < this.height - 2; i++) {
       lines.push("")
     }
+
+    // Bottom status bar
+    lines.push(this.renderStatusBar())
 
     return lines.join("\n")
   }
@@ -497,46 +500,79 @@ export class TUIApp {
   private overlayCommandPalette(baseScreen: string): string {
     const lines = baseScreen.split("\n")
 
-    // Command palette dimensions
-    const paletteWidth = 50
-    const paletteHeight = this.commands.length + 4
+    // OpenCode-style modal - larger, with categories
+    const paletteWidth = Math.min(70, this.width - 10)
+    const paletteHeight = Math.min(this.height - 6, 24)
     const startX = Math.max(0, Math.floor((this.width - paletteWidth) / 2))
     const startY = Math.max(2, Math.floor((this.height - paletteHeight) / 2))
 
+    // Background color for modal (slightly lighter than main bg)
+    const modalBg = "\x1b[48;2;28;28;32m"
+
     // Build palette lines
     const paletteLines: string[] = []
+    const innerWidth = paletteWidth - 2
 
     // Top border
-    paletteLines.push(THEME.dim + "╭" + "─".repeat(paletteWidth - 2) + "╮" + THEME.reset)
+    paletteLines.push(modalBg + THEME.dim + "╭" + "─".repeat(innerWidth) + "╮" + THEME.reset)
 
-    // Title
+    // Header: "Commands" on left, "esc" on right
     const title = "Commands"
-    const titlePad = Math.floor((paletteWidth - 2 - title.length) / 2)
-    paletteLines.push(THEME.dim + "│" + THEME.reset + " ".repeat(titlePad) + THEME.secondary + THEME.bold + title + THEME.reset + " ".repeat(paletteWidth - 2 - titlePad - title.length) + THEME.dim + "│" + THEME.reset)
+    const escHint = "esc"
+    const headerPad = innerWidth - title.length - escHint.length - 2
+    paletteLines.push(modalBg + THEME.dim + "│" + THEME.reset + modalBg + " " + THEME.white + THEME.bold + title + THEME.reset + modalBg + " ".repeat(headerPad) + THEME.muted + escHint + " " + THEME.dim + "│" + THEME.reset)
 
-    // Separator
-    paletteLines.push(THEME.dim + "├" + "─".repeat(paletteWidth - 2) + "┤" + THEME.reset)
+    // Empty line
+    paletteLines.push(modalBg + THEME.dim + "│" + THEME.reset + modalBg + " ".repeat(innerWidth) + THEME.dim + "│" + THEME.reset)
 
-    // Commands
-    for (let i = 0; i < this.commands.length; i++) {
-      const cmd = this.commands[i]
-      const isSelected = i === this.state.commandIndex
+    // Search field (placeholder)
+    const searchText = "Search"
+    paletteLines.push(modalBg + THEME.dim + "│" + THEME.reset + modalBg + " " + THEME.dim + searchText + THEME.reset + modalBg + " ".repeat(innerWidth - searchText.length - 2) + THEME.dim + "│" + THEME.reset)
 
-      const key = cmd.key.padEnd(3)
-      const label = cmd.label.padEnd(14)
-      const desc = cmd.description
+    // Empty line
+    paletteLines.push(modalBg + THEME.dim + "│" + THEME.reset + modalBg + " ".repeat(innerWidth) + THEME.dim + "│" + THEME.reset)
 
-      const lineContent = isSelected
-        ? `${THEME.secondary} ◆ ${THEME.accent}${key}${THEME.reset}${THEME.white}${label}${THEME.reset}${THEME.muted}${desc}${THEME.reset}`
-        : `${THEME.dim}   ${key}${THEME.reset}${THEME.muted}${label}${desc}${THEME.reset}`
+    // Group commands by category
+    const categories = [
+      { name: "Actions", commands: this.commands.filter(c => ["d", "s", "g"].includes(c.key)) },
+      { name: "Views", commands: this.commands.filter(c => ["b", "r", "i"].includes(c.key)) },
+      { name: "System", commands: this.commands.filter(c => ["?", "q"].includes(c.key)) },
+    ]
 
-      const textLen = 3 + 3 + 14 + desc.length
-      const linePad = Math.max(0, paletteWidth - 4 - textLen)
-      paletteLines.push(THEME.dim + "│" + THEME.reset + lineContent + " ".repeat(linePad) + THEME.dim + "│" + THEME.reset)
+    let globalIndex = 0
+    for (const category of categories) {
+      // Category header
+      paletteLines.push(modalBg + THEME.dim + "│" + THEME.reset + modalBg + " " + THEME.secondary + category.name + THEME.reset + modalBg + " ".repeat(innerWidth - category.name.length - 2) + THEME.dim + "│" + THEME.reset)
+
+      // Commands in category
+      for (const cmd of category.commands) {
+        const isSelected = globalIndex === this.state.commandIndex
+        const shortcut = cmd.key === "?" ? "?" : cmd.key
+
+        // Full-width highlight bar for selected item
+        if (isSelected) {
+          const highlightBg = "\x1b[48;2;178;134;67m" // Gold highlight
+          const label = cmd.label
+          const desc = cmd.description
+          const shortcutPad = innerWidth - label.length - desc.length - shortcut.length - 6
+          paletteLines.push(modalBg + THEME.dim + "│" + THEME.reset + highlightBg + " " + THEME.bg + THEME.bold + label + THEME.reset + highlightBg + " ".repeat(Math.max(1, shortcutPad)) + THEME.bg + desc + " ".repeat(2) + shortcut + " " + THEME.reset + modalBg + THEME.dim + "│" + THEME.reset)
+        } else {
+          const label = cmd.label
+          const desc = cmd.description
+          const shortcutPad = innerWidth - label.length - desc.length - shortcut.length - 6
+          paletteLines.push(modalBg + THEME.dim + "│" + THEME.reset + modalBg + " " + THEME.white + label + THEME.reset + modalBg + " ".repeat(Math.max(1, shortcutPad)) + THEME.muted + desc + "  " + THEME.dim + shortcut + " " + THEME.reset + modalBg + THEME.dim + "│" + THEME.reset)
+        }
+        globalIndex++
+      }
+
+      // Empty line after category (except last)
+      if (category !== categories[categories.length - 1]) {
+        paletteLines.push(modalBg + THEME.dim + "│" + THEME.reset + modalBg + " ".repeat(innerWidth) + THEME.dim + "│" + THEME.reset)
+      }
     }
 
     // Bottom border
-    paletteLines.push(THEME.dim + "╰" + "─".repeat(paletteWidth - 2) + "╯" + THEME.reset)
+    paletteLines.push(modalBg + THEME.dim + "╰" + "─".repeat(innerWidth) + "╯" + THEME.reset)
 
     // Overlay palette onto base screen
     for (let i = 0; i < paletteLines.length; i++) {
