@@ -13,28 +13,28 @@ import { Health, type HealthSummary, type HealthStatus } from "../health"
 import { MCP } from "../mcp"
 
 // =============================================================================
-// THEME - Cyberpunk/Neon aesthetic
+// THEME - Techno Classical Gothic
 // =============================================================================
 
 const THEME = {
-  // Primary accent - electric cyan
-  accent: "\x1b[38;5;87m",
-  // Secondary accent - hot magenta
-  secondary: "\x1b[38;5;201m",
-  // Tertiary - amber/gold
-  tertiary: "\x1b[38;5;214m",
-  // Success - neon green
-  success: "\x1b[38;5;118m",
-  // Warning - orange
-  warning: "\x1b[38;5;208m",
-  // Error - red
-  error: "\x1b[38;5;196m",
-  // Muted text
-  muted: "\x1b[38;5;242m",
-  // Dimmer muted
-  dim: "\x1b[38;5;238m",
-  // White text
-  white: "\x1b[38;5;255m",
+  // Primary accent - deep crimson (gothic blood)
+  accent: "\x1b[38;5;124m",
+  // Secondary accent - antique gold (classical elegance)
+  secondary: "\x1b[38;5;178m",
+  // Tertiary - deep violet (gothic shadow)
+  tertiary: "\x1b[38;5;97m",
+  // Success - verdigris/aged copper
+  success: "\x1b[38;5;30m",
+  // Warning - burnt sienna
+  warning: "\x1b[38;5;166m",
+  // Error - dark crimson
+  error: "\x1b[38;5;160m",
+  // Muted text - stone gray
+  muted: "\x1b[38;5;246m",
+  // Dimmer muted - charcoal
+  dim: "\x1b[38;5;240m",
+  // White text - ivory/pearl
+  white: "\x1b[38;5;188m",
   // Reset
   reset: "\x1b[0m",
   // Bold
@@ -45,14 +45,16 @@ const THEME = {
   italic: "\x1b[3m",
 } as const
 
-// Modern ASCII logo
+// Gothic ASCII logo with ornamental styling
 const LOGO_MODERN = [
-  " ██████╗ ██████╗ ██████╗ ██████╗ ██╗  ██╗",
-  "██╔════╝██╔═══██╗██╔══██╗╚════██╗╚██╗██╔╝",
-  "██║     ██║   ██║██║  ██║ █████╔╝ ╚███╔╝ ",
-  "██║     ██║   ██║██║  ██║ ╚═══██╗ ██╔██╗ ",
-  "╚██████╗╚██████╔╝██████╔╝██████╔╝██╔╝ ██╗",
-  " ╚═════╝ ╚═════╝ ╚═════╝ ╚═════╝ ╚═╝  ╚═╝",
+  "         ╔═══════════════════════════════════════════╗",
+  "         ║  ▄████▄  ▒█████  ▓█████▄  ██████  ▒██   ██▒║",
+  "         ║ ▒██▀ ▀█ ▒██▒  ██▒▒██▀ ██▌▒██    ▒ ▒▒ █ █ ▒░║",
+  "         ║ ▒▓█    ▄▒██░  ██▒░██   █▌░ ▓██▄   ░░  █   ░║",
+  "         ║ ▒▓▓▄ ▄██▒██   ██░░▓█▄   ▌  ▒   ██▒ ░ █ █ ▒ ║",
+  "         ║ ▒ ▓███▀ ░ ████▓▒░░▒████▓ ▒██████▒▒▒██▒ ▒██▒║",
+  "         ║ ░ ░▒ ▒  ░ ▒░▒░▒░  ▒▒▓  ▒ ▒ ▒▓▒ ▒ ░▒▒ ░ ░▓ ░║",
+  "         ╚═══════════════════════════════════════════╝",
 ]
 
 // ANSI escape sequences
@@ -416,15 +418,18 @@ export class TUIApp {
     lines.push(" ".repeat(versionPad) + THEME.muted + versionText + THEME.reset)
     lines.push("")
 
-    // Command palette
-    const menuWidth = 50
+    // Command palette with gothic styling
+    const menuWidth = 56
     const menuPad = Math.max(0, Math.floor((this.width - menuWidth) / 2))
+
+    // Gothic ornamental header
+    lines.push(" ".repeat(menuPad) + THEME.dim + "┌─────────────────────────────────────────────────────┐" + THEME.reset)
 
     for (let i = 0; i < this.commands.length; i++) {
       const cmd = this.commands[i]
       const isSelected = i === this.state.selectedIndex
 
-      const cmdColor = isSelected ? THEME.tertiary : THEME.accent
+      const cmdColor = isSelected ? THEME.secondary : THEME.accent
       const descColor = isSelected ? THEME.white : THEME.muted
       const shortcutColor = THEME.dim
 
@@ -435,20 +440,21 @@ export class TUIApp {
       const line = `${cmdColor}${commandCol}${THEME.reset}${descColor}${descCol}${THEME.reset}${shortcutColor}${shortcut}${THEME.reset}`
 
       if (isSelected) {
-        lines.push(" ".repeat(menuPad - 2) + THEME.tertiary + "▸ " + THEME.reset + line)
+        lines.push(" ".repeat(menuPad) + THEME.dim + "│" + THEME.reset + THEME.secondary + " ◆ " + THEME.reset + line + THEME.dim + " │" + THEME.reset)
       } else {
-        lines.push(" ".repeat(menuPad) + line)
+        lines.push(" ".repeat(menuPad) + THEME.dim + "│   " + THEME.reset + line + THEME.dim + " │" + THEME.reset)
       }
     }
 
-    lines.push("")
+    // Gothic ornamental footer
+    lines.push(" ".repeat(menuPad) + THEME.dim + "└─────────────────────────────────────────────────────┘" + THEME.reset)
     lines.push("")
 
-    // Input prompt area
+    // Input prompt area with gothic styling
     const promptPad = Math.max(0, Math.floor((this.width - 60) / 2))
-    lines.push(" ".repeat(promptPad) + THEME.dim + "│" + THEME.reset)
-    lines.push(" ".repeat(promptPad) + THEME.dim + "│  " + THEME.accent + ">" + THEME.reset + THEME.muted + " type to search or select command" + THEME.reset)
-    lines.push(" ".repeat(promptPad) + THEME.dim + "│" + THEME.reset)
+    lines.push(" ".repeat(promptPad) + THEME.dim + "╭─────────────────────────────────────────────────────╮" + THEME.reset)
+    lines.push(" ".repeat(promptPad) + THEME.dim + "│  " + THEME.secondary + "›" + THEME.reset + THEME.muted + " type to search or invoke command" + THEME.reset + " ".repeat(18) + THEME.dim + "│" + THEME.reset)
+    lines.push(" ".repeat(promptPad) + THEME.dim + "╰─────────────────────────────────────────────────────╯" + THEME.reset)
 
     // Status message
     if (this.state.statusMessage) {
@@ -480,10 +486,10 @@ export class TUIApp {
       lines.push("")
     }
 
-    // Title
-    const title = action === "dispatch" ? "Dispatch Task" : "Speculate Task"
+    // Gothic ornamental title
+    const title = action === "dispatch" ? "⟨ Dispatch Task ⟩" : "⟨ Speculate Task ⟩"
     const titlePad = Math.max(0, Math.floor((this.width - title.length) / 2))
-    lines.push(" ".repeat(titlePad) + THEME.accent + THEME.bold + title + THEME.reset)
+    lines.push(" ".repeat(titlePad) + THEME.secondary + THEME.bold + title + THEME.reset)
     lines.push("")
 
     // Subtitle
@@ -495,37 +501,37 @@ export class TUIApp {
     lines.push("")
     lines.push("")
 
-    // Input box
+    // Input box with gothic borders
     const boxWidth = Math.min(70, this.width - 10)
     const boxPad = Math.max(0, Math.floor((this.width - boxWidth) / 2))
     const innerWidth = boxWidth - 4
 
-    // Top border
-    lines.push(" ".repeat(boxPad) + THEME.dim + "┌" + "─".repeat(boxWidth - 2) + "┐" + THEME.reset)
+    // Top border with ornamental corners
+    lines.push(" ".repeat(boxPad) + THEME.dim + "╔" + "═".repeat(boxWidth - 2) + "╗" + THEME.reset)
 
     // Input line
     const prompt = this.state.promptBuffer
     const displayPrompt = prompt.length > innerWidth - 2
       ? "…" + prompt.slice(-(innerWidth - 3))
       : prompt
-    const cursor = THEME.accent + "▌" + THEME.reset
-    const inputLine = " " + THEME.tertiary + ">" + THEME.reset + " " + displayPrompt + cursor
+    const cursor = THEME.secondary + "▎" + THEME.reset
+    const inputLine = " " + THEME.accent + "›" + THEME.reset + " " + displayPrompt + cursor
     const padding = innerWidth - displayPrompt.length - 4
     lines.push(
       " ".repeat(boxPad) +
-      THEME.dim + "│" + THEME.reset +
+      THEME.dim + "║" + THEME.reset +
       inputLine +
       " ".repeat(Math.max(0, padding)) +
-      THEME.dim + "│" + THEME.reset
+      THEME.dim + "║" + THEME.reset
     )
 
-    // Bottom border
-    lines.push(" ".repeat(boxPad) + THEME.dim + "└" + "─".repeat(boxWidth - 2) + "┘" + THEME.reset)
+    // Bottom border with ornamental corners
+    lines.push(" ".repeat(boxPad) + THEME.dim + "╚" + "═".repeat(boxWidth - 2) + "╝" + THEME.reset)
 
     lines.push("")
 
-    // Help text
-    const helpText = "enter submit  •  esc cancel  •  ctrl+u clear"
+    // Help text with gothic bullet
+    const helpText = "enter submit  ◆  esc cancel  ◆  ctrl+u clear"
     const helpPad = Math.max(0, Math.floor((this.width - helpText.length) / 2))
     lines.push(" ".repeat(helpPad) + THEME.dim + helpText + THEME.reset)
 
@@ -555,52 +561,55 @@ export class TUIApp {
       lines.push("")
     }
 
-    // Title bar
-    const title = " Integrations "
-    const titleLine = "┌─" + title + "─".repeat(boxWidth - title.length - 4) + "┐"
+    // Gothic title bar with ornamental border
+    const title = "⟨ Integrations ⟩"
+    const titlePadLeft = Math.floor((boxWidth - title.length - 4) / 2)
+    const titlePadRight = boxWidth - title.length - titlePadLeft - 4
+    const titleLine = "╔═" + "═".repeat(titlePadLeft) + title + "═".repeat(titlePadRight) + "═╗"
     lines.push(" ".repeat(boxPad) + THEME.dim + titleLine + THEME.reset)
-    lines.push(" ".repeat(boxPad) + THEME.dim + "│" + " ".repeat(boxWidth - 2) + "│" + THEME.reset)
+    lines.push(" ".repeat(boxPad) + THEME.dim + "║" + " ".repeat(boxWidth - 2) + "║" + THEME.reset)
 
     const addSection = (label: string, items: HealthStatus[], color: string) => {
-      lines.push(" ".repeat(boxPad) + THEME.dim + "│  " + THEME.reset + THEME.white + THEME.bold + label + THEME.reset + " ".repeat(boxWidth - label.length - 4) + THEME.dim + "│" + THEME.reset)
+      // Section header with gothic ornament
+      lines.push(" ".repeat(boxPad) + THEME.dim + "║  " + THEME.reset + THEME.secondary + "◇ " + THEME.reset + THEME.white + THEME.bold + label + THEME.reset + " ".repeat(boxWidth - label.length - 6) + THEME.dim + "║" + THEME.reset)
 
       for (const item of items) {
-        const icon = item.available ? `${color}◉${THEME.reset}` : `${THEME.dim}○${THEME.reset}`
+        const icon = item.available ? `${color}◆${THEME.reset}` : `${THEME.dim}◇${THEME.reset}`
         const name = item.name.toLowerCase().padEnd(12)
         const version = item.available ? (item.version || "").padEnd(12) : ""
-        const latency = item.available && item.latency ? `${item.latency}ms` : ""
+        const latency = item.available && item.latency ? `${THEME.muted}${item.latency}ms${THEME.reset}` : ""
         const error = !item.available && item.error ? THEME.dim + item.error + THEME.reset : ""
 
         const content = `    ${icon} ${THEME.muted}${name}${THEME.reset}${version}${latency}${error}`
-        const contentLen = `    ◉ ${item.name.toLowerCase().padEnd(12)}${version}${latency}${item.error || ""}`.length
+        const contentLen = `    ◆ ${item.name.toLowerCase().padEnd(12)}${version}${item.latency ? `${item.latency}ms` : ""}${item.error || ""}`.length
         const rightPad = Math.max(0, boxWidth - contentLen - 3)
 
-        lines.push(" ".repeat(boxPad) + THEME.dim + "│" + THEME.reset + content + " ".repeat(rightPad) + THEME.dim + "│" + THEME.reset)
+        lines.push(" ".repeat(boxPad) + THEME.dim + "║" + THEME.reset + content + " ".repeat(rightPad) + THEME.dim + "║" + THEME.reset)
       }
 
-      lines.push(" ".repeat(boxPad) + THEME.dim + "│" + " ".repeat(boxWidth - 2) + "│" + THEME.reset)
+      lines.push(" ".repeat(boxPad) + THEME.dim + "║" + " ".repeat(boxWidth - 2) + "║" + THEME.reset)
     }
 
     if (this.state.healthChecking) {
-      lines.push(" ".repeat(boxPad) + THEME.dim + "│  " + THEME.accent + "⠋" + THEME.reset + THEME.muted + " Checking integrations..." + THEME.reset + " ".repeat(boxWidth - 28) + THEME.dim + "│" + THEME.reset)
-      lines.push(" ".repeat(boxPad) + THEME.dim + "│" + " ".repeat(boxWidth - 2) + "│" + THEME.reset)
+      lines.push(" ".repeat(boxPad) + THEME.dim + "║  " + THEME.secondary + "◈" + THEME.reset + THEME.muted + " Divining system state..." + THEME.reset + " ".repeat(boxWidth - 30) + THEME.dim + "║" + THEME.reset)
+      lines.push(" ".repeat(boxPad) + THEME.dim + "║" + " ".repeat(boxWidth - 2) + "║" + THEME.reset)
     } else if (health) {
-      addSection("3D Pipeline", health["3d"], THEME.accent)
-      addSection("AI Toolchains", health.ai, THEME.secondary)
+      addSection("3D Pipeline", health["3d"], THEME.tertiary)
+      addSection("AI Toolchains", health.ai, THEME.accent)
       addSection("Infrastructure", health.infra, THEME.white)
       addSection("MCP Server", health.mcp, THEME.success)
     } else {
-      lines.push(" ".repeat(boxPad) + THEME.dim + "│  " + THEME.muted + "No health data available. Press r to refresh." + THEME.reset + " ".repeat(boxWidth - 49) + THEME.dim + "│" + THEME.reset)
-      lines.push(" ".repeat(boxPad) + THEME.dim + "│" + " ".repeat(boxWidth - 2) + "│" + THEME.reset)
+      lines.push(" ".repeat(boxPad) + THEME.dim + "║  " + THEME.muted + "No readings available. Press r to divine." + THEME.reset + " ".repeat(boxWidth - 45) + THEME.dim + "║" + THEME.reset)
+      lines.push(" ".repeat(boxPad) + THEME.dim + "║" + " ".repeat(boxWidth - 2) + "║" + THEME.reset)
     }
 
-    // Help text
-    const helpText = "r refresh  •  esc back"
+    // Help text with gothic bullet
+    const helpText = "r refresh  ◆  esc back"
     const helpPad = Math.max(0, Math.floor((boxWidth - helpText.length) / 2))
-    lines.push(" ".repeat(boxPad) + THEME.dim + "│" + " ".repeat(helpPad) + helpText + " ".repeat(boxWidth - helpPad - helpText.length - 2) + "│" + THEME.reset)
+    lines.push(" ".repeat(boxPad) + THEME.dim + "║" + " ".repeat(helpPad) + helpText + " ".repeat(boxWidth - helpPad - helpText.length - 2) + "║" + THEME.reset)
 
-    // Bottom border
-    lines.push(" ".repeat(boxPad) + THEME.dim + "└" + "─".repeat(boxWidth - 2) + "┘" + THEME.reset)
+    // Gothic bottom border
+    lines.push(" ".repeat(boxPad) + THEME.dim + "╚" + "═".repeat(boxWidth - 2) + "╝" + THEME.reset)
 
     // Fill remaining space
     const currentLines = lines.length
@@ -618,54 +627,54 @@ export class TUIApp {
     const leftPad = 2
     const health = this.state.health
 
-    // Left side: version and cwd
+    // Left side: version and cwd with gothic styling
     const cwdName = this.cwd.split("/").pop() || "~"
     const leftContent = `${THEME.muted}cod3x v${VERSION}${THEME.reset}  ${THEME.dim}${cwdName}${THEME.reset}`
 
-    // Integration indicators (compact)
+    // Integration indicators (compact) with gothic diamonds
     let integrationIndicators = ""
     if (this.state.healthChecking) {
-      integrationIndicators = `${THEME.dim}checking...${THEME.reset}`
+      integrationIndicators = `${THEME.secondary}◈${THEME.reset} ${THEME.dim}divining...${THEME.reset}`
     } else if (health) {
-      // 3D: blender, godot
+      // 3D: blender, godot - violet
       const d3Available = health["3d"].filter(h => h.available).length
       const d3Total = health["3d"].length
-      const d3Color = d3Available === d3Total ? THEME.accent : d3Available > 0 ? THEME.warning : THEME.dim
-      const d3Dots = health["3d"].map(h => h.available ? "◉" : "○").join("")
+      const d3Color = d3Available === d3Total ? THEME.tertiary : d3Available > 0 ? THEME.warning : THEME.dim
+      const d3Dots = health["3d"].map(h => h.available ? "◆" : "◇").join("")
 
-      // AI: claude, codex, opencode
+      // AI: claude, codex, opencode - crimson
       const aiAvailable = health.ai.filter(h => h.available).length
       const aiTotal = health.ai.length
-      const aiColor = aiAvailable === aiTotal ? THEME.secondary : aiAvailable > 0 ? THEME.warning : THEME.dim
-      const aiDots = health.ai.map(h => h.available ? "◉" : "○").join("")
+      const aiColor = aiAvailable === aiTotal ? THEME.accent : aiAvailable > 0 ? THEME.warning : THEME.dim
+      const aiDots = health.ai.map(h => h.available ? "◆" : "◇").join("")
 
-      // Infra: git, python, bun
+      // Infra: git, python, bun - gold
       const infraAvailable = health.infra.filter(h => h.available).length
       const infraTotal = health.infra.length
-      const infraColor = infraAvailable === infraTotal ? THEME.white : infraAvailable > 0 ? THEME.warning : THEME.dim
-      const infraDots = health.infra.map(h => h.available ? "◉" : "○").join("")
+      const infraColor = infraAvailable === infraTotal ? THEME.secondary : infraAvailable > 0 ? THEME.warning : THEME.dim
+      const infraDots = health.infra.map(h => h.available ? "◆" : "◇").join("")
 
-      // MCP
+      // MCP - verdigris
       const mcpStatus = health.mcp[0]
       const mcpIndicator = mcpStatus?.available
-        ? `${THEME.success}●${THEME.reset}`
-        : `${THEME.dim}○${THEME.reset}`
+        ? `${THEME.success}◆${THEME.reset}`
+        : `${THEME.dim}◇${THEME.reset}`
 
       integrationIndicators =
         `${d3Color}${d3Dots}${THEME.reset}${THEME.dim}3D${THEME.reset}  ` +
         `${aiColor}${aiDots}${THEME.reset}${THEME.dim}AI${THEME.reset}  ` +
-        `${infraColor}${infraDots}${THEME.reset}${THEME.dim}infra${THEME.reset}  ` +
+        `${infraColor}${infraDots}${THEME.reset}${THEME.dim}sys${THEME.reset}  ` +
         `${mcpIndicator}${THEME.dim}MCP${THEME.reset}`
     }
 
-    // Right side: activity indicators
+    // Right side: activity indicators with gothic styling
     const activeIndicator = this.state.activeRuns > 0
-      ? `${THEME.success}●${THEME.reset} ${this.state.activeRuns}`
-      : `${THEME.dim}○${THEME.reset}`
+      ? `${THEME.success}◆${THEME.reset} ${this.state.activeRuns}`
+      : `${THEME.dim}◇${THEME.reset}`
 
     const beadsIndicator = this.state.openBeads > 0
-      ? `${THEME.tertiary}●${THEME.reset} ${this.state.openBeads}`
-      : `${THEME.dim}○${THEME.reset}`
+      ? `${THEME.secondary}◆${THEME.reset} ${this.state.openBeads}`
+      : `${THEME.dim}◇${THEME.reset}`
 
     const rightContent = integrationIndicators
       ? `${integrationIndicators}  ${activeIndicator}  ${beadsIndicator}`
@@ -674,12 +683,12 @@ export class TUIApp {
     // Calculate spacing (approximate - ANSI codes make this tricky)
     const leftLen = `cod3x v${VERSION}  ${cwdName}`.length
     const rightLenApprox = health
-      ? `◉◉3D  ◉◉◉AI  ◉◉◉infra  ●MCP  ● ${this.state.activeRuns}  ● ${this.state.openBeads}`.length
-      : `● ${this.state.activeRuns}  ● ${this.state.openBeads}  ${this.state.currentToolchain}`.length
+      ? `◆◆3D  ◆◆◆AI  ◆◆◆sys  ◆MCP  ◆ ${this.state.activeRuns}  ◆ ${this.state.openBeads}`.length
+      : `◆ ${this.state.activeRuns}  ◆ ${this.state.openBeads}  ${this.state.currentToolchain}`.length
     const spacing = Math.max(1, this.width - leftPad - leftLen - rightLenApprox - 4)
 
     return (
-      THEME.dim + "─".repeat(this.width) + THEME.reset + "\n" +
+      THEME.dim + "═".repeat(this.width) + THEME.reset + "\n" +
       " ".repeat(leftPad) + leftContent + " ".repeat(spacing) + rightContent
     )
   }
@@ -795,28 +804,28 @@ export class TUIApp {
     await this.cleanup()
 
     console.log("")
-    console.log(THEME.accent + THEME.bold + "  Beads - Work Graph" + THEME.reset)
-    console.log(THEME.dim + "  " + "─".repeat(40) + THEME.reset)
+    console.log(THEME.secondary + THEME.bold + "  ⟨ Beads ◇ Work Graph ⟩" + THEME.reset)
+    console.log(THEME.dim + "  " + "═".repeat(40) + THEME.reset)
     console.log("")
 
     try {
       const beads = await Beads.query({ limit: 20 })
 
       if (beads.length === 0) {
-        console.log(THEME.muted + "  No issues found" + THEME.reset)
+        console.log(THEME.muted + "  No tasks inscribed" + THEME.reset)
       } else {
         for (const bead of beads) {
           const statusColor =
-            bead.status === "open" ? THEME.tertiary :
+            bead.status === "open" ? THEME.secondary :
             bead.status === "in_progress" ? THEME.accent :
             bead.status === "completed" ? THEME.success :
             THEME.muted
           const statusIcon =
-            bead.status === "open" ? "○" :
-            bead.status === "in_progress" ? "◐" :
-            bead.status === "completed" ? "●" :
-            "○"
-          console.log(`  ${statusColor}${statusIcon}${THEME.reset} ${THEME.muted}${bead.id}${THEME.reset}  ${bead.title}`)
+            bead.status === "open" ? "◇" :
+            bead.status === "in_progress" ? "◈" :
+            bead.status === "completed" ? "◆" :
+            "◇"
+          console.log(`  ${statusColor}${statusIcon}${THEME.reset} ${THEME.dim}${bead.id}${THEME.reset}  ${bead.title}`)
         }
       }
     } catch (err) {
@@ -834,15 +843,15 @@ export class TUIApp {
     await this.cleanup()
 
     console.log("")
-    console.log(THEME.accent + THEME.bold + "  Active Rollouts" + THEME.reset)
-    console.log(THEME.dim + "  " + "─".repeat(40) + THEME.reset)
+    console.log(THEME.secondary + THEME.bold + "  ⟨ Active Rollouts ⟩" + THEME.reset)
+    console.log(THEME.dim + "  " + "═".repeat(40) + THEME.reset)
     console.log("")
 
     try {
       const active = Telemetry.getActive()
 
       if (active.length === 0) {
-        console.log(THEME.muted + "  No active rollouts" + THEME.reset)
+        console.log(THEME.muted + "  No active incantations" + THEME.reset)
       } else {
         for (const id of active) {
           const rollout = await Telemetry.getRollout(id)
@@ -867,32 +876,32 @@ export class TUIApp {
     await this.cleanup()
 
     console.log("")
-    console.log(THEME.accent + THEME.bold + "  cod3x Help" + THEME.reset)
-    console.log(THEME.dim + "  " + "─".repeat(40) + THEME.reset)
+    console.log(THEME.secondary + THEME.bold + "  ⟨ cod3x Grimoire ⟩" + THEME.reset)
+    console.log(THEME.dim + "  " + "═".repeat(40) + THEME.reset)
     console.log("")
-    console.log(THEME.white + THEME.bold + "  Keyboard Shortcuts" + THEME.reset)
+    console.log(THEME.white + THEME.bold + "  Invocations" + THEME.reset)
     console.log("")
-    console.log(`  ${THEME.tertiary}↑/↓${THEME.reset}  ${THEME.muted}or${THEME.reset}  ${THEME.tertiary}j/k${THEME.reset}     Navigate menu`)
-    console.log(`  ${THEME.tertiary}Enter${THEME.reset}  ${THEME.muted}or${THEME.reset}  ${THEME.tertiary}Space${THEME.reset}   Select item`)
-    console.log(`  ${THEME.tertiary}d${THEME.reset}                   Quick dispatch`)
-    console.log(`  ${THEME.tertiary}s${THEME.reset}                   Quick speculate`)
-    console.log(`  ${THEME.tertiary}g${THEME.reset}                   Run quality gates`)
-    console.log(`  ${THEME.tertiary}b${THEME.reset}                   View beads`)
-    console.log(`  ${THEME.tertiary}r${THEME.reset}                   View runs`)
-    console.log(`  ${THEME.tertiary}i${THEME.reset}                   View integrations`)
-    console.log(`  ${THEME.tertiary}?${THEME.reset}  ${THEME.muted}or${THEME.reset}  ${THEME.tertiary}h${THEME.reset}         Show help`)
-    console.log(`  ${THEME.tertiary}q${THEME.reset}                   Quit`)
-    console.log(`  ${THEME.tertiary}Ctrl+C${THEME.reset}              Force quit`)
+    console.log(`  ${THEME.secondary}↑/↓${THEME.reset}  ${THEME.muted}or${THEME.reset}  ${THEME.secondary}j/k${THEME.reset}     Navigate`)
+    console.log(`  ${THEME.secondary}Enter${THEME.reset}  ${THEME.muted}or${THEME.reset}  ${THEME.secondary}Space${THEME.reset}   Select`)
+    console.log(`  ${THEME.secondary}d${THEME.reset}                   Dispatch`)
+    console.log(`  ${THEME.secondary}s${THEME.reset}                   Speculate`)
+    console.log(`  ${THEME.secondary}g${THEME.reset}                   Gates`)
+    console.log(`  ${THEME.secondary}b${THEME.reset}                   Beads`)
+    console.log(`  ${THEME.secondary}r${THEME.reset}                   Runs`)
+    console.log(`  ${THEME.secondary}i${THEME.reset}                   Integrations`)
+    console.log(`  ${THEME.secondary}?${THEME.reset}  ${THEME.muted}or${THEME.reset}  ${THEME.secondary}h${THEME.reset}         Help`)
+    console.log(`  ${THEME.secondary}q${THEME.reset}                   Quit`)
+    console.log(`  ${THEME.secondary}Ctrl+C${THEME.reset}              Force quit`)
     console.log("")
-    console.log(THEME.white + THEME.bold + "  CLI Commands" + THEME.reset)
+    console.log(THEME.white + THEME.bold + "  CLI Rituals" + THEME.reset)
     console.log("")
-    console.log(`  ${THEME.accent}cod3x${THEME.reset}                    ${THEME.muted}Launch TUI${THEME.reset}`)
-    console.log(`  ${THEME.accent}cod3x dispatch${THEME.reset} <prompt>  ${THEME.muted}Dispatch task${THEME.reset}`)
-    console.log(`  ${THEME.accent}cod3x speculate${THEME.reset} <prompt> ${THEME.muted}Run speculation${THEME.reset}`)
+    console.log(`  ${THEME.accent}cod3x${THEME.reset}                    ${THEME.muted}Launch interface${THEME.reset}`)
+    console.log(`  ${THEME.accent}cod3x dispatch${THEME.reset} <task>    ${THEME.muted}Dispatch task${THEME.reset}`)
+    console.log(`  ${THEME.accent}cod3x speculate${THEME.reset} <task>   ${THEME.muted}Run speculation${THEME.reset}`)
     console.log(`  ${THEME.accent}cod3x gate${THEME.reset} [gates...]    ${THEME.muted}Run quality gates${THEME.reset}`)
     console.log(`  ${THEME.accent}cod3x beads${THEME.reset} <cmd>        ${THEME.muted}Manage work graph${THEME.reset}`)
     console.log(`  ${THEME.accent}cod3x status${THEME.reset}             ${THEME.muted}Show status${THEME.reset}`)
-    console.log(`  ${THEME.accent}cod3x help${THEME.reset}               ${THEME.muted}Show CLI help${THEME.reset}`)
+    console.log(`  ${THEME.accent}cod3x help${THEME.reset}               ${THEME.muted}Show help${THEME.reset}`)
     console.log("")
     console.log(THEME.dim + "  Press any key to return..." + THEME.reset)
 
