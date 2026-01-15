@@ -8,8 +8,6 @@
  * - MCP Server: cod3x's own MCP server status
  */
 
-import { spawn } from "node:child_process"
-
 // =============================================================================
 // TYPES
 // =============================================================================
@@ -139,78 +137,78 @@ let mcpServerStatus: { running: boolean; port?: number } = { running: false }
 // =============================================================================
 
 /**
- * Check a single integration
+ * Check a single integration using Bun's subprocess
  */
 async function checkIntegration(
   def: IntegrationDef,
   timeout: number
 ): Promise<HealthStatus> {
   const startTime = Date.now()
+  const result: HealthStatus = {
+    id: def.id,
+    name: def.name,
+    category: def.category,
+    available: false,
+    checkedAt: Date.now(),
+  }
 
-  return new Promise((resolve) => {
-    const result: HealthStatus = {
-      id: def.id,
-      name: def.name,
-      category: def.category,
-      available: false,
-      checkedAt: Date.now(),
-    }
+  try {
+    // Use Bun.spawn with proper timeout handling
+    const proc = Bun.spawn([def.command, ...def.args], {
+      stdout: "pipe",
+      stderr: "pipe",
+    })
 
-    try {
-      const proc = spawn(def.command, def.args, {
-        timeout,
-        stdio: ["ignore", "pipe", "pipe"],
-      })
+    // Race between process completion and timeout
+    const timeoutPromise = new Promise<"timeout">((resolve) => {
+      setTimeout(() => resolve("timeout"), timeout)
+    })
 
-      let stdout = ""
-      let stderr = ""
+    const processPromise = (async () => {
+      const exitCode = await proc.exited
+      const stdout = await new Response(proc.stdout).text()
+      const stderr = await new Response(proc.stderr).text()
+      return { exitCode, stdout, stderr }
+    })()
 
-      proc.stdout?.on("data", (data) => {
-        stdout += data.toString()
-      })
+    const raceResult = await Promise.race([processPromise, timeoutPromise])
 
-      proc.stderr?.on("data", (data) => {
-        stderr += data.toString()
-      })
+    result.latency = Date.now() - startTime
 
-      proc.on("error", (err) => {
-        result.available = false
-        result.error = err.code === "ENOENT" ? "not found" : err.message
-        result.latency = Date.now() - startTime
-        resolve(result)
-      })
-
-      proc.on("close", (code) => {
-        result.latency = Date.now() - startTime
-
-        if (code === 0 || stdout.length > 0) {
-          const output = stdout || stderr
-          const version = def.versionParser(output)
-          result.available = true
-          result.version = version
-        } else {
-          result.available = false
-          result.error = `exit code ${code}`
-        }
-
-        resolve(result)
-      })
-
-      // Timeout fallback
-      setTimeout(() => {
-        proc.kill()
-        result.available = false
-        result.error = "timeout"
-        result.latency = timeout
-        resolve(result)
-      }, timeout)
-    } catch (err) {
+    if (raceResult === "timeout") {
+      proc.kill()
       result.available = false
-      result.error = err instanceof Error ? err.message : String(err)
-      result.latency = Date.now() - startTime
-      resolve(result)
+      result.error = "timeout"
+    } else {
+      const { exitCode, stdout, stderr } = raceResult
+      const output = stdout || stderr
+
+      if (exitCode === 0 || output.length > 0) {
+        const version = def.versionParser(output)
+        result.available = true
+        result.version = version
+      } else {
+        result.available = false
+        result.error = `exit code ${exitCode}`
+      }
     }
-  })
+  } catch (err) {
+    result.latency = Date.now() - startTime
+    result.available = false
+
+    if (err instanceof Error) {
+      // Check for command not found
+      if (err.message.includes("spawn") || err.message.includes("ENOENT") || err.message.includes("not found")) {
+        result.error = "not found"
+      } else {
+        result.error = err.message
+      }
+    } else {
+      result.error = String(err)
+    }
+  }
+
+  return result
 }
 
 /**
@@ -223,7 +221,7 @@ export namespace Health {
   export async function checkAll(
     options: HealthCheckOptions = {}
   ): Promise<HealthSummary> {
-    const { force = false, timeout = 2000 } = options
+    const { force = false, timeout = 3000 } = options
     const now = Date.now()
 
     // Return cached if fresh and not forced
@@ -251,7 +249,7 @@ export namespace Health {
     id: string,
     options: HealthCheckOptions = {}
   ): Promise<HealthStatus | undefined> {
-    const { force = false, timeout = 2000 } = options
+    const { force = false, timeout = 3000 } = options
 
     // Return cached if fresh and not forced
     const cached = healthCache.get(id)
