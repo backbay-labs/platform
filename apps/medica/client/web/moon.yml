@@ -1,0 +1,30 @@
+$schema: "https://moonrepo.dev/schemas/project.json"
+
+type: "application"
+language: "typescript"
+platform: "bun"
+
+tasks:
+  dev:
+    command: "bun run dev"
+    local: true
+
+  build:
+    command: "bun run build"
+    outputs:
+      - ".next/**"
+
+  lint:
+    command: "bun run lint"
+
+  typecheck:
+    command: "bun run typecheck"
+
+  test:
+    command: "bun run test"
+
+  clean:
+    command: "rm -rf .next node_modules/.cache"
+
+  knip:
+    command: "bun run knip"

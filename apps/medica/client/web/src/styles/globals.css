@@ -1,0 +1,388 @@
+@config "../../tailwind.config.ts";
+
+@custom-variant dark (&:is(.dark *));
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Theme tokens (Clinical Cyberpunk) */
+:root {
+  /* Core Palette */
+  --background: #050609;
+  --foreground: #E5E7EB;
+
+  --card: #0C1117;
+  --card-foreground: #E5E7EB;
+
+  --popover: #0C1117;
+  --popover-foreground: #E5E7EB;
+
+  --primary: #22D3EE;
+  --primary-foreground: #050609;
+
+  --secondary: #F97316;
+  --secondary-foreground: #FFFFFF;
+
+  --muted: #0C1117;
+  --muted-foreground: #94A3B8;
+
+  --accent: #22D3EE;
+  --accent-foreground: #050609;
+
+  --destructive: #F43F5E;
+  --destructive-foreground: #FFFFFF;
+
+  --border: rgba(34, 211, 238, 0.25);
+  --input: rgba(34, 211, 238, 0.25);
+  --ring: #22D3EE;
+
+  --radius: 0.625rem;
+
+  /* Chart Colors */
+  --chart-1: #22D3EE;
+  --chart-2: #F97316;
+  --chart-3: #F43F5E;
+  --chart-4: #94A3B8;
+  --chart-5: #E5E7EB;
+
+  /* Sidebar */
+  --sidebar: #0C1117;
+  --sidebar-foreground: #E5E7EB;
+  --sidebar-primary: #22D3EE;
+  --sidebar-primary-foreground: #050609;
+  --sidebar-accent: #1E293B;
+  --sidebar-accent-foreground: #E5E7EB;
+  --sidebar-border: rgba(34, 211, 238, 0.25);
+  --sidebar-ring: #22D3EE;
+
+  /* Neon Accents */
+  --cyan-neon: #22D3EE;
+  --magenta-neon: #F43F5E;
+  --emerald-neon: #10B981;
+  --yellow-warning: #EAB308;
+  
+  --glow: #22D3EE;
+  --grid: #22D3EE;
+  --glass-border: #22D3EE;
+
+  /* OOD */
+  --ood-base: #6D28D9;
+  --ood-100: #EDE9FE;
+  --ood-500: #8B5CF6;
+  --ood-900: #4C1D95;
+
+  /* ============================================================================
+   * UI THEME TOKENS (injected by UiThemeProvider)
+   * These CSS custom properties are set dynamically based on the active theme.
+   * Default values below match the Nebula theme.
+   * ============================================================================ */
+  
+  /* Theme Colors */
+  --theme-bg-body: #02040a;
+  --theme-bg-panel: rgba(4, 8, 16, 0.94);
+  --theme-bg-elevated: rgba(12, 17, 23, 0.98);
+  --theme-bg-horizon: #050609;
+  --theme-text-primary: #E5E7EB;
+  --theme-text-muted: #94A3B8;
+  --theme-text-soft: #64748B;
+  --theme-accent-primary: #22D3EE;
+  --theme-accent-secondary: #F43F5E;
+  --theme-accent-positive: #10B981;
+  --theme-accent-warning: #EAB308;
+  --theme-accent-destructive: #F43F5E;
+  --theme-border: rgba(34, 211, 238, 0.12);
+  --theme-ring: #22D3EE;
+
+  /* Theme Glass */
+  --theme-glass-panel-bg: rgba(4, 8, 16, 0.94);
+  --theme-glass-panel-border: rgba(34, 211, 238, 0.12);
+  --theme-glass-panel-blur: 24px;
+  --theme-glass-header-gradient: linear-gradient(to right, rgba(255, 255, 255, 0.025), rgba(255, 255, 255, 0.015), transparent);
+  --theme-glass-card-bg: rgba(255, 255, 255, 0.015);
+  --theme-glass-card-border: rgba(255, 255, 255, 0.04);
+  --theme-glass-hover-bg: rgba(34, 211, 238, 0.08);
+  --theme-glass-active-border: rgba(34, 211, 238, 0.35);
+  --theme-glass-active-shadow: 0 6px 28px rgba(34, 211, 238, 0.1);
+
+  /* Theme Shadows */
+  --theme-shadow-soft: 0 2px 8px rgba(0, 0, 0, 0.15);
+  --theme-shadow-hud-panel: 0 8px 32px rgba(2, 4, 8, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.02);
+  --theme-shadow-hud-rail: 0 -6px 32px rgba(2, 4, 8, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.02);
+  --theme-shadow-modal: 0 16px 48px rgba(0, 0, 0, 0.5), 0 8px 24px rgba(34, 211, 238, 0.08);
+  --theme-shadow-glow: 0 0 16px 1px rgba(34, 211, 238, 0.4);
+
+  /* Theme Ambient */
+  --theme-ambient-horizon: radial-gradient(ellipse at top left, rgba(34, 211, 238, 0.08), transparent 50%), radial-gradient(ellipse at bottom right, rgba(139, 92, 246, 0.06), transparent 50%), radial-gradient(circle at 30% 70%, rgba(244, 63, 94, 0.04), transparent 40%);
+  --theme-ambient-ripple-primary: rgba(34, 211, 238, 0.04);
+  --theme-ambient-ripple-secondary: rgba(217, 70, 239, 0.025);
+  --theme-ambient-glow-intensity: 0.8;
+
+  /* Theme Controls */
+  --theme-switch-track-on: rgba(34, 211, 238, 0.2);
+  --theme-switch-track-off: rgba(255, 255, 255, 0.08);
+  --theme-switch-thumb-on: #22D3EE;
+  --theme-switch-thumb-off: #64748B;
+  --theme-button-glow-hover-bg: rgba(34, 211, 238, 0.08);
+  --theme-button-glow-hover-text: #22D3EE;
+  --theme-button-glow-hover-shadow: 0 0 10px rgba(34, 211, 238, 0.1);
+}
+
+.dark {
+  --background: #050609;
+  --foreground: #E5E7EB;
+  --card: #0C1117;
+  --card-foreground: #E5E7EB;
+  --popover: #0C1117;
+  --popover-foreground: #E5E7EB;
+  --primary: #22D3EE;
+  --primary-foreground: #050609;
+  --secondary: #F97316;
+  --secondary-foreground: #FFFFFF;
+  --muted: #0C1117;
+  --muted-foreground: #94A3B8;
+  --accent: #22D3EE;
+  --accent-foreground: #050609;
+  --destructive: #F43F5E;
+  --destructive-foreground: #FFFFFF;
+  --border: rgba(34, 211, 238, 0.25);
+  --input: rgba(34, 211, 238, 0.25);
+  --ring: #22D3EE;
+  --chart-1: #22D3EE;
+  --chart-2: #F97316;
+  --chart-3: #F43F5E;
+  --chart-4: #94A3B8;
+  --chart-5: #E5E7EB;
+  --sidebar: #0C1117;
+  --sidebar-foreground: #E5E7EB;
+  --sidebar-primary: #22D3EE;
+  --sidebar-primary-foreground: #050609;
+  --sidebar-accent: #1E293B;
+  --sidebar-accent-foreground: #E5E7EB;
+  --sidebar-border: rgba(34, 211, 238, 0.25);
+  --sidebar-ring: #22D3EE;
+  --cyan-neon: #22D3EE;
+  --magenta-neon: #F43F5E;
+  --emerald-neon: #10B981;
+  --glow: #22D3EE;
+  --grid: #22D3EE;
+  --glass-border: #22D3EE;
+}
+
+/* Meditative theme */
+.meditative {
+  --cyan-neon: hsl(185 50% 54%);
+  --magenta-neon: hsl(310 50% 54%);
+  --emerald-neon: hsl(160 50% 40%);
+  --glow: hsl(180 50% 50%);
+}
+
+/* Calm mode */
+.calm-mode {
+  --cyan-neon: hsl(185 30% 44%);
+  --magenta-neon: hsl(310 30% 44%);
+  --emerald-neon: hsl(160 30% 35%);
+  --glow: hsl(180 30% 40%);
+  --border: rgba(229, 231, 235, 0.2);
+}
+
+/* ============================================================================
+ * SOLARPUNK THEME OVERRIDES
+ * Applied when data-ui-theme="solarpunk" is set on the document root.
+ * ============================================================================ */
+[data-ui-theme="solarpunk"] {
+  /* Accent colors shift to warm gold and leaf green */
+  --cyan-neon: #F5A623;
+  --magenta-neon: #4ADE80;
+  --emerald-neon: #4ADE80;
+  --glow: #F5A623;
+  --glass-border: #4ADE80;
+  
+  /* Theme Colors */
+  --theme-bg-body: #0a0f14;
+  --theme-bg-panel: rgba(16, 24, 32, 0.92);
+  --theme-bg-elevated: rgba(24, 32, 40, 0.96);
+  --theme-bg-horizon: #0d1318;
+  --theme-text-primary: #F0EDE8;
+  --theme-text-muted: #A8B4A8;
+  --theme-text-soft: #6B7B6B;
+  --theme-accent-primary: #F5A623;
+  --theme-accent-secondary: #4ADE80;
+  --theme-accent-positive: #4ADE80;
+  --theme-accent-warning: #FB923C;
+  --theme-accent-destructive: #EF4444;
+  --theme-border: rgba(74, 222, 128, 0.15);
+  --theme-ring: #4ADE80;
+
+  /* Theme Glass */
+  --theme-glass-panel-bg: rgba(16, 24, 20, 0.88);
+  --theme-glass-panel-border: rgba(74, 222, 128, 0.12);
+  --theme-glass-panel-blur: 20px;
+  --theme-glass-header-gradient: linear-gradient(to right, rgba(245, 166, 35, 0.06), rgba(74, 222, 128, 0.04), transparent);
+  --theme-glass-card-bg: rgba(245, 166, 35, 0.02);
+  --theme-glass-card-border: rgba(74, 222, 128, 0.08);
+  --theme-glass-hover-bg: rgba(245, 166, 35, 0.06);
+  --theme-glass-active-border: rgba(245, 166, 35, 0.35);
+  --theme-glass-active-shadow: 0 6px 24px rgba(245, 166, 35, 0.1);
+
+  /* Theme Shadows */
+  --theme-shadow-soft: 0 4px 12px rgba(0, 0, 0, 0.12);
+  --theme-shadow-hud-panel: 0 8px 32px rgba(10, 15, 20, 0.5), inset 0 1px 0 rgba(245, 166, 35, 0.02);
+  --theme-shadow-hud-rail: 0 -6px 28px rgba(10, 15, 20, 0.5), inset 0 1px 0 rgba(74, 222, 128, 0.03);
+  --theme-shadow-modal: 0 16px 48px rgba(0, 0, 0, 0.4), 0 4px 16px rgba(245, 166, 35, 0.06);
+  --theme-shadow-glow: 0 0 20px 2px rgba(245, 166, 35, 0.25);
+
+  /* Theme Ambient */
+  --theme-ambient-horizon: radial-gradient(ellipse at top, rgba(245, 166, 35, 0.06), transparent 60%), radial-gradient(ellipse at bottom left, rgba(74, 222, 128, 0.05), transparent 50%), linear-gradient(to bottom, rgba(16, 24, 20, 0.3), transparent 70%);
+  --theme-ambient-ripple-primary: rgba(245, 166, 35, 0.035);
+  --theme-ambient-ripple-secondary: rgba(74, 222, 128, 0.025);
+  --theme-ambient-glow-intensity: 0.5;
+
+  /* Theme Controls */
+  --theme-switch-track-on: rgba(74, 222, 128, 0.2);
+  --theme-switch-track-off: rgba(245, 230, 210, 0.1);
+  --theme-switch-thumb-on: #F5A623;
+  --theme-switch-thumb-off: #8B9B8B;
+  --theme-button-glow-hover-bg: rgba(245, 166, 35, 0.08);
+  --theme-button-glow-hover-text: #F5A623;
+  --theme-button-glow-hover-shadow: 0 0 12px rgba(245, 166, 35, 0.12);
+}
+
+.calm-mode .neon,
+.calm-mode .neon-cyan,
+.calm-mode .neon-magenta,
+.calm-mode .neon-emerald {
+  filter: brightness(0.7) saturate(0.8);
+  text-shadow: none;
+}
+
+.calm-mode .glass {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(4px);
+}
+
+.calm-mode .grid-bg {
+  background-image: none;
+}
+
+.calm-mode .holo {
+  opacity: 0.3;
+}
+
+.calm-mode .hud-ring {
+  opacity: 0.6;
+}
+
+/* Calm mode animations */
+.calm-mode *,
+.calm-mode *::before,
+.calm-mode *::after {
+  animation-duration: 0.8s !important;
+  transition-duration: 0.3s !important;
+}
+
+/* Additional neon utilities */
+.neon-cyan {
+  color: var(--cyan-neon);
+  @apply shadow-neon-cyan;
+}
+
+.neon-magenta {
+  color: var(--magenta-neon);
+  @apply shadow-neon-magenta;
+}
+
+.neon-emerald {
+  color: var(--emerald-neon);
+  @apply shadow-neon-emerald;
+}
+
+.hud-ring {
+  background: conic-gradient(
+    from 0deg at 50% 50%,
+    var(--cyan-neon) 0deg,
+    var(--magenta-neon) 120deg,
+    var(--emerald-neon) 240deg,
+    var(--yellow-warning) 300deg,
+    var(--cyan-neon) 360deg
+  );
+}
+
+/* Utilities */
+.neon {
+  color: var(--cyan-neon);
+  filter: drop-shadow(0 0 6px var(--cyan-neon));
+}
+.glass {
+  @apply bg-card/30 shadow-glass border-border/30 border;
+  backdrop-filter: blur(4px);
+}
+.grid-bg {
+  background-image:
+    radial-gradient(transparent 60%, rgba(255, 255, 255, 0.02) 60%), var(--tw-gradient-to),
+    var(--tw-gradient-from), var(--tw-gradient-stops);
+}
+.holo {
+  background-image: linear-gradient(
+    to right,
+    color-mix(in srgb, var(--cyan-neon), transparent 90%),
+    color-mix(in srgb, var(--magenta-neon), transparent 90%),
+    color-mix(in srgb, var(--emerald-neon), transparent 90%)
+  );
+}
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+@theme inline {
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+}

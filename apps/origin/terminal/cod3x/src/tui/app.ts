@@ -77,23 +77,36 @@ const ESC = {
 
 interface Command {
   key: string
-  command: string
+  label: string
   description: string
-  shortcut?: string
   action: () => Promise<void> | void
 }
 
+// Available agents/toolchains
+const AGENTS = [
+  { id: "claude", name: "Claude", model: "Opus 4", provider: "Anthropic" },
+  { id: "codex", name: "Codex", model: "GPT-5.2", provider: "OpenAI" },
+  { id: "opencode", name: "OpenCode", model: "Multi", provider: "Open" },
+  { id: "crush", name: "Crush", model: "Fallback", provider: "Multi" },
+] as const
+
 interface AppState {
-  selectedIndex: number
+  // Input
+  promptBuffer: string
+  agentIndex: number
+
+  // UI mode
+  inputMode: "main" | "commands" | "integrations"
+  commandIndex: number
+
+  // Status
+  statusMessage: string
+  isRunning: boolean
   activeRuns: number
   openBeads: number
   lastRefresh: Date
-  inputMode: "menu" | "prompt" | "integrations"
-  promptBuffer: string
-  promptAction: "dispatch" | "speculate"
-  statusMessage: string
-  isRunning: boolean
-  currentToolchain: string
+
+  // Health
   health: HealthSummary | null
   healthChecking: boolean
 }
@@ -110,77 +123,28 @@ export class TUIApp {
   private cwd: string
 
   private commands: Command[] = [
-    {
-      key: "d",
-      command: "/dispatch",
-      description: "submit task to AI agent",
-      shortcut: "d",
-      action: () => this.enterPromptMode("dispatch"),
-    },
-    {
-      key: "s",
-      command: "/speculate",
-      description: "run with multiple agents",
-      shortcut: "s",
-      action: () => this.enterPromptMode("speculate"),
-    },
-    {
-      key: "g",
-      command: "/gates",
-      description: "run quality gates",
-      shortcut: "g",
-      action: () => this.runGates(),
-    },
-    {
-      key: "b",
-      command: "/beads",
-      description: "view work graph",
-      shortcut: "b",
-      action: () => this.showBeads(),
-    },
-    {
-      key: "r",
-      command: "/runs",
-      description: "view active rollouts",
-      shortcut: "r",
-      action: () => this.showRuns(),
-    },
-    {
-      key: "i",
-      command: "/integrations",
-      description: "view system status",
-      shortcut: "i",
-      action: () => this.showIntegrations(),
-    },
-    {
-      key: "h",
-      command: "/help",
-      description: "show keyboard shortcuts",
-      shortcut: "?",
-      action: () => this.showHelp(),
-    },
-    {
-      key: "q",
-      command: "/quit",
-      description: "exit cod3x",
-      shortcut: "q",
-      action: () => this.quit(),
-    },
+    { key: "d", label: "dispatch", description: "send task to agent", action: () => this.submitPrompt("dispatch") },
+    { key: "s", label: "speculate", description: "parallel multi-agent", action: () => this.submitPrompt("speculate") },
+    { key: "g", label: "gates", description: "run quality gates", action: () => this.runGates() },
+    { key: "b", label: "beads", description: "view work graph", action: () => this.showBeads() },
+    { key: "r", label: "runs", description: "active rollouts", action: () => this.showRuns() },
+    { key: "i", label: "integrations", description: "system status", action: () => this.showIntegrations() },
+    { key: "?", label: "help", description: "keyboard shortcuts", action: () => this.showHelp() },
+    { key: "q", label: "quit", description: "exit cod3x", action: () => this.quit() },
   ]
 
   constructor(cwd: string = process.cwd()) {
     this.cwd = cwd
     this.state = {
-      selectedIndex: 0,
+      promptBuffer: "",
+      agentIndex: 0,
+      inputMode: "main",
+      commandIndex: 0,
+      statusMessage: "",
+      isRunning: false,
       activeRuns: 0,
       openBeads: 0,
       lastRefresh: new Date(),
-      inputMode: "menu",
-      promptBuffer: "",
-      promptAction: "dispatch",
-      statusMessage: "",
-      isRunning: false,
-      currentToolchain: "claude",
       health: null,
       healthChecking: false,
     }
@@ -224,7 +188,7 @@ export class TUIApp {
 
   private async startMcpServer(): Promise<void> {
     try {
-      const port = await MCP.start({ cwd: this.cwd, projectId: "default" })
+      await MCP.start({ cwd: this.cwd, projectId: "default" })
       // Health module is updated automatically via Health.setMcpStatus
       this.render()
     } catch {
@@ -293,85 +257,123 @@ export class TUIApp {
   // ===========================================================================
 
   private handleInput(key: string): void {
+    // Ctrl+C always quits
     if (key === "\x03") {
       this.quit()
       return
     }
 
-    if (this.state.inputMode === "prompt") {
-      this.handlePromptInput(key)
+    if (this.state.inputMode === "commands") {
+      this.handleCommandsInput(key)
     } else if (this.state.inputMode === "integrations") {
       this.handleIntegrationsInput(key)
     } else {
-      this.handleMenuInput(key)
+      this.handleMainInput(key)
     }
   }
 
-  private handleMenuInput(key: string): void {
-    if (key === "\x1b[A" || key === "k") {
-      this.state.selectedIndex = Math.max(0, this.state.selectedIndex - 1)
-      this.render()
-    } else if (key === "\x1b[B" || key === "j") {
-      this.state.selectedIndex = Math.min(
-        this.commands.length - 1,
-        this.state.selectedIndex + 1
-      )
-      this.render()
-    } else if (key === "\r" || key === " ") {
-      const item = this.commands[this.state.selectedIndex]
-      item.action()
-    } else if (key === "?") {
-      this.showHelp()
-    } else {
-      const item = this.commands.find(
-        (m) => m.key.toLowerCase() === key.toLowerCase()
-      )
-      if (item) {
-        item.action()
-      }
-    }
-  }
-
-  private handlePromptInput(key: string): void {
-    if (key === "\x1b" || key === "\x1b\x1b") {
-      this.state.inputMode = "menu"
-      this.state.promptBuffer = ""
+  private handleMainInput(key: string): void {
+    // Tab - cycle agents
+    if (key === "\t") {
+      this.state.agentIndex = (this.state.agentIndex + 1) % AGENTS.length
       this.render()
       return
     }
 
+    // Ctrl+P - open command palette
+    if (key === "\x10") {
+      this.state.inputMode = "commands"
+      this.state.commandIndex = 0
+      this.render()
+      return
+    }
+
+    // Enter - submit prompt
     if (key === "\r") {
-      this.submitPrompt()
+      if (this.state.promptBuffer.trim()) {
+        this.submitPrompt("dispatch")
+      }
       return
     }
 
+    // Backspace
     if (key === "\x7f" || key === "\b") {
       this.state.promptBuffer = this.state.promptBuffer.slice(0, -1)
       this.render()
       return
     }
 
+    // Ctrl+U - clear line
     if (key === "\x15") {
       this.state.promptBuffer = ""
       this.render()
       return
     }
 
+    // Escape - clear or quit
+    if (key === "\x1b" || key === "\x1b\x1b") {
+      if (this.state.promptBuffer) {
+        this.state.promptBuffer = ""
+        this.render()
+      } else {
+        this.quit()
+      }
+      return
+    }
+
+    // Regular characters - add to prompt
     if (key.length === 1 && key >= " ") {
       this.state.promptBuffer += key
       this.render()
     }
   }
 
+  private handleCommandsInput(key: string): void {
+    // Escape - close palette
+    if (key === "\x1b" || key === "\x1b\x1b" || key === "\x10") {
+      this.state.inputMode = "main"
+      this.render()
+      return
+    }
+
+    // Arrow up / k
+    if (key === "\x1b[A" || key === "k") {
+      this.state.commandIndex = Math.max(0, this.state.commandIndex - 1)
+      this.render()
+      return
+    }
+
+    // Arrow down / j
+    if (key === "\x1b[B" || key === "j") {
+      this.state.commandIndex = Math.min(this.commands.length - 1, this.state.commandIndex + 1)
+      this.render()
+      return
+    }
+
+    // Enter - execute command
+    if (key === "\r") {
+      const cmd = this.commands[this.state.commandIndex]
+      this.state.inputMode = "main"
+      cmd.action()
+      return
+    }
+
+    // Direct key shortcuts
+    const cmd = this.commands.find((c) => c.key.toLowerCase() === key.toLowerCase())
+    if (cmd) {
+      this.state.inputMode = "main"
+      cmd.action()
+    }
+  }
+
   private handleIntegrationsInput(key: string): void {
     if (key === "\x1b" || key === "\x1b\x1b" || key === "q" || key === "i") {
-      this.state.inputMode = "menu"
+      this.state.inputMode = "main"
       this.render()
       return
     }
 
     if (key === "r") {
-      // Refresh healthcheck
       this.runHealthcheck()
     }
   }
@@ -385,16 +387,17 @@ export class TUIApp {
     let output = ESC.clearScreen + ESC.moveTo(1, 1)
 
     let screenContent: string
-    if (this.state.inputMode === "prompt") {
-      screenContent = this.renderPromptScreen()
-    } else if (this.state.inputMode === "integrations") {
+    if (this.state.inputMode === "integrations") {
       screenContent = this.renderIntegrationsScreen()
     } else {
       screenContent = this.renderMainScreen()
+      // Overlay command palette if open
+      if (this.state.inputMode === "commands") {
+        screenContent = this.overlayCommandPalette(screenContent)
+      }
     }
 
     // Apply background to each line using clear-to-end-of-line escape
-    // This is more reliable than calculating character widths
     const clearToEol = "\x1b[K"
     const lines = screenContent.split("\n")
     const paddedLines = lines.map((line) => {
@@ -408,159 +411,140 @@ export class TUIApp {
   private renderMainScreen(): string {
     const lines: string[] = []
 
-    // Calculate vertical positioning
-    const logoHeight = LOGO_MODERN.length
-    const menuHeight = this.commands.length * 2
-    const totalContentHeight = logoHeight + 4 + menuHeight + 6
-    const startY = Math.max(2, Math.floor((this.height - totalContentHeight) / 2))
+    // Calculate vertical centering for logo + input
+    const contentHeight = LOGO_MODERN.length + 8 // logo + spacing + input + agent + hints
+    const startY = Math.max(2, Math.floor((this.height - contentHeight) / 2))
 
-    // Add top padding
+    // Top padding
     for (let i = 0; i < startY; i++) {
       lines.push("")
     }
 
-    // Render logo centered
+    // Logo - centered, accent colored
     const logoWidth = LOGO_MODERN[0].length
     const logoPad = Math.max(0, Math.floor((this.width - logoWidth) / 2))
     for (const line of LOGO_MODERN) {
       lines.push(" ".repeat(logoPad) + THEME.accent + line + THEME.reset)
     }
 
-    // Version under logo
-    const versionText = `v${VERSION}`
-    const versionPad = Math.max(0, Math.floor((this.width - logoWidth) / 2) + logoWidth - versionText.length - 1)
-    lines.push(" ".repeat(versionPad) + THEME.muted + versionText + THEME.reset)
+    lines.push("")
     lines.push("")
 
-    // Command palette with gothic styling
-    // Content: │ + 3 (selector) + 14 (command) + 25 (desc) + 1 (shortcut) + 1 (space) + │ = 46
-    const menuWidth = 46
-    const menuPad = Math.max(0, Math.floor((this.width - menuWidth) / 2))
-    const menuBorder = "─".repeat(menuWidth - 2)
+    // Hero input box
+    const inputWidth = Math.min(80, this.width - 8)
+    const inputPad = Math.max(0, Math.floor((this.width - inputWidth) / 2))
 
-    // Gothic ornamental header
-    lines.push(" ".repeat(menuPad) + THEME.dim + "┌" + menuBorder + "┐" + THEME.reset)
+    // Input area with left accent bar (like OpenCode)
+    const prompt = this.state.promptBuffer
+    const placeholder = 'Ask anything... "Fix broken tests"'
+    const displayText = prompt || (THEME.dim + placeholder + THEME.reset)
+    const cursor = prompt ? THEME.secondary + "▎" + THEME.reset : ""
 
-    for (let i = 0; i < this.commands.length; i++) {
-      const cmd = this.commands[i]
-      const isSelected = i === this.state.selectedIndex
+    // Top of input box
+    lines.push(" ".repeat(inputPad) + THEME.dim + "┌" + "─".repeat(inputWidth - 2) + "┐" + THEME.reset)
 
-      const cmdColor = isSelected ? THEME.secondary : THEME.accent
-      const descColor = isSelected ? THEME.white : THEME.muted
-      const shortcutColor = THEME.dim
+    // Input line with accent bar
+    const innerWidth = inputWidth - 4
+    const visiblePrompt = prompt.length > innerWidth - 2
+      ? "…" + prompt.slice(-(innerWidth - 3))
+      : prompt
+    const inputContent = visiblePrompt + cursor
+    const inputPadding = Math.max(0, innerWidth - visiblePrompt.length - 1)
 
-      const commandCol = cmd.command.padEnd(14)
-      const descCol = cmd.description.padEnd(24)
-      const shortcut = cmd.shortcut || cmd.key
-
-      if (isSelected) {
-        lines.push(" ".repeat(menuPad) + THEME.dim + "│" + THEME.secondary + " ◆ " + cmdColor + commandCol + THEME.reset + descColor + descCol + shortcutColor + shortcut + THEME.dim + "│" + THEME.reset)
-      } else {
-        lines.push(" ".repeat(menuPad) + THEME.dim + "│   " + cmdColor + commandCol + THEME.reset + descColor + descCol + shortcutColor + shortcut + THEME.dim + "│" + THEME.reset)
-      }
+    if (prompt) {
+      lines.push(" ".repeat(inputPad) + THEME.accent + "│" + THEME.reset + " " + THEME.white + inputContent + THEME.reset + " ".repeat(inputPadding) + THEME.dim + "│" + THEME.reset)
+    } else {
+      lines.push(" ".repeat(inputPad) + THEME.accent + "│" + THEME.reset + " " + displayText + " ".repeat(Math.max(0, innerWidth - placeholder.length)) + THEME.dim + "│" + THEME.reset)
     }
 
-    // Gothic ornamental footer
-    lines.push(" ".repeat(menuPad) + THEME.dim + "└" + menuBorder + "┘" + THEME.reset)
+    lines.push(" ".repeat(inputPad) + THEME.dim + "│" + " ".repeat(inputWidth - 2) + "│" + THEME.reset)
+
+    // Agent info line
+    const agent = AGENTS[this.state.agentIndex]
+    const agentLine = `${THEME.accent}${agent.name}${THEME.reset}  ${THEME.muted}${agent.model}${THEME.reset} ${THEME.dim}${agent.provider}${THEME.reset}`
+    const agentTextLen = agent.name.length + 2 + agent.model.length + 1 + agent.provider.length
+    const agentPadding = Math.max(0, inputWidth - 4 - agentTextLen)
+    lines.push(" ".repeat(inputPad) + THEME.dim + "│" + THEME.reset + " " + agentLine + " ".repeat(agentPadding) + THEME.dim + "│" + THEME.reset)
+
+    // Bottom of input box
+    lines.push(" ".repeat(inputPad) + THEME.dim + "└" + "─".repeat(inputWidth - 2) + "┘" + THEME.reset)
+
     lines.push("")
 
-    // Input prompt area with gothic styling
-    const promptWidth = 46
-    const promptPad = Math.max(0, Math.floor((this.width - promptWidth) / 2))
-    const promptBorder = "─".repeat(promptWidth - 2)
-    const promptText = "› type to search or invoke command"
-    const promptInnerPad = promptWidth - 4 - promptText.length
-    lines.push(" ".repeat(promptPad) + THEME.dim + "╭" + promptBorder + "╮" + THEME.reset)
-    lines.push(" ".repeat(promptPad) + THEME.dim + "│ " + THEME.secondary + promptText + THEME.reset + " ".repeat(promptInnerPad) + THEME.dim + " │" + THEME.reset)
-    lines.push(" ".repeat(promptPad) + THEME.dim + "╰" + promptBorder + "╯" + THEME.reset)
+    // Hint bar - centered
+    const hints = `${THEME.bold}tab${THEME.reset}${THEME.muted} switch agent${THEME.reset}    ${THEME.bold}ctrl+p${THEME.reset}${THEME.muted} commands${THEME.reset}`
+    const hintsTextLen = "tab switch agent    ctrl+p commands".length
+    const hintsPad = Math.max(0, Math.floor((this.width - hintsTextLen) / 2))
+    lines.push(" ".repeat(hintsPad) + hints)
 
-    // Status message
+    // Status message (if any)
     if (this.state.statusMessage) {
       lines.push("")
-      const msgPad = Math.max(0, Math.floor((this.width - this.state.statusMessage.length) / 2))
-      lines.push(" ".repeat(msgPad) + this.state.statusMessage)
+      const statusLen = this.state.statusMessage.replace(/\x1b\[[0-9;]*m/g, "").length
+      const statusPad = Math.max(0, Math.floor((this.width - statusLen) / 2))
+      lines.push(" ".repeat(statusPad) + this.state.statusMessage)
     }
 
     // Fill remaining space
     const currentLines = lines.length
-    for (let i = currentLines; i < this.height - 2; i++) {
+    for (let i = currentLines; i < this.height; i++) {
       lines.push("")
     }
-
-    // Bottom status bar
-    lines.push(this.renderStatusBar())
 
     return lines.join("\n")
   }
 
-  private renderPromptScreen(): string {
-    const lines: string[] = []
-    const action = this.state.promptAction
+  private overlayCommandPalette(baseScreen: string): string {
+    const lines = baseScreen.split("\n")
 
-    // Calculate vertical positioning
-    const startY = Math.max(2, Math.floor(this.height / 3))
+    // Command palette dimensions
+    const paletteWidth = 50
+    const paletteHeight = this.commands.length + 4
+    const startX = Math.max(0, Math.floor((this.width - paletteWidth) / 2))
+    const startY = Math.max(2, Math.floor((this.height - paletteHeight) / 2))
 
-    for (let i = 0; i < startY; i++) {
-      lines.push("")
+    // Build palette lines
+    const paletteLines: string[] = []
+
+    // Top border
+    paletteLines.push(THEME.dim + "╭" + "─".repeat(paletteWidth - 2) + "╮" + THEME.reset)
+
+    // Title
+    const title = "Commands"
+    const titlePad = Math.floor((paletteWidth - 2 - title.length) / 2)
+    paletteLines.push(THEME.dim + "│" + THEME.reset + " ".repeat(titlePad) + THEME.secondary + THEME.bold + title + THEME.reset + " ".repeat(paletteWidth - 2 - titlePad - title.length) + THEME.dim + "│" + THEME.reset)
+
+    // Separator
+    paletteLines.push(THEME.dim + "├" + "─".repeat(paletteWidth - 2) + "┤" + THEME.reset)
+
+    // Commands
+    for (let i = 0; i < this.commands.length; i++) {
+      const cmd = this.commands[i]
+      const isSelected = i === this.state.commandIndex
+
+      const key = cmd.key.padEnd(3)
+      const label = cmd.label.padEnd(14)
+      const desc = cmd.description
+
+      const lineContent = isSelected
+        ? `${THEME.secondary} ◆ ${THEME.accent}${key}${THEME.reset}${THEME.white}${label}${THEME.reset}${THEME.muted}${desc}${THEME.reset}`
+        : `${THEME.dim}   ${key}${THEME.reset}${THEME.muted}${label}${desc}${THEME.reset}`
+
+      const textLen = 3 + 3 + 14 + desc.length
+      const linePad = Math.max(0, paletteWidth - 4 - textLen)
+      paletteLines.push(THEME.dim + "│" + THEME.reset + lineContent + " ".repeat(linePad) + THEME.dim + "│" + THEME.reset)
     }
 
-    // Gothic ornamental title
-    const title = action === "dispatch" ? "⟨ Dispatch Task ⟩" : "⟨ Speculate Task ⟩"
-    const titlePad = Math.max(0, Math.floor((this.width - title.length) / 2))
-    lines.push(" ".repeat(titlePad) + THEME.secondary + THEME.bold + title + THEME.reset)
-    lines.push("")
+    // Bottom border
+    paletteLines.push(THEME.dim + "╰" + "─".repeat(paletteWidth - 2) + "╯" + THEME.reset)
 
-    // Subtitle
-    const subtitle = action === "dispatch"
-      ? "Submit a task to a single AI agent"
-      : "Run task with multiple agents in parallel"
-    const subtitlePad = Math.max(0, Math.floor((this.width - subtitle.length) / 2))
-    lines.push(" ".repeat(subtitlePad) + THEME.muted + subtitle + THEME.reset)
-    lines.push("")
-    lines.push("")
-
-    // Input box with gothic borders
-    const boxWidth = Math.min(70, this.width - 10)
-    const boxPad = Math.max(0, Math.floor((this.width - boxWidth) / 2))
-    const innerWidth = boxWidth - 4
-
-    // Top border with ornamental corners
-    lines.push(" ".repeat(boxPad) + THEME.dim + "╔" + "═".repeat(boxWidth - 2) + "╗" + THEME.reset)
-
-    // Input line
-    const prompt = this.state.promptBuffer
-    const displayPrompt = prompt.length > innerWidth - 2
-      ? "…" + prompt.slice(-(innerWidth - 3))
-      : prompt
-    const cursor = THEME.secondary + "▎" + THEME.reset
-    const inputLine = " " + THEME.accent + "›" + THEME.reset + " " + displayPrompt + cursor
-    const padding = innerWidth - displayPrompt.length - 4
-    lines.push(
-      " ".repeat(boxPad) +
-      THEME.dim + "║" + THEME.reset +
-      inputLine +
-      " ".repeat(Math.max(0, padding)) +
-      THEME.dim + "║" + THEME.reset
-    )
-
-    // Bottom border with ornamental corners
-    lines.push(" ".repeat(boxPad) + THEME.dim + "╚" + "═".repeat(boxWidth - 2) + "╝" + THEME.reset)
-
-    lines.push("")
-
-    // Help text with gothic bullet
-    const helpText = "enter submit  ◆  esc cancel  ◆  ctrl+u clear"
-    const helpPad = Math.max(0, Math.floor((this.width - helpText.length) / 2))
-    lines.push(" ".repeat(helpPad) + THEME.dim + helpText + THEME.reset)
-
-    // Fill remaining space
-    const currentLines = lines.length
-    for (let i = currentLines; i < this.height - 2; i++) {
-      lines.push("")
+    // Overlay palette onto base screen
+    for (let i = 0; i < paletteLines.length; i++) {
+      const lineIndex = startY + i
+      if (lineIndex < lines.length) {
+        lines[lineIndex] = " ".repeat(startX) + paletteLines[i]
+      }
     }
-
-    // Bottom status bar
-    lines.push(this.renderStatusBar())
 
     return lines.join("\n")
   }
@@ -694,15 +678,16 @@ export class TUIApp {
       ? `${THEME.secondary}◆${THEME.reset} ${this.state.openBeads}`
       : `${THEME.dim}◇${THEME.reset}`
 
+    const agent = AGENTS[this.state.agentIndex]
     const rightContent = integrationIndicators
       ? `${integrationIndicators}  ${activeIndicator}  ${beadsIndicator}`
-      : `${activeIndicator}  ${beadsIndicator}  ${THEME.accent}${this.state.currentToolchain}${THEME.reset}`
+      : `${activeIndicator}  ${beadsIndicator}  ${THEME.accent}${agent.id}${THEME.reset}`
 
     // Calculate spacing (approximate - ANSI codes make this tricky)
     const leftLen = `cod3x v${VERSION}  ${cwdName}`.length
     const rightLenApprox = health
       ? `◆◆3D  ◆◆◆AI  ◆◆◆sys  ◆MCP  ◆ ${this.state.activeRuns}  ◆ ${this.state.openBeads}`.length
-      : `◆ ${this.state.activeRuns}  ◆ ${this.state.openBeads}  ${this.state.currentToolchain}`.length
+      : `◆ ${this.state.activeRuns}  ◆ ${this.state.openBeads}  ${agent.id}`.length
     const spacing = Math.max(1, this.width - leftPad - leftLen - rightLenApprox - 4)
 
     return (
@@ -725,7 +710,7 @@ export class TUIApp {
 
       this.state.lastRefresh = new Date()
 
-      if (this.state.inputMode === "menu" && !this.state.isRunning) {
+      if (this.state.inputMode === "main" && !this.state.isRunning) {
         this.render()
       }
     } catch {
@@ -737,30 +722,19 @@ export class TUIApp {
   // ACTIONS
   // ===========================================================================
 
-  private enterPromptMode(action: "dispatch" | "speculate"): void {
-    this.state.inputMode = "prompt"
-    this.state.promptBuffer = ""
-    this.state.promptAction = action
-    this.render()
-  }
-
   private showIntegrations(): void {
     this.state.inputMode = "integrations"
     this.render()
   }
 
-  private async submitPrompt(): Promise<void> {
+  private async submitPrompt(action: "dispatch" | "speculate"): Promise<void> {
     const prompt = this.state.promptBuffer.trim()
     if (!prompt) {
-      this.state.inputMode = "menu"
-      this.render()
       return
     }
 
-    const action = this.state.promptAction
-
-    this.state.statusMessage = `${THEME.accent}⠋${THEME.reset} ${action === "dispatch" ? "Dispatching" : "Running speculation"}...`
-    this.state.inputMode = "menu"
+    const agent = AGENTS[this.state.agentIndex]
+    this.state.statusMessage = `${THEME.accent}⠋${THEME.reset} ${action === "dispatch" ? "Dispatching" : "Speculating"} via ${agent.name}...`
     this.state.isRunning = true
     this.render()
 
@@ -769,8 +743,8 @@ export class TUIApp {
       const context = { cwd: this.cwd, projectId: "default" }
 
       if (action === "dispatch") {
-        await executeTool("dispatch", { prompt }, context)
-        this.state.statusMessage = `${THEME.success}✓${THEME.reset} Task dispatched successfully`
+        await executeTool("dispatch", { prompt, toolchain: agent.id }, context)
+        this.state.statusMessage = `${THEME.success}✓${THEME.reset} Task dispatched to ${agent.name}`
       } else {
         await executeTool("speculate", { prompt }, context)
         this.state.statusMessage = `${THEME.success}✓${THEME.reset} Speculation completed`

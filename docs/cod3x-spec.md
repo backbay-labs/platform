@@ -30,7 +30,7 @@
 
 ### 1.1 Vision
 
-cod3x is a fork of [OpenCode](https://github.com/anomalyco/opencode) (MIT license) enhanced with Cyntra's orchestration capabilities. It creates a unified AI coding agent that:
+cod3x is an orchestration engine built within the glia-fab monorepo, inspired by [OpenCode](https://github.com/anomalyco/opencode)'s patterns and enhanced with Cyntra's capabilities. It creates a unified AI coding agent that:
 
 - **Preserves subscription authentication** by dispatching to native CLIs (Codex, Claude Code) in isolated workcells
 - **Routes tasks intelligently** based on risk, size, and task characteristics
@@ -107,18 +107,18 @@ Complex projects need:
 
 ### 3.1 Goals
 
-1. **G1**: Fork OpenCode maintaining full compatibility with existing features
+1. **G1**: Build standalone orchestration engine within glia-fab monorepo
 2. **G2**: Add workcell-based dispatch to native CLIs (Codex, Claude Code)
 3. **G3**: Implement intelligent task routing based on configurable rules
 4. **G4**: Build Speculate+Vote orchestration for parallel multi-agent execution
 5. **G5**: Integrate quality gates (pytest, mypy, ruff) with fail-fast semantics
 6. **G6**: Connect to Beads work graph for issue tracking
 7. **G7**: Generate comprehensive telemetry for analysis and improvement
-8. **G8**: Maintain client/server architecture for multi-surface access
+8. **G8**: Provide API for multi-surface access (CLI, desktop app, HTTP)
 
 ### 3.2 Non-Goals
 
-1. **NG1**: Building new LLM integrations (use OpenCode's existing providers)
+1. **NG1**: Building new LLM integrations (dispatch to native CLIs instead)
 2. **NG2**: Creating new authentication systems (delegate to native CLIs)
 3. **NG3**: Replacing Beads with a new work tracking system
 4. **NG4**: Supporting real-time collaboration (out of scope for v1)
@@ -196,86 +196,79 @@ Complex projects need:
 
 ### 4.2 Package Structure
 
+cod3x lives within the glia-fab monorepo under `apps/origin/terminal/cod3x/`:
+
 ```
-cod3x/                           # Monorepo root (forked from opencode)
-├── packages/
-│   ├── opencode/                # Core engine (inherited, minimal changes)
-│   │   └── src/
-│   │       ├── agent/           # Agent orchestration
-│   │       ├── provider/        # LLM providers (20+)
-│   │       ├── tool/            # Built-in tools + cod3x extensions
-│   │       │   ├── dispatch.ts      # [NEW] Dispatch to native CLIs
-│   │       │   ├── gate.ts          # [NEW] Quality gate runner
-│   │       │   ├── workcell.ts      # [NEW] Workcell management
-│   │       │   ├── speculate.ts     # [NEW] Speculate+Vote
-│   │       │   └── ... (existing)
-│   │       ├── worktree/        # Git worktree (extend for workcells)
-│   │       ├── server/          # HTTP server
-│   │       ├── session/         # Session management
-│   │       ├── permission/      # Permission system
-│   │       ├── mcp/             # Model Context Protocol
-│   │       ├── lsp/             # Language Server Protocol
-│   │       └── ...
+glia-fab/                        # Monorepo root
+├── apps/
+│   ├── origin/                  # Origin app suite
+│   │   └── terminal/            # Terminal-based tools
+│   │       └── cod3x/           # Orchestration engine
+│   │           └── src/
+│   │               ├── types.ts         # Canonical type definitions
+│   │               │
+│   │               ├── router/          # Task routing engine
+│   │               │   ├── index.ts
+│   │               │   ├── rules.ts
+│   │               │   ├── config.ts
+│   │               │   └── matcher.ts
+│   │               │
+│   │               ├── dispatcher/      # Workcell dispatch
+│   │               │   ├── index.ts
+│   │               │   ├── protocol.ts
+│   │               │   └── adapters/
+│   │               │       ├── codex.ts
+│   │               │       ├── claude.ts
+│   │               │       ├── opencode.ts
+│   │               │       └── crush.ts
+│   │               │
+│   │               ├── workcell/        # Workcell lifecycle
+│   │               │   ├── index.ts
+│   │               │   ├── pool.ts
+│   │               │   ├── lifecycle.ts
+│   │               │   ├── isolation.ts
+│   │               │   └── cleanup.ts
+│   │               │
+│   │               ├── verifier/        # Quality gates
+│   │               │   ├── index.ts
+│   │               │   ├── verdict.ts
+│   │               │   └── gates/
+│   │               │       ├── pytest.ts
+│   │               │       ├── mypy.ts
+│   │               │       ├── ruff.ts
+│   │               │       ├── security.ts
+│   │               │       └── custom.ts
+│   │               │
+│   │               ├── speculate/       # Speculate+Vote
+│   │               │   ├── index.ts
+│   │               │   ├── orchestrator.ts
+│   │               │   ├── voter.ts
+│   │               │   └── strategies.ts
+│   │               │
+│   │               ├── patch/           # Patch lifecycle
+│   │               │   ├── index.ts
+│   │               │   ├── capture.ts
+│   │               │   └── merge.ts
+│   │               │
+│   │               ├── beads/           # Work graph integration
+│   │               │   ├── index.ts
+│   │               │   ├── graph.ts
+│   │               │   ├── jsonl.ts
+│   │               │   └── sync.ts
+│   │               │
+│   │               └── telemetry/       # Execution tracking
+│   │                   ├── index.ts
+│   │                   ├── rollout.ts
+│   │                   ├── events.ts
+│   │                   └── export.ts
 │   │
-│   ├── cod3x/                   # [NEW] Orchestration package
-│   │   └── src/
-│   │       ├── router/          # Task routing engine
-│   │       │   ├── index.ts
-│   │       │   ├── rules.ts
-│   │       │   ├── config.ts
-│   │       │   └── matcher.ts
-│   │       │
-│   │       ├── dispatcher/      # Workcell dispatch
-│   │       │   ├── index.ts
-│   │       │   ├── protocol.ts
-│   │       │   └── adapters/
-│   │       │       ├── codex.ts
-│   │       │       ├── claude.ts
-│   │       │       ├── opencode.ts
-│   │       │       └── crush.ts
-│   │       │
-│   │       ├── workcell/        # Workcell lifecycle
-│   │       │   ├── index.ts
-│   │       │   ├── pool.ts
-│   │       │   ├── lifecycle.ts
-│   │       │   ├── isolation.ts
-│   │       │   └── cleanup.ts
-│   │       │
-│   │       ├── verifier/        # Quality gates
-│   │       │   ├── index.ts
-│   │       │   ├── verdict.ts
-│   │       │   └── gates/
-│   │       │       ├── pytest.ts
-│   │       │       ├── mypy.ts
-│   │       │       ├── ruff.ts
-│   │       │       ├── security.ts
-│   │       │       └── custom.ts
-│   │       │
-│   │       ├── speculate/       # Speculate+Vote
-│   │       │   ├── index.ts
-│   │       │   ├── orchestrator.ts
-│   │       │   ├── voter.ts
-│   │       │   └── strategies.ts
-│   │       │
-│   │       ├── beads/           # Work graph integration
-│   │       │   ├── index.ts
-│   │       │   ├── graph.ts
-│   │       │   ├── jsonl.ts
-│   │       │   └── sync.ts
-│   │       │
-│   │       └── telemetry/       # Execution tracking
-│   │           ├── index.ts
-│   │           ├── rollout.ts
-│   │           ├── events.ts
-│   │           └── export.ts
-│   │
-│   ├── console/                 # TUI (extend for cod3x views)
-│   ├── desktop/                 # Desktop app
-│   ├── web/                     # Web frontend
-│   ├── sdk/                     # SDK for integrations
-│   └── ...
+│   ├── imperium/                # Imperium app (game)
+│   └── medica/                  # Medica app
 │
-├── .cod3x/                      # Project-level config
+├── kernel/                      # Cyntra kernel (Python)
+├── crates/                      # Rust crates
+├── .beads/                      # Work graph (issues.jsonl, deps.jsonl)
+├── .cyntra/                     # Kernel config and runs
 │   ├── config.yaml              # Routing, gates, pools
 │   └── runs/                    # Execution history
 │
@@ -395,7 +388,7 @@ cod3x/                           # Monorepo root (forked from opencode)
 ## 5. Component Specifications
 
 > **Note:** All canonical type definitions are in section 6 (Data Models). Component
-> sections below show usage patterns with imports from `packages/cod3x/src/types.ts`.
+> sections below show usage patterns with imports from `apps/origin/terminal/cod3x/src/types.ts`.
 
 ### 5.1 Router
 
@@ -404,7 +397,7 @@ The Router determines how tasks are executed based on configurable rules.
 #### 5.1.1 Interface
 
 ```typescript
-// packages/cod3x/src/router/index.ts
+// apps/origin/terminal/cod3x/src/router/index.ts
 
 import { TaskInput, RoutingDecision, ExecutionResult } from "../types"
 
@@ -431,7 +424,7 @@ export namespace Router {
 #### 5.1.2 Routing Rules Engine
 
 ```typescript
-// packages/cod3x/src/router/rules.ts
+// apps/origin/terminal/cod3x/src/router/rules.ts
 
 export const RoutingRule = z.object({
   name: z.string(),
@@ -547,7 +540,7 @@ The Dispatcher executes tasks in isolated workcells using native CLI adapters.
 #### 5.2.1 Interface
 
 ```typescript
-// packages/cod3x/src/dispatcher/index.ts
+// apps/origin/terminal/cod3x/src/dispatcher/index.ts
 
 import { TaskInput, ExecutionResult, WorkcellInfo, Toolchain } from "../types"
 
@@ -572,7 +565,7 @@ export namespace Dispatcher {
 #### 5.2.2 Adapter Protocol
 
 ```typescript
-// packages/cod3x/src/dispatcher/protocol.ts
+// apps/origin/terminal/cod3x/src/dispatcher/protocol.ts
 
 export interface Adapter {
   /**
@@ -617,7 +610,7 @@ export interface AdapterResult {
 #### 5.2.3 Codex Adapter
 
 ```typescript
-// packages/cod3x/src/dispatcher/adapters/codex.ts
+// apps/origin/terminal/cod3x/src/dispatcher/adapters/codex.ts
 
 import { $ } from "bun"
 import type { Adapter, AdapterResult, WorkcellInfo, TaskInput } from "../protocol"
@@ -731,7 +724,7 @@ export const CodexAdapter: Adapter = {
 #### 5.2.4 Claude Code Adapter
 
 ```typescript
-// packages/cod3x/src/dispatcher/adapters/claude.ts
+// apps/origin/terminal/cod3x/src/dispatcher/adapters/claude.ts
 
 export const ClaudeAdapter: Adapter = {
   info: {
@@ -820,7 +813,7 @@ export const ClaudeAdapter: Adapter = {
 #### 5.2.5 OpenCode Adapter (Local)
 
 ```typescript
-// packages/cod3x/src/dispatcher/adapters/opencode.ts
+// apps/origin/terminal/cod3x/src/dispatcher/adapters/opencode.ts
 
 export const OpenCodeAdapter: Adapter = {
   info: {
@@ -881,7 +874,7 @@ export const OpenCodeAdapter: Adapter = {
 #### 5.2.6 Crush Adapter (Fallback)
 
 ```typescript
-// packages/cod3x/src/dispatcher/adapters/crush.ts
+// apps/origin/terminal/cod3x/src/dispatcher/adapters/crush.ts
 
 export const CrushAdapter: Adapter = {
   info: {
@@ -941,7 +934,7 @@ The Workcell Manager handles the lifecycle of isolated execution environments.
 #### 5.3.1 Interface
 
 ```typescript
-// packages/cod3x/src/workcell/index.ts
+// apps/origin/terminal/cod3x/src/workcell/index.ts
 
 import { WorkcellInfo, WorkcellStatus, Toolchain } from "../types"
 
@@ -991,7 +984,7 @@ export namespace Workcell {
 #### 5.3.2 Pool Implementation
 
 ```typescript
-// packages/cod3x/src/workcell/pool.ts
+// apps/origin/terminal/cod3x/src/workcell/pool.ts
 
 import { Worktree } from "@opencode-ai/opencode/worktree"
 
@@ -1167,7 +1160,7 @@ export namespace Pool {
 #### 5.3.3 Isolation
 
 ```typescript
-// packages/cod3x/src/workcell/isolation.ts
+// apps/origin/terminal/cod3x/src/workcell/isolation.ts
 
 export namespace Isolation {
   /**
@@ -1251,7 +1244,7 @@ The Verifier runs quality checks on execution results.
 #### 5.4.1 Interface
 
 ```typescript
-// packages/cod3x/src/verifier/index.ts
+// apps/origin/terminal/cod3x/src/verifier/index.ts
 
 import { GateResult, GateResults, WorkcellInfo, Diagnostic } from "../types"
 
@@ -1288,7 +1281,7 @@ export namespace Verifier {
 #### 5.4.2 Gate Interface
 
 ```typescript
-// packages/cod3x/src/verifier/gates/gate.ts
+// apps/origin/terminal/cod3x/src/verifier/gates/gate.ts
 
 export interface GateConfig {
   enabled: boolean
@@ -1340,7 +1333,7 @@ export interface Gate {
 #### 5.4.3 Pytest Gate
 
 ```typescript
-// packages/cod3x/src/verifier/gates/pytest.ts
+// apps/origin/terminal/cod3x/src/verifier/gates/pytest.ts
 
 export const PytestGate: Gate = {
   name: "pytest",
@@ -1429,7 +1422,7 @@ export const PytestGate: Gate = {
 #### 5.4.4 Mypy Gate
 
 ```typescript
-// packages/cod3x/src/verifier/gates/mypy.ts
+// apps/origin/terminal/cod3x/src/verifier/gates/mypy.ts
 
 export const MypyGate: Gate = {
   name: "mypy",
@@ -1506,7 +1499,7 @@ export const MypyGate: Gate = {
 #### 5.4.5 Ruff Gate
 
 ```typescript
-// packages/cod3x/src/verifier/gates/ruff.ts
+// apps/origin/terminal/cod3x/src/verifier/gates/ruff.ts
 
 export const RuffGate: Gate = {
   name: "ruff",
@@ -1572,7 +1565,7 @@ export const RuffGate: Gate = {
 #### 5.4.6 Verdict Calculation
 
 ```typescript
-// packages/cod3x/src/verifier/verdict.ts
+// apps/origin/terminal/cod3x/src/verifier/verdict.ts
 
 export namespace Verdict {
   /**
@@ -1645,7 +1638,7 @@ The Speculate+Vote system runs tasks across multiple toolchains in parallel.
 #### 5.5.1 Interface
 
 ```typescript
-// packages/cod3x/src/speculate/index.ts
+// apps/origin/terminal/cod3x/src/speculate/index.ts
 
 import {
   TaskInput,
@@ -1670,7 +1663,7 @@ export namespace Speculate {
 #### 5.5.2 Orchestrator
 
 ```typescript
-// packages/cod3x/src/speculate/orchestrator.ts
+// apps/origin/terminal/cod3x/src/speculate/orchestrator.ts
 
 export namespace Orchestrator {
   export async function run(
@@ -1778,7 +1771,7 @@ export namespace Orchestrator {
 #### 5.5.3 Voting Strategies
 
 ```typescript
-// packages/cod3x/src/speculate/voter.ts
+// apps/origin/terminal/cod3x/src/speculate/voter.ts
 
 export namespace Voter {
   export async function select(
@@ -1918,7 +1911,7 @@ Workcell Execution Complete
 #### 5.6.2 Interface
 
 ```typescript
-// packages/cod3x/src/patch/lifecycle.ts
+// apps/origin/terminal/cod3x/src/patch/lifecycle.ts
 
 import { WorkcellInfo, GateResults } from "../types"
 
@@ -1968,7 +1961,7 @@ export namespace PatchLifecycle {
 #### 5.6.3 Capture Implementation
 
 ```typescript
-// packages/cod3x/src/patch/capture.ts
+// apps/origin/terminal/cod3x/src/patch/capture.ts
 
 export async function capture(workcell: WorkcellInfo): Promise<Patch> {
   // Get diff from workcell (HEAD to working tree)
@@ -2007,7 +2000,7 @@ export async function capture(workcell: WorkcellInfo): Promise<Patch> {
 #### 5.6.4 Merge Implementation
 
 ```typescript
-// packages/cod3x/src/patch/merge.ts
+// apps/origin/terminal/cod3x/src/patch/merge.ts
 
 export async function merge(
   patch: Patch,
@@ -2068,7 +2061,7 @@ Beads integration connects cod3x to the work graph.
 #### 5.6.1 Interface
 
 ```typescript
-// packages/cod3x/src/beads/index.ts
+// apps/origin/terminal/cod3x/src/beads/index.ts
 
 /**
  * Issue schema matches .beads/issues.jsonl format
@@ -2153,7 +2146,7 @@ export namespace Beads {
 #### 5.6.2 JSONL Storage
 
 ```typescript
-// packages/cod3x/src/beads/jsonl.ts
+// apps/origin/terminal/cod3x/src/beads/jsonl.ts
 
 export namespace JSONL {
   const BEADS_PATH = ".beads/issues.jsonl"
@@ -2223,7 +2216,7 @@ Telemetry captures execution data for analysis and improvement.
 #### 5.7.1 Schema
 
 ```typescript
-// packages/cod3x/src/telemetry/index.ts
+// apps/origin/terminal/cod3x/src/telemetry/index.ts
 
 export const Rollout = z.object({
   id: z.string(),
@@ -2297,7 +2290,7 @@ export const Rollout = z.object({
 #### 5.7.2 Export
 
 ```typescript
-// packages/cod3x/src/telemetry/export.ts
+// apps/origin/terminal/cod3x/src/telemetry/export.ts
 
 export namespace TelemetryExport {
   /**
@@ -2349,7 +2342,7 @@ export namespace TelemetryExport {
 ### 6.1 Core Types
 
 ```typescript
-// packages/cod3x/src/types.ts
+// apps/origin/terminal/cod3x/src/types.ts
 
 import { z } from "zod"
 
@@ -2747,7 +2740,7 @@ New tools exposed to the OpenCode agent system.
 #### 7.2.1 Dispatch Tool
 
 ```typescript
-// packages/opencode/src/tool/dispatch.ts
+// apps/origin/terminal/cod3x/src/tools/dispatch.ts
 
 export const DispatchTool = Tool.create({
   name: "dispatch",
@@ -2781,8 +2774,8 @@ Use this when:
   }),
 
   async execute(params, context) {
-    const { Dispatcher } = await import("@cod3x/cod3x/dispatcher")
-    const { Router } = await import("@cod3x/cod3x/router")
+    const { Dispatcher } = await import("@cod3x/dispatcher")
+    const { Router } = await import("@cod3x/router")
 
     // Route if no toolchain specified
     const decision = params.toolchain
@@ -2811,7 +2804,7 @@ Use this when:
 #### 7.2.2 Speculate Tool
 
 ```typescript
-// packages/opencode/src/tool/speculate.ts
+// apps/origin/terminal/cod3x/src/tools/speculate.ts
 
 export const SpeculateTool = Tool.create({
   name: "speculate",
@@ -2847,7 +2840,7 @@ Vote strategies:
   }),
 
   async execute(params, context) {
-    const { Speculate } = await import("@cod3x/cod3x/speculate")
+    const { Speculate } = await import("@cod3x/speculate")
 
     const result = await Speculate.run(
       { prompt: params.prompt, context, gates: params.gates },
@@ -2881,7 +2874,7 @@ Vote strategies:
 #### 7.2.3 Gate Tool
 
 ```typescript
-// packages/opencode/src/tool/gate.ts
+// apps/origin/terminal/cod3x/src/tools/gate.ts
 
 export const GateTool = Tool.create({
   name: "gate",
@@ -2910,7 +2903,7 @@ Use before committing or after making changes to verify quality.
   }),
 
   async execute(params, context) {
-    const { Verifier } = await import("@cod3x/cod3x/verifier")
+    const { Verifier } = await import("@cod3x/verifier")
 
     // Create temporary workcell info for current directory
     const workcell = {
@@ -3179,7 +3172,7 @@ telemetry:
 
 | Phase | Duration | Focus | Deliverables |
 |-------|----------|-------|--------------|
-| **0** | 1 week | Setup | Fork, structure, CI |
+| **0** | 1 week | Setup | Structure, types, stubs |
 | **1** | 2 weeks | Foundation | Workcell, adapters |
 | **2** | 2 weeks | Orchestration | Router, dispatcher |
 | **3** | 2 weeks | Quality | Gates, verifier |
@@ -3189,22 +3182,22 @@ telemetry:
 
 ### 9.2 Phase 0: Project Setup
 
-**Goal**: Fork OpenCode and establish project structure.
+**Goal**: Establish cod3x within the glia-fab monorepo.
 
 **Tasks**:
-1. Fork anomalyco/opencode to cod3x organization
-2. Update branding (package names, README)
-3. Create `packages/cod3x/` directory structure
-4. Set up CI/CD (tests, linting, builds)
-5. Configure development environment
-6. Write initial CONTRIBUTING.md
+1. Create `apps/origin/terminal/cod3x/` directory structure
+2. Initialize package with `bun init`
+3. Set up `src/types.ts` with canonical Zod schemas (from section 6)
+4. Create stub modules for router, dispatcher, workcell, verifier, speculate, patch, beads
+5. Configure tsconfig.json and package.json
+6. Add to monorepo workspace configuration
 
 **Acceptance Criteria**:
-- [ ] Fork exists at github.com/cod3x/cod3x
-- [ ] `bun install` succeeds
-- [ ] `bun test` passes (existing tests)
-- [ ] `bun run build` produces artifacts
-- [ ] CI runs on PRs
+- [ ] `apps/origin/terminal/cod3x/` directory exists
+- [ ] `cd apps/origin/terminal/cod3x && bun install` succeeds
+- [ ] `bun test` passes (stub tests)
+- [ ] Types export correctly via `import { TaskInput } from "./src/types"`
+- [ ] Module stubs compile without errors
 
 ### 9.3 Phase 1: Foundation
 
@@ -3379,10 +3372,10 @@ telemetry:
 ### 10.1 Unit Tests
 
 ```typescript
-// packages/cod3x/tests/unit/router.test.ts
+// apps/origin/terminal/cod3x/tests/unit/router.test.ts
 
 import { describe, it, expect } from "bun:test"
-import { Router, Rules } from "@cod3x/cod3x/router"
+import { Router, Rules } from "@cod3x/router"
 
 describe("Router", () => {
   describe("route", () => {
@@ -3448,11 +3441,11 @@ describe("Rules", () => {
 ### 10.2 Integration Tests
 
 ```typescript
-// packages/cod3x/tests/integration/dispatch.test.ts
+// apps/origin/terminal/cod3x/tests/integration/dispatch.test.ts
 
 import { describe, it, expect, beforeAll, afterAll } from "bun:test"
-import { Dispatcher } from "@cod3x/cod3x/dispatcher"
-import { Workcell } from "@cod3x/cod3x/workcell"
+import { Dispatcher } from "@cod3x/dispatcher"
+import { Workcell } from "@cod3x/workcell"
 
 describe("Dispatcher Integration", () => {
   let testProject: string
@@ -3498,7 +3491,7 @@ describe("Dispatcher Integration", () => {
 ### 10.3 End-to-End Tests
 
 ```typescript
-// packages/cod3x/tests/e2e/full-flow.test.ts
+// apps/origin/terminal/cod3x/tests/e2e/full-flow.test.ts
 
 import { describe, it, expect } from "bun:test"
 
