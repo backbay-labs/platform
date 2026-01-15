@@ -29,7 +29,7 @@ def _get_aegis_client() -> Any | None:
     global _aegis_client
     if _aegis_client is None:
         try:
-            from cyntra.aegis.client import AegisClient
+            from cyntra.trust.aegis.client import AegisClient
 
             _aegis_client = AegisClient(fallback_to_local=True)
         except ImportError:
@@ -585,7 +585,7 @@ class ToolchainAdapter(ABC):
         handle = None
         if client and client.is_daemon_available():
             try:
-                from cyntra.aegis.client import ExecutionMode, SecurityPolicy as AegisPolicy
+                from cyntra.trust.aegis.client import ExecutionMode, SecurityPolicy as AegisPolicy
 
                 policy_obj = AegisPolicy.from_dict(policy) if policy else None
                 try:

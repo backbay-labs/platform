@@ -4,7 +4,7 @@ import pytest
 from datetime import datetime, timezone
 from nacl.signing import SigningKey
 
-from cyntra.network.schemas import (
+from cyntra.trust.network.schemas import (
     Trail,
     TrailQuery,
     TrailOutcome,

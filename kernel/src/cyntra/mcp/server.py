@@ -98,7 +98,7 @@ def _get_aegis_client():
     global _aegis_client
     if _aegis_client is None:
         try:
-            from cyntra.aegis.client import AegisClient
+            from cyntra.trust.aegis.client import AegisClient
 
             _aegis_client = AegisClient(fallback_to_local=True)
         except ImportError:
@@ -323,7 +323,7 @@ class CyntraMCPServer:
 
             if aegis and aegis.is_daemon_available():
                 try:
-                    from cyntra.aegis.client import EventType, ExecutionEvent, FileEventData, ToolEventData
+                    from cyntra.trust.aegis.client import EventType, ExecutionEvent, FileEventData, ToolEventData
 
                     await aegis.record_event(
                         ExecutionEvent(
@@ -385,7 +385,7 @@ class CyntraMCPServer:
 
             if aegis and aegis.is_daemon_available():
                 try:
-                    from cyntra.aegis.client import EventType, ExecutionEvent, FileEventData, ToolEventData
+                    from cyntra.trust.aegis.client import EventType, ExecutionEvent, FileEventData, ToolEventData
 
                     await aegis.record_event(
                         ExecutionEvent(
@@ -479,7 +479,7 @@ class CyntraMCPServer:
 
             if aegis and aegis.is_daemon_available():
                 try:
-                    from cyntra.aegis.client import CommandEventData, EventType, ExecutionEvent, ToolEventData
+                    from cyntra.trust.aegis.client import CommandEventData, EventType, ExecutionEvent, ToolEventData
 
                     await aegis.record_event(
                         ExecutionEvent(

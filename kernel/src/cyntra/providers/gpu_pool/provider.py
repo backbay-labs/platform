@@ -14,7 +14,7 @@ from typing import Any, AsyncIterator
 
 from cyntra.gpu_pool.manager import GPUPoolManager
 from cyntra.kernel.config import GpuPoolConfig, KernelConfig
-from cyntra.ledger.events import LeaseCreatedEvent
+from cyntra.trust.ledger.events import LeaseCreatedEvent
 from cyntra.providers.base import ExecutionContext, ExecutionProvider, ExecutionResult
 from cyntra.providers.capabilities import ExecutionCapabilities
 from cyntra.providers.local.provider import LocalProvider

@@ -177,7 +177,7 @@ class AttackRangeProvider(SandboxProvider):
         
         # Emit step started event
         if ctx.ledger_writer or ctx.shield_manager:
-            from cyntra.ledger.events import StepStartedEvent
+            from cyntra.trust.ledger.events import StepStartedEvent
             await ctx.emit_event(StepStartedEvent(
                 run_id=ctx.run_id,
                 step_id=ctx.step_id,
@@ -244,7 +244,7 @@ class AttackRangeProvider(SandboxProvider):
         
         # Emit step completed event
         if ctx.ledger_writer or ctx.shield_manager:
-            from cyntra.ledger.events import StepCompletedEvent
+            from cyntra.trust.ledger.events import StepCompletedEvent
             await ctx.emit_event(StepCompletedEvent(
                 run_id=ctx.run_id,
                 step_id=ctx.step_id,
@@ -326,7 +326,7 @@ class AttackRangeProvider(SandboxProvider):
         for event in events:
             # Emit attack event to ledger
             if ctx.ledger_writer or ctx.shield_manager:
-                from cyntra.ledger.events import AttackSimulationEvent
+                from cyntra.trust.ledger.events import AttackSimulationEvent
                 
                 attack_event = AttackSimulationEvent(
                     run_id=ctx.run_id,

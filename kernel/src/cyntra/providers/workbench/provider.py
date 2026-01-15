@@ -55,7 +55,7 @@ class WorkbenchProvider(SandboxProvider):
         ctx.ensure_shields()
 
         if ctx.ledger_writer or ctx.shield_manager:
-            from cyntra.ledger.events import StepStartedEvent
+            from cyntra.trust.ledger.events import StepStartedEvent
             await ctx.emit_event(StepStartedEvent(
                 run_id=ctx.run_id,
                 step_id=ctx.step_id,
@@ -81,7 +81,7 @@ class WorkbenchProvider(SandboxProvider):
             artifacts["workbench_stub"] = stub_path
 
         if ctx.ledger_writer or ctx.shield_manager:
-            from cyntra.ledger.events import StepCompletedEvent
+            from cyntra.trust.ledger.events import StepCompletedEvent
             await ctx.emit_event(StepCompletedEvent(
                 run_id=ctx.run_id,
                 step_id=ctx.step_id,

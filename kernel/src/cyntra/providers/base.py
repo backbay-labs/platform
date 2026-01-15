@@ -17,10 +17,10 @@ from typing import TYPE_CHECKING, Any, Literal
 from uuid import uuid4
 
 if TYPE_CHECKING:
-    from cyntra.shields.manager import ShieldManager
-    from cyntra.shields.models import ShieldAction
-    from cyntra.ledger.events import LedgerEvent
-    from cyntra.ledger.writer import LedgerWriter
+    from cyntra.trust.shields.manager import ShieldManager
+    from cyntra.trust.shields.models import ShieldAction
+    from cyntra.trust.ledger.events import LedgerEvent
+    from cyntra.trust.ledger.writer import LedgerWriter
     from cyntra.manifests.schema import ToolchainManifest
     from cyntra.providers.capabilities import ExecutionCapabilities
 
@@ -111,7 +111,7 @@ class ExecutionContext:
         if self.ledger_writer:
             await self.ledger_writer.emit(event)
             if actions:
-                from cyntra.ledger.events import (
+                from cyntra.trust.ledger.events import (
                     PolicyViolationEvent,
                     ContainmentActionEvent,
                     ShieldActionEvent,
@@ -163,9 +163,9 @@ class ExecutionContext:
 
         try:
             from cyntra.manifests.schema import ShieldSpec
-            from cyntra.shields.defaults import register_default_shields
-            from cyntra.shields.manager import ShieldManager
-            from cyntra.shields.registry import get_registry
+            from cyntra.trust.shields.defaults import register_default_shields
+            from cyntra.trust.shields.manager import ShieldManager
+            from cyntra.trust.shields.registry import get_registry
 
             register_default_shields()
             registry = get_registry()

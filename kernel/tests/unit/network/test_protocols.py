@@ -3,7 +3,7 @@
 import pytest
 from datetime import datetime, timezone
 
-from cyntra.network.protocols.trails import (
+from cyntra.trust.network.protocols.trails import (
     TrailsProtocol,
     TrailMessage,
     TrailMessageType,
@@ -12,7 +12,7 @@ from cyntra.network.protocols.trails import (
     query_to_dict,
     dict_to_query,
 )
-from cyntra.network.schemas import (
+from cyntra.trust.network.schemas import (
     Trail,
     TrailQuery,
     TrailCitation,

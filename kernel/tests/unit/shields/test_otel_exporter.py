@@ -5,8 +5,8 @@ from __future__ import annotations
 import json
 import pytest
 
-from cyntra.ledger.events import EventType, LedgerEvent
-from cyntra.shields.otel_exporter import OtelExporterShield
+from cyntra.trust.ledger.events import EventType, LedgerEvent
+from cyntra.trust.shields.otel_exporter import OtelExporterShield
 
 
 @pytest.mark.asyncio

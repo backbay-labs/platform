@@ -4,7 +4,7 @@ import pytest
 import json
 from datetime import datetime
 
-from cyntra.ledger.events import (
+from cyntra.trust.ledger.events import (
     EventType,
     LedgerEvent,
     RunStartedEvent,

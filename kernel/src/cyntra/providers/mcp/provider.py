@@ -144,7 +144,7 @@ class MCPProvider(ToolServerProvider):
         try:
             # Emit step started event
             if context.ledger_writer or context.shield_manager:
-                from cyntra.ledger.events import StepStartedEvent
+                from cyntra.trust.ledger.events import StepStartedEvent
                 await context.emit_event(StepStartedEvent(
                     run_id=run_id,
                     step_id=context.step_id,
@@ -396,7 +396,7 @@ class MCPProvider(ToolServerProvider):
         actions = []
         if context:
             context.ensure_shields()
-            from cyntra.ledger.events import EventType, LedgerEvent
+            from cyntra.trust.ledger.events import EventType, LedgerEvent
 
             args_payload = arguments
             if context.manifest and context.manifest.security.redact_in_logs:

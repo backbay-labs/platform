@@ -117,7 +117,7 @@ class ModalProvider(ExecutionProvider):
         try:
             # Emit step started event
             if context.ledger_writer or context.shield_manager:
-                from cyntra.ledger.events import StepStartedEvent
+                from cyntra.trust.ledger.events import StepStartedEvent
                 await context.emit_event(StepStartedEvent(
                     run_id=run_id,
                     step_id=context.step_id,

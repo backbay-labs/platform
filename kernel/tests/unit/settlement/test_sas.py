@@ -1,7 +1,7 @@
 """Tests for SAS gatekeeper."""
 
 from cyntra.kernel.config import SettlementConfig
-from cyntra.settlement.sas import SASGatekeeper
+from cyntra.trust.settlement.sas import SASGatekeeper
 
 
 def test_sas_gatekeeper_allowlist() -> None:

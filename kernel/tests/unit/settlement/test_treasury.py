@@ -1,8 +1,8 @@
 """Tests for treasury bot scaffolding."""
 
 from cyntra.kernel.config import OrcaConfig, TreasuryConfig
-from cyntra.settlement.orca import OrcaClient
-from cyntra.settlement.treasury import TreasuryBot
+from cyntra.trust.settlement.orca import OrcaClient
+from cyntra.trust.settlement.treasury import TreasuryBot
 
 
 def test_treasury_bot_noop_when_disabled() -> None:

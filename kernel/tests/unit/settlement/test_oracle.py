@@ -1,7 +1,7 @@
 """Tests for oracle guardrails."""
 
 from cyntra.kernel.config import OracleConfig
-from cyntra.settlement.oracle import OracleGuardrails
+from cyntra.trust.settlement.oracle import OracleGuardrails
 
 
 def test_oracle_guardrails_blocks_stale() -> None:

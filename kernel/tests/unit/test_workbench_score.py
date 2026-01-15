@@ -5,7 +5,7 @@ import sys
 
 import jsonschema
 
-from cyntra.aegis.schemas import load_scorecard_schema
+from cyntra.trust.aegis.schemas import load_scorecard_schema
 from cyntra.gates import workbench_score
 
 

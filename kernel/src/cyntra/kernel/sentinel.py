@@ -30,11 +30,11 @@ from typing import Any
 
 import structlog
 
-from cyntra.ledger.writer import JSONLSink, LedgerWriter
+from cyntra.trust.ledger.writer import JSONLSink, LedgerWriter
 from cyntra.manifests.schema import ShieldSpec
-from cyntra.shields.defaults import register_default_shields
-from cyntra.shields.manager import ShieldManager
-from cyntra.shields.registry import get_registry
+from cyntra.trust.shields.defaults import register_default_shields
+from cyntra.trust.shields.manager import ShieldManager
+from cyntra.trust.shields.registry import get_registry
 
 logger = structlog.get_logger()
 

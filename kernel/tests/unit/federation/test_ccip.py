@@ -1,8 +1,8 @@
 """Tests for CCIP message and anchor batch helpers."""
 
-from cyntra.federation.anchors import build_anchor_batch
-from cyntra.federation.ccip import CCIPMessageType, build_anchor_message
-from cyntra.membrane.receipt import Artifacts, Run, RunReceipt, Universe, Verdict, World
+from cyntra.trust.federation.anchors import build_anchor_batch
+from cyntra.trust.federation.ccip import CCIPMessageType, build_anchor_message
+from cyntra.trust.membrane.receipt import Artifacts, Run, RunReceipt, Universe, Verdict, World
 
 
 def _make_receipt(run_id: str) -> RunReceipt:

@@ -226,7 +226,7 @@ def trust_finalize(run_dir: Path, bundle_store: Path | None) -> None:
 @click.option("--expected", "expected_hash", type=str, default=None)
 def trust_verify(run_dir: Path, expected_hash: str | None) -> None:
     """Verify a receipt hash for a run directory."""
-    from cyntra.membrane.receipt import RunReceipt
+    from cyntra.trust.membrane.receipt import RunReceipt
 
     receipt_path = run_dir / "receipt.json"
     if not receipt_path.exists():
@@ -6730,7 +6730,7 @@ def network_start(port: int, bootstrap: tuple[str, ...], data_dir: Path | None) 
         cyntra network start --bootstrap /ip4/192.168.1.100/tcp/9000/p2p/QmPeer...
     """
     import asyncio
-    from cyntra.network.node import CNPNode, NodeConfig
+    from cyntra.trust.network.node import CNPNode, NodeConfig
 
     config = NodeConfig(
         listen_addrs=[f"/ip4/0.0.0.0/tcp/{port}"] if port else ["/ip4/0.0.0.0/tcp/0"],
@@ -6770,8 +6770,8 @@ def network_start(port: int, bootstrap: tuple[str, ...], data_dir: Path | None) 
 @click.option("--json", "as_json", is_flag=True, help="JSON output")
 def network_status(as_json: bool) -> None:
     """Show network status and statistics."""
-    from cyntra.network.store.trails import TrailStore
-    from cyntra.network.store.peers import PeerStore
+    from cyntra.trust.network.store.trails import TrailStore
+    from cyntra.trust.network.store.peers import PeerStore
 
     data_dir = Path(".cyntra/network")
 
@@ -6830,8 +6830,8 @@ def network_trails(
     as_json: bool,
 ) -> None:
     """List trails in the local store."""
-    from cyntra.network.store.trails import TrailStore
-    from cyntra.network.schemas import TrailQuery, ActionType
+    from cyntra.trust.network.store.trails import TrailStore
+    from cyntra.trust.network.schemas import TrailQuery, ActionType
 
     data_dir = Path(".cyntra/network")
     if not data_dir.exists():
@@ -6850,7 +6850,7 @@ def network_trails(
     trails = trail_store.query(query)
 
     if as_json:
-        from cyntra.network.protocols.trails import trail_to_dict
+        from cyntra.trust.network.protocols.trails import trail_to_dict
         console.print(json.dumps([trail_to_dict(t) for t in trails], indent=2, default=str))
         return
 
@@ -6887,7 +6887,7 @@ def network_trails(
 @click.option("--json", "as_json", is_flag=True, help="JSON output")
 def network_peers(status: str | None, limit: int, as_json: bool) -> None:
     """List known peers."""
-    from cyntra.network.store.peers import PeerStore, PeerStatus
+    from cyntra.trust.network.store.peers import PeerStore, PeerStatus
 
     data_dir = Path(".cyntra/network")
     if not data_dir.exists():
@@ -6957,8 +6957,8 @@ def network_publish(receipt_path: Path, description: str | None) -> None:
         cyntra network publish .cyntra/runs/abc123/receipt.json
         cyntra network publish receipt.json --description "Fixed auth bug"
     """
-    from cyntra.network.store.trails import TrailStore
-    from cyntra.network.schemas import (
+    from cyntra.trust.network.store.trails import TrailStore
+    from cyntra.trust.network.schemas import (
         Trail, ActionType, StateFeatures, TrailOutcome, TrailContext, TaskComplexity
     )
 
@@ -7007,7 +7007,7 @@ def network_publish(receipt_path: Path, description: str | None) -> None:
 @click.option("--prune", is_flag=True, help="Also prune weak trails")
 def network_decay(rate: float, prune: bool) -> None:
     """Apply decay to all trails and optionally prune weak ones."""
-    from cyntra.network.store.trails import TrailStore
+    from cyntra.trust.network.store.trails import TrailStore
 
     data_dir = Path(".cyntra/network")
     if not data_dir.exists():
@@ -7057,7 +7057,7 @@ def attest_receipt(
     import json
     import hashlib
 
-    from cyntra.attestation.pipeline import AttestationPipeline, AttestationConfig
+    from cyntra.trust.attestation.pipeline import AttestationPipeline, AttestationConfig
 
     receipt_path = Path(receipt_path)
     receipt_data = json.loads(receipt_path.read_text())
@@ -7121,8 +7121,8 @@ def attest_verify(bundle_path: str, receipt: str | None) -> None:
     import json
     import hashlib
 
-    from cyntra.attestation.pipeline import AttestationPipeline
-    from cyntra.attestation.schemas import AttestationBundle
+    from cyntra.trust.attestation.pipeline import AttestationPipeline
+    from cyntra.trust.attestation.schemas import AttestationBundle
 
     bundle_path = Path(bundle_path)
     bundle_data = json.loads(bundle_path.read_text())
@@ -7205,7 +7205,7 @@ def attest_lookup(hash_hex: str, chain: str) -> None:
     """Look up attestation by receipt hash."""
     import asyncio
 
-    from cyntra.attestation.rekor import RekorClient
+    from cyntra.trust.attestation.rekor import RekorClient
 
     hash_hex = hash_hex.removeprefix("0x")
     console.print(f"[bold]Looking up:[/bold] 0x{hash_hex}")

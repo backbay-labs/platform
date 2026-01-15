@@ -2,10 +2,10 @@
 
 import pytest
 
-from cyntra.ledger.events import EventType, LedgerEvent
-from cyntra.shields.base import Shield
-from cyntra.shields.manager import ShieldManager
-from cyntra.shields.models import ShieldAction
+from cyntra.trust.ledger.events import EventType, LedgerEvent
+from cyntra.trust.shields.base import Shield
+from cyntra.trust.shields.manager import ShieldManager
+from cyntra.trust.shields.models import ShieldAction
 
 
 class DummyInlineShield(Shield):

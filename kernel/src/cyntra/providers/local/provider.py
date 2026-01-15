@@ -40,7 +40,7 @@ def _get_aegis_client():
     global _aegis_client
     if _aegis_client is None:
         try:
-            from cyntra.aegis.client import AegisClient
+            from cyntra.trust.aegis.client import AegisClient
             _aegis_client = AegisClient(fallback_to_local=True)
         except ImportError:
             logger.warning("Aegis client not available, security checks disabled")
@@ -115,7 +115,7 @@ class LocalProvider(SandboxProvider):
         execution_handle = None
         if aegis and aegis.is_daemon_available():
             try:
-                from cyntra.aegis.client import SecurityPolicy, ExecutionMode
+                from cyntra.trust.aegis.client import SecurityPolicy, ExecutionMode
                 
                 # Extract security policy from manifest
                 policy = SecurityPolicy.from_manifest(manifest)
@@ -170,7 +170,7 @@ class LocalProvider(SandboxProvider):
 
         # Emit step started event
         if ctx.ledger_writer or ctx.shield_manager:
-            from cyntra.ledger.events import StepStartedEvent
+            from cyntra.trust.ledger.events import StepStartedEvent
             await ctx.emit_event(StepStartedEvent(
                 run_id=run_id,
                 step_id=ctx.step_id,
@@ -190,7 +190,7 @@ class LocalProvider(SandboxProvider):
                 args = []
 
             if ctx.ledger_writer or ctx.shield_manager:
-                from cyntra.ledger.events import EventType, LedgerEvent
+                from cyntra.trust.ledger.events import EventType, LedgerEvent
                 command_str = " ".join([command] + args)
                 await ctx.emit_event(LedgerEvent(
                     type=EventType.BASH_COMMAND,
@@ -348,7 +348,7 @@ class LocalProvider(SandboxProvider):
         aegis = _get_aegis_client()
         if aegis and aegis.is_daemon_available():
             try:
-                from cyntra.aegis.client import CommandEventData, EventType, ExecutionEvent
+                from cyntra.trust.aegis.client import CommandEventData, EventType, ExecutionEvent
                 
                 # Build command string for checking
                 cmd_str = full_command if isinstance(full_command, str) else " ".join(full_command)
@@ -434,7 +434,7 @@ class LocalProvider(SandboxProvider):
             # Record event to Aegis ledger
             if aegis and aegis.is_daemon_available():
                 try:
-                    from cyntra.aegis.client import CommandEventData, EventType, ExecutionEvent
+                    from cyntra.trust.aegis.client import CommandEventData, EventType, ExecutionEvent
                     
                     event = ExecutionEvent(
                         event_type=EventType.COMMAND_EXEC,

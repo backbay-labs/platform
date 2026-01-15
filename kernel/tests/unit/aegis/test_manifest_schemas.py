@@ -5,7 +5,7 @@ from pathlib import Path
 
 import jsonschema
 
-from cyntra.aegis.schemas import (
+from cyntra.trust.aegis.schemas import (
     load_range_match_manifest_schema,
     load_scorecard_schema,
     load_workbench_challenge_manifest_schema,

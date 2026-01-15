@@ -7,8 +7,8 @@ import tempfile
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
-from cyntra.ledger.events import LedgerEvent, EventType, RunStartedEvent
-from cyntra.ledger.writer import (
+from cyntra.trust.ledger.events import LedgerEvent, EventType, RunStartedEvent
+from cyntra.trust.ledger.writer import (
     LedgerSink,
     LedgerWriter,
     JSONLSink,

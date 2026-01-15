@@ -3,7 +3,7 @@
 import pytest
 from datetime import datetime, timezone
 
-from cyntra.attestation.schemas import (
+from cyntra.trust.attestation.schemas import (
     RekorRef,
     EasRef,
     SolanaRef,

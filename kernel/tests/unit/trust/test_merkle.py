@@ -2,7 +2,7 @@
 
 from datetime import datetime, timezone
 
-from cyntra.ledger.events import EventType, LedgerEvent
+from cyntra.trust.ledger.events import EventType, LedgerEvent
 from cyntra.trust.merkle import EventMerkleTree
 
 

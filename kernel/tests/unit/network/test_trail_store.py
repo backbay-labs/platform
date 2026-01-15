@@ -5,8 +5,8 @@ import tempfile
 from pathlib import Path
 from datetime import datetime, timezone
 
-from cyntra.network.store.trails import TrailStore
-from cyntra.network.schemas import (
+from cyntra.trust.network.store.trails import TrailStore
+from cyntra.trust.network.schemas import (
     Trail,
     TrailQuery,
     TrailOutcome,

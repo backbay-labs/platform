@@ -2,14 +2,14 @@
 
 import pytest
 
-from cyntra.aegis.engine import AegisEngine
-from cyntra.aegis.guards import (
+from cyntra.trust.aegis.engine import AegisEngine
+from cyntra.trust.aegis.guards import (
     EgressAllowlistGuard,
     ForbiddenPathGuard,
     MCPToolGuard,
     SecretLeakGuard,
 )
-from cyntra.ledger.events import EventType, LedgerEvent
+from cyntra.trust.ledger.events import EventType, LedgerEvent
 from cyntra.manifests.schema import SecurityPolicy
 
 

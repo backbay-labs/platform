@@ -6,12 +6,12 @@ import tempfile
 from pathlib import Path
 from datetime import datetime, timezone
 
-from cyntra.attestation.pipeline import (
+from cyntra.trust.attestation.pipeline import (
     AttestationPipeline,
     AttestationConfig,
     AttestationResult,
 )
-from cyntra.attestation.schemas import AttestationBundle, RekorRef
+from cyntra.trust.attestation.schemas import AttestationBundle, RekorRef
 
 
 class TestAttestationConfig:

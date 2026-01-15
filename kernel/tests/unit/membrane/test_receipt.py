@@ -1,6 +1,6 @@
 import hashlib
 
-from cyntra.membrane.receipt import Artifacts, Run, RunReceipt, Universe, Verdict, World
+from cyntra.trust.membrane.receipt import Artifacts, Run, RunReceipt, Universe, Verdict, World
 from cyntra.trust.canonical_json import canonicalize as canonicalize_json
 
 
