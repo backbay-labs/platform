@@ -19,7 +19,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 import yaml
 
-from cyntra.universe import (
+from cyntra.eval.universe import (
     Character,
     CharacterPhysical,
     Location,
@@ -27,7 +27,7 @@ from cyntra.universe import (
     StyleGuide,
     UniverseBible,
 )
-from cyntra.universe.art_direction_integration import (
+from cyntra.eval.universe.art_direction_integration import (
     ArtDirectedShotPrompt,
     ArtDirectedUniverse,
     CharacterReferenceResult,

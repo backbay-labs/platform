@@ -1963,7 +1963,7 @@ def execute_audio_stage(
     try:
         # Try to import audio generation components
         try:
-            from cyntra.universe.loudness_master import (
+            from cyntra.eval.universe.loudness_master import (
                 LoudnessStandard,
                 MasterConfig,
                 create_loudness_master,

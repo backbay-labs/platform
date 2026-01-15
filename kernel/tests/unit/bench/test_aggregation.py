@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from cyntra.bench.aggregation import (
+from cyntra.eval.bench.aggregation import (
     AggregatedResult,
     AggregationMethod,
     DifficultyBreakdown,
@@ -17,7 +17,7 @@ from cyntra.bench.aggregation import (
     aggregate_benchmark_scores,
     compute_statistical_summary,
 )
-from cyntra.bench.schema import (
+from cyntra.eval.bench.schema import (
     BenchmarkScore,
     Difficulty,
     Domain,

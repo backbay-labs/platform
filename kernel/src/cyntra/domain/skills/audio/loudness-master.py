@@ -28,7 +28,7 @@ except ImportError:
 
 # Import audio engine components
 try:
-    from cyntra.universe.loudness_master import (
+    from cyntra.eval.universe.loudness_master import (
         CompressorSettings,
         DynamicCompressor,
         LimiterMode,

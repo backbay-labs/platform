@@ -21,7 +21,7 @@ from typing import Any
 
 # Import music theory components
 try:
-    from cyntra.universe.music_theory import (
+    from cyntra.eval.universe.music_theory import (
         Chord,
         ChordProgression,
         ChordQuality,

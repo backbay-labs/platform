@@ -7,7 +7,7 @@ import math
 import numpy as np
 import pytest
 
-from cyntra.playtest.curiosity import (
+from cyntra.eval.playtest.curiosity import (
     CuriosityController,
     CuriosityReward,
     CuriosityRewardComputer,

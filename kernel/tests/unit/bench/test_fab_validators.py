@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from cyntra.bench.schema import ValidatorConfig
-from cyntra.bench.validators.base import ValidatorContext
-from cyntra.bench.validators.fab_validators import (
+from cyntra.eval.bench.schema import ValidatorConfig
+from cyntra.eval.bench.validators.base import ValidatorContext
+from cyntra.eval.bench.validators.fab_validators import (
     GLBExistsValidator,
     GLBBudgetValidator,
     MaterialCountValidator,

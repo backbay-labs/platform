@@ -6,13 +6,13 @@ from pathlib import Path
 
 import pytest
 
-from cyntra.bench.events import (
+from cyntra.eval.bench.events import (
     EventContext,
     EventEngine,
     EventInstance,
     EventState,
 )
-from cyntra.bench.schema import (
+from cyntra.eval.bench.schema import (
     EventAction,
     EventActionType,
     EventTrigger,

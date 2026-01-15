@@ -1,6 +1,6 @@
 import math
 
-from cyntra.bench.schema import Domain, Scenario, TaskConfig
+from cyntra.eval.bench.schema import Domain, Scenario, TaskConfig
 from cyntra.cognition.evolve.curriculum import CurriculumController
 from cyntra.cognition.topics.config import (
     TopicClusteringConfig,

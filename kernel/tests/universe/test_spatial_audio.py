@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pytest
 
-from cyntra.universe.spatial_audio import (
+from cyntra.eval.universe.spatial_audio import (
     AmbisonicsDecoder,
     AmbisonicsEncoder,
     AudioSource,

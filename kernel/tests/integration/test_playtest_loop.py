@@ -15,12 +15,12 @@ from pathlib import Path
 import pytest
 
 from cyntra.fab.godot import find_godot
-from cyntra.playtest.runner import PlaytestConfig, PlaytestRunner
-from cyntra.playtest.autonomous_loop import (
+from cyntra.eval.playtest.runner import PlaytestConfig, PlaytestRunner
+from cyntra.eval.playtest.autonomous_loop import (
     TemporalDatasetPackager,
     LoopConfig,
 )
-from cyntra.playtest.exploration_metrics import (
+from cyntra.eval.playtest.exploration_metrics import (
     EpisodeQualityAnalyzer,
     CumulativeCoverageTracker,
 )
@@ -229,7 +229,7 @@ class TestRealPlaytestLoop:
 
     def test_batch_episode_collection(self, tmp_path: Path):
         """Test batch collection of multiple episodes."""
-        from cyntra.playtest.runner import BatchPlaytestRunner
+        from cyntra.eval.playtest.runner import BatchPlaytestRunner
 
         base_config = PlaytestConfig(
             world_dir=FAB_TEMPLATE_DIR.parent,
@@ -259,7 +259,7 @@ class TestRealPlaytestLoop:
 
     def test_full_loop_cycle(self, tmp_path: Path):
         """Test the full loop: collect → package → verify."""
-        from cyntra.playtest.runner import BatchPlaytestRunner
+        from cyntra.eval.playtest.runner import BatchPlaytestRunner
 
         episodes_dir = tmp_path / "episodes"
         datasets_dir = tmp_path / "datasets"

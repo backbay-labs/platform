@@ -3,7 +3,7 @@ import math
 import pytest
 
 from cyntra.fab.trajectory_space import convert_pose, convert_quaternion, convert_vector
-from cyntra.playtest.world_model.point_flow import CameraIntrinsics
+from cyntra.eval.playtest.world_model.point_flow import CameraIntrinsics
 
 
 def _quat_mul_xyzw(a: list[float], b: list[float]) -> list[float]:

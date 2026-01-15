@@ -19,7 +19,7 @@ from typing import Any
 
 # Import audio engine components
 try:
-    from cyntra.universe.stem_orchestrator import (
+    from cyntra.eval.universe.stem_orchestrator import (
         AdaptiveMusicCue,
         MusicSegment,
         MusicState,

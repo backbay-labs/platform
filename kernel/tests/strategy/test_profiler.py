@@ -2,8 +2,8 @@
 
 import pytest
 
-from cyntra.strategy import CYNTRA_V1_RUBRIC
-from cyntra.strategy.profiler import (
+from cyntra.eval.strategy import CYNTRA_V1_RUBRIC
+from cyntra.eval.strategy.profiler import (
     extract_from_self_report,
     extract_from_tool_usage,
     extract_profile,

@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import pytest
 
-from cyntra.universe.music_theory import (
+from cyntra.eval.universe.music_theory import (
     Chord,
     ChordProgression,
     ChordQuality,

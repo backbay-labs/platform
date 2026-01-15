@@ -4,7 +4,7 @@ from datetime import timedelta
 
 import pytest
 
-from cyntra.scenarios.simulation_clock import (
+from cyntra.eval.scenarios.simulation_clock import (
     SimulationClock,
     TimeAccelerator,
     calculate_acceleration,

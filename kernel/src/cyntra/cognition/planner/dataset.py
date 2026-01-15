@@ -99,7 +99,7 @@ def infer_default_universe_id(repo_root: Path) -> str | None:
 
 
 def load_universe_defaults(repo_root: Path, universe_id: str) -> dict[str, Any]:
-    from cyntra.universe import load_universe
+    from cyntra.eval.universe import load_universe
 
     try:
         cfg = load_universe(universe_id, repo_root=repo_root, validate_worlds=False)
@@ -121,7 +121,7 @@ def load_universe_defaults(repo_root: Path, universe_id: str) -> dict[str, Any]:
 
 
 def load_universe_swarm_ids(repo_root: Path, universe_id: str) -> list[str]:
-    from cyntra.universe import load_universe
+    from cyntra.eval.universe import load_universe
 
     try:
         cfg = load_universe(universe_id, repo_root=repo_root, validate_worlds=False)

@@ -25,8 +25,8 @@ class TestTemporalZipEpisodeProperties:
 
     def test_has_poses_empty(self):
         """Empty poses should return False."""
-        from cyntra.playtest.temporal_dataset import TemporalZipEpisode
-        from cyntra.playtest.world_model.point_flow import CameraIntrinsics
+        from cyntra.eval.playtest.temporal_dataset import TemporalZipEpisode
+        from cyntra.eval.playtest.world_model.point_flow import CameraIntrinsics
 
         episode = TemporalZipEpisode(
             zip_path=Path("/tmp/test.zip"),
@@ -46,8 +46,8 @@ class TestTemporalZipEpisodeProperties:
 
     def test_has_poses_with_data(self):
         """Poses with data should return True."""
-        from cyntra.playtest.temporal_dataset import TemporalZipEpisode
-        from cyntra.playtest.world_model.point_flow import CameraIntrinsics
+        from cyntra.eval.playtest.temporal_dataset import TemporalZipEpisode
+        from cyntra.eval.playtest.world_model.point_flow import CameraIntrinsics
 
         episode = TemporalZipEpisode(
             zip_path=Path("/tmp/test.zip"),
@@ -68,8 +68,8 @@ class TestTemporalZipEpisodeProperties:
 
     def test_count_properties(self):
         """Count properties should return correct values."""
-        from cyntra.playtest.temporal_dataset import TemporalZipEpisode
-        from cyntra.playtest.world_model.point_flow import CameraIntrinsics
+        from cyntra.eval.playtest.temporal_dataset import TemporalZipEpisode
+        from cyntra.eval.playtest.world_model.point_flow import CameraIntrinsics
 
         episode = TemporalZipEpisode(
             zip_path=Path("/tmp/test.zip"),
@@ -94,8 +94,8 @@ class TestMissingFrames:
 
     def test_no_missing_frames(self):
         """Continuous sequence should have no missing frames."""
-        from cyntra.playtest.temporal_dataset import TemporalZipEpisode
-        from cyntra.playtest.world_model.point_flow import CameraIntrinsics
+        from cyntra.eval.playtest.temporal_dataset import TemporalZipEpisode
+        from cyntra.eval.playtest.world_model.point_flow import CameraIntrinsics
 
         episode = TemporalZipEpisode(
             zip_path=Path("/tmp/test.zip"),
@@ -112,8 +112,8 @@ class TestMissingFrames:
 
     def test_missing_frames_detected(self):
         """Gaps in sequence should be detected."""
-        from cyntra.playtest.temporal_dataset import TemporalZipEpisode
-        from cyntra.playtest.world_model.point_flow import CameraIntrinsics
+        from cyntra.eval.playtest.temporal_dataset import TemporalZipEpisode
+        from cyntra.eval.playtest.world_model.point_flow import CameraIntrinsics
 
         # Frames 1, 2, 5, 6 exist -> 3, 4 missing
         episode = TemporalZipEpisode(
@@ -131,8 +131,8 @@ class TestMissingFrames:
 
     def test_missing_depth_frames(self):
         """Missing depth frames should be detected."""
-        from cyntra.playtest.temporal_dataset import TemporalZipEpisode
-        from cyntra.playtest.world_model.point_flow import CameraIntrinsics
+        from cyntra.eval.playtest.temporal_dataset import TemporalZipEpisode
+        from cyntra.eval.playtest.world_model.point_flow import CameraIntrinsics
 
         episode = TemporalZipEpisode(
             zip_path=Path("/tmp/test.zip"),
@@ -153,8 +153,8 @@ class TestValidateAlignment:
 
     def test_valid_alignment(self):
         """Fully aligned data should have no errors."""
-        from cyntra.playtest.temporal_dataset import TemporalZipEpisode
-        from cyntra.playtest.world_model.point_flow import CameraIntrinsics
+        from cyntra.eval.playtest.temporal_dataset import TemporalZipEpisode
+        from cyntra.eval.playtest.world_model.point_flow import CameraIntrinsics
 
         episode = TemporalZipEpisode(
             zip_path=Path("/tmp/test.zip"),
@@ -175,8 +175,8 @@ class TestValidateAlignment:
 
     def test_missing_actions_detected(self):
         """Missing actions should be reported."""
-        from cyntra.playtest.temporal_dataset import TemporalZipEpisode
-        from cyntra.playtest.world_model.point_flow import CameraIntrinsics
+        from cyntra.eval.playtest.temporal_dataset import TemporalZipEpisode
+        from cyntra.eval.playtest.world_model.point_flow import CameraIntrinsics
 
         episode = TemporalZipEpisode(
             zip_path=Path("/tmp/test.zip"),
@@ -199,8 +199,8 @@ class TestValidateAlignment:
 
     def test_orphan_actions_detected(self):
         """Actions without matching poses should be reported."""
-        from cyntra.playtest.temporal_dataset import TemporalZipEpisode
-        from cyntra.playtest.world_model.point_flow import CameraIntrinsics
+        from cyntra.eval.playtest.temporal_dataset import TemporalZipEpisode
+        from cyntra.eval.playtest.world_model.point_flow import CameraIntrinsics
 
         episode = TemporalZipEpisode(
             zip_path=Path("/tmp/test.zip"),
@@ -223,8 +223,8 @@ class TestValidatePoses:
 
     def test_valid_poses(self):
         """Valid poses should have no errors."""
-        from cyntra.playtest.temporal_dataset import TemporalZipEpisode
-        from cyntra.playtest.world_model.point_flow import CameraIntrinsics
+        from cyntra.eval.playtest.temporal_dataset import TemporalZipEpisode
+        from cyntra.eval.playtest.world_model.point_flow import CameraIntrinsics
 
         # Normalized quaternion
         quat = [0.0, 0.0, 0.0, 1.0]
@@ -244,8 +244,8 @@ class TestValidatePoses:
 
     def test_missing_camera_pose(self):
         """Missing camera_pose should be reported."""
-        from cyntra.playtest.temporal_dataset import TemporalZipEpisode
-        from cyntra.playtest.world_model.point_flow import CameraIntrinsics
+        from cyntra.eval.playtest.temporal_dataset import TemporalZipEpisode
+        from cyntra.eval.playtest.world_model.point_flow import CameraIntrinsics
 
         episode = TemporalZipEpisode(
             zip_path=Path("/tmp/test.zip"),
@@ -264,8 +264,8 @@ class TestValidatePoses:
 
     def test_wrong_pose_length(self):
         """Wrong pose length should be reported."""
-        from cyntra.playtest.temporal_dataset import TemporalZipEpisode
-        from cyntra.playtest.world_model.point_flow import CameraIntrinsics
+        from cyntra.eval.playtest.temporal_dataset import TemporalZipEpisode
+        from cyntra.eval.playtest.world_model.point_flow import CameraIntrinsics
 
         episode = TemporalZipEpisode(
             zip_path=Path("/tmp/test.zip"),
@@ -284,8 +284,8 @@ class TestValidatePoses:
 
     def test_nan_in_pose(self):
         """NaN values should be reported."""
-        from cyntra.playtest.temporal_dataset import TemporalZipEpisode
-        from cyntra.playtest.world_model.point_flow import CameraIntrinsics
+        from cyntra.eval.playtest.temporal_dataset import TemporalZipEpisode
+        from cyntra.eval.playtest.world_model.point_flow import CameraIntrinsics
 
         episode = TemporalZipEpisode(
             zip_path=Path("/tmp/test.zip"),
@@ -304,8 +304,8 @@ class TestValidatePoses:
 
     def test_unnormalized_quaternion(self):
         """Unnormalized quaternion should be reported."""
-        from cyntra.playtest.temporal_dataset import TemporalZipEpisode
-        from cyntra.playtest.world_model.point_flow import CameraIntrinsics
+        from cyntra.eval.playtest.temporal_dataset import TemporalZipEpisode
+        from cyntra.eval.playtest.world_model.point_flow import CameraIntrinsics
 
         # Quaternion with norm != 1
         episode = TemporalZipEpisode(
@@ -329,7 +329,7 @@ class TestTrainingUtilities:
 
     def test_training_config_defaults(self):
         """TrainingConfig should have sensible defaults."""
-        from cyntra.playtest.training import TrainingConfig
+        from cyntra.eval.playtest.training import TrainingConfig
 
         config = TrainingConfig()
 
@@ -340,7 +340,7 @@ class TestTrainingUtilities:
 
     def test_training_metrics_to_dict(self):
         """TrainingMetrics should serialize to dict."""
-        from cyntra.playtest.training import TrainingMetrics
+        from cyntra.eval.playtest.training import TrainingMetrics
 
         metrics = TrainingMetrics(
             loss=0.5,
@@ -359,7 +359,7 @@ class TestTrainingUtilities:
 
     def test_load_index_entries(self):
         """load_index_entries should parse JSONL."""
-        from cyntra.playtest.training import load_index_entries
+        from cyntra.eval.playtest.training import load_index_entries
 
         with tempfile.NamedTemporaryFile(mode="w", suffix=".jsonl", delete=False) as f:
             f.write('{"zip_path": "/path/to/1.zip", "frames": 100}\n')
@@ -374,7 +374,7 @@ class TestTrainingUtilities:
 
     def test_compute_flow_target(self):
         """compute_flow_target should compute pose delta."""
-        from cyntra.playtest.training import compute_flow_target
+        from cyntra.eval.playtest.training import compute_flow_target
 
         pose_t = np.array([0.0, 1.0, 0.0, 0, 0, 0, 1])
         pose_tp1 = np.array([1.0, 2.0, 3.0, 0, 0, 0, 1])
@@ -390,8 +390,8 @@ class TestCollateTransitions:
     def test_collate_basic(self):
         """collate_transitions should batch correctly."""
         pytest.importorskip("torch")
-        from cyntra.playtest.training import collate_transitions
-        from cyntra.playtest.world_model.point_flow import CameraIntrinsics
+        from cyntra.eval.playtest.training import collate_transitions
+        from cyntra.eval.playtest.world_model.point_flow import CameraIntrinsics
 
         batch = [
             {
@@ -424,8 +424,8 @@ class TestCollateTransitions:
     def test_collate_with_depth(self):
         """collate_transitions should handle depth."""
         pytest.importorskip("torch")
-        from cyntra.playtest.training import collate_transitions
-        from cyntra.playtest.world_model.point_flow import CameraIntrinsics
+        from cyntra.eval.playtest.training import collate_transitions
+        from cyntra.eval.playtest.world_model.point_flow import CameraIntrinsics
 
         batch = [
             {

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from cyntra.bench.agent_harness import (
+from cyntra.eval.bench.agent_harness import (
     AgentConfig,
     MockAgent,
     RecordedAgent,
@@ -183,7 +183,7 @@ class TestRecordedAgent:
             agent.messages = []
 
             # Manually add messages (simulating conversation)
-            from cyntra.bench.agent_harness import Message
+            from cyntra.eval.bench.agent_harness import Message
             agent.messages.append(Message(role="user", content="Test"))
             agent.messages.append(Message(role="assistant", content="Response"))
 

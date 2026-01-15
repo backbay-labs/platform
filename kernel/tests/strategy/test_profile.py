@@ -4,8 +4,8 @@ import json
 
 import pytest
 
-from cyntra.strategy import CYNTRA_V1_RUBRIC
-from cyntra.strategy.profile import (
+from cyntra.eval.strategy import CYNTRA_V1_RUBRIC
+from cyntra.eval.strategy.profile import (
     DimensionValue,
     StrategyProfile,
 )

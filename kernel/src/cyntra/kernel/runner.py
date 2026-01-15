@@ -101,7 +101,7 @@ class KernelRunner:
         self.universe_config = None
 
         if universe_id:
-            from cyntra.universe import UniverseLoadError, load_universe
+            from cyntra.eval.universe import UniverseLoadError, load_universe
 
             try:
                 self.universe_config = load_universe(
@@ -112,7 +112,7 @@ class KernelRunner:
             except UniverseLoadError as exc:
                 raise RuntimeError(str(exc)) from exc
 
-            from cyntra.universe.policy import apply_universe_policies
+            from cyntra.eval.universe.policy import apply_universe_policies
 
             apply_universe_policies(self.config, self.universe_config)
 

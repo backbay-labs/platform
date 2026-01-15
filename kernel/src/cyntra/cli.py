@@ -772,7 +772,7 @@ def strategy() -> None:
 @click.option("--json", "as_json", is_flag=True, help="JSON output")
 def strategy_ls(as_json: bool) -> None:
     """List available strategy dimensions for the default rubric."""
-    from cyntra.strategy.rubric import CYNTRA_V1_RUBRIC
+    from cyntra.eval.strategy.rubric import CYNTRA_V1_RUBRIC
 
     dims = [
         {
@@ -827,7 +827,7 @@ def strategy_optimal(
 ) -> None:
     """Show dataset-wide optimal patterns (most common among successful runs)."""
     from cyntra.cognition.dynamics.transition_db import TransitionDB
-    from cyntra.strategy.rubric import CYNTRA_V1_RUBRIC
+    from cyntra.eval.strategy.rubric import CYNTRA_V1_RUBRIC
 
     from cyntra.kernel.config import KernelConfig
 
@@ -1139,7 +1139,7 @@ def universe() -> None:
 def universe_ls(ctx: click.Context) -> None:
     """List available universes in `universes/*/universe.yaml`."""
     from cyntra.kernel.config import KernelConfig
-    from cyntra.universe import list_universe_ids
+    from cyntra.eval.universe import list_universe_ids
 
     config = KernelConfig.load(ctx.obj["config_path"])
     universe_ids = list_universe_ids(config.repo_root)
@@ -1164,7 +1164,7 @@ def universe_ls(ctx: click.Context) -> None:
 def universe_validate(ctx: click.Context, universe_id: str) -> None:
     """Validate universe config and referenced worlds."""
     from cyntra.kernel.config import KernelConfig
-    from cyntra.universe import UniverseLoadError, load_universe
+    from cyntra.eval.universe import UniverseLoadError, load_universe
 
     config = KernelConfig.load(ctx.obj["config_path"])
     try:
@@ -1180,7 +1180,7 @@ def universe_validate(ctx: click.Context, universe_id: str) -> None:
 def universe_status(ctx: click.Context, universe_id: str) -> None:
     """Show a universe summary (worlds + defaults + policies)."""
     from cyntra.kernel.config import KernelConfig
-    from cyntra.universe import UniverseLoadError, load_universe
+    from cyntra.eval.universe import UniverseLoadError, load_universe
 
     config = KernelConfig.load(ctx.obj["config_path"])
     try:
@@ -1229,7 +1229,7 @@ def universe_init(ctx: click.Context, universe_id: str, template: str) -> None:
     import yaml
 
     from cyntra.kernel.config import KernelConfig
-    from cyntra.universe import UniverseLoadError, load_universe
+    from cyntra.eval.universe import UniverseLoadError, load_universe
 
     config = KernelConfig.load(ctx.obj["config_path"])
     repo_root = config.repo_root
@@ -1275,8 +1275,8 @@ def universe_index() -> None:
 def universe_index_rebuild(ctx: click.Context, universe_id: str, output: Path | None) -> None:
     """Rebuild `.cyntra/universes/<id>/index/runs.jsonl` by scanning `.cyntra/runs/`."""
     from cyntra.kernel.config import KernelConfig
-    from cyntra.universe import UniverseLoadError, load_universe
-    from cyntra.universe.index import build_runs_index
+    from cyntra.eval.universe import UniverseLoadError, load_universe
+    from cyntra.eval.universe.index import build_runs_index
 
     config = KernelConfig.load(ctx.obj["config_path"])
     try:
@@ -1311,8 +1311,8 @@ def universe_index_update(
 ) -> None:
     """Upsert a single run record into `.cyntra/universes/<id>/index/runs.jsonl`."""
     from cyntra.kernel.config import KernelConfig
-    from cyntra.universe import UniverseLoadError, load_universe
-    from cyntra.universe.index import update_runs_index
+    from cyntra.eval.universe import UniverseLoadError, load_universe
+    from cyntra.eval.universe.index import update_runs_index
 
     config = KernelConfig.load(ctx.obj["config_path"])
     try:
@@ -1352,8 +1352,8 @@ def universe_index_rebuild_generations(
 ) -> None:
     """Rebuild `.cyntra/universes/<id>/index/generations.jsonl` by scanning `.cyntra/runs/`."""
     from cyntra.kernel.config import KernelConfig
-    from cyntra.universe import UniverseLoadError, load_universe
-    from cyntra.universe.generations import build_generations_index
+    from cyntra.eval.universe import UniverseLoadError, load_universe
+    from cyntra.eval.universe.generations import build_generations_index
 
     config = KernelConfig.load(ctx.obj["config_path"])
     try:
@@ -1399,8 +1399,8 @@ def universe_patterns_rebuild(
 ) -> None:
     """Rebuild `.cyntra/universes/<id>/patterns/patterns.jsonl` by scanning `.cyntra/runs/`."""
     from cyntra.kernel.config import KernelConfig
-    from cyntra.universe import UniverseLoadError, load_universe
-    from cyntra.universe.patterns import build_patterns_store
+    from cyntra.eval.universe import UniverseLoadError, load_universe
+    from cyntra.eval.universe.patterns import build_patterns_store
 
     config = KernelConfig.load(ctx.obj["config_path"])
     try:
@@ -1444,8 +1444,8 @@ def universe_frontiers_rebuild(
 ) -> None:
     """Rebuild `.cyntra/universes/<id>/frontiers/<world_id>.json` files by scanning `.cyntra/runs/`."""
     from cyntra.kernel.config import KernelConfig
-    from cyntra.universe import UniverseLoadError, load_universe
-    from cyntra.universe.frontiers import build_frontiers_store
+    from cyntra.eval.universe import UniverseLoadError, load_universe
+    from cyntra.eval.universe.frontiers import build_frontiers_store
 
     config = KernelConfig.load(ctx.obj["config_path"])
     try:
@@ -1550,7 +1550,7 @@ def playtest_run(
     as_json: bool,
 ) -> None:
     """Run a single playtest episode and capture an EpisodeTrace."""
-    from cyntra.playtest.runner import PlaytestConfig, PlaytestRunner
+    from cyntra.eval.playtest.runner import PlaytestConfig, PlaytestRunner
 
     config = PlaytestConfig(
         world_dir=world_dir,
@@ -1649,7 +1649,7 @@ def playtest_batch(
     as_json: bool,
 ) -> None:
     """Run a batch of playtest episodes for statistical analysis."""
-    from cyntra.playtest.runner import BatchPlaytestRunner
+    from cyntra.eval.playtest.runner import BatchPlaytestRunner
 
     runner = BatchPlaytestRunner(
         world_dir=world_dir,
@@ -1699,7 +1699,7 @@ def playtest_evaluate(
     as_json: bool,
 ) -> None:
     """Evaluate an episode trace with quality critics."""
-    from cyntra.critics.episode import (
+    from cyntra.eval.critics.episode import (
         CoverageCritic,
         EpisodeCriticRunner,
         PhysicsSanityCritic,
@@ -1925,7 +1925,7 @@ def playtest_convert_monet_logs(
 ) -> None:
     """Convert Monet-NitroGen JSONL logs into EpisodeTrace directories."""
     from cyntra.indexing.path_rules import discover_repo_root
-    from cyntra.playtest.monet_log_converter import (
+    from cyntra.eval.playtest.monet_log_converter import (
         MonetLogConversionError,
         convert_monet_logs,
     )
@@ -2046,7 +2046,7 @@ def playtest_curriculum(
     The "Digital Red Queen" - iteratively adjusts world parameters
     based on playtest failures until target pass rate is achieved.
     """
-    from cyntra.playtest.curriculum import CurriculumConfig, CurriculumLoop
+    from cyntra.eval.playtest.curriculum import CurriculumConfig, CurriculumLoop
 
     if not world_dir.exists():
         console.print(f"[red]Error:[/red] World directory not found: {world_dir}")
@@ -2173,7 +2173,7 @@ def playtest_loop(
     - Hot-reloads policy to inference server
     """
     import asyncio
-    from cyntra.playtest.autonomous_loop import AutonomousPlaytestLoop, LoopConfig
+    from cyntra.eval.playtest.autonomous_loop import AutonomousPlaytestLoop, LoopConfig
 
     if not world_dir.exists():
         console.print(f"[red]Error:[/red] World directory not found: {world_dir}")
@@ -2725,7 +2725,7 @@ def playtest_index_temporal(
 ) -> None:
     """Index temporal_dataset.zip artifacts under a root directory."""
     from cyntra.kernel.config import KernelConfig
-    from cyntra.playtest.temporal_dataset import build_temporal_dataset_index
+    from cyntra.eval.playtest.temporal_dataset import build_temporal_dataset_index
 
     config = KernelConfig.load(ctx.obj["config_path"])
     repo_root = config.repo_root
@@ -2778,7 +2778,7 @@ def strategy_stats(ctx: click.Context, toolchain: str | None, as_json: bool) -> 
     """Show strategy profile statistics."""
     from cyntra.cognition.dynamics.transition_db import TransitionDB
     from cyntra.kernel.config import KernelConfig
-    from cyntra.strategy import CYNTRA_V1_RUBRIC
+    from cyntra.eval.strategy import CYNTRA_V1_RUBRIC
 
     config = KernelConfig.load(ctx.obj["config_path"])
     db_path = config.repo_root / ".cyntra" / "dynamics" / "cyntra.db"
@@ -2908,7 +2908,7 @@ def strategy_optimal(
     """Show optimal strategy patterns based on successful executions."""
     from cyntra.cognition.dynamics.transition_db import TransitionDB
     from cyntra.kernel.config import KernelConfig
-    from cyntra.strategy import CYNTRA_V1_RUBRIC
+    from cyntra.eval.strategy import CYNTRA_V1_RUBRIC
 
     config = KernelConfig.load(ctx.obj["config_path"])
     db_path = config.repo_root / ".cyntra" / "dynamics" / "cyntra.db"
@@ -2957,7 +2957,7 @@ def strategy_optimal(
 @click.option("--json", "as_json", is_flag=True, help="JSON output")
 def strategy_rubric(as_json: bool) -> None:
     """Show the strategy rubric dimensions."""
-    from cyntra.strategy import CYNTRA_V1_RUBRIC
+    from cyntra.eval.strategy import CYNTRA_V1_RUBRIC
 
     if as_json:
         console.print(json.dumps(CYNTRA_V1_RUBRIC.to_dict(), indent=2))
@@ -3058,7 +3058,7 @@ def world_build(
     universe_cfg = None
 
     if universe:
-        from cyntra.universe import UniverseLoadError, load_universe
+        from cyntra.eval.universe import UniverseLoadError, load_universe
 
         try:
             universe_cfg = load_universe(universe, repo_root=repo_root, validate_worlds=False)
@@ -3107,7 +3107,7 @@ def world_build(
         run_dir = (repo_root / run_dir).resolve()
 
     if universe:
-        from cyntra.universe import RunContext, write_run_context
+        from cyntra.eval.universe import RunContext, write_run_context
 
         write_run_context(
             run_dir,
@@ -3137,7 +3137,7 @@ def world_build(
         overrides["render_temporal.trajectory_path"] = str(resolved)
     env_overrides: dict[str, str] = {}
     if universe_cfg is not None:
-        from cyntra.universe.policy import universe_env_overrides
+        from cyntra.eval.universe.policy import universe_env_overrides
 
         env_overrides = universe_env_overrides(universe_cfg)
 
@@ -3211,7 +3211,7 @@ def world_build(
             pass
         else:
             try:
-                from cyntra.universe.frontiers import build_world_frontiers
+                from cyntra.eval.universe.frontiers import build_world_frontiers
 
                 build_world_frontiers(
                     universe_cfg=universe_cfg,
@@ -3498,8 +3498,8 @@ def evolve(ctx: click.Context) -> None:
         raise click.ClickException(str(exc)) from exc
 
     from cyntra.kernel.config import KernelConfig
-    from cyntra.universe import UniverseLoadError, load_universe
-    from cyntra.universe.evolve_world import evolve_world
+    from cyntra.eval.universe import UniverseLoadError, load_universe
+    from cyntra.eval.universe.evolve_world import evolve_world
 
     config = KernelConfig.load(ctx.obj["config_path"])
 
@@ -3558,7 +3558,7 @@ def evolve(ctx: click.Context) -> None:
 
     # Best-effort: refresh universe-scoped indices/frontiers.
     try:
-        from cyntra.universe.frontiers import build_world_frontiers
+        from cyntra.eval.universe.frontiers import build_world_frontiers
 
         build_world_frontiers(
             universe_cfg=universe_cfg,
@@ -3570,7 +3570,7 @@ def evolve(ctx: click.Context) -> None:
         pass
 
     try:
-        from cyntra.universe.generations import build_generations_index
+        from cyntra.eval.universe.generations import build_generations_index
 
         build_generations_index(
             universe_id=universe_cfg.universe_id,
@@ -3585,7 +3585,7 @@ def evolve(ctx: click.Context) -> None:
         pass
 
     try:
-        from cyntra.universe.index import update_runs_index
+        from cyntra.eval.universe.index import update_runs_index
 
         runs_dir = config.kernel_dir / "runs"
         runs_index = (
@@ -3833,7 +3833,7 @@ def evolve_run(
     run_dir.mkdir(parents=True, exist_ok=True)
 
     if universe:
-        from cyntra.universe import RunContext, UniverseLoadError, load_universe, write_run_context
+        from cyntra.eval.universe import RunContext, UniverseLoadError, load_universe, write_run_context
 
         try:
             universe_cfg = load_universe(universe, repo_root=repo_root, validate_worlds=False)
@@ -4033,7 +4033,7 @@ def bench_run(
     limit: int | None,
 ) -> None:
     """Run a bench suite in an isolated `.cyntra/benches/` sandbox."""
-    from cyntra.bench.runner import (
+    from cyntra.eval.bench.runner import (
         prepare_bench_config,
         write_bench_beads,
         write_bench_config_snapshot,
@@ -4108,7 +4108,7 @@ def bench_scenario(
     validate_only: bool,
 ) -> None:
     """Run a benchmark scenario from a YAML file."""
-    from cyntra.bench import load_scenario, run_validators, ValidatorContext
+    from cyntra.eval.bench import load_scenario, run_validators, ValidatorContext
     from cyntra.kernel.config import KernelConfig
 
     config = KernelConfig.load(ctx.obj["config_path"])
@@ -4150,7 +4150,7 @@ def bench_list(
     tag: tuple[str, ...],
 ) -> None:
     """List available benchmark scenarios."""
-    from cyntra.bench import load_scenarios_from_dir, discover_scenario_suites, Domain, Difficulty
+    from cyntra.eval.bench import load_scenarios_from_dir, discover_scenario_suites, Domain, Difficulty
     from cyntra.kernel.config import KernelConfig
 
     config = KernelConfig.load(ctx.obj["config_path"])
@@ -4206,7 +4206,7 @@ def bench_list(
 @click.pass_context
 def bench_suites(ctx: click.Context, scenarios_dir: Path | None) -> None:
     """List benchmark suites (directories containing scenarios)."""
-    from cyntra.bench import discover_scenario_suites
+    from cyntra.eval.bench import discover_scenario_suites
     from cyntra.kernel.config import KernelConfig
 
     config = KernelConfig.load(ctx.obj["config_path"])
@@ -4286,7 +4286,7 @@ def bench_ultrathink(
         - metrics.json: Training metrics
         - generation_*.json: Per-generation stats
     """
-    from cyntra.bench.evolution_harness import EvolutionHarness, EvolutionHarnessConfig
+    from cyntra.eval.bench.evolution_harness import EvolutionHarness, EvolutionHarnessConfig
     from cyntra.kernel.config import KernelConfig
 
     config = KernelConfig.load(ctx.obj["config_path"])
@@ -6335,7 +6335,7 @@ def temporal_index(dataset_root: str, output: str | None) -> None:
     Recursively searches for .zip files with valid temporal dataset
     manifests and creates a JSONL index for training.
     """
-    from cyntra.playtest.temporal_dataset import build_temporal_dataset_index
+    from cyntra.eval.playtest.temporal_dataset import build_temporal_dataset_index
 
     root_path = Path(dataset_root)
     output_path = Path(output) if output else None
@@ -6361,7 +6361,7 @@ def temporal_validate(dataset_path: str, strict: bool, as_json: bool) -> None:
     and validates manifest schema compliance.
     """
     from cyntra.fab.temporal_packager import validate_temporal_dataset_manifest
-    from cyntra.playtest.temporal_dataset import TemporalZipEpisode, list_temporal_dataset_zips
+    from cyntra.eval.playtest.temporal_dataset import TemporalZipEpisode, list_temporal_dataset_zips
 
     path = Path(dataset_path)
     errors: list[dict[str, Any]] = []
@@ -6541,7 +6541,7 @@ def temporal_split(
 @click.option("--json", "as_json", is_flag=True, help="JSON output")
 def temporal_ls(dataset_root: str, as_json: bool) -> None:
     """List temporal dataset zips in a directory."""
-    from cyntra.playtest.temporal_dataset import list_temporal_dataset_zips, read_temporal_dataset_manifest
+    from cyntra.eval.playtest.temporal_dataset import list_temporal_dataset_zips, read_temporal_dataset_manifest
 
     root = Path(dataset_root)
     zips = list_temporal_dataset_zips(root)

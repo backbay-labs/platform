@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from cyntra.strategy.profile import StrategyProfile
+    from cyntra.eval.strategy.profile import StrategyProfile
 
 
 class TransitionDB:

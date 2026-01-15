@@ -17,13 +17,13 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from cyntra.universe import (
+from cyntra.eval.universe import (
     Character,
     CharacterPhysical,
     StyleGuide,
     UniverseBible,
 )
-from cyntra.universe.univideo_integration import (
+from cyntra.eval.universe.univideo_integration import (
     UniVideoConfig,
     UniVideoGenerator,
     UniVideoResult,

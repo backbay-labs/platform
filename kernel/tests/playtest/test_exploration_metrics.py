@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from cyntra.playtest.exploration_metrics import (
+from cyntra.eval.playtest.exploration_metrics import (
     ActionDiversity,
     CumulativeCoverageTracker,
     EpisodeQualityAnalyzer,

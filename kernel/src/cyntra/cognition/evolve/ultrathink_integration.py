@@ -21,8 +21,8 @@ from typing import Any, Callable
 
 import structlog
 
-from cyntra.bench.trace_analyzer import TraceAnalyzer, analyze_ultrathink_run
-from cyntra.bench.evolution_feedback import (
+from cyntra.eval.bench.trace_analyzer import TraceAnalyzer, analyze_ultrathink_run
+from cyntra.eval.bench.evolution_feedback import (
     EvolutionFeedbackIntegrator,
     IntegratedFeedback,
 )

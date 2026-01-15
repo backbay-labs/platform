@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from cyntra.playtest.monet_log_converter import convert_monet_log_file
+from cyntra.eval.playtest.monet_log_converter import convert_monet_log_file
 
 
 def test_convert_monet_log_emits_episode_trace(tmp_path: Path) -> None:

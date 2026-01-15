@@ -2,7 +2,7 @@
 
 import pytest
 
-from cyntra.strategy.rubric import (
+from cyntra.eval.strategy.rubric import (
     CYNTRA_V1_RUBRIC,
     StrategyDimension,
     StrategyRubric,

@@ -17,7 +17,7 @@ import math
 
 import pytest
 
-from cyntra.universe.loudness_master import (
+from cyntra.eval.universe.loudness_master import (
     CompressorSettings,
     DynamicCompressor,
     KWeightingFilter,

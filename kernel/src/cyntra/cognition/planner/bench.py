@@ -9,7 +9,7 @@ from typing import Any
 
 import structlog
 
-from cyntra.bench.runner import prepare_bench_config
+from cyntra.eval.bench.runner import prepare_bench_config
 from cyntra.kernel.config import KernelConfig
 from cyntra.kernel.dispatcher import Dispatcher, DispatchResult
 from cyntra.kernel.routing import speculate_parallelism, speculate_toolchains

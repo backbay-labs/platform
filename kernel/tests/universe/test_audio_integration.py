@@ -18,14 +18,14 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from cyntra.universe import (
+from cyntra.eval.universe import (
     AudioStyle,
     Character,
     CharacterPhysical,
     StyleGuide,
     UniverseBible,
 )
-from cyntra.universe.audio_integration import (
+from cyntra.eval.universe.audio_integration import (
     AudioDirector,
     AudioGenerationResult,
     AudioMixSettings,

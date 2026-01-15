@@ -7,7 +7,7 @@ from typing import Any
 
 import structlog
 
-from cyntra.bench.schema import Scenario
+from cyntra.eval.bench.schema import Scenario
 from cyntra.cognition.topics.clusterer import TopicClusterer
 from cyntra.cognition.topics.config import TopicSystemConfig
 from cyntra.cognition.topics.embedding import TopicEmbedder

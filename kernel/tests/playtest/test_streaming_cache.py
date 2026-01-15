@@ -20,7 +20,7 @@ class TestCacheConfig:
 
     def test_default_config(self):
         """Default config should have sensible values."""
-        from cyntra.playtest.world_model.cache import CacheConfig
+        from cyntra.eval.playtest.world_model.cache import CacheConfig
 
         config = CacheConfig()
 
@@ -33,7 +33,7 @@ class TestCacheConfig:
 
     def test_custom_config(self):
         """Custom config values should be respected."""
-        from cyntra.playtest.world_model.cache import CacheConfig
+        from cyntra.eval.playtest.world_model.cache import CacheConfig
 
         config = CacheConfig(
             total_budget=2048,
@@ -51,7 +51,7 @@ class TestCacheMetrics:
 
     def test_default_metrics(self):
         """Default metrics should be zero/empty."""
-        from cyntra.playtest.world_model.cache import CacheMetrics
+        from cyntra.eval.playtest.world_model.cache import CacheMetrics
 
         metrics = CacheMetrics()
 
@@ -62,7 +62,7 @@ class TestCacheMetrics:
 
     def test_to_dict(self):
         """Metrics should serialize to dict."""
-        from cyntra.playtest.world_model.cache import CacheMetrics
+        from cyntra.eval.playtest.world_model.cache import CacheMetrics
 
         metrics = CacheMetrics(
             total_tokens_seen=1000,
@@ -82,7 +82,7 @@ class TestRollingKVCache:
 
     def test_init(self):
         """Cache should initialize with correct structure."""
-        from cyntra.playtest.world_model.cache import CacheConfig, RollingKVCache
+        from cyntra.eval.playtest.world_model.cache import CacheConfig, RollingKVCache
 
         config = CacheConfig(total_budget=1000)
         cache = RollingKVCache(config, num_layers=6)
@@ -94,7 +94,7 @@ class TestRollingKVCache:
 
     def test_append_first_frame(self):
         """First frame should become anchors."""
-        from cyntra.playtest.world_model.cache import CacheConfig, RollingKVCache
+        from cyntra.eval.playtest.world_model.cache import CacheConfig, RollingKVCache
 
         config = CacheConfig(total_budget=1000, max_anchor_tokens=512)
         cache = RollingKVCache(config, num_layers=2)
@@ -110,7 +110,7 @@ class TestRollingKVCache:
 
     def test_append_subsequent_frames(self):
         """Subsequent frames should become candidates."""
-        from cyntra.playtest.world_model.cache import CacheConfig, RollingKVCache
+        from cyntra.eval.playtest.world_model.cache import CacheConfig, RollingKVCache
 
         config = CacheConfig(total_budget=1000, prune_frequency=0)  # Disable auto-prune
         cache = RollingKVCache(config, num_layers=2)
@@ -127,7 +127,7 @@ class TestRollingKVCache:
 
     def test_get_kv(self):
         """get_kv should return concatenated anchors + candidates."""
-        from cyntra.playtest.world_model.cache import CacheConfig, RollingKVCache
+        from cyntra.eval.playtest.world_model.cache import CacheConfig, RollingKVCache
 
         config = CacheConfig(total_budget=1000, prune_frequency=0)
         cache = RollingKVCache(config, num_layers=2)
@@ -145,7 +145,7 @@ class TestRollingKVCache:
 
     def test_get_kv_empty_layer(self):
         """get_kv should return None for empty layer."""
-        from cyntra.playtest.world_model.cache import CacheConfig, RollingKVCache
+        from cyntra.eval.playtest.world_model.cache import CacheConfig, RollingKVCache
 
         config = CacheConfig()
         cache = RollingKVCache(config, num_layers=2)
@@ -157,7 +157,7 @@ class TestRollingKVCache:
 
     def test_reset(self):
         """reset should clear all caches."""
-        from cyntra.playtest.world_model.cache import CacheConfig, RollingKVCache
+        from cyntra.eval.playtest.world_model.cache import CacheConfig, RollingKVCache
 
         config = CacheConfig()
         cache = RollingKVCache(config, num_layers=2)
@@ -173,7 +173,7 @@ class TestRollingKVCache:
 
     def test_cache_size(self):
         """get_cache_size should return total tokens."""
-        from cyntra.playtest.world_model.cache import CacheConfig, RollingKVCache
+        from cyntra.eval.playtest.world_model.cache import CacheConfig, RollingKVCache
 
         config = CacheConfig(prune_frequency=0)
         cache = RollingKVCache(config, num_layers=2)
@@ -185,7 +185,7 @@ class TestRollingKVCache:
 
     def test_health_report(self):
         """get_health_report should return status dict."""
-        from cyntra.playtest.world_model.cache import CacheConfig, RollingKVCache
+        from cyntra.eval.playtest.world_model.cache import CacheConfig, RollingKVCache
 
         config = CacheConfig(total_budget=1000)
         cache = RollingKVCache(config, num_layers=2)
@@ -205,7 +205,7 @@ class TestKeySimilarityPruner:
 
     def test_compute_diversity_scores(self):
         """Diversity scores should be computed correctly."""
-        from cyntra.playtest.world_model.pruning import KeySimilarityPruner
+        from cyntra.eval.playtest.world_model.pruning import KeySimilarityPruner
 
         pruner = KeySimilarityPruner(temperature=1.0)
 
@@ -232,7 +232,7 @@ class TestKeySimilarityPruner:
 
     def test_prune_under_budget(self):
         """Pruning under budget should return all tokens."""
-        from cyntra.playtest.world_model.pruning import KeySimilarityPruner
+        from cyntra.eval.playtest.world_model.pruning import KeySimilarityPruner
 
         pruner = KeySimilarityPruner()
 
@@ -246,7 +246,7 @@ class TestKeySimilarityPruner:
 
     def test_prune_over_budget(self):
         """Pruning over budget should reduce to keep_k."""
-        from cyntra.playtest.world_model.pruning import KeySimilarityPruner
+        from cyntra.eval.playtest.world_model.pruning import KeySimilarityPruner
 
         pruner = KeySimilarityPruner()
 
@@ -261,7 +261,7 @@ class TestKeySimilarityPruner:
 
     def test_prune_with_result(self):
         """prune_with_result should return PruneResult."""
-        from cyntra.playtest.world_model.pruning import KeySimilarityPruner
+        from cyntra.eval.playtest.world_model.pruning import KeySimilarityPruner
 
         pruner = KeySimilarityPruner()
 
@@ -280,7 +280,7 @@ class TestLayerBudgetAllocation:
 
     def test_uniform_allocation(self):
         """Uniform diversity should give equal budgets."""
-        from cyntra.playtest.world_model.pruning import allocate_layer_budgets
+        from cyntra.eval.playtest.world_model.pruning import allocate_layer_budgets
 
         # All layers have same diversity
         diversity_stats = {0: 0.5, 1: 0.5, 2: 0.5, 3: 0.5}
@@ -299,7 +299,7 @@ class TestLayerBudgetAllocation:
 
     def test_weighted_allocation(self):
         """Higher diversity should get more budget."""
-        from cyntra.playtest.world_model.pruning import allocate_layer_budgets
+        from cyntra.eval.playtest.world_model.pruning import allocate_layer_budgets
 
         # Layer 0 has much higher diversity
         diversity_stats = {0: 1.0, 1: 0.1, 2: 0.1, 3: 0.1}
@@ -319,7 +319,7 @@ class TestLayerBudgetAllocation:
 
     def test_respects_min_max(self):
         """Allocation should respect min/max constraints."""
-        from cyntra.playtest.world_model.pruning import allocate_layer_budgets
+        from cyntra.eval.playtest.world_model.pruning import allocate_layer_budgets
 
         diversity_stats = {0: 10.0, 1: 0.01}  # Very extreme
 
@@ -339,7 +339,7 @@ class TestDeterminism:
 
     def test_cache_determinism(self):
         """Same inputs should produce same cache state."""
-        from cyntra.playtest.world_model.cache import CacheConfig, RollingKVCache
+        from cyntra.eval.playtest.world_model.cache import CacheConfig, RollingKVCache
 
         config = CacheConfig(total_budget=500, prune_frequency=5)
 
@@ -367,7 +367,7 @@ class TestDeterminism:
 
     def test_pruner_determinism(self):
         """Same inputs should produce same pruning results."""
-        from cyntra.playtest.world_model.pruning import KeySimilarityPruner
+        from cyntra.eval.playtest.world_model.pruning import KeySimilarityPruner
 
         pruner = KeySimilarityPruner()
 
@@ -388,7 +388,7 @@ class TestMemoryBounds:
 
     def test_never_exceeds_budget(self):
         """Cache should never exceed total budget."""
-        from cyntra.playtest.world_model.cache import CacheConfig, RollingKVCache
+        from cyntra.eval.playtest.world_model.cache import CacheConfig, RollingKVCache
 
         config = CacheConfig(
             total_budget=500,
@@ -409,7 +409,7 @@ class TestMemoryBounds:
 
     def test_anchor_limit_enforced(self):
         """Anchor tokens should be limited."""
-        from cyntra.playtest.world_model.cache import CacheConfig, RollingKVCache
+        from cyntra.eval.playtest.world_model.cache import CacheConfig, RollingKVCache
 
         config = CacheConfig(max_anchor_tokens=100)
         cache = RollingKVCache(config, num_layers=1)
@@ -427,7 +427,7 @@ class TestIntegration:
 
     def test_gameworld_cache_enable_disable(self):
         """GameWorld should support cache enable/disable."""
-        from cyntra.playtest.world_model.model import GameWorld, GameWorldConfig
+        from cyntra.eval.playtest.world_model.model import GameWorld, GameWorldConfig
 
         config = GameWorldConfig()
         model = GameWorld(config)
@@ -447,8 +447,8 @@ class TestIntegration:
 
     def test_gameworld_cache_reset(self):
         """GameWorld cache reset should clear state."""
-        from cyntra.playtest.world_model.cache import CacheConfig
-        from cyntra.playtest.world_model.model import GameWorld, GameWorldConfig
+        from cyntra.eval.playtest.world_model.cache import CacheConfig
+        from cyntra.eval.playtest.world_model.model import GameWorld, GameWorldConfig
 
         config = GameWorldConfig()
         model = GameWorld(config)
@@ -464,7 +464,7 @@ class TestIntegration:
 
     def test_gameworld_cache_health(self):
         """GameWorld should expose cache health."""
-        from cyntra.playtest.world_model.model import GameWorld, GameWorldConfig
+        from cyntra.eval.playtest.world_model.model import GameWorld, GameWorldConfig
 
         config = GameWorldConfig()
         model = GameWorld(config)

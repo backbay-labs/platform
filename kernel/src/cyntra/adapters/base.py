@@ -234,7 +234,7 @@ class ToolchainAdapter(ABC):
                 )
 
                 try:
-                    from cyntra.strategy.rubric import CYNTRA_V1_RUBRIC
+                    from cyntra.eval.strategy.rubric import CYNTRA_V1_RUBRIC
 
                     for dim in CYNTRA_V1_RUBRIC:
                         value = patterns.get(dim.id)
@@ -381,7 +381,7 @@ class ToolchainAdapter(ABC):
             if strategy_cfg.get("self_report", True):
                 prompt_style = str(strategy_cfg.get("prompt_style") or "compact").strip().lower()
                 try:
-                    from cyntra.strategy.profiler import (
+                    from cyntra.eval.strategy.profiler import (
                         get_strategy_prompt_section,
                         get_strategy_prompt_section_compact,
                     )

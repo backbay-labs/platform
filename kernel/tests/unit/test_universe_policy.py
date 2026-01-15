@@ -3,8 +3,8 @@ from __future__ import annotations
 from pathlib import Path
 
 from cyntra.kernel.config import KernelConfig, RoutingRule, ToolchainConfig
-from cyntra.universe.config import UniverseConfig
-from cyntra.universe.policy import apply_universe_policies
+from cyntra.eval.universe.config import UniverseConfig
+from cyntra.eval.universe.policy import apply_universe_policies
 
 
 def _universe(tmp_path: Path, *, policies: dict) -> UniverseConfig:

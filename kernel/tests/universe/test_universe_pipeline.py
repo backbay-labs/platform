@@ -27,7 +27,7 @@ class TestUniverseBible:
 
     def test_load_bible(self):
         """Test loading a universe bible from YAML."""
-        from cyntra.universe import load_bible
+        from cyntra.eval.universe import load_bible
 
         bible = load_bible(SAMPLE_BIBLE_PATH)
 
@@ -38,7 +38,7 @@ class TestUniverseBible:
 
     def test_get_character(self):
         """Test getting characters by ID and name."""
-        from cyntra.universe import load_bible
+        from cyntra.eval.universe import load_bible
 
         bible = load_bible(SAMPLE_BIBLE_PATH)
 
@@ -54,7 +54,7 @@ class TestUniverseBible:
 
     def test_get_location(self):
         """Test getting locations by ID."""
-        from cyntra.universe import load_bible
+        from cyntra.eval.universe import load_bible
 
         bible = load_bible(SAMPLE_BIBLE_PATH)
 
@@ -65,7 +65,7 @@ class TestUniverseBible:
 
     def test_style_guide(self):
         """Test style guide prompt generation."""
-        from cyntra.universe import load_bible
+        from cyntra.eval.universe import load_bible
 
         bible = load_bible(SAMPLE_BIBLE_PATH)
 
@@ -75,7 +75,7 @@ class TestUniverseBible:
 
     def test_character_prompt(self):
         """Test character prompt generation."""
-        from cyntra.universe import load_bible
+        from cyntra.eval.universe import load_bible
 
         bible = load_bible(SAMPLE_BIBLE_PATH)
 
@@ -88,7 +88,7 @@ class TestUniverseBible:
 
     def test_save_and_reload(self):
         """Test saving and reloading a bible."""
-        from cyntra.universe import load_bible, save_bible
+        from cyntra.eval.universe import load_bible, save_bible
 
         bible = load_bible(SAMPLE_BIBLE_PATH)
 
@@ -111,21 +111,21 @@ class TestShotPlanner:
 
     def test_shot_type_enum(self):
         """Test shot type enumeration."""
-        from cyntra.universe import ShotType
+        from cyntra.eval.universe import ShotType
 
         assert ShotType.CLOSE_UP.value == "close_up"
         assert ShotType.EXTREME_WIDE.value == "extreme_wide"
 
     def test_camera_movement_enum(self):
         """Test camera movement enumeration."""
-        from cyntra.universe import CameraMovement
+        from cyntra.eval.universe import CameraMovement
 
         assert CameraMovement.DOLLY_IN.value == "dolly_in"
         assert CameraMovement.STATIC.value == "static"
 
     def test_shot_to_video_prompt(self):
         """Test shot prompt generation."""
-        from cyntra.universe import Shot, ShotType, CameraMovement, load_bible
+        from cyntra.eval.universe import Shot, ShotType, CameraMovement, load_bible
 
         bible = load_bible(SAMPLE_BIBLE_PATH)
 
@@ -149,7 +149,7 @@ class TestShotPlanner:
 
     def test_production_script_structure(self):
         """Test production script data structure."""
-        from cyntra.universe import ProductionScript, Scene, Shot, ShotType
+        from cyntra.eval.universe import ProductionScript, Scene, Shot, ShotType
 
         script = ProductionScript(
             title="Test Episode",
@@ -185,7 +185,7 @@ class TestShotPlanner:
 
     def test_script_save_load(self):
         """Test script serialization."""
-        from cyntra.universe import (
+        from cyntra.eval.universe import (
             ProductionScript,
             Scene,
             Shot,
@@ -235,7 +235,7 @@ class TestShotPlannerGeneration:
     @pytest.mark.asyncio
     async def test_generate_script_mock(self):
         """Test script generation with mocked API."""
-        from cyntra.universe import ShotPlanner, load_bible
+        from cyntra.eval.universe import ShotPlanner, load_bible
 
         bible = load_bible(SAMPLE_BIBLE_PATH)
         planner = ShotPlanner(bible=bible, openai_api_key="test-key")
@@ -306,7 +306,7 @@ class TestShotPlannerGeneration:
 
     def test_validate_script(self):
         """Test script validation."""
-        from cyntra.universe import (
+        from cyntra.eval.universe import (
             ShotPlanner,
             ProductionScript,
             Scene,
@@ -373,7 +373,7 @@ class TestCharacterManager:
 
     def test_character_sheet_dataclass(self):
         """Test CharacterSheet data structure."""
-        from cyntra.universe import CharacterSheet
+        from cyntra.eval.universe import CharacterSheet
 
         sheet = CharacterSheet(
             character_id="test",
@@ -387,7 +387,7 @@ class TestCharacterManager:
 
     def test_get_reference_images(self):
         """Test getting character reference images."""
-        from cyntra.universe import CharacterManager, load_bible
+        from cyntra.eval.universe import CharacterManager, load_bible
 
         bible = load_bible(SAMPLE_BIBLE_PATH)
 
@@ -407,7 +407,7 @@ class TestVideoConsistencyCritics:
 
     def test_critic_result_structure(self):
         """Test CriticResult data structure."""
-        from cyntra.critics import CriticResult
+        from cyntra.eval.critics import CriticResult
 
         result = CriticResult(
             critic_id="test_critic",
@@ -429,7 +429,7 @@ class TestVideoConsistencyCritics:
     )
     def test_motion_stability_critic(self):
         """Test motion stability critic with synthetic data."""
-        from cyntra.critics.video_consistency import MotionStabilityCritic
+        from cyntra.eval.critics.video_consistency import MotionStabilityCritic
         import numpy as np
         from PIL import Image
 
@@ -457,7 +457,7 @@ class TestEpisodeGenerator:
 
     def test_ltx2_config(self):
         """Test LTX2 configuration."""
-        from cyntra.universe import LTX2Config
+        from cyntra.eval.universe import LTX2Config
 
         config = LTX2Config(
             width=768,
@@ -471,7 +471,7 @@ class TestEpisodeGenerator:
 
     def test_generated_shot_dataclass(self):
         """Test GeneratedShot data structure."""
-        from cyntra.universe import GeneratedShot
+        from cyntra.eval.universe import GeneratedShot
 
         shot = GeneratedShot(
             shot_id="test_shot",
@@ -485,7 +485,7 @@ class TestEpisodeGenerator:
 
     def test_generated_episode_dataclass(self):
         """Test GeneratedEpisode data structure."""
-        from cyntra.universe import GeneratedEpisode, GeneratedScene, GeneratedShot
+        from cyntra.eval.universe import GeneratedEpisode, GeneratedScene, GeneratedShot
 
         episode = GeneratedEpisode(
             title="Test Episode",
@@ -517,7 +517,7 @@ class TestIntegration:
 
     def test_bible_to_script_flow(self):
         """Test loading a bible and creating a valid script structure."""
-        from cyntra.universe import (
+        from cyntra.eval.universe import (
             load_bible,
             ShotPlanner,
             ProductionScript,
@@ -599,7 +599,7 @@ class TestIntegration:
 
     def test_cost_estimation(self):
         """Test cost estimation for script."""
-        from cyntra.universe import (
+        from cyntra.eval.universe import (
             load_bible,
             ShotPlanner,
             ProductionScript,

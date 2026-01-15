@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from cyntra.bench.schema import EventAction, EventActionType
-from cyntra.scenarios.actions import ActionExecutor, execute_action
+from cyntra.eval.bench.schema import EventAction, EventActionType
+from cyntra.eval.scenarios.actions import ActionExecutor, execute_action
 
 
 @pytest.fixture

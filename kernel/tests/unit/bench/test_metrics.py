@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from cyntra.bench.metrics import (
+from cyntra.eval.bench.metrics import (
     BenchmarkMetrics,
     MetricPoint,
     MetricSummary,

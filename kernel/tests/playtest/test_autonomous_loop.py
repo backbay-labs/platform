@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from cyntra.playtest.autonomous_loop import (
+from cyntra.eval.playtest.autonomous_loop import (
     AutonomousPlaytestLoop,
     LoopConfig,
     LoopMetrics,

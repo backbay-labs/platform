@@ -5,9 +5,9 @@ from pathlib import Path
 
 import pytest
 
-from cyntra.bench.schema import BenchmarkScore, ScenarioResult, Domain, Difficulty
-from cyntra.bench.scoring import ScenarioMetadata
-from cyntra.bench.reports import (
+from cyntra.eval.bench.schema import BenchmarkScore, ScenarioResult, Domain, Difficulty
+from cyntra.eval.bench.scoring import ScenarioMetadata
+from cyntra.eval.bench.reports import (
     ReportGenerator,
     ReportFormatter,
     Leaderboard,

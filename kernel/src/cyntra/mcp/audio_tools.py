@@ -43,7 +43,7 @@ except ImportError:
     wavfile = None
 
 # Import audio engine components
-from cyntra.universe.stem_orchestrator import (
+from cyntra.eval.universe.stem_orchestrator import (
     AdaptiveMusicCue,
     MusicSegment,
     MusicState,
@@ -57,7 +57,7 @@ from cyntra.universe.stem_orchestrator import (
     create_orchestrator,
     load_cue_from_dict,
 )
-from cyntra.universe.spatial_audio import (
+from cyntra.eval.universe.spatial_audio import (
     AudioSource,
     DistanceModel,
     Listener,
@@ -71,7 +71,7 @@ from cyntra.universe.spatial_audio import (
     Vector3,
     create_spatial_mix,
 )
-from cyntra.universe.loudness_master import (
+from cyntra.eval.universe.loudness_master import (
     CompressorSettings,
     DynamicCompressor,
     LimiterMode,
@@ -86,7 +86,7 @@ from cyntra.universe.loudness_master import (
     measure_loudness,
     normalize_to_lufs,
 )
-from cyntra.universe.music_theory import (
+from cyntra.eval.universe.music_theory import (
     Chord,
     ChordProgression,
     ChordQuality,
@@ -106,7 +106,7 @@ from cyntra.universe.music_theory import (
 
 # Optional Pyo synthesis
 try:
-    from cyntra.universe.pyo_synthesis import (
+    from cyntra.eval.universe.pyo_synthesis import (
         AmbienceGenerator,
         FootstepGenerator,
         ImpactGenerator,
@@ -835,7 +835,7 @@ async def theory_create_progression(
     Returns:
         Progression with chords and analysis
     """
-    from cyntra.universe.music_theory import ProgressionGenerator
+    from cyntra.eval.universe.music_theory import ProgressionGenerator
 
     try:
         # Parse root pitch class
@@ -856,7 +856,7 @@ async def theory_create_progression(
         else:
             return {"success": False, "error": "Provide either numerals or style"}
 
-        from cyntra.universe.music_theory import PITCH_NAMES_SHARP
+        from cyntra.eval.universe.music_theory import PITCH_NAMES_SHARP
 
         return {
             "success": True,
@@ -917,7 +917,7 @@ async def theory_suggest_chord(
             scale_type=ScaleType.MAJOR if key_mode == "major" else ScaleType.NATURAL_MINOR,
         )
 
-        from cyntra.universe.music_theory import PITCH_NAMES_SHARP
+        from cyntra.eval.universe.music_theory import PITCH_NAMES_SHARP
 
         # Get suggestions with different tension targets
         suggestions = []

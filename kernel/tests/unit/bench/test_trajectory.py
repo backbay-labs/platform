@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from cyntra.bench.trajectory import (
+from cyntra.eval.bench.trajectory import (
     Trajectory,
     TrajectoryEvent,
     TrajectoryEventType,

@@ -271,7 +271,7 @@ def build_world_run_summary(run_dir: Path, *, repo_root: Path) -> dict[str, Any]
     if not manifest:
         return None
 
-    from cyntra.universe import load_universe, read_run_context
+    from cyntra.eval.universe import load_universe, read_run_context
 
     context = read_run_context(run_dir)
     if context is None:

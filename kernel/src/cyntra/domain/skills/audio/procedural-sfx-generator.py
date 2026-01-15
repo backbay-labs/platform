@@ -41,7 +41,7 @@ except ImportError:
 
 # Check for Pyo synthesis
 try:
-    from cyntra.universe.pyo_synthesis import (
+    from cyntra.eval.universe.pyo_synthesis import (
         SynthesizerPatch,
         render_sfx,
     )

@@ -18,7 +18,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from cyntra.universe.pyo_synthesis import (
+from cyntra.eval.universe.pyo_synthesis import (
     AmbienceGenerator,
     FootstepGenerator,
     ImpactGenerator,
@@ -570,8 +570,8 @@ class TestMusicTheoryIntegration:
     @pytest.mark.skipif(not is_pyo_available(), reason="Pyo not installed")
     def test_render_chord(self, tmp_path: Path):
         """Test rendering a chord from music_theory."""
-        from cyntra.universe.music_theory import Chord
-        from cyntra.universe.pyo_synthesis import render_chord_to_audio
+        from cyntra.eval.universe.music_theory import Chord
+        from cyntra.eval.universe.pyo_synthesis import render_chord_to_audio
 
         chord = Chord.from_name("Cmaj7")
         output = tmp_path / "chord.wav"
@@ -583,8 +583,8 @@ class TestMusicTheoryIntegration:
     @pytest.mark.skipif(not is_pyo_available(), reason="Pyo not installed")
     def test_render_progression(self, tmp_path: Path):
         """Test rendering a chord progression."""
-        from cyntra.universe.music_theory import ChordProgression
-        from cyntra.universe.pyo_synthesis import render_progression_to_audio
+        from cyntra.eval.universe.music_theory import ChordProgression
+        from cyntra.eval.universe.pyo_synthesis import render_progression_to_audio
 
         prog = ChordProgression.from_names(
             ["C", "Am", "F", "G"],

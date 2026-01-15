@@ -20,7 +20,7 @@ from typing import Any
 
 # Import audio engine components
 try:
-    from cyntra.universe.spatial_audio import (
+    from cyntra.eval.universe.spatial_audio import (
         AudioSource,
         DistanceModel,
         Listener,

@@ -8,7 +8,7 @@ import pytest
 from PIL import Image
 
 from cyntra.fab.temporal_packager import package_temporal_dir
-from cyntra.playtest.temporal_dataset import (
+from cyntra.eval.playtest.temporal_dataset import (
     TemporalZipEpisode,
     TemporalZipTransitionDataset,
     build_temporal_dataset_index,

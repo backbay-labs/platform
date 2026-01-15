@@ -3,9 +3,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from cyntra.universe import RunContext, load_universe, read_run_context, write_run_context
-from cyntra.universe.generations import build_generations_index
-from cyntra.universe.index import build_runs_index, update_runs_index
+from cyntra.eval.universe import RunContext, load_universe, read_run_context, write_run_context
+from cyntra.eval.universe.generations import build_generations_index
+from cyntra.eval.universe.index import build_runs_index, update_runs_index
 
 
 def _repo_root() -> Path:

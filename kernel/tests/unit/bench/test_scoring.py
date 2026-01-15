@@ -2,14 +2,14 @@
 
 import pytest
 
-from cyntra.bench.schema import (
+from cyntra.eval.bench.schema import (
     BenchmarkScore,
     ScenarioResult,
     ValidatorResult,
     Domain,
     Difficulty,
 )
-from cyntra.bench.scoring import (
+from cyntra.eval.bench.scoring import (
     BenchmarkScorer,
     ScoringConfig,
     ScenarioMetadata,

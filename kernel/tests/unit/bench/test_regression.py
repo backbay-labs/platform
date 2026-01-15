@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from cyntra.bench.regression import (
+from cyntra.eval.bench.regression import (
     RegressionAlert,
     RegressionConfig,
     RegressionDetector,
@@ -19,7 +19,7 @@ from cyntra.bench.regression import (
     determine_severity,
     generate_regression_report,
 )
-from cyntra.bench.schema import ScenarioResult
+from cyntra.eval.bench.schema import ScenarioResult
 
 
 class TestRegressionSeverity:

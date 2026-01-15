@@ -21,7 +21,7 @@ from cyntra.fab.config import find_gate_config, load_gate_config
 from cyntra.fab.gate import run_gate
 from cyntra.trust.membrane.client import MembraneClient, MembraneError
 from cyntra.trust.membrane.receipt import generate_receipt
-from cyntra.universe.run_context import RunContext, write_run_context
+from cyntra.eval.universe.run_context import RunContext, write_run_context
 
 logger = logging.getLogger(__name__)
 

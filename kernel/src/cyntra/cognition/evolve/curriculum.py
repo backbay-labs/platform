@@ -23,7 +23,7 @@ from typing import Any
 
 import structlog
 
-from cyntra.bench.schema import Scenario, Difficulty
+from cyntra.eval.bench.schema import Scenario, Difficulty
 
 logger = structlog.get_logger()
 

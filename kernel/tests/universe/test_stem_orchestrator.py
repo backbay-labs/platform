@@ -21,7 +21,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from cyntra.universe.stem_orchestrator import (
+from cyntra.eval.universe.stem_orchestrator import (
     AdaptiveMusicCue,
     MusicSegment,
     MusicState,

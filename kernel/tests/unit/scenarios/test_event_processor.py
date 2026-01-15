@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from cyntra.bench.schema import (
+from cyntra.eval.bench.schema import (
     Difficulty,
     Domain,
     EventAction,
@@ -17,7 +17,7 @@ from cyntra.bench.schema import (
     TaskConfig,
     ValidationConfig,
 )
-from cyntra.scenarios.event_processor import EventProcessor, EventState
+from cyntra.eval.scenarios.event_processor import EventProcessor, EventState
 
 
 @pytest.fixture

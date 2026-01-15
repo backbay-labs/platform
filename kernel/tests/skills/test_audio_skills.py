@@ -46,7 +46,7 @@ def _skill_module_available(module_name: str) -> bool:
 def _music_theory_available() -> bool:
     """Check if cyntra.universe.music_theory is available."""
     try:
-        from cyntra.universe import music_theory  # noqa: F401
+        from cyntra.eval.universe import music_theory  # noqa: F401
 
         return True
     except ImportError:

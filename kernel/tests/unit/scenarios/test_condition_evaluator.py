@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from cyntra.scenarios.condition_evaluator import (
+from cyntra.eval.scenarios.condition_evaluator import (
     ConditionEvaluator,
     evaluate_condition,
     create_evaluation_context,

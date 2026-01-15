@@ -5,14 +5,14 @@ from pathlib import Path
 
 import pytest
 
-from cyntra.bench.agent_harness import AgentConfig, MockAgent
-from cyntra.bench.executor import (
+from cyntra.eval.bench.agent_harness import AgentConfig, MockAgent
+from cyntra.eval.bench.executor import (
     BatchExecutor,
     ExecutionState,
     ExecutorConfig,
     ScenarioExecutor,
 )
-from cyntra.bench.schema import (
+from cyntra.eval.bench.schema import (
     Difficulty,
     Domain,
     EventAction,

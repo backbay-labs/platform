@@ -7,7 +7,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from cyntra.bench.schema import Scenario
+from cyntra.eval.bench.schema import Scenario
 from cyntra.cognition.topics.config import TopicClusteringConfig
 from cyntra.cognition.topics.models import TopicCandidate, TopicRunContext, utc_now_iso
 

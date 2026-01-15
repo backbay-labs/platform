@@ -4,8 +4,8 @@ import json
 from pathlib import Path
 from typing import Any
 
-from cyntra.universe import load_universe
-from cyntra.universe.evolve_world import evolve_world
+from cyntra.eval.universe import load_universe
+from cyntra.eval.universe.evolve_world import evolve_world
 
 
 def _repo_root() -> Path:
