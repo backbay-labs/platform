@@ -50,15 +50,91 @@ const THEME = {
   italic: "\x1b[3m",
 } as const
 
-// Gothic ASCII logo - simple block letters
-const LOGO_MODERN = [
-  " ██████╗ ██████╗ ██████╗ ██████╗ ██╗  ██╗",
-  "██╔════╝██╔═══██╗██╔══██╗╚════██╗╚██╗██╔╝",
-  "██║     ██║   ██║██║  ██║ █████╔╝ ╚███╔╝ ",
-  "██║     ██║   ██║██║  ██║ ╚═══██╗ ██╔██╗ ",
-  "╚██████╗╚██████╔╝██████╔╝██████╔╝██╔╝ ██╗",
-  " ╚═════╝ ╚═════╝ ╚═════╝ ╚═════╝ ╚═╝  ╚═╝",
-]
+// Gothic ASCII logo - split into parts for animation
+// The "3" is highlighted differently and animated
+const LOGO_PARTS = {
+  // "COD" prefix (before the 3)
+  prefix: [
+    " ██████╗ ██████╗ ██████╗ ",
+    "██╔════╝██╔═══██╗██╔══██╗",
+    "██║     ██║   ██║██║  ██║",
+    "██║     ██║   ██║██║  ██║",
+    "╚██████╗╚██████╔╝██████╔╝",
+    " ╚═════╝ ╚═════╝ ╚═════╝ ",
+  ],
+  // The "3" - will be animated
+  three: [
+    "██████╗ ",
+    "╚════██╗",
+    " █████╔╝",
+    " ╚═══██╗",
+    "██████╔╝",
+    "╚═════╝ ",
+  ],
+  // "X" suffix (after the 3)
+  suffix: [
+    "██╗  ██╗",
+    "╚██╗██╔╝",
+    " ╚███╔╝ ",
+    " ██╔██╗ ",
+    "██╔╝ ██╗",
+    "╚═╝  ╚═╝",
+  ],
+}
+
+// Sparkle characters for animation
+const SPARKLE_CHARS = ["✦", "✧", "◆", "◇", "★", "☆", "·"]
+
+// Get animated "3" with sparkle effect
+function getAnimatedThree(frame: number): string[] {
+  const result: string[] = []
+
+  // Multiple gold/amber shades for shimmer effect
+  const goldColors = [
+    "\x1b[38;2;255;215;0m",   // Gold
+    "\x1b[38;2;255;200;50m",  // Lighter gold
+    "\x1b[38;2;218;165;32m",  // Goldenrod
+    "\x1b[38;2;255;223;100m", // Pale gold
+    "\x1b[38;2;200;150;30m",  // Darker gold
+  ]
+
+  for (let row = 0; row < LOGO_PARTS.three.length; row++) {
+    let line = ""
+    const chars = [...LOGO_PARTS.three[row]]
+
+    for (let col = 0; col < chars.length; col++) {
+      const char = chars[col]
+
+      // Only animate block characters
+      if (char === "█" || char === "▓" || char === "╔" || char === "╗" || char === "╚" || char === "╝" || char === "═") {
+        // Create a pseudo-random but deterministic sparkle pattern
+        const seed = (frame + row * 7 + col * 13) % 60
+
+        if (seed < 3) {
+          // Sparkle! Show a star character
+          const sparkleIdx = (frame + col) % SPARKLE_CHARS.length
+          const colorIdx = (frame + row + col) % goldColors.length
+          line += BG_COLOR + goldColors[colorIdx] + SPARKLE_CHARS[sparkleIdx]
+        } else if (seed < 10) {
+          // Shimmer - slightly different gold shade
+          const colorIdx = (frame + row + col) % goldColors.length
+          line += BG_COLOR + goldColors[colorIdx] + char
+        } else {
+          // Normal gold
+          line += BG_COLOR + goldColors[0] + char
+        }
+      } else if (char === " ") {
+        line += BG_COLOR + " "
+      } else {
+        // Border characters (╔╗╚╝═║) - gold but no sparkle
+        line += BG_COLOR + goldColors[0] + char
+      }
+    }
+    result.push(line + THEME.reset)
+  }
+
+  return result
+}
 
 // ANSI escape sequences
 const ESC = {
@@ -109,6 +185,9 @@ interface AppState {
   // Health
   health: HealthSummary | null
   healthChecking: boolean
+
+  // Animation
+  animationFrame: number
 }
 
 // =============================================================================
@@ -118,6 +197,7 @@ interface AppState {
 export class TUIApp {
   private state: AppState
   private refreshTimer: ReturnType<typeof setInterval> | null = null
+  private animationTimer: ReturnType<typeof setInterval> | null = null
   private width: number = 80
   private height: number = 24
   private cwd: string
@@ -147,6 +227,7 @@ export class TUIApp {
       lastRefresh: new Date(),
       health: null,
       healthChecking: false,
+      animationFrame: 0,
     }
   }
 
@@ -181,6 +262,14 @@ export class TUIApp {
     // Start refresh loop
     this.refreshTimer = setInterval(() => this.refresh(), 2000)
 
+    // Start animation loop (faster for smooth animation)
+    this.animationTimer = setInterval(() => {
+      this.state.animationFrame++
+      if (this.state.inputMode === "main") {
+        this.render()
+      }
+    }, 150)
+
     // Initial render
     await this.refresh()
     this.render()
@@ -214,6 +303,11 @@ export class TUIApp {
     if (this.refreshTimer) {
       clearInterval(this.refreshTimer)
       this.refreshTimer = null
+    }
+
+    if (this.animationTimer) {
+      clearInterval(this.animationTimer)
+      this.animationTimer = null
     }
 
     // Stop MCP server
@@ -412,7 +506,7 @@ export class TUIApp {
     const lines: string[] = []
 
     // Calculate vertical centering for logo + input
-    const contentHeight = LOGO_MODERN.length + 8 // logo + spacing + input + agent + hints
+    const contentHeight = LOGO_PARTS.prefix.length + 8 // logo + spacing + input + agent + hints
     const startY = Math.max(2, Math.floor((this.height - contentHeight) / 2))
 
     // Top padding
@@ -420,11 +514,18 @@ export class TUIApp {
       lines.push("")
     }
 
-    // Logo - centered, accent colored
-    const logoWidth = LOGO_MODERN[0].length
-    const logoPad = Math.max(0, Math.floor((this.width - logoWidth) / 2))
-    for (const line of LOGO_MODERN) {
-      lines.push(" ".repeat(logoPad) + THEME.accent + line + THEME.reset)
+    // Logo - centered, with animated "3"
+    const fullLogoWidth = LOGO_PARTS.prefix[0].length + LOGO_PARTS.three[0].length + LOGO_PARTS.suffix[0].length
+    const logoPad = Math.max(0, Math.floor((this.width - fullLogoWidth) / 2))
+
+    // Get animated "3" for current frame
+    const animatedThree = getAnimatedThree(this.state.animationFrame)
+
+    for (let i = 0; i < LOGO_PARTS.prefix.length; i++) {
+      const prefix = THEME.accent + LOGO_PARTS.prefix[i] + THEME.reset
+      const three = animatedThree[i]
+      const suffix = THEME.accent + LOGO_PARTS.suffix[i] + THEME.reset
+      lines.push(" ".repeat(logoPad) + prefix + three + suffix)
     }
 
     lines.push("")
@@ -512,7 +613,6 @@ export class TUIApp {
 
     // Build palette lines
     const paletteLines: string[] = []
-    const innerWidth = paletteWidth - 4 // Padding inside
 
     // Top border (rounded)
     paletteLines.push(modalBg + THEME.dim + "╭" + "─".repeat(paletteWidth - 2) + "╮" + THEME.reset)
