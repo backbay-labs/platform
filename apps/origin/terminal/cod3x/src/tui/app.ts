@@ -47,16 +47,14 @@ const THEME = {
   italic: "\x1b[3m",
 } as const
 
-// Gothic ASCII logo - elegant and simple
+// Gothic ASCII logo - simple block letters
 const LOGO_MODERN = [
-  "  ◆═══════════════════════════════◆",
-  "  ║  ██████╗ ██████╗ ██████╗ ██╗  ║",
-  "  ║ ██╔════╝██╔═══██╗██╔══██╗╚═██╗║",
-  "  ║ ██║     ██║   ██║██║  ██║  ██║║",
-  "  ║ ██║     ██║   ██║██║  ██║ ██╔╝║",
-  "  ║ ╚██████╗╚██████╔╝██████╔╝██╔╝ ║",
-  "  ║  ╚═════╝ ╚═════╝ ╚═════╝ ╚═╝  ║",
-  "  ◆═══════════════════════════════◆",
+  " ██████╗ ██████╗ ██████╗ ██████╗ ██╗  ██╗",
+  "██╔════╝██╔═══██╗██╔══██╗╚════██╗╚██╗██╔╝",
+  "██║     ██║   ██║██║  ██║ █████╔╝ ╚███╔╝ ",
+  "██║     ██║   ██║██║  ██║ ╚═══██╗ ██╔██╗ ",
+  "╚██████╗╚██████╔╝██████╔╝██████╔╝██╔╝ ██╗",
+  " ╚═════╝ ╚═════╝ ╚═════╝ ╚═════╝ ╚═╝  ╚═╝",
 ]
 
 // ANSI escape sequences
@@ -380,7 +378,7 @@ export class TUIApp {
   // ===========================================================================
 
   private render(): void {
-    // Set background color and clear screen
+    // Clear screen and move to top
     let output = ESC.clearScreen + ESC.moveTo(1, 1)
 
     let screenContent: string
@@ -392,22 +390,16 @@ export class TUIApp {
       screenContent = this.renderMainScreen()
     }
 
-    // Apply background to each line by padding to full width
+    // Apply background to each line using clear-to-end-of-line escape
+    // This is more reliable than calculating character widths
+    const clearToEol = "\x1b[K"
     const lines = screenContent.split("\n")
     const paddedLines = lines.map((line) => {
-      // Strip all ANSI escape sequences to get visible length
-      const visibleLen = this.stripAnsi(line).length
-      const padding = Math.max(0, this.width - visibleLen)
-      return THEME.bg + line + " ".repeat(padding) + THEME.reset
+      return THEME.bg + line + clearToEol
     })
 
     output += paddedLines.join("\n")
     process.stdout.write(output)
-  }
-
-  private stripAnsi(str: string): string {
-    // Comprehensive ANSI escape sequence removal
-    return str.replace(/\x1b\[[0-9;]*[a-zA-Z]/g, "").replace(/\x1b\].*?\x07/g, "")
   }
 
   private renderMainScreen(): string {
