@@ -1,48 +1,71 @@
 /**
  * TUI App - Interactive Terminal User Interface for cod3x
  *
- * A full-screen terminal application that provides:
- * - Dashboard view with status overview
- * - Interactive command selection
- * - Real-time status updates
+ * A clean, minimalist terminal interface inspired by modern CLI tools.
+ * Features centered layout, command palette, and real-time status.
  */
 
 import { TUI } from "./index"
 import { VERSION, init, shutdown, isInitialized } from "../index"
 import { Beads } from "../beads"
 import { Telemetry } from "../telemetry"
-import * as readline from "readline"
 
 // =============================================================================
-// CONSTANTS
+// THEME - Cyberpunk/Neon aesthetic
 // =============================================================================
 
+const THEME = {
+  // Primary accent - electric cyan
+  accent: "\x1b[38;5;87m",
+  // Secondary accent - hot magenta
+  secondary: "\x1b[38;5;201m",
+  // Tertiary - amber/gold
+  tertiary: "\x1b[38;5;214m",
+  // Success - neon green
+  success: "\x1b[38;5;118m",
+  // Warning - orange
+  warning: "\x1b[38;5;208m",
+  // Error - red
+  error: "\x1b[38;5;196m",
+  // Muted text
+  muted: "\x1b[38;5;242m",
+  // Dimmer muted
+  dim: "\x1b[38;5;238m",
+  // White text
+  white: "\x1b[38;5;255m",
+  // Reset
+  reset: "\x1b[0m",
+  // Bold
+  bold: "\x1b[1m",
+  // Dim
+  dimAttr: "\x1b[2m",
+  // Italic
+  italic: "\x1b[3m",
+} as const
+
+// Blocky pixel-art logo for cod3x
 const LOGO = [
-  "       ██████╗ ██████╗ ██████╗ ██████╗ ██╗  ██╗",
-  "      ██╔════╝██╔═══██╗██╔══██╗╚════██╗╚██╗██╔╝",
-  "      ██║     ██║   ██║██║  ██║ █████╔╝ ╚███╔╝ ",
-  "      ██║     ██║   ██║██║  ██║ ╚═══██╗ ██╔██╗ ",
-  "      ╚██████╗╚██████╔╝██████╔╝██████╔╝██╔╝ ██╗",
-  "       ╚═════╝ ╚═════╝ ╚═════╝ ╚═════╝ ╚═╝  ╚═╝",
+  "░█▀▀░█▀█░█▀▄░▀▀█░█░█",
+  "░█░░░█░█░█░█░░▀▄░▄▀▄",
+  "░▀▀▀░▀▀▀░▀▀░░▀▀░░▀░▀",
 ]
 
-const MINI_LOGO = "cod3x"
+// Alternative minimal logo
+const LOGO_MINIMAL = [
+  "┌─┐┌─┐┌┬┐┌─┐─┐ ┬",
+  "│  │ │ ││├┤ ┌┴┬┘",
+  "└─┘└─┘─┴┘└─┘┴ └─",
+]
 
-const COLORS = {
-  reset: "\x1b[0m",
-  bold: "\x1b[1m",
-  dim: "\x1b[2m",
-  red: "\x1b[31m",
-  green: "\x1b[32m",
-  yellow: "\x1b[33m",
-  blue: "\x1b[34m",
-  magenta: "\x1b[35m",
-  cyan: "\x1b[36m",
-  white: "\x1b[37m",
-  gray: "\x1b[90m",
-  bgBlue: "\x1b[44m",
-  bgGray: "\x1b[100m",
-} as const
+// Modern ASCII logo
+const LOGO_MODERN = [
+  " ██████╗ ██████╗ ██████╗ ██████╗ ██╗  ██╗",
+  "██╔════╝██╔═══██╗██╔══██╗╚════██╗╚██╗██╔╝",
+  "██║     ██║   ██║██║  ██║ █████╔╝ ╚███╔╝ ",
+  "██║     ██║   ██║██║  ██║ ╚═══██╗ ██╔██╗ ",
+  "╚██████╗╚██████╔╝██████╔╝██████╔╝██╔╝ ██╗",
+  " ╚═════╝ ╚═════╝ ╚═════╝ ╚═════╝ ╚═╝  ╚═╝",
+]
 
 // ANSI escape sequences
 const ESC = {
@@ -52,16 +75,18 @@ const ESC = {
   showCursor: "\x1b[?25h",
   altScreen: "\x1b[?1049h",
   mainScreen: "\x1b[?1049l",
+  clearLine: "\x1b[2K",
 } as const
 
 // =============================================================================
 // TYPES
 // =============================================================================
 
-interface MenuItem {
+interface Command {
   key: string
-  label: string
+  command: string
   description: string
+  shortcut?: string
   action: () => Promise<void> | void
 }
 
@@ -72,8 +97,10 @@ interface AppState {
   lastRefresh: Date
   inputMode: "menu" | "prompt"
   promptBuffer: string
+  promptAction: "dispatch" | "speculate"
   statusMessage: string
   isRunning: boolean
+  currentToolchain: string
 }
 
 // =============================================================================
@@ -82,53 +109,59 @@ interface AppState {
 
 export class TUIApp {
   private state: AppState
-  private rl: readline.Interface | null = null
   private refreshTimer: ReturnType<typeof setInterval> | null = null
   private width: number = 80
   private height: number = 24
   private cwd: string
 
-  private menuItems: MenuItem[] = [
+  private commands: Command[] = [
     {
       key: "d",
-      label: "Dispatch",
-      description: "Submit a task for AI execution",
+      command: "/dispatch",
+      description: "submit task to AI agent",
+      shortcut: "d",
       action: () => this.enterPromptMode("dispatch"),
     },
     {
       key: "s",
-      label: "Speculate",
-      description: "Run task with multiple agents",
+      command: "/speculate",
+      description: "run with multiple agents",
+      shortcut: "s",
       action: () => this.enterPromptMode("speculate"),
     },
     {
       key: "g",
-      label: "Gates",
-      description: "Run quality gates (pytest, mypy, ruff)",
+      command: "/gates",
+      description: "run quality gates",
+      shortcut: "g",
       action: () => this.runGates(),
     },
     {
       key: "b",
-      label: "Beads",
-      description: "View and manage work graph",
+      command: "/beads",
+      description: "view work graph",
+      shortcut: "b",
       action: () => this.showBeads(),
     },
     {
       key: "r",
-      label: "Runs",
-      description: "View active and recent rollouts",
+      command: "/runs",
+      description: "view active rollouts",
+      shortcut: "r",
       action: () => this.showRuns(),
     },
     {
       key: "h",
-      label: "Help",
-      description: "Show keyboard shortcuts and help",
+      command: "/help",
+      description: "show keyboard shortcuts",
+      shortcut: "?",
       action: () => this.showHelp(),
     },
     {
       key: "q",
-      label: "Quit",
-      description: "Exit cod3x",
+      command: "/quit",
+      description: "exit cod3x",
+      shortcut: "q",
       action: () => this.quit(),
     },
   ]
@@ -142,8 +175,10 @@ export class TUIApp {
       lastRefresh: new Date(),
       inputMode: "menu",
       promptBuffer: "",
+      promptAction: "dispatch",
       statusMessage: "",
       isRunning: false,
+      currentToolchain: "claude",
     }
   }
 
@@ -170,7 +205,7 @@ export class TUIApp {
     process.stdout.write(ESC.altScreen + ESC.hideCursor)
 
     // Start refresh loop
-    this.refreshTimer = setInterval(() => this.refresh(), 1000)
+    this.refreshTimer = setInterval(() => this.refresh(), 2000)
 
     // Initial render
     await this.refresh()
@@ -178,22 +213,13 @@ export class TUIApp {
   }
 
   private async cleanup(): Promise<void> {
-    // Stop refresh loop
     if (this.refreshTimer) {
       clearInterval(this.refreshTimer)
       this.refreshTimer = null
     }
 
-    // Restore terminal
     process.stdout.write(ESC.showCursor + ESC.mainScreen)
 
-    // Close readline
-    if (this.rl) {
-      this.rl.close()
-      this.rl = null
-    }
-
-    // Shutdown cod3x
     if (isInitialized()) {
       await shutdown()
     }
@@ -205,7 +231,6 @@ export class TUIApp {
   }
 
   private setupInput(): void {
-    // Enable raw mode for keyboard input
     if (process.stdin.isTTY) {
       process.stdin.setRawMode(true)
     }
@@ -216,7 +241,6 @@ export class TUIApp {
       this.handleInput(key)
     })
 
-    // Handle resize
     process.stdout.on("resize", () => {
       this.updateTerminalSize()
       this.render()
@@ -228,7 +252,6 @@ export class TUIApp {
   // ===========================================================================
 
   private handleInput(key: string): void {
-    // Handle Ctrl+C always
     if (key === "\x03") {
       this.quit()
       return
@@ -242,25 +265,22 @@ export class TUIApp {
   }
 
   private handleMenuInput(key: string): void {
-    // Arrow keys
     if (key === "\x1b[A" || key === "k") {
-      // Up
       this.state.selectedIndex = Math.max(0, this.state.selectedIndex - 1)
       this.render()
     } else if (key === "\x1b[B" || key === "j") {
-      // Down
       this.state.selectedIndex = Math.min(
-        this.menuItems.length - 1,
+        this.commands.length - 1,
         this.state.selectedIndex + 1
       )
       this.render()
     } else if (key === "\r" || key === " ") {
-      // Enter or Space - activate selection
-      const item = this.menuItems[this.state.selectedIndex]
+      const item = this.commands[this.state.selectedIndex]
       item.action()
+    } else if (key === "?") {
+      this.showHelp()
     } else {
-      // Check for hotkey
-      const item = this.menuItems.find(
+      const item = this.commands.find(
         (m) => m.key.toLowerCase() === key.toLowerCase()
       )
       if (item) {
@@ -270,7 +290,6 @@ export class TUIApp {
   }
 
   private handlePromptInput(key: string): void {
-    // Escape - cancel
     if (key === "\x1b" || key === "\x1b\x1b") {
       this.state.inputMode = "menu"
       this.state.promptBuffer = ""
@@ -278,27 +297,23 @@ export class TUIApp {
       return
     }
 
-    // Enter - submit
     if (key === "\r") {
       this.submitPrompt()
       return
     }
 
-    // Backspace
     if (key === "\x7f" || key === "\b") {
       this.state.promptBuffer = this.state.promptBuffer.slice(0, -1)
       this.render()
       return
     }
 
-    // Ctrl+U - clear line
     if (key === "\x15") {
       this.state.promptBuffer = ""
       this.render()
       return
     }
 
-    // Regular character
     if (key.length === 1 && key >= " ") {
       this.state.promptBuffer += key
       this.render()
@@ -312,109 +327,197 @@ export class TUIApp {
   private render(): void {
     let output = ESC.clearScreen + ESC.moveTo(1, 1)
 
-    // Header
-    output += this.renderHeader()
-
-    // Status bar
-    output += this.renderStatusBar()
-
-    // Main content
     if (this.state.inputMode === "prompt") {
-      output += this.renderPromptMode()
+      output += this.renderPromptScreen()
     } else {
-      output += this.renderMenu()
+      output += this.renderMainScreen()
     }
-
-    // Footer
-    output += this.renderFooter()
 
     process.stdout.write(output)
   }
 
-  private renderHeader(): string {
-    const centerPad = Math.max(0, Math.floor((this.width - 46) / 2))
-    const pad = " ".repeat(centerPad)
+  private renderMainScreen(): string {
+    const lines: string[] = []
+    const centerX = Math.floor(this.width / 2)
 
-    let header = "\n"
-    for (const line of LOGO) {
-      header += `${pad}${COLORS.cyan}${line}${COLORS.reset}\n`
+    // Calculate vertical positioning
+    const logoHeight = LOGO_MODERN.length
+    const menuHeight = this.commands.length * 2
+    const totalContentHeight = logoHeight + 4 + menuHeight + 6
+    const startY = Math.max(2, Math.floor((this.height - totalContentHeight) / 2))
+
+    // Add top padding
+    for (let i = 0; i < startY; i++) {
+      lines.push("")
     }
-    header += `${pad}${COLORS.dim}AI Coding Agent Orchestrator v${VERSION}${COLORS.reset}\n`
-    header += "\n"
 
-    return header
-  }
+    // Render logo centered
+    const logoWidth = LOGO_MODERN[0].length
+    const logoPad = Math.max(0, Math.floor((this.width - logoWidth) / 2))
+    for (const line of LOGO_MODERN) {
+      lines.push(" ".repeat(logoPad) + THEME.accent + line + THEME.reset)
+    }
 
-  private renderStatusBar(): string {
-    const line = "─".repeat(this.width - 2)
-    let status = `${COLORS.dim}${line}${COLORS.reset}\n`
+    // Version under logo
+    const versionText = `v${VERSION}`
+    const versionPad = Math.max(0, Math.floor((this.width - logoWidth) / 2) + logoWidth - versionText.length - 1)
+    lines.push(" ".repeat(versionPad) + THEME.muted + versionText + THEME.reset)
+    lines.push("")
 
-    // Status items
-    const items = [
-      `${COLORS.green}●${COLORS.reset} Active: ${this.state.activeRuns}`,
-      `${COLORS.blue}●${COLORS.reset} Beads: ${this.state.openBeads}`,
-      `${COLORS.gray}●${COLORS.reset} ${this.state.lastRefresh.toLocaleTimeString()}`,
-    ]
+    // Command palette
+    const menuWidth = 50
+    const menuPad = Math.max(0, Math.floor((this.width - menuWidth) / 2))
 
-    status += ` ${items.join("  │  ")}\n`
-    status += `${COLORS.dim}${line}${COLORS.reset}\n\n`
-
-    return status
-  }
-
-  private renderMenu(): string {
-    let menu = ""
-
-    for (let i = 0; i < this.menuItems.length; i++) {
-      const item = this.menuItems[i]
+    for (let i = 0; i < this.commands.length; i++) {
+      const cmd = this.commands[i]
       const isSelected = i === this.state.selectedIndex
-      const prefix = isSelected ? `${COLORS.cyan}▶${COLORS.reset}` : " "
-      const highlight = isSelected ? COLORS.bold : ""
-      const keyColor = COLORS.yellow
 
-      menu += `  ${prefix} ${keyColor}[${item.key}]${COLORS.reset} ${highlight}${item.label}${COLORS.reset}\n`
+      const cmdColor = isSelected ? THEME.tertiary : THEME.accent
+      const descColor = isSelected ? THEME.white : THEME.muted
+      const shortcutColor = THEME.dim
+
+      const commandCol = cmd.command.padEnd(14)
+      const descCol = cmd.description.padEnd(25)
+      const shortcut = cmd.shortcut || cmd.key
+
+      const line = `${cmdColor}${commandCol}${THEME.reset}${descColor}${descCol}${THEME.reset}${shortcutColor}${shortcut}${THEME.reset}`
+
       if (isSelected) {
-        menu += `       ${COLORS.dim}${item.description}${COLORS.reset}\n`
+        lines.push(" ".repeat(menuPad - 2) + THEME.tertiary + "▸ " + THEME.reset + line)
+      } else {
+        lines.push(" ".repeat(menuPad) + line)
       }
     }
 
-    menu += "\n"
+    lines.push("")
+    lines.push("")
+
+    // Input prompt area
+    const promptPad = Math.max(0, Math.floor((this.width - 60) / 2))
+    lines.push(" ".repeat(promptPad) + THEME.dim + "│" + THEME.reset)
+    lines.push(" ".repeat(promptPad) + THEME.dim + "│  " + THEME.accent + ">" + THEME.reset + THEME.muted + " type to search or select command" + THEME.reset)
+    lines.push(" ".repeat(promptPad) + THEME.dim + "│" + THEME.reset)
 
     // Status message
     if (this.state.statusMessage) {
-      menu += `  ${this.state.statusMessage}\n`
+      lines.push("")
+      const msgPad = Math.max(0, Math.floor((this.width - this.state.statusMessage.length) / 2))
+      lines.push(" ".repeat(msgPad) + this.state.statusMessage)
     }
 
-    return menu
+    // Fill remaining space
+    const currentLines = lines.length
+    for (let i = currentLines; i < this.height - 2; i++) {
+      lines.push("")
+    }
+
+    // Bottom status bar
+    lines.push(this.renderStatusBar())
+
+    return lines.join("\n")
   }
 
-  private renderPromptMode(): string {
-    const action =
-      this.state.selectedIndex === 0
-        ? "dispatch"
-        : this.state.selectedIndex === 1
-          ? "speculate"
-          : "dispatch"
+  private renderPromptScreen(): string {
+    const lines: string[] = []
+    const action = this.state.promptAction
 
-    let content = `\n  ${COLORS.cyan}Enter prompt for ${action}:${COLORS.reset}\n\n`
-    content += `  ${COLORS.dim}>${COLORS.reset} ${this.state.promptBuffer}${COLORS.bgGray} ${COLORS.reset}\n\n`
-    content += `  ${COLORS.dim}Press Enter to submit, Escape to cancel${COLORS.reset}\n`
+    // Calculate vertical positioning
+    const startY = Math.max(2, Math.floor(this.height / 3))
 
-    return content
+    for (let i = 0; i < startY; i++) {
+      lines.push("")
+    }
+
+    // Title
+    const title = action === "dispatch" ? "Dispatch Task" : "Speculate Task"
+    const titlePad = Math.max(0, Math.floor((this.width - title.length) / 2))
+    lines.push(" ".repeat(titlePad) + THEME.accent + THEME.bold + title + THEME.reset)
+    lines.push("")
+
+    // Subtitle
+    const subtitle = action === "dispatch"
+      ? "Submit a task to a single AI agent"
+      : "Run task with multiple agents in parallel"
+    const subtitlePad = Math.max(0, Math.floor((this.width - subtitle.length) / 2))
+    lines.push(" ".repeat(subtitlePad) + THEME.muted + subtitle + THEME.reset)
+    lines.push("")
+    lines.push("")
+
+    // Input box
+    const boxWidth = Math.min(70, this.width - 10)
+    const boxPad = Math.max(0, Math.floor((this.width - boxWidth) / 2))
+    const innerWidth = boxWidth - 4
+
+    // Top border
+    lines.push(" ".repeat(boxPad) + THEME.dim + "┌" + "─".repeat(boxWidth - 2) + "┐" + THEME.reset)
+
+    // Input line
+    const prompt = this.state.promptBuffer
+    const displayPrompt = prompt.length > innerWidth - 2
+      ? "…" + prompt.slice(-(innerWidth - 3))
+      : prompt
+    const cursor = THEME.accent + "▌" + THEME.reset
+    const inputLine = " " + THEME.tertiary + ">" + THEME.reset + " " + displayPrompt + cursor
+    const padding = innerWidth - displayPrompt.length - 4
+    lines.push(
+      " ".repeat(boxPad) +
+      THEME.dim + "│" + THEME.reset +
+      inputLine +
+      " ".repeat(Math.max(0, padding)) +
+      THEME.dim + "│" + THEME.reset
+    )
+
+    // Bottom border
+    lines.push(" ".repeat(boxPad) + THEME.dim + "└" + "─".repeat(boxWidth - 2) + "┘" + THEME.reset)
+
+    lines.push("")
+
+    // Help text
+    const helpText = "enter submit  •  esc cancel  •  ctrl+u clear"
+    const helpPad = Math.max(0, Math.floor((this.width - helpText.length) / 2))
+    lines.push(" ".repeat(helpPad) + THEME.dim + helpText + THEME.reset)
+
+    // Fill remaining space
+    const currentLines = lines.length
+    for (let i = currentLines; i < this.height - 2; i++) {
+      lines.push("")
+    }
+
+    // Bottom status bar
+    lines.push(this.renderStatusBar())
+
+    return lines.join("\n")
   }
 
-  private renderFooter(): string {
-    const line = "─".repeat(this.width - 2)
-    let footer = `${COLORS.dim}${line}${COLORS.reset}\n`
+  private renderStatusBar(): string {
+    const leftPad = 2
 
-    const shortcuts =
-      this.state.inputMode === "prompt"
-        ? "Enter: Submit │ Esc: Cancel │ Ctrl+C: Quit"
-        : "↑/↓ or j/k: Navigate │ Enter: Select │ q: Quit"
+    // Left side: version and cwd
+    const cwdName = this.cwd.split("/").pop() || "~"
+    const leftContent = `${THEME.muted}cod3x v${VERSION}${THEME.reset}  ${THEME.dim}${cwdName}${THEME.reset}`
 
-    footer += ` ${COLORS.dim}${shortcuts}${COLORS.reset}\n`
+    // Right side: status indicators
+    const activeIndicator = this.state.activeRuns > 0
+      ? `${THEME.success}●${THEME.reset} ${this.state.activeRuns} active`
+      : `${THEME.dim}○${THEME.reset} ${THEME.dim}idle${THEME.reset}`
 
-    return footer
+    const beadsIndicator = this.state.openBeads > 0
+      ? `${THEME.tertiary}●${THEME.reset} ${this.state.openBeads} beads`
+      : `${THEME.dim}○${THEME.reset} ${THEME.dim}0 beads${THEME.reset}`
+
+    const toolchainIndicator = `${THEME.accent}${this.state.currentToolchain}${THEME.reset}`
+
+    const rightContent = `${activeIndicator}  ${beadsIndicator}  ${toolchainIndicator}`
+
+    // Calculate spacing
+    const leftLen = `cod3x v${VERSION}  ${cwdName}`.length
+    const rightLen = `● ${this.state.activeRuns} active  ● ${this.state.openBeads} beads  ${this.state.currentToolchain}`.length
+    const spacing = Math.max(1, this.width - leftPad - leftLen - rightLen - 4)
+
+    return (
+      THEME.dim + "─".repeat(this.width) + THEME.reset + "\n" +
+      " ".repeat(leftPad) + leftContent + " ".repeat(spacing) + rightContent
+    )
   }
 
   // ===========================================================================
@@ -423,17 +526,15 @@ export class TUIApp {
 
   private async refresh(): Promise<void> {
     try {
-      // Get active runs
       const active = Telemetry.getActive()
       this.state.activeRuns = active.length
 
-      // Get open beads
       const beads = await Beads.query({ status: "open", limit: 100 })
       this.state.openBeads = beads.length
 
       this.state.lastRefresh = new Date()
 
-      if (this.state.inputMode === "menu") {
+      if (this.state.inputMode === "menu" && !this.state.isRunning) {
         this.render()
       }
     } catch {
@@ -448,7 +549,7 @@ export class TUIApp {
   private enterPromptMode(action: "dispatch" | "speculate"): void {
     this.state.inputMode = "prompt"
     this.state.promptBuffer = ""
-    this.state.selectedIndex = action === "dispatch" ? 0 : 1
+    this.state.promptAction = action
     this.render()
   }
 
@@ -460,10 +561,9 @@ export class TUIApp {
       return
     }
 
-    const action = this.state.selectedIndex === 0 ? "dispatch" : "speculate"
+    const action = this.state.promptAction
 
-    // Show status
-    this.state.statusMessage = `${COLORS.cyan}⠋${COLORS.reset} ${action === "dispatch" ? "Dispatching" : "Running speculation"}...`
+    this.state.statusMessage = `${THEME.accent}⠋${THEME.reset} ${action === "dispatch" ? "Dispatching" : "Running speculation"}...`
     this.state.inputMode = "menu"
     this.state.isRunning = true
     this.render()
@@ -474,20 +574,19 @@ export class TUIApp {
 
       if (action === "dispatch") {
         await executeTool("dispatch", { prompt }, context)
-        this.state.statusMessage = `${COLORS.green}✓${COLORS.reset} Task dispatched successfully`
+        this.state.statusMessage = `${THEME.success}✓${THEME.reset} Task dispatched successfully`
       } else {
         await executeTool("speculate", { prompt }, context)
-        this.state.statusMessage = `${COLORS.green}✓${COLORS.reset} Speculation completed`
+        this.state.statusMessage = `${THEME.success}✓${THEME.reset} Speculation completed`
       }
     } catch (err) {
-      this.state.statusMessage = `${COLORS.red}✗${COLORS.reset} Error: ${err}`
+      this.state.statusMessage = `${THEME.error}✗${THEME.reset} Error: ${err}`
     }
 
     this.state.isRunning = false
     this.state.promptBuffer = ""
     this.render()
 
-    // Clear status message after delay
     setTimeout(() => {
       this.state.statusMessage = ""
       this.render()
@@ -495,7 +594,7 @@ export class TUIApp {
   }
 
   private async runGates(): Promise<void> {
-    this.state.statusMessage = `${COLORS.cyan}⠋${COLORS.reset} Running quality gates...`
+    this.state.statusMessage = `${THEME.accent}⠋${THEME.reset} Running quality gates...`
     this.render()
 
     try {
@@ -507,12 +606,12 @@ export class TUIApp {
       }
 
       if (result.success) {
-        this.state.statusMessage = `${COLORS.green}✓${COLORS.reset} All gates passed (${result.score}/100)`
+        this.state.statusMessage = `${THEME.success}✓${THEME.reset} All gates passed (${result.score}/100)`
       } else {
-        this.state.statusMessage = `${COLORS.red}✗${COLORS.reset} Gates failed (${result.score}/100)`
+        this.state.statusMessage = `${THEME.error}✗${THEME.reset} Gates failed (${result.score}/100)`
       }
     } catch (err) {
-      this.state.statusMessage = `${COLORS.red}✗${COLORS.reset} Error: ${err}`
+      this.state.statusMessage = `${THEME.error}✗${THEME.reset} Error: ${err}`
     }
 
     this.render()
@@ -524,54 +623,57 @@ export class TUIApp {
   }
 
   private async showBeads(): Promise<void> {
-    // Exit TUI temporarily to show beads
     await this.cleanup()
 
-    console.log(TUI.header("Beads - Work Graph"))
+    console.log("")
+    console.log(THEME.accent + THEME.bold + "  Beads - Work Graph" + THEME.reset)
+    console.log(THEME.dim + "  " + "─".repeat(40) + THEME.reset)
     console.log("")
 
     try {
       const beads = await Beads.query({ limit: 20 })
 
       if (beads.length === 0) {
-        console.log(TUI.info("No issues found"))
+        console.log(THEME.muted + "  No issues found" + THEME.reset)
       } else {
         for (const bead of beads) {
-          const status = TUI.formatStatus(
-            bead.status === "open"
-              ? "pending"
-              : bead.status === "in_progress"
-                ? "executing"
-                : bead.status === "completed"
-                  ? "completed"
-                  : "cancelled"
-          )
-          console.log(`  ${bead.id} ${status} ${bead.title}`)
+          const statusColor =
+            bead.status === "open" ? THEME.tertiary :
+            bead.status === "in_progress" ? THEME.accent :
+            bead.status === "completed" ? THEME.success :
+            THEME.muted
+          const statusIcon =
+            bead.status === "open" ? "○" :
+            bead.status === "in_progress" ? "◐" :
+            bead.status === "completed" ? "●" :
+            "○"
+          console.log(`  ${statusColor}${statusIcon}${THEME.reset} ${THEME.muted}${bead.id}${THEME.reset}  ${bead.title}`)
         }
       }
     } catch (err) {
-      console.log(TUI.error(`Error: ${err}`))
+      console.log(THEME.error + `  Error: ${err}` + THEME.reset)
     }
 
     console.log("")
-    console.log(TUI.dim("Press any key to return..."))
+    console.log(THEME.dim + "  Press any key to return..." + THEME.reset)
 
     await this.waitForKey()
     await this.start()
   }
 
   private async showRuns(): Promise<void> {
-    // Exit TUI temporarily to show runs
     await this.cleanup()
 
-    console.log(TUI.header("Active Rollouts"))
+    console.log("")
+    console.log(THEME.accent + THEME.bold + "  Active Rollouts" + THEME.reset)
+    console.log(THEME.dim + "  " + "─".repeat(40) + THEME.reset)
     console.log("")
 
     try {
       const active = Telemetry.getActive()
 
       if (active.length === 0) {
-        console.log(TUI.info("No active rollouts"))
+        console.log(THEME.muted + "  No active rollouts" + THEME.reset)
       } else {
         for (const id of active) {
           const rollout = await Telemetry.getRollout(id)
@@ -582,45 +684,47 @@ export class TUIApp {
         }
       }
     } catch (err) {
-      console.log(TUI.error(`Error: ${err}`))
+      console.log(THEME.error + `  Error: ${err}` + THEME.reset)
     }
 
     console.log("")
-    console.log(TUI.dim("Press any key to return..."))
+    console.log(THEME.dim + "  Press any key to return..." + THEME.reset)
 
     await this.waitForKey()
     await this.start()
   }
 
   private async showHelp(): Promise<void> {
-    // Exit TUI temporarily to show help
     await this.cleanup()
 
-    console.log(TUI.header("cod3x Help"))
     console.log("")
-    console.log(`${COLORS.bold}Keyboard Shortcuts${COLORS.reset}`)
+    console.log(THEME.accent + THEME.bold + "  cod3x Help" + THEME.reset)
+    console.log(THEME.dim + "  " + "─".repeat(40) + THEME.reset)
     console.log("")
-    console.log("  ↑/↓ or j/k    Navigate menu")
-    console.log("  Enter/Space   Select item")
-    console.log("  d             Quick dispatch")
-    console.log("  s             Quick speculate")
-    console.log("  g             Run gates")
-    console.log("  b             View beads")
-    console.log("  r             View runs")
-    console.log("  q             Quit")
-    console.log("  Ctrl+C        Force quit")
+    console.log(THEME.white + THEME.bold + "  Keyboard Shortcuts" + THEME.reset)
     console.log("")
-    console.log(`${COLORS.bold}Commands${COLORS.reset}`)
+    console.log(`  ${THEME.tertiary}↑/↓${THEME.reset}  ${THEME.muted}or${THEME.reset}  ${THEME.tertiary}j/k${THEME.reset}     Navigate menu`)
+    console.log(`  ${THEME.tertiary}Enter${THEME.reset}  ${THEME.muted}or${THEME.reset}  ${THEME.tertiary}Space${THEME.reset}   Select item`)
+    console.log(`  ${THEME.tertiary}d${THEME.reset}                   Quick dispatch`)
+    console.log(`  ${THEME.tertiary}s${THEME.reset}                   Quick speculate`)
+    console.log(`  ${THEME.tertiary}g${THEME.reset}                   Run quality gates`)
+    console.log(`  ${THEME.tertiary}b${THEME.reset}                   View beads`)
+    console.log(`  ${THEME.tertiary}r${THEME.reset}                   View runs`)
+    console.log(`  ${THEME.tertiary}?${THEME.reset}  ${THEME.muted}or${THEME.reset}  ${THEME.tertiary}h${THEME.reset}         Show help`)
+    console.log(`  ${THEME.tertiary}q${THEME.reset}                   Quit`)
+    console.log(`  ${THEME.tertiary}Ctrl+C${THEME.reset}              Force quit`)
     console.log("")
-    console.log("  cod3x                 Open TUI")
-    console.log("  cod3x dispatch <p>    Dispatch task")
-    console.log("  cod3x speculate <p>   Run speculation")
-    console.log("  cod3x gate [gates]    Run quality gates")
-    console.log("  cod3x beads <cmd>     Manage work graph")
-    console.log("  cod3x status          Show status")
-    console.log("  cod3x help            Show CLI help")
+    console.log(THEME.white + THEME.bold + "  CLI Commands" + THEME.reset)
     console.log("")
-    console.log(TUI.dim("Press any key to return..."))
+    console.log(`  ${THEME.accent}cod3x${THEME.reset}                    ${THEME.muted}Launch TUI${THEME.reset}`)
+    console.log(`  ${THEME.accent}cod3x dispatch${THEME.reset} <prompt>  ${THEME.muted}Dispatch task${THEME.reset}`)
+    console.log(`  ${THEME.accent}cod3x speculate${THEME.reset} <prompt> ${THEME.muted}Run speculation${THEME.reset}`)
+    console.log(`  ${THEME.accent}cod3x gate${THEME.reset} [gates...]    ${THEME.muted}Run quality gates${THEME.reset}`)
+    console.log(`  ${THEME.accent}cod3x beads${THEME.reset} <cmd>        ${THEME.muted}Manage work graph${THEME.reset}`)
+    console.log(`  ${THEME.accent}cod3x status${THEME.reset}             ${THEME.muted}Show status${THEME.reset}`)
+    console.log(`  ${THEME.accent}cod3x help${THEME.reset}               ${THEME.muted}Show CLI help${THEME.reset}`)
+    console.log("")
+    console.log(THEME.dim + "  Press any key to return..." + THEME.reset)
 
     await this.waitForKey()
     await this.start()
