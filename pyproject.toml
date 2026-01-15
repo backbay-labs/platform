@@ -1,5 +1,5 @@
 [tool.uv.workspace]
 members = [
     "kernel",
-    "fab/outora-library",
+    "fab/projects/outora-library",
 ]
