@@ -500,37 +500,37 @@ export class TUIApp {
   private overlayCommandPalette(baseScreen: string): string {
     const lines = baseScreen.split("\n")
 
-    // OpenCode-style modal - larger, with categories
+    // OpenCode-style modal - clean, no per-line borders
     const paletteWidth = Math.min(70, this.width - 10)
-    const paletteHeight = Math.min(this.height - 6, 24)
     const startX = Math.max(0, Math.floor((this.width - paletteWidth) / 2))
-    const startY = Math.max(2, Math.floor((this.height - paletteHeight) / 2))
+    const startY = 3
 
-    // Background color for modal (slightly lighter than main bg)
-    const modalBg = "\x1b[48;2;28;28;32m"
+    // Colors
+    const modalBg = "\x1b[48;2;32;32;36m"
+    const highlightBg = "\x1b[48;2;204;153;102m" // Peach/salmon like OpenCode
+    const highlightFg = "\x1b[38;5;235m" // Dark text on highlight
 
     // Build palette lines
     const paletteLines: string[] = []
-    const innerWidth = paletteWidth - 2
+    const innerWidth = paletteWidth - 4 // Padding inside
 
-    // Top border
-    paletteLines.push(modalBg + THEME.dim + "╭" + "─".repeat(innerWidth) + "╮" + THEME.reset)
+    // Top border (rounded)
+    paletteLines.push(modalBg + THEME.dim + "╭" + "─".repeat(paletteWidth - 2) + "╮" + THEME.reset)
 
     // Header: "Commands" on left, "esc" on right
     const title = "Commands"
     const escHint = "esc"
-    const headerPad = innerWidth - title.length - escHint.length - 2
+    const headerPad = paletteWidth - 4 - title.length - escHint.length
     paletteLines.push(modalBg + THEME.dim + "│" + THEME.reset + modalBg + " " + THEME.white + THEME.bold + title + THEME.reset + modalBg + " ".repeat(headerPad) + THEME.muted + escHint + " " + THEME.dim + "│" + THEME.reset)
 
     // Empty line
-    paletteLines.push(modalBg + THEME.dim + "│" + THEME.reset + modalBg + " ".repeat(innerWidth) + THEME.dim + "│" + THEME.reset)
+    paletteLines.push(modalBg + THEME.dim + "│" + THEME.reset + modalBg + " ".repeat(paletteWidth - 2) + THEME.dim + "│" + THEME.reset)
 
-    // Search field (placeholder)
-    const searchText = "Search"
-    paletteLines.push(modalBg + THEME.dim + "│" + THEME.reset + modalBg + " " + THEME.dim + searchText + THEME.reset + modalBg + " ".repeat(innerWidth - searchText.length - 2) + THEME.dim + "│" + THEME.reset)
+    // Search placeholder
+    paletteLines.push(modalBg + THEME.dim + "│" + THEME.reset + modalBg + " " + THEME.dim + "Search" + THEME.reset + modalBg + " ".repeat(paletteWidth - 9) + THEME.dim + "│" + THEME.reset)
 
     // Empty line
-    paletteLines.push(modalBg + THEME.dim + "│" + THEME.reset + modalBg + " ".repeat(innerWidth) + THEME.dim + "│" + THEME.reset)
+    paletteLines.push(modalBg + THEME.dim + "│" + THEME.reset + modalBg + " ".repeat(paletteWidth - 2) + THEME.dim + "│" + THEME.reset)
 
     // Group commands by category
     const categories = [
@@ -541,38 +541,51 @@ export class TUIApp {
 
     let globalIndex = 0
     for (const category of categories) {
-      // Category header
-      paletteLines.push(modalBg + THEME.dim + "│" + THEME.reset + modalBg + " " + THEME.secondary + category.name + THEME.reset + modalBg + " ".repeat(innerWidth - category.name.length - 2) + THEME.dim + "│" + THEME.reset)
+      // Category header (gold/secondary color)
+      const catPad = paletteWidth - 3 - category.name.length
+      paletteLines.push(modalBg + THEME.dim + "│" + THEME.reset + modalBg + " " + THEME.secondary + category.name + THEME.reset + modalBg + " ".repeat(catPad) + THEME.dim + "│" + THEME.reset)
 
       // Commands in category
       for (const cmd of category.commands) {
         const isSelected = globalIndex === this.state.commandIndex
-        const shortcut = cmd.key === "?" ? "?" : cmd.key
+        const label = cmd.label
+        const shortcut = cmd.key
+        const contentWidth = paletteWidth - 4 // Inside padding
 
-        // Full-width highlight bar for selected item
         if (isSelected) {
-          const highlightBg = "\x1b[48;2;178;134;67m" // Gold highlight
-          const label = cmd.label
-          const desc = cmd.description
-          const shortcutPad = innerWidth - label.length - desc.length - shortcut.length - 6
-          paletteLines.push(modalBg + THEME.dim + "│" + THEME.reset + highlightBg + " " + THEME.bg + THEME.bold + label + THEME.reset + highlightBg + " ".repeat(Math.max(1, shortcutPad)) + THEME.bg + desc + " ".repeat(2) + shortcut + " " + THEME.reset + modalBg + THEME.dim + "│" + THEME.reset)
+          // Full-width highlight bar
+          const labelPad = contentWidth - label.length - shortcut.length - 1
+          paletteLines.push(
+            modalBg + THEME.dim + "│" + THEME.reset +
+            highlightBg + highlightFg + " " + THEME.bold + label + THEME.reset +
+            highlightBg + " ".repeat(Math.max(1, labelPad)) +
+            highlightFg + shortcut + " " + THEME.reset +
+            modalBg + THEME.dim + "│" + THEME.reset
+          )
         } else {
-          const label = cmd.label
-          const desc = cmd.description
-          const shortcutPad = innerWidth - label.length - desc.length - shortcut.length - 6
-          paletteLines.push(modalBg + THEME.dim + "│" + THEME.reset + modalBg + " " + THEME.white + label + THEME.reset + modalBg + " ".repeat(Math.max(1, shortcutPad)) + THEME.muted + desc + "  " + THEME.dim + shortcut + " " + THEME.reset + modalBg + THEME.dim + "│" + THEME.reset)
+          const labelPad = contentWidth - label.length - shortcut.length - 1
+          paletteLines.push(
+            modalBg + THEME.dim + "│" + THEME.reset +
+            modalBg + " " + THEME.white + label + THEME.reset +
+            modalBg + " ".repeat(Math.max(1, labelPad)) +
+            THEME.dim + shortcut + " " + THEME.reset +
+            modalBg + THEME.dim + "│" + THEME.reset
+          )
         }
         globalIndex++
       }
 
       // Empty line after category (except last)
       if (category !== categories[categories.length - 1]) {
-        paletteLines.push(modalBg + THEME.dim + "│" + THEME.reset + modalBg + " ".repeat(innerWidth) + THEME.dim + "│" + THEME.reset)
+        paletteLines.push(modalBg + THEME.dim + "│" + THEME.reset + modalBg + " ".repeat(paletteWidth - 2) + THEME.dim + "│" + THEME.reset)
       }
     }
 
-    // Bottom border
-    paletteLines.push(modalBg + THEME.dim + "╰" + "─".repeat(innerWidth) + "╯" + THEME.reset)
+    // Empty line before bottom
+    paletteLines.push(modalBg + THEME.dim + "│" + THEME.reset + modalBg + " ".repeat(paletteWidth - 2) + THEME.dim + "│" + THEME.reset)
+
+    // Bottom border (rounded)
+    paletteLines.push(modalBg + THEME.dim + "╰" + "─".repeat(paletteWidth - 2) + "╯" + THEME.reset)
 
     // Overlay palette onto base screen
     for (let i = 0; i < paletteLines.length; i++) {
