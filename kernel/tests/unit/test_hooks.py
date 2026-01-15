@@ -15,7 +15,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from cyntra.core.adapters.base import PatchProof
-from cyntra.hooks import (
+from cyntra.infra.hooks import (
     HookContext,
     HookDefinition,
     HookPriority,

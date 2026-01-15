@@ -17,8 +17,8 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from cyntra.core.adapters.base import PatchProof
-from cyntra.hooks import HookContext
-from cyntra.hooks.code_reviewer import (
+from cyntra.infra.hooks import HookContext
+from cyntra.infra.hooks.code_reviewer import (
     CODE_REVIEWER_HOOK,
     code_reviewer_handler,
     get_git_diff,
@@ -119,7 +119,7 @@ class TestInvokeAnalyzeDiff:
 
     def test_records_fallback_trace_as_failure(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """Fallback should record a failed PSN trace (so the PSN loop can repair it)."""
-        import cyntra.hooks.code_reviewer as code_reviewer
+        import cyntra.infra.hooks.code_reviewer as code_reviewer
 
         skills_root = tmp_path / "skills"
         (skills_root / "development").mkdir(parents=True, exist_ok=True)
@@ -185,7 +185,7 @@ class TestCodeReviewerHandler:
 
     def test_no_changes_returns_approve(self, sample_context: HookContext) -> None:
         """Test that no changes result in approval."""
-        with patch("cyntra.hooks.code_reviewer.get_git_diff", return_value=""):
+        with patch("cyntra.infra.hooks.code_reviewer.get_git_diff", return_value=""):
             result = code_reviewer_handler(sample_context)
 
             assert result.success is True
@@ -203,7 +203,7 @@ diff --git a/src/main.py b/src/main.py
  def main():
      pass
 """
-        with patch("cyntra.hooks.code_reviewer.get_git_diff", return_value=diff_with_debug):
+        with patch("cyntra.infra.hooks.code_reviewer.get_git_diff", return_value=diff_with_debug):
             result = code_reviewer_handler(sample_context)
 
             assert result.success is True
@@ -219,7 +219,7 @@ diff --git a/src/main.py b/src/main.py
  def main():
      pass
 """
-        with patch("cyntra.hooks.code_reviewer.get_git_diff", return_value=diff):
+        with patch("cyntra.infra.hooks.code_reviewer.get_git_diff", return_value=diff):
             result = code_reviewer_handler(sample_context)
 
             assert result.success is True
@@ -230,7 +230,7 @@ diff --git a/src/main.py b/src/main.py
         """Test graceful handling of exceptions."""
         with (
             patch(
-                "cyntra.hooks.code_reviewer.get_git_diff",
+                "cyntra.infra.hooks.code_reviewer.get_git_diff",
                 side_effect=RuntimeError("Unexpected error"),
             ),
             pytest.raises(RuntimeError, match="Unexpected error"),
@@ -247,7 +247,7 @@ class TestCodeReviewerHookDefinition:
 
     def test_hook_trigger(self) -> None:
         """Test hook trigger is POST_EXECUTION."""
-        from cyntra.hooks import HookTrigger
+        from cyntra.infra.hooks import HookTrigger
 
         assert CODE_REVIEWER_HOOK.trigger == HookTrigger.POST_EXECUTION
 

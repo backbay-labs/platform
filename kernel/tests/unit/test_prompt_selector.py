@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from cyntra.prompts.selector import select_prompt_genome_id
+from cyntra.infra.prompts.selector import select_prompt_genome_id
 
 
 def _touch(path: Path) -> None:

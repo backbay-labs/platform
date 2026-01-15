@@ -16,8 +16,8 @@ from pathlib import Path
 import pytest
 
 from cyntra.core.adapters.base import PatchProof
-from cyntra.hooks import HookContext
-from cyntra.hooks.debug_specialist import (
+from cyntra.infra.hooks import HookContext
+from cyntra.infra.hooks.debug_specialist import (
     DEBUG_SPECIALIST_HOOK,
     debug_specialist_handler,
     invoke_explain_failure,
@@ -151,7 +151,7 @@ class TestInvokeExplainFailure:
 
     def test_records_fallback_trace_as_failure(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """Fallback should record a failed PSN trace (so the PSN loop can repair it)."""
-        import cyntra.hooks.debug_specialist as debug_specialist
+        import cyntra.infra.hooks.debug_specialist as debug_specialist
 
         skills_root = tmp_path / "skills"
         (skills_root / "development").mkdir(parents=True, exist_ok=True)
@@ -299,13 +299,13 @@ class TestDebugSpecialistHookDefinition:
 
     def test_hook_trigger(self) -> None:
         """Test hook trigger is ON_GATE_FAILURE."""
-        from cyntra.hooks import HookTrigger
+        from cyntra.infra.hooks import HookTrigger
 
         assert DEBUG_SPECIALIST_HOOK.trigger == HookTrigger.ON_GATE_FAILURE
 
     def test_priority_is_early(self) -> None:
         """Test hook runs early to inform other hooks."""
-        from cyntra.hooks import HookPriority
+        from cyntra.infra.hooks import HookPriority
 
         assert DEBUG_SPECIALIST_HOOK.priority == HookPriority.EARLY
 

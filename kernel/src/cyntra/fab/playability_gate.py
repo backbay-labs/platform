@@ -860,7 +860,7 @@ def _run_single_playtest(
     mock_policy = policy_provider.mock_mode
 
     try:
-        from cyntra.indexing.path_rules import discover_repo_root
+        from cyntra.infra.indexing.path_rules import discover_repo_root
 
         try:
             repo_root = discover_repo_root(project_path)

@@ -361,7 +361,7 @@ async def upload_temporal_dataset(
     Returns:
         TemporalUploadResult with URLs and status
     """
-    from cyntra.cloud.storage_client import StorageError
+    from cyntra.infra.cloud.storage_client import StorageError
 
     # Generate version if not provided
     if dataset_version is None:

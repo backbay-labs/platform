@@ -1,0 +1,27 @@
+$schema: "https://moonrepo.dev/schemas/project.json"
+
+type: "application"
+language: "javascript"
+platform: "bun"
+
+tasks:
+  dev:
+    command: "bun run start"
+    local: true
+
+  build:
+    command: "bun run build"
+    outputs:
+      - "dist/**"
+
+  lint:
+    command: "bun run lint"
+
+  typecheck:
+    command: "bun run typecheck"
+
+  test:
+    command: "bun run test"
+
+  clean:
+    command: "rm -rf .expo node_modules/.cache"

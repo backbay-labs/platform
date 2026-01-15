@@ -17,14 +17,14 @@ pytestmark = pytest.mark.skipif(not NUMPY_AVAILABLE, reason="numpy required")
 @pytest.fixture
 def audio_provider():
     """Create an AudioToolProvider instance."""
-    from cyntra.mcp.audio_tools import AudioToolProvider
+    from cyntra.infra.mcp.audio_tools import AudioToolProvider
     return AudioToolProvider()
 
 
 @pytest.fixture
 def audio_session():
     """Create a fresh audio session."""
-    from cyntra.mcp.audio_tools import AudioSession
+    from cyntra.infra.mcp.audio_tools import AudioSession
     return AudioSession()
 
 
@@ -122,7 +122,7 @@ class TestOrchestratorTools:
     @pytest.mark.asyncio
     async def test_load_cue(self):
         """Should load an adaptive music cue."""
-        from cyntra.mcp.audio_tools import orchestrator_load_cue
+        from cyntra.infra.mcp.audio_tools import orchestrator_load_cue
 
         result = await orchestrator_load_cue(
             cue_id="test_cue",
@@ -141,7 +141,7 @@ class TestOrchestratorTools:
     @pytest.mark.asyncio
     async def test_set_intensity(self):
         """Should set music intensity."""
-        from cyntra.mcp.audio_tools import orchestrator_set_intensity
+        from cyntra.infra.mcp.audio_tools import orchestrator_set_intensity
 
         result = await orchestrator_set_intensity(0.75)
 
@@ -151,7 +151,7 @@ class TestOrchestratorTools:
     @pytest.mark.asyncio
     async def test_set_state(self):
         """Should set music state (force=True to bypass transition rules)."""
-        from cyntra.mcp.audio_tools import orchestrator_set_state
+        from cyntra.infra.mcp.audio_tools import orchestrator_set_state
 
         # Use force=True to bypass state machine transition rules
         result = await orchestrator_set_state("combat", force=True)
@@ -162,7 +162,7 @@ class TestOrchestratorTools:
     @pytest.mark.asyncio
     async def test_set_invalid_state(self):
         """Should reject invalid state."""
-        from cyntra.mcp.audio_tools import orchestrator_set_state
+        from cyntra.infra.mcp.audio_tools import orchestrator_set_state
 
         result = await orchestrator_set_state("invalid_state")
 
@@ -172,7 +172,7 @@ class TestOrchestratorTools:
     @pytest.mark.asyncio
     async def test_get_status(self):
         """Should get orchestrator status."""
-        from cyntra.mcp.audio_tools import orchestrator_get_status
+        from cyntra.infra.mcp.audio_tools import orchestrator_get_status
 
         result = await orchestrator_get_status()
 
@@ -186,7 +186,7 @@ class TestSpatialTools:
     @pytest.mark.asyncio
     async def test_add_source(self):
         """Should add a 3D audio source."""
-        from cyntra.mcp.audio_tools import spatial_add_source
+        from cyntra.infra.mcp.audio_tools import spatial_add_source
 
         result = await spatial_add_source(
             source_id="footsteps",
@@ -201,7 +201,7 @@ class TestSpatialTools:
     @pytest.mark.asyncio
     async def test_set_listener(self):
         """Should set listener position."""
-        from cyntra.mcp.audio_tools import spatial_set_listener
+        from cyntra.infra.mcp.audio_tools import spatial_set_listener
 
         result = await spatial_set_listener(
             position=[0.0, 1.7, 0.0],
@@ -214,7 +214,7 @@ class TestSpatialTools:
     @pytest.mark.asyncio
     async def test_set_room(self):
         """Should configure room acoustics."""
-        from cyntra.mcp.audio_tools import spatial_set_room
+        from cyntra.infra.mcp.audio_tools import spatial_set_room
 
         result = await spatial_set_room(
             room_id="hall",
@@ -231,7 +231,7 @@ class TestSpatialTools:
     @pytest.mark.asyncio
     async def test_get_status(self):
         """Should get spatial mix status."""
-        from cyntra.mcp.audio_tools import spatial_get_status
+        from cyntra.infra.mcp.audio_tools import spatial_get_status
 
         result = await spatial_get_status()
 
@@ -244,7 +244,7 @@ class TestMasterTools:
     @pytest.fixture
     def test_buffer_name(self):
         """Create a test buffer."""
-        from cyntra.mcp.audio_tools import get_session
+        from cyntra.infra.mcp.audio_tools import get_session
         session = get_session()
 
         # Create 1 second of sine wave
@@ -256,7 +256,7 @@ class TestMasterTools:
     @pytest.mark.asyncio
     async def test_measure_loudness(self, test_buffer_name):
         """Should measure loudness."""
-        from cyntra.mcp.audio_tools import master_measure_loudness
+        from cyntra.infra.mcp.audio_tools import master_measure_loudness
 
         result = await master_measure_loudness(test_buffer_name)
 
@@ -267,7 +267,7 @@ class TestMasterTools:
     @pytest.mark.asyncio
     async def test_measure_nonexistent_buffer(self):
         """Should fail for nonexistent buffer."""
-        from cyntra.mcp.audio_tools import master_measure_loudness
+        from cyntra.infra.mcp.audio_tools import master_measure_loudness
 
         result = await master_measure_loudness("nonexistent")
 
@@ -277,7 +277,7 @@ class TestMasterTools:
     @pytest.mark.asyncio
     async def test_get_status(self):
         """Should get mastering status."""
-        from cyntra.mcp.audio_tools import master_get_status
+        from cyntra.infra.mcp.audio_tools import master_get_status
 
         result = await master_get_status()
 
@@ -290,7 +290,7 @@ class TestTheoryTools:
     @pytest.mark.asyncio
     async def test_create_chord(self):
         """Should create a chord."""
-        from cyntra.mcp.audio_tools import theory_create_chord
+        from cyntra.infra.mcp.audio_tools import theory_create_chord
 
         result = await theory_create_chord("C", "major", octave=4)
 
@@ -302,7 +302,7 @@ class TestTheoryTools:
     @pytest.mark.asyncio
     async def test_create_progression(self):
         """Should create a chord progression."""
-        from cyntra.mcp.audio_tools import theory_create_progression
+        from cyntra.infra.mcp.audio_tools import theory_create_progression
 
         result = await theory_create_progression(
             key_root="C",
@@ -317,7 +317,7 @@ class TestTheoryTools:
     @pytest.mark.asyncio
     async def test_suggest_chord(self):
         """Should suggest next chords."""
-        from cyntra.mcp.audio_tools import theory_suggest_chord
+        from cyntra.infra.mcp.audio_tools import theory_suggest_chord
 
         result = await theory_suggest_chord(
             current_root="G",
@@ -332,7 +332,7 @@ class TestTheoryTools:
     @pytest.mark.asyncio
     async def test_create_tension_curve(self):
         """Should create a tension curve."""
-        from cyntra.mcp.audio_tools import theory_create_tension_curve
+        from cyntra.infra.mcp.audio_tools import theory_create_tension_curve
 
         result = await theory_create_tension_curve([
             {"time": 0.0, "tension": 0.2},
@@ -347,7 +347,7 @@ class TestTheoryTools:
     @pytest.mark.asyncio
     async def test_create_leitmotif(self):
         """Should create a leitmotif."""
-        from cyntra.mcp.audio_tools import theory_create_leitmotif
+        from cyntra.infra.mcp.audio_tools import theory_create_leitmotif
 
         result = await theory_create_leitmotif(
             name="hero",
@@ -366,7 +366,7 @@ class TestBufferTools:
     @pytest.mark.asyncio
     async def test_buffer_list_empty(self):
         """Should list buffers (may be empty initially)."""
-        from cyntra.mcp.audio_tools import buffer_list
+        from cyntra.infra.mcp.audio_tools import buffer_list
 
         result = await buffer_list()
 
@@ -376,7 +376,7 @@ class TestBufferTools:
     @pytest.mark.asyncio
     async def test_load_nonexistent_file(self):
         """Should fail for nonexistent file."""
-        from cyntra.mcp.audio_tools import buffer_load_wav
+        from cyntra.infra.mcp.audio_tools import buffer_load_wav
 
         result = await buffer_load_wav("/nonexistent/path.wav", "test")
 

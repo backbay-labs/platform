@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from cyntra.cloud.config import CloudConfig
-from cyntra.cloud.manager import CloudManager, create_cloud_manager
+from cyntra.infra.cloud.config import CloudConfig
+from cyntra.infra.cloud.manager import CloudManager, create_cloud_manager
 
 
 class TestCloudManager:

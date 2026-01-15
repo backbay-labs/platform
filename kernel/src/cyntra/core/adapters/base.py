@@ -407,7 +407,7 @@ class ToolchainAdapter(ABC):
 
         if isinstance(genome_id, str) and genome_id.strip() and isinstance(workcell_path, Path):
             try:
-                from cyntra.prompts.runtime import (
+                from cyntra.infra.prompts.runtime import (
                     detect_domain,
                     load_prompt_genome,
                     render_prompt_genome_preamble,

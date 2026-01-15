@@ -2,7 +2,7 @@
 
 import pytest
 
-from cyntra.cloud.bff_client import BFFClient, BFFConfig, BFFError, SignedUploadUrl
+from cyntra.infra.cloud.bff_client import BFFClient, BFFConfig, BFFError, SignedUploadUrl
 
 
 class TestBFFConfig:

@@ -3,7 +3,7 @@ from array import array
 
 import pytest
 
-from cyntra.indexing.blender_docs_index import (
+from cyntra.infra.indexing.blender_docs_index import (
     BlenderDocsIndex,
     BlenderDocsIndexConfig,
     extract_blender_manual_page,

@@ -6,7 +6,7 @@ from tempfile import NamedTemporaryFile
 
 import pytest
 
-from cyntra.cloud.config import CloudConfig, load_cloud_config
+from cyntra.infra.cloud.config import CloudConfig, load_cloud_config
 
 
 class TestCloudConfig:

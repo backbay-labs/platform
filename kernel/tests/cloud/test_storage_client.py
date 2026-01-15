@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 
 import pytest
 
-from cyntra.cloud.storage_client import StorageClient, StorageConfig, StorageError
+from cyntra.infra.cloud.storage_client import StorageClient, StorageConfig, StorageError
 
 
 class TestStorageConfig:

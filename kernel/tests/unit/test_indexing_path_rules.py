@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from cyntra.indexing.path_rules import (
+from cyntra.infra.indexing.path_rules import (
     build_artifact_path_info,
     discover_repo_root,
     infer_artifact_kind,

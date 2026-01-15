@@ -39,7 +39,7 @@ def main(ctx: click.Context, config: Path | None) -> None:
     if config is None and not config_path.exists() and not config_path.is_absolute():
         # Allow running the CLI from subdirectories (including workcells) by discovering repo root.
         try:
-            from cyntra.indexing.path_rules import discover_repo_root
+            from cyntra.infra.indexing.path_rules import discover_repo_root
 
             repo_root = discover_repo_root(Path.cwd())
             candidate = (repo_root / config_path).resolve()
@@ -134,7 +134,7 @@ def history(
     as_json: bool,
 ) -> None:
     """Show run history."""
-    from cyntra.observability.history import show_history
+    from cyntra.infra.observability.history import show_history
 
     show_history(
         ctx.obj["config_path"],
@@ -152,7 +152,7 @@ def history(
 @click.pass_context
 def stats(ctx: click.Context, cost: bool, success_rate: bool, timing: bool) -> None:
     """Show statistics."""
-    from cyntra.observability.stats import show_stats
+    from cyntra.infra.observability.stats import show_stats
 
     show_stats(
         ctx.obj["config_path"],
@@ -184,7 +184,7 @@ def inspect(
 
     Use --json for machine-readable output.
     """
-    from cyntra.indexing.path_rules import discover_repo_root
+    from cyntra.infra.indexing.path_rules import discover_repo_root
     from cyntra.core.inspector import run_inspection
 
     # Discover repo root
@@ -339,7 +339,7 @@ def skills_run(
     as_json: bool,
 ) -> None:
     """Run a skill by skill_id (loads YAML + Python implementation)."""
-    from cyntra.indexing.path_rules import discover_repo_root
+    from cyntra.infra.indexing.path_rules import discover_repo_root
     from cyntra.domain.skills.runner import SkillRunner, SkillRunnerError
     from cyntra.domain.skills.trace import TraceRecorder
 
@@ -415,7 +415,7 @@ def skills_test(
     strict: bool,
 ) -> None:
     """Run runnable YAML examples as smoke tests."""
-    from cyntra.indexing.path_rules import discover_repo_root
+    from cyntra.infra.indexing.path_rules import discover_repo_root
     from cyntra.domain.skills.registry import SkillRegistry
     from cyntra.domain.skills.runner import SkillRunner
     from cyntra.domain.skills.testing import run_skill_tests
@@ -506,7 +506,7 @@ def traces_ls(
     """List recent InvocationTrace observations."""
     import sqlite3
 
-    from cyntra.indexing.path_rules import discover_repo_root
+    from cyntra.infra.indexing.path_rules import discover_repo_root
 
     config_path = Path(ctx.obj["config_path"])
     if config_path.exists():
@@ -606,7 +606,7 @@ def traces_show(ctx: click.Context, trace_id: str, as_json: bool) -> None:
     """Show a stored InvocationTrace by trace_id."""
     import sqlite3
 
-    from cyntra.indexing.path_rules import discover_repo_root
+    from cyntra.infra.indexing.path_rules import discover_repo_root
 
     config_path = Path(ctx.obj["config_path"])
     if config_path.exists():
@@ -673,7 +673,7 @@ def maturity_ls(
     lambda_: float,
 ) -> None:
     """List skill maturity scores (from MemoryDB)."""
-    from cyntra.indexing.path_rules import discover_repo_root
+    from cyntra.infra.indexing.path_rules import discover_repo_root
     from cyntra.cognition.memory.database import MemoryDB
     from cyntra.domain.skills.maturity import SkillMaturity, SkillMaturityStore
 
@@ -835,7 +835,7 @@ def strategy_optimal(
     if config_path.exists():
         config = KernelConfig.load(config_path)
     else:
-        from cyntra.indexing.path_rules import discover_repo_root
+        from cyntra.infra.indexing.path_rules import discover_repo_root
 
         repo_root = discover_repo_root(Path.cwd())
         config = KernelConfig.load(repo_root / ".cyntra" / "config.yaml")
@@ -1014,7 +1014,7 @@ def docs_blender_build_index(
     as_json: bool,
 ) -> None:
     """Build a local Blender manual search index (SQLite + FTS)."""
-    from cyntra.indexing.path_rules import discover_repo_root
+    from cyntra.infra.indexing.path_rules import discover_repo_root
 
     config_path = Path(ctx.obj["config_path"])
     if config_path.exists():
@@ -1026,7 +1026,7 @@ def docs_blender_build_index(
     if not resolved_db_path.is_absolute():
         resolved_db_path = (repo_root / resolved_db_path).resolve()
 
-    from cyntra.indexing.blender_docs_index import BlenderDocsIndex, BlenderDocsIndexConfig
+    from cyntra.infra.indexing.blender_docs_index import BlenderDocsIndex, BlenderDocsIndexConfig
 
     inc = tuple(_normalize_doc_prefix(p) for p in include_prefix if _normalize_doc_prefix(p))
     exc = tuple(_normalize_doc_prefix(p) for p in exclude_prefix if _normalize_doc_prefix(p))
@@ -1082,7 +1082,7 @@ def docs_blender_search(
     as_json: bool,
 ) -> None:
     """Search the local Blender manual index."""
-    from cyntra.indexing.path_rules import discover_repo_root
+    from cyntra.infra.indexing.path_rules import discover_repo_root
 
     config_path = Path(ctx.obj["config_path"])
     if config_path.exists():
@@ -1099,7 +1099,7 @@ def docs_blender_search(
             f"Docs index not found: {resolved_db_path} (run `cyntra docs blender build-index` first)"
         )
 
-    from cyntra.indexing.blender_docs_index import BlenderDocsIndex, BlenderDocsIndexConfig
+    from cyntra.infra.indexing.blender_docs_index import BlenderDocsIndex, BlenderDocsIndexConfig
 
     idx = BlenderDocsIndex(config=BlenderDocsIndexConfig(db_path=resolved_db_path))
     try:
@@ -1803,7 +1803,7 @@ def playtest_ingest(
     as_json: bool,
 ) -> None:
     """Ingest an EpisodeTrace directory into the Membox memory system."""
-    from cyntra.indexing.path_rules import discover_repo_root
+    from cyntra.infra.indexing.path_rules import discover_repo_root
     from cyntra.cognition.memory.membox.integration import MemboxKernelBridge
     from cyntra.cognition.memory.membox.membox_store import MemboxStore, MemboxStoreConfig
 
@@ -1924,7 +1924,7 @@ def playtest_convert_monet_logs(
     as_json: bool,
 ) -> None:
     """Convert Monet-NitroGen JSONL logs into EpisodeTrace directories."""
-    from cyntra.indexing.path_rules import discover_repo_root
+    from cyntra.infra.indexing.path_rules import discover_repo_root
     from cyntra.eval.playtest.monet_log_converter import (
         MonetLogConversionError,
         convert_monet_logs,
@@ -3163,8 +3163,8 @@ def world_build(
         if cloud:
             import asyncio
 
-            from cyntra.cloud import CloudManager
-            from cyntra.cloud.config import load_cloud_config
+            from cyntra.infra.cloud import CloudManager
+            from cyntra.infra.cloud.config import load_cloud_config
             from cyntra.fab.world_runner import run_world_with_cloud
 
             cloud_config = load_cloud_config(ctx.obj["config_path"])
@@ -5540,7 +5540,7 @@ def membox_ingest_episodes(episodes_root: Path, db_path: Path) -> None:
     resolved_episodes_root = episodes_root
     if not db_path.is_absolute() or not episodes_root.is_absolute():
         try:
-            from cyntra.indexing.path_rules import discover_repo_root
+            from cyntra.infra.indexing.path_rules import discover_repo_root
 
             repo_root = discover_repo_root(Path.cwd())
             resolved_db = db_path if db_path.is_absolute() else (repo_root / db_path).resolve()
@@ -5580,7 +5580,7 @@ def membox_ls(db_path: Path, limit: int, as_json: bool) -> None:
     resolved_db = db_path
     if not db_path.is_absolute():
         try:
-            from cyntra.indexing.path_rules import discover_repo_root
+            from cyntra.infra.indexing.path_rules import discover_repo_root
 
             repo_root = discover_repo_root(Path.cwd())
             resolved_db = (repo_root / db_path).resolve()
@@ -5638,7 +5638,7 @@ def membox_traces(db_path: Path, limit: int, as_json: bool) -> None:
     resolved_db = db_path
     if not db_path.is_absolute():
         try:
-            from cyntra.indexing.path_rules import discover_repo_root
+            from cyntra.infra.indexing.path_rules import discover_repo_root
 
             repo_root = discover_repo_root(Path.cwd())
             resolved_db = (repo_root / db_path).resolve()
@@ -5904,7 +5904,7 @@ def membox_gate_coherence(
     as_json: bool,
 ) -> None:
     """Run the lightweight `memory_coherence_v001` gate (Membox ingestion + retrieval sanity)."""
-    from cyntra.indexing.path_rules import discover_repo_root
+    from cyntra.infra.indexing.path_rules import discover_repo_root
     from cyntra.cognition.memory.membox.gates import MemoryCoherenceGateConfig, evaluate_memory_coherence_v001
 
     repo_root = discover_repo_root(Path.cwd())
@@ -6139,7 +6139,7 @@ def _cocoindex_exe() -> str:
 
 
 def _cocoindex_app_target() -> str:
-    return "cyntra.indexing.cocoindex_app"
+    return "cyntra.infra.indexing.cocoindex_app"
 
 
 def _run_cocoindex(args: list[str]) -> None:
@@ -6612,7 +6612,7 @@ def api(ctx: click.Context, host: str, port: int, reload: bool) -> None:
         console.print("[red]Error:[/red] uvicorn not installed. Install with: pip install uvicorn[standard]")
         raise click.Abort() from None
 
-    from cyntra.api.server import create_app
+    from cyntra.infra.api.server import create_app
 
     config_path = ctx.obj.get("config_path")
 
@@ -6643,7 +6643,7 @@ def keys_generate(name: str, scopes: tuple[str, ...]) -> None:
         cyntra keys generate claude-code
         cyntra keys generate chatgpt --scopes read --scopes dispatch
     """
-    from cyntra.api.auth import APIKeyManager
+    from cyntra.infra.api.auth import APIKeyManager
 
     manager = APIKeyManager()
     key = manager.generate_key(name, list(scopes))
@@ -6659,7 +6659,7 @@ def keys_generate(name: str, scopes: tuple[str, ...]) -> None:
 @click.option("--json", "as_json", is_flag=True, help="JSON output")
 def keys_ls(as_json: bool) -> None:
     """List all registered API keys."""
-    from cyntra.api.auth import APIKeyManager
+    from cyntra.infra.api.auth import APIKeyManager
 
     manager = APIKeyManager()
     key_list = manager.list_keys()
@@ -6694,7 +6694,7 @@ def keys_ls(as_json: bool) -> None:
 @click.confirmation_option(prompt="Are you sure you want to revoke this API key?")
 def keys_revoke(name: str) -> None:
     """Revoke an API key by name."""
-    from cyntra.api.auth import APIKeyManager
+    from cyntra.infra.api.auth import APIKeyManager
 
     manager = APIKeyManager()
     if manager.revoke_key(name):

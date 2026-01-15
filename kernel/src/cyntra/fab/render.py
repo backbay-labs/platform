@@ -28,7 +28,7 @@ from .config import GateConfig, find_gate_config, load_gate_config
 
 # Optional cloud imports - gracefully handle if not available
 try:
-    from cyntra.cloud import CloudManager
+    from cyntra.infra.cloud import CloudManager
 except ImportError:
     CloudManager = None  # type: ignore
 
@@ -1422,8 +1422,8 @@ def main(args: list[str] = None) -> int:
     if parsed.cloud and result.success:
         import asyncio
 
-        from cyntra.cloud import CloudManager
-        from cyntra.cloud.config import load_cloud_config
+        from cyntra.infra.cloud import CloudManager
+        from cyntra.infra.cloud.config import load_cloud_config
 
         cloud_config = load_cloud_config()
         if not cloud_config.is_configured:

@@ -1,0 +1,42 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* Light theme (default) */
+  --gpt-bg: #ffffff;
+  --gpt-surface: #f7f7f8;
+  --gpt-border: #e5e5e5;
+  --gpt-text: #0d0d0d;
+  --gpt-text-secondary: #666666;
+  --gpt-accent: #10a37f;
+  --gpt-accent-hover: #0d8a6b;
+}
+
+/* ChatGPT dark mode detection */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --gpt-bg: #212121;
+    --gpt-surface: #2f2f2f;
+    --gpt-border: #444444;
+    --gpt-text: #ececec;
+    --gpt-text-secondary: #b4b4b4;
+    --gpt-accent: #19c37d;
+    --gpt-accent-hover: #1ed88f;
+  }
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--gpt-bg);
+  color: var(--gpt-text);
+  font-family: 'Söhne', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Smooth transitions */
+* {
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}

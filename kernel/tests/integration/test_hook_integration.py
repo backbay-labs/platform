@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from cyntra.core.adapters.base import PatchProof
-from cyntra.hooks import (
+from cyntra.infra.hooks import (
     HookContext,
     HookDefinition,
     HookPriority,

@@ -137,7 +137,7 @@ class KernelMemoryBridge:
             if domain.startswith("fab"):
                 docs_db_path = self.db_path.parent.parent / "indexes" / "blender_docs.db"
                 if docs_db_path.exists():
-                    from cyntra.indexing.blender_docs_index import (
+                    from cyntra.infra.indexing.blender_docs_index import (
                         BlenderDocsIndex,
                         BlenderDocsIndexConfig,
                     )

@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any
 from cyntra.fab.api.runner import WorldRunner
 
 if TYPE_CHECKING:
-    from cyntra.cloud import CloudManager
+    from cyntra.infra.cloud import CloudManager
 
 __all__ = [
     "WorldRunner",

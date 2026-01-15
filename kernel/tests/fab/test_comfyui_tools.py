@@ -10,7 +10,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from cyntra.mcp.comfyui_tools import (
+from cyntra.infra.mcp.comfyui_tools import (
     ValidationError,
     validate_workflow_input,
     validate_workflow_inputs,

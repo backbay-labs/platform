@@ -25,7 +25,7 @@ import structlog
 from cyntra.core.adapters import get_adapter
 from cyntra.core.adapters.base import PatchProof
 from cyntra.core.control.exploration_controller import ExplorationController
-from cyntra.hooks import HookContext, HookRunner, HookTrigger
+from cyntra.infra.hooks import HookContext, HookRunner, HookTrigger
 from cyntra.core.routing import ordered_toolchain_candidates
 from cyntra.core.manifests.schema import SecurityPolicy
 from cyntra.core.state.manager import FileLock
@@ -685,8 +685,8 @@ class Dispatcher:
             manifest["strategy"] = strategy_cfg
 
         try:
-            from cyntra.prompts.runtime import detect_domain, load_prompt_genome
-            from cyntra.prompts.selector import select_prompt_genome_id
+            from cyntra.infra.prompts.runtime import detect_domain, load_prompt_genome
+            from cyntra.infra.prompts.selector import select_prompt_genome_id
 
             domain = detect_domain(str(job_type))
             prompt_genome_id = getattr(issue, "dk_prompt_genome_id", None)

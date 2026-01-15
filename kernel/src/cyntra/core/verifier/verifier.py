@@ -22,7 +22,7 @@ import structlog
 
 from cyntra.core.adapters.base import PatchProof
 from cyntra.core.gates.runner import GateRunner
-from cyntra.hooks import HookContext, HookRunner, HookTrigger
+from cyntra.infra.hooks import HookContext, HookRunner, HookTrigger
 from cyntra.cognition.rollouts.builder import write_rollout
 
 if TYPE_CHECKING:

@@ -12,7 +12,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any, AsyncIterator
 
-from cyntra.gpu_pool.manager import GPUPoolManager
+from cyntra.infra.gpu_pool.manager import GPUPoolManager
 from cyntra.core.scheduler.routing import GpuPoolConfig, KernelConfig
 from cyntra.trust.ledger.events import LeaseCreatedEvent
 from cyntra.core.providers.base import ExecutionContext, ExecutionProvider, ExecutionResult

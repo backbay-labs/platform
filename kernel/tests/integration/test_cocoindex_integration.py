@@ -206,7 +206,7 @@ def test_cocoindex_setup_update_and_query(tmp_path: Path, monkeypatch: pytest.Mo
     import cocoindex
     import psycopg
 
-    from cyntra.indexing import cocoindex_app
+    from cyntra.infra.indexing import cocoindex_app
 
     chunks_table = cocoindex.utils.get_target_default_name(
         cocoindex_app.cyntra_index_flow, "chunks"
