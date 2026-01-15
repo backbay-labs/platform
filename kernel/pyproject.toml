@@ -132,7 +132,7 @@ spiffe = [
 
 [project.scripts]
 cyntra = "cyntra.cli:main"
-workcell = "cyntra.workcell.cli:main"
+workcell = "cyntra.core.workcell.cli:main"
 fab-gate = "cyntra.fab.gate:main"
 fab-render = "cyntra.fab.render:main"
 fab-godot = "cyntra.fab.godot:main"
@@ -141,7 +141,7 @@ fab-critics = "cyntra.fab.critics.cli:main"
 fab-regression = "cyntra.fab.regression:main"
 fab-scaffold = "cyntra.fab.scaffolds.cli:main"
 fab-world = "cyntra.fab.world:main"
-fab-terraform = "cyntra.terraform.cli:main"
+fab-terraform = "cyntra.domain.terraform.cli:main"
 
 [build-system]
 requires = ["hatchling"]
