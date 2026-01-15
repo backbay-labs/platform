@@ -9,6 +9,8 @@ import { TUI } from "./index"
 import { VERSION, init, shutdown, isInitialized } from "../index"
 import { Beads } from "../beads"
 import { Telemetry } from "../telemetry"
+import { Health, type HealthSummary, type HealthStatus } from "../health"
+import { MCP } from "../mcp"
 
 // =============================================================================
 // THEME - Cyberpunk/Neon aesthetic
@@ -42,20 +44,6 @@ const THEME = {
   // Italic
   italic: "\x1b[3m",
 } as const
-
-// Blocky pixel-art logo for cod3x
-const LOGO = [
-  "░█▀▀░█▀█░█▀▄░▀▀█░█░█",
-  "░█░░░█░█░█░█░░▀▄░▄▀▄",
-  "░▀▀▀░▀▀▀░▀▀░░▀▀░░▀░▀",
-]
-
-// Alternative minimal logo
-const LOGO_MINIMAL = [
-  "┌─┐┌─┐┌┬┐┌─┐─┐ ┬",
-  "│  │ │ ││├┤ ┌┴┬┘",
-  "└─┘└─┘─┴┘└─┘┴ └─",
-]
 
 // Modern ASCII logo
 const LOGO_MODERN = [
@@ -95,12 +83,14 @@ interface AppState {
   activeRuns: number
   openBeads: number
   lastRefresh: Date
-  inputMode: "menu" | "prompt"
+  inputMode: "menu" | "prompt" | "integrations"
   promptBuffer: string
   promptAction: "dispatch" | "speculate"
   statusMessage: string
   isRunning: boolean
   currentToolchain: string
+  health: HealthSummary | null
+  healthChecking: boolean
 }
 
 // =============================================================================
@@ -151,6 +141,13 @@ export class TUIApp {
       action: () => this.showRuns(),
     },
     {
+      key: "i",
+      command: "/integrations",
+      description: "view system status",
+      shortcut: "i",
+      action: () => this.showIntegrations(),
+    },
+    {
       key: "h",
       command: "/help",
       description: "show keyboard shortcuts",
@@ -179,6 +176,8 @@ export class TUIApp {
       statusMessage: "",
       isRunning: false,
       currentToolchain: "claude",
+      health: null,
+      healthChecking: false,
     }
   }
 
@@ -204,6 +203,12 @@ export class TUIApp {
     // Enter alternate screen and hide cursor
     process.stdout.write(ESC.altScreen + ESC.hideCursor)
 
+    // Start MCP server (non-blocking)
+    this.startMcpServer()
+
+    // Run initial healthcheck (non-blocking)
+    this.runHealthcheck()
+
     // Start refresh loop
     this.refreshTimer = setInterval(() => this.refresh(), 2000)
 
@@ -212,10 +217,41 @@ export class TUIApp {
     this.render()
   }
 
+  private async startMcpServer(): Promise<void> {
+    try {
+      const port = await MCP.start({ cwd: this.cwd, projectId: "default" })
+      // Health module is updated automatically via Health.setMcpStatus
+      this.render()
+    } catch {
+      // MCP server failed to start - not critical
+    }
+  }
+
+  private async runHealthcheck(): Promise<void> {
+    this.state.healthChecking = true
+    this.render()
+
+    try {
+      this.state.health = await Health.checkAll({ timeout: 2000 })
+    } catch {
+      // Healthcheck failed - show empty state
+    }
+
+    this.state.healthChecking = false
+    this.render()
+  }
+
   private async cleanup(): Promise<void> {
     if (this.refreshTimer) {
       clearInterval(this.refreshTimer)
       this.refreshTimer = null
+    }
+
+    // Stop MCP server
+    try {
+      await MCP.stop()
+    } catch {
+      // Ignore MCP shutdown errors
     }
 
     process.stdout.write(ESC.showCursor + ESC.mainScreen)
@@ -259,6 +295,8 @@ export class TUIApp {
 
     if (this.state.inputMode === "prompt") {
       this.handlePromptInput(key)
+    } else if (this.state.inputMode === "integrations") {
+      this.handleIntegrationsInput(key)
     } else {
       this.handleMenuInput(key)
     }
@@ -320,6 +358,19 @@ export class TUIApp {
     }
   }
 
+  private handleIntegrationsInput(key: string): void {
+    if (key === "\x1b" || key === "\x1b\x1b" || key === "q" || key === "i") {
+      this.state.inputMode = "menu"
+      this.render()
+      return
+    }
+
+    if (key === "r") {
+      // Refresh healthcheck
+      this.runHealthcheck()
+    }
+  }
+
   // ===========================================================================
   // RENDERING
   // ===========================================================================
@@ -329,6 +380,8 @@ export class TUIApp {
 
     if (this.state.inputMode === "prompt") {
       output += this.renderPromptScreen()
+    } else if (this.state.inputMode === "integrations") {
+      output += this.renderIntegrationsScreen()
     } else {
       output += this.renderMainScreen()
     }
@@ -338,7 +391,6 @@ export class TUIApp {
 
   private renderMainScreen(): string {
     const lines: string[] = []
-    const centerX = Math.floor(this.width / 2)
 
     // Calculate vertical positioning
     const logoHeight = LOGO_MODERN.length
@@ -489,30 +541,142 @@ export class TUIApp {
     return lines.join("\n")
   }
 
+  private renderIntegrationsScreen(): string {
+    const lines: string[] = []
+    const health = this.state.health
+
+    // Calculate box dimensions
+    const boxWidth = Math.min(65, this.width - 10)
+    const boxPad = Math.max(0, Math.floor((this.width - boxWidth) / 2))
+    const startY = Math.max(2, Math.floor(this.height / 6))
+
+    // Add top padding
+    for (let i = 0; i < startY; i++) {
+      lines.push("")
+    }
+
+    // Title bar
+    const title = " Integrations "
+    const titleLine = "┌─" + title + "─".repeat(boxWidth - title.length - 4) + "┐"
+    lines.push(" ".repeat(boxPad) + THEME.dim + titleLine + THEME.reset)
+    lines.push(" ".repeat(boxPad) + THEME.dim + "│" + " ".repeat(boxWidth - 2) + "│" + THEME.reset)
+
+    const addSection = (label: string, items: HealthStatus[], color: string) => {
+      lines.push(" ".repeat(boxPad) + THEME.dim + "│  " + THEME.reset + THEME.white + THEME.bold + label + THEME.reset + " ".repeat(boxWidth - label.length - 4) + THEME.dim + "│" + THEME.reset)
+
+      for (const item of items) {
+        const icon = item.available ? `${color}◉${THEME.reset}` : `${THEME.dim}○${THEME.reset}`
+        const name = item.name.toLowerCase().padEnd(12)
+        const version = item.available ? (item.version || "").padEnd(12) : ""
+        const latency = item.available && item.latency ? `${item.latency}ms` : ""
+        const error = !item.available && item.error ? THEME.dim + item.error + THEME.reset : ""
+
+        const content = `    ${icon} ${THEME.muted}${name}${THEME.reset}${version}${latency}${error}`
+        const contentLen = `    ◉ ${item.name.toLowerCase().padEnd(12)}${version}${latency}${item.error || ""}`.length
+        const rightPad = Math.max(0, boxWidth - contentLen - 3)
+
+        lines.push(" ".repeat(boxPad) + THEME.dim + "│" + THEME.reset + content + " ".repeat(rightPad) + THEME.dim + "│" + THEME.reset)
+      }
+
+      lines.push(" ".repeat(boxPad) + THEME.dim + "│" + " ".repeat(boxWidth - 2) + "│" + THEME.reset)
+    }
+
+    if (this.state.healthChecking) {
+      lines.push(" ".repeat(boxPad) + THEME.dim + "│  " + THEME.accent + "⠋" + THEME.reset + THEME.muted + " Checking integrations..." + THEME.reset + " ".repeat(boxWidth - 28) + THEME.dim + "│" + THEME.reset)
+      lines.push(" ".repeat(boxPad) + THEME.dim + "│" + " ".repeat(boxWidth - 2) + "│" + THEME.reset)
+    } else if (health) {
+      addSection("3D Pipeline", health["3d"], THEME.accent)
+      addSection("AI Toolchains", health.ai, THEME.secondary)
+      addSection("Infrastructure", health.infra, THEME.white)
+      addSection("MCP Server", health.mcp, THEME.success)
+    } else {
+      lines.push(" ".repeat(boxPad) + THEME.dim + "│  " + THEME.muted + "No health data available. Press r to refresh." + THEME.reset + " ".repeat(boxWidth - 49) + THEME.dim + "│" + THEME.reset)
+      lines.push(" ".repeat(boxPad) + THEME.dim + "│" + " ".repeat(boxWidth - 2) + "│" + THEME.reset)
+    }
+
+    // Help text
+    const helpText = "r refresh  •  esc back"
+    const helpPad = Math.max(0, Math.floor((boxWidth - helpText.length) / 2))
+    lines.push(" ".repeat(boxPad) + THEME.dim + "│" + " ".repeat(helpPad) + helpText + " ".repeat(boxWidth - helpPad - helpText.length - 2) + "│" + THEME.reset)
+
+    // Bottom border
+    lines.push(" ".repeat(boxPad) + THEME.dim + "└" + "─".repeat(boxWidth - 2) + "┘" + THEME.reset)
+
+    // Fill remaining space
+    const currentLines = lines.length
+    for (let i = currentLines; i < this.height - 2; i++) {
+      lines.push("")
+    }
+
+    // Bottom status bar
+    lines.push(this.renderStatusBar())
+
+    return lines.join("\n")
+  }
+
   private renderStatusBar(): string {
     const leftPad = 2
+    const health = this.state.health
 
     // Left side: version and cwd
     const cwdName = this.cwd.split("/").pop() || "~"
     const leftContent = `${THEME.muted}cod3x v${VERSION}${THEME.reset}  ${THEME.dim}${cwdName}${THEME.reset}`
 
-    // Right side: status indicators
+    // Integration indicators (compact)
+    let integrationIndicators = ""
+    if (this.state.healthChecking) {
+      integrationIndicators = `${THEME.dim}checking...${THEME.reset}`
+    } else if (health) {
+      // 3D: blender, godot
+      const d3Available = health["3d"].filter(h => h.available).length
+      const d3Total = health["3d"].length
+      const d3Color = d3Available === d3Total ? THEME.accent : d3Available > 0 ? THEME.warning : THEME.dim
+      const d3Dots = health["3d"].map(h => h.available ? "◉" : "○").join("")
+
+      // AI: claude, codex, opencode
+      const aiAvailable = health.ai.filter(h => h.available).length
+      const aiTotal = health.ai.length
+      const aiColor = aiAvailable === aiTotal ? THEME.secondary : aiAvailable > 0 ? THEME.warning : THEME.dim
+      const aiDots = health.ai.map(h => h.available ? "◉" : "○").join("")
+
+      // Infra: git, python, bun
+      const infraAvailable = health.infra.filter(h => h.available).length
+      const infraTotal = health.infra.length
+      const infraColor = infraAvailable === infraTotal ? THEME.white : infraAvailable > 0 ? THEME.warning : THEME.dim
+      const infraDots = health.infra.map(h => h.available ? "◉" : "○").join("")
+
+      // MCP
+      const mcpStatus = health.mcp[0]
+      const mcpIndicator = mcpStatus?.available
+        ? `${THEME.success}●${THEME.reset}`
+        : `${THEME.dim}○${THEME.reset}`
+
+      integrationIndicators =
+        `${d3Color}${d3Dots}${THEME.reset}${THEME.dim}3D${THEME.reset}  ` +
+        `${aiColor}${aiDots}${THEME.reset}${THEME.dim}AI${THEME.reset}  ` +
+        `${infraColor}${infraDots}${THEME.reset}${THEME.dim}infra${THEME.reset}  ` +
+        `${mcpIndicator}${THEME.dim}MCP${THEME.reset}`
+    }
+
+    // Right side: activity indicators
     const activeIndicator = this.state.activeRuns > 0
-      ? `${THEME.success}●${THEME.reset} ${this.state.activeRuns} active`
-      : `${THEME.dim}○${THEME.reset} ${THEME.dim}idle${THEME.reset}`
+      ? `${THEME.success}●${THEME.reset} ${this.state.activeRuns}`
+      : `${THEME.dim}○${THEME.reset}`
 
     const beadsIndicator = this.state.openBeads > 0
-      ? `${THEME.tertiary}●${THEME.reset} ${this.state.openBeads} beads`
-      : `${THEME.dim}○${THEME.reset} ${THEME.dim}0 beads${THEME.reset}`
+      ? `${THEME.tertiary}●${THEME.reset} ${this.state.openBeads}`
+      : `${THEME.dim}○${THEME.reset}`
 
-    const toolchainIndicator = `${THEME.accent}${this.state.currentToolchain}${THEME.reset}`
+    const rightContent = integrationIndicators
+      ? `${integrationIndicators}  ${activeIndicator}  ${beadsIndicator}`
+      : `${activeIndicator}  ${beadsIndicator}  ${THEME.accent}${this.state.currentToolchain}${THEME.reset}`
 
-    const rightContent = `${activeIndicator}  ${beadsIndicator}  ${toolchainIndicator}`
-
-    // Calculate spacing
+    // Calculate spacing (approximate - ANSI codes make this tricky)
     const leftLen = `cod3x v${VERSION}  ${cwdName}`.length
-    const rightLen = `● ${this.state.activeRuns} active  ● ${this.state.openBeads} beads  ${this.state.currentToolchain}`.length
-    const spacing = Math.max(1, this.width - leftPad - leftLen - rightLen - 4)
+    const rightLenApprox = health
+      ? `◉◉3D  ◉◉◉AI  ◉◉◉infra  ●MCP  ● ${this.state.activeRuns}  ● ${this.state.openBeads}`.length
+      : `● ${this.state.activeRuns}  ● ${this.state.openBeads}  ${this.state.currentToolchain}`.length
+    const spacing = Math.max(1, this.width - leftPad - leftLen - rightLenApprox - 4)
 
     return (
       THEME.dim + "─".repeat(this.width) + THEME.reset + "\n" +
@@ -550,6 +714,11 @@ export class TUIApp {
     this.state.inputMode = "prompt"
     this.state.promptBuffer = ""
     this.state.promptAction = action
+    this.render()
+  }
+
+  private showIntegrations(): void {
+    this.state.inputMode = "integrations"
     this.render()
   }
 
@@ -710,6 +879,7 @@ export class TUIApp {
     console.log(`  ${THEME.tertiary}g${THEME.reset}                   Run quality gates`)
     console.log(`  ${THEME.tertiary}b${THEME.reset}                   View beads`)
     console.log(`  ${THEME.tertiary}r${THEME.reset}                   View runs`)
+    console.log(`  ${THEME.tertiary}i${THEME.reset}                   View integrations`)
     console.log(`  ${THEME.tertiary}?${THEME.reset}  ${THEME.muted}or${THEME.reset}  ${THEME.tertiary}h${THEME.reset}         Show help`)
     console.log(`  ${THEME.tertiary}q${THEME.reset}                   Quit`)
     console.log(`  ${THEME.tertiary}Ctrl+C${THEME.reset}              Force quit`)

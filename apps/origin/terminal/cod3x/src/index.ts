@@ -48,6 +48,8 @@ export {
 } from "./beads"
 export { Telemetry, type TelemetryConfig, type AnalyticsEvent } from "./telemetry"
 export { TUI } from "./tui"
+export { Health, type HealthStatus, type HealthSummary, type HealthCheckOptions } from "./health"
+export { MCP } from "./mcp"
 
 // Tools
 export {
@@ -122,6 +124,10 @@ export async function shutdown(): Promise<void> {
     return
   }
 
+  // Stop MCP server
+  const { MCP } = await import("./mcp")
+  await MCP.stop()
+
   // Reset Beads
   const { Beads } = await import("./beads")
   Beads.reset()
@@ -133,6 +139,10 @@ export async function shutdown(): Promise<void> {
   // Destroy all workcells
   const { Workcell } = await import("./workcell")
   await Workcell.destroyAll()
+
+  // Clear health cache
+  const { Health } = await import("./health")
+  Health.clearCache()
 
   initialized = false
 }
