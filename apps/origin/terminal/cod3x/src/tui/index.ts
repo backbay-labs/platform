@@ -459,6 +459,14 @@ export namespace TUI {
   export function header(title: string): string {
     return `${bold(title)}\n${divider(title.length)}`
   }
+  /**
+   * Format text as dim (grayed out)
+   */
+  export function dim(text: string): string {
+    return c("dim", text)
+  }
 }
+
+export { launchTUI, TUIApp } from "./app"
 
 export default TUI

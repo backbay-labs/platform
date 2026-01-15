@@ -13,7 +13,7 @@
  */
 
 import { parseArgs } from "util"
-import { TUI } from "../tui"
+import { TUI, launchTUI } from "../tui"
 import { VERSION, init, shutdown, isInitialized } from "../index"
 import { Beads } from "../beads"
 import { Telemetry } from "../telemetry"
@@ -60,7 +60,7 @@ function parseCliArgs(): { command: string; args: string[]; options: CLIOptions 
     strict: false,
   })
 
-  const command = positionals[0] ?? "help"
+  const command = positionals[0] ?? ""  // Empty = launch TUI
   const args = positionals.slice(1)
 
   // Handle --no-color flag
@@ -568,6 +568,10 @@ async function main(): Promise<void> {
   // Route to command
   try {
     switch (command) {
+      case "":
+        // No command - launch interactive TUI
+        await launchTUI(options.cwd)
+        break
       case "dispatch":
         await cmdDispatch(args, options)
         break

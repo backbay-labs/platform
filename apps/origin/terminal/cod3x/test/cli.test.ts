@@ -110,10 +110,10 @@ describe("CLI Argument Parsing", () => {
     expect(options.timeout).toBe(60000)
   })
 
-  test("defaults to help command when no args", () => {
+  test("defaults to empty command (TUI) when no args", () => {
     process.argv = ["bun", "cod3x"]
     const { command } = parseCliArgs()
-    expect(command).toBe("help")
+    expect(command).toBe("")
   })
 })
 

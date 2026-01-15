@@ -12,6 +12,31 @@ cod3x dispatches coding tasks to native AI CLIs (Codex, Claude Code, OpenCode) w
 - **Workcell Isolation** - Git worktree sandboxes for safe concurrent execution
 - **Beads Integration** - Work graph for issue tracking
 - **Telemetry** - Execution tracking with rollout persistence
+- **Interactive TUI** - Full-screen terminal dashboard for task management
+
+## Interactive TUI
+
+Running `cod3x` without arguments launches an interactive terminal UI:
+
+```
+       ██████╗ ██████╗ ██████╗ ██████╗ ██╗  ██╗
+      ██╔════╝██╔═══██╗██╔══██╗╚════██╗╚██╗██╔╝
+      ██║     ██║   ██║██║  ██║ █████╔╝ ╚███╔╝
+      ██║     ██║   ██║██║  ██║ ╚═══██╗ ██╔██╗
+      ╚██████╗╚██████╔╝██████╔╝██████╔╝██╔╝ ██╗
+       ╚═════╝ ╚═════╝ ╚═════╝ ╚═════╝ ╚═╝  ╚═╝
+```
+
+**Keyboard Shortcuts:**
+- `d` - Quick dispatch
+- `s` - Quick speculate
+- `g` - Run quality gates
+- `b` - View work graph (beads)
+- `r` - View active rollouts
+- `h` - Help
+- `q` - Quit
+- `↑/↓` or `j/k` - Navigate menu
+- `Enter` - Select item
 
 ## Installation
 
@@ -34,6 +59,7 @@ cod3x <command>
 ### Commands
 
 ```bash
+cod3x                         # Launch interactive TUI
 cod3x dispatch <prompt>       # Submit task for AI execution
 cod3x speculate <prompt>      # Run with multiple agents
 cod3x gate [gates...]         # Run quality gates
@@ -42,6 +68,7 @@ cod3x beads ready             # Get ready issues
 cod3x beads create <title>    # Create issue
 cod3x status                  # Show kernel status
 cod3x init                    # Initialize in current directory
+cod3x help                    # Show CLI help
 ```
 
 ### Options
@@ -185,7 +212,9 @@ src/
 ├── speculate/     # Parallel execution + voting
 ├── beads/         # Work graph (JSONL)
 ├── telemetry/     # Execution tracking
-├── tui/           # Terminal formatting
+├── tui/           # Terminal UI and formatting
+│   ├── index.ts   # TUI formatting utilities
+│   └── app.ts     # Interactive TUI application
 ├── tools/         # MCP tool definitions
 ├── patch/         # Patch lifecycle
 ├── types.ts       # Zod schemas
