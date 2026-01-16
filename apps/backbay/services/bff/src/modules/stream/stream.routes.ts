@@ -10,8 +10,6 @@ import {
   LiveStreamsQuerySchema,
   GoLiveRequestSchema,
   ChatMessageRequestSchema,
-  CreateStreamIdentityResponseSchema,
-  StreamIdentitySchema,
 } from "./stream.dto";
 
 export const streamRoutes = new Elysia({ name: "stream-routes", prefix: "/stream" })
@@ -151,7 +149,6 @@ export const streamRoutes = new Elysia({ name: "stream-routes", prefix: "/stream
       return success(result);
     },
     {
-      response: CreateStreamIdentityResponseSchema,
       detail: {
         tags: ["stream"],
         summary: "Get or create stream identity",
