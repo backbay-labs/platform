@@ -7,7 +7,9 @@ import {
   useStreamPlayer,
   useStreamFollowing,
   useStreamChat,
+  useGoLive,
 } from '../../../hooks/useStreams';
+import { GoLiveModal } from "./GoLiveModal";
 import { useStreamStore } from '../../../state/streamStore';
 import type { LiveStream, StreamCategory, Streamer } from '../../../types/stream';
 
@@ -496,6 +498,42 @@ const SubscribeButton = styled.button<{ $subscribed?: boolean }>`
   `}
 `;
 
+const GoLiveButton = styled.button`
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 20px;
+  font-family: ${({ theme }) => theme.fonts.display};
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  background: ${({ theme }) => theme.colors.gold};
+  border: none;
+  color: ${({ theme }) => theme.colors.bgVoid};
+  cursor: pointer;
+  transition: all 0.15s ease;
+
+  &:hover {
+    background: ${({ theme }) => theme.colors.goldDim};
+    box-shadow: ${({ theme }) => theme.shadows.goldGlow};
+  }
+
+  &::before {
+    content: '\u25C9';
+    color: ${({ theme }) => theme.colors.bgVoid};
+    animation: ${pulse} 1.5s ease-in-out infinite;
+  }
+`;
+
+const TopBar = styled.div`
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 24px;
+  border-bottom: 1px solid ${({ theme }) => theme.colors.borderSubtle};
+`;
+
 // Loading & Error States
 const spin = keyframes`
   from { transform: rotate(0deg); }
@@ -606,6 +644,8 @@ const generateAvatarGradient = (did: string): string => {
 export function Live({ id }: LiveProps) {
   const [view, setView] = useState<ViewType>('home');
   const [selectedCategory, setSelectedCategory] = useState<StreamCategory | null>(null);
+  const [showGoLive, setShowGoLive] = useState(false);
+  const { goLive } = useGoLive();
 
   // Stream hooks
   const { streams, isLoading, error, refetch } = useLiveStreams({
@@ -835,6 +875,15 @@ export function Live({ id }: LiveProps) {
           ))}
         </CategoryRow>
 
+        <TopBar>
+          <span style={{ fontFamily: 'var(--font-body)', fontSize: '13px', color: 'var(--text-dim)' }}>
+            {streams.length} streams live now
+          </span>
+          <GoLiveButton onClick={() => setShowGoLive(true)}>
+            GO LIVE
+          </GoLiveButton>
+        </TopBar>
+
         {/* Loading State */}
         {isLoading && renderLoading()}
 
@@ -911,6 +960,15 @@ export function Live({ id }: LiveProps) {
           </Section>
         )}
       </MainArea>
+
+      <GoLiveModal
+        isOpen={showGoLive}
+        onClose={() => setShowGoLive(false)}
+        onGoLive={(result) => {
+          console.log("Stream started:", result);
+        }}
+        goLive={goLive}
+      />
     </Container>
   );
 }
