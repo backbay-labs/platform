@@ -24,35 +24,22 @@ const loadingPromises = new Map<FramePackKey, Promise<FramePack>>();
 /**
  * Get the URL path for a frame SVG.
  *
- * Current structure (legacy):
- *   /cod3x-1.svg ... /cod3x-8.svg
- *
- * Future structure:
+ * Structure:
  *   /sigils/cod3x/idle/idle-1.svg
  *   /sigils/cod3x/routing/routing-1.svg
+ *   /sigils/cod3x/error/error-1.svg
+ *   etc.
  */
 function getFramePath(sigil: SigilName, mode: SigilMode, frameIndex: number): string {
-  // Legacy: existing cod3x frames are in root as cod3x-{n}.svg
-  // These serve as the "idle" mode frames
-  if (sigil === 'cod3x') {
-    // For now, all modes use the same base frames
-    // TODO: When mode-specific frames exist, check for them first
-    return `/cod3x-${frameIndex + 1}.svg`;
-  }
-
-  // Other sigils: check for mode-specific, fall back to idle
-  // Future: /sigils/{sigil}/{mode}/{mode}-{n}.svg
   return `/sigils/${sigil}/${mode}/${mode}-${frameIndex + 1}.svg`;
 }
 
 /**
  * Get fallback path when mode-specific frames don't exist.
+ * Falls back to idle mode frames.
  */
 function getFallbackPath(sigil: SigilName, frameIndex: number): string {
-  if (sigil === 'cod3x') {
-    return `/cod3x-${frameIndex + 1}.svg`;
-  }
-  return `/${sigil}.svg`;
+  return `/sigils/${sigil}/idle/idle-${frameIndex + 1}.svg`;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
