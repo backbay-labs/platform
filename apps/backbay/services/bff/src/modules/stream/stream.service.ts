@@ -8,6 +8,7 @@ import type {
   ChatMessage,
   StreamIdentity,
 } from "./stream.dto";
+import { identityBridge } from "./identity.bridge";
 
 // Stub data for Phase 1 development
 const stubStreamers = [
@@ -169,16 +170,31 @@ export const streamService = {
    * Start streaming (go live)
    */
   async goLive(userId: string, options: GoLiveRequest): Promise<GoLiveResponse> {
-    // TODO: Phase 3 - implement with identity bridge
-    // 1. Get or create stream identity
-    // 2. Decrypt stream key from vault
-    // 3. Create Streamplace session
+    // Get or create stream identity
+    const { identity } = await identityBridge.getOrCreateIdentity(userId);
+
+    // Get decrypted stream key
+    const streamKey = await identityBridge.getStreamKey(userId);
+    if (!streamKey) {
+      throw new Error("Failed to retrieve stream key");
+    }
+
+    // Create stream session (would call Streamplace API in production)
+    const streamId = `stream_${Date.now()}`;
+
+    // TODO: POST to Streamplace to create session
+    // await fetch(`${STREAMPLACE_API}/xrpc/place.stream.server.createSession`, {
+    //   method: 'POST',
+    //   headers: { 'Authorization': `Bearer ${streamKey}` },
+    //   body: JSON.stringify({ title: options.title, ... })
+    // });
+
     return {
       rtmp_url: "rtmps://stream.backbay.io/live",
-      stream_key: `sk_${userId}_${Date.now()}`,
+      stream_key: streamKey,
       whip_url: "https://stream.backbay.io/whip",
-      stream_id: `stream_${Date.now()}`,
-      ingest_token: `tok_${Date.now()}`,
+      stream_id: streamId,
+      ingest_token: `tok_${streamId}`,
     };
   },
 
