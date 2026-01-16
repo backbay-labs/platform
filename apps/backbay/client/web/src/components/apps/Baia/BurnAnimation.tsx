@@ -82,7 +82,11 @@ const Orb = styled.div<{
   background: radial-gradient(circle at 30% 30%, white, ${props => props.$glowColor});
   opacity: ${props => props.$visible ? 1 : 0};
   transition: opacity 0.3s ease;
-  animation: ${props => props.$flying ? flyOut : pulseGlow} ${props => props.$flying ? '0.8s' : '1s'} ease-${props => props.$flying ? 'in' : 'in-out'} ${props => props.$flying ? 'forwards' : 'infinite'};
+
+  ${props => props.$flying
+    ? css`animation: ${flyOut} 0.8s ease-in forwards;`
+    : css`animation: ${pulseGlow} 1s ease-in-out infinite;`
+  }
 `;
 
 // Animation phases and durations (ms)
