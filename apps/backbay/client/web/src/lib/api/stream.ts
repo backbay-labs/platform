@@ -6,6 +6,7 @@ import type {
   StreamCategory,
   GoLiveOptions,
   GoLiveResult,
+  StreamIdentity,
 } from "../../types/stream";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001";
@@ -121,5 +122,29 @@ export const streamApi = {
     await fetchApi(`/stream/end-stream/${streamId}`, {
       method: "POST",
     });
+  },
+
+  /**
+   * Get or create stream identity for current user
+   */
+  async getIdentity(): Promise<{
+    identity: StreamIdentity;
+    created: boolean;
+  }> {
+    return fetchApi("/stream/identity");
+  },
+
+  /**
+   * Rotate stream key
+   */
+  async rotateKey(): Promise<{ identity: StreamIdentity }> {
+    return fetchApi("/stream/identity/rotate-key", { method: "POST" });
+  },
+
+  /**
+   * Revoke stream identity
+   */
+  async revokeIdentity(): Promise<{ revoked: boolean }> {
+    return fetchApi("/stream/identity", { method: "DELETE" });
   },
 };
