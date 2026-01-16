@@ -145,6 +145,15 @@ function generateAnimationStyles(
   const direction = params.dashDirection === 1 ? 'normal' : 'reverse';
 
   let css = `
+    /* Reduced motion: disable all animations */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+
     /* Base animations */
     @keyframes dashFlow {
       from { stroke-dashoffset: 0; }
@@ -443,14 +452,21 @@ export function SmoothPlayer({
         filter: profile.glowIntensity > 0
           ? `drop-shadow(0 0 ${glowSize}px ${effectiveGlowColor})`
           : undefined,
+        // Performance: contain paint to prevent layout thrashing
+        contain: 'layout paint',
       }}
     >
       <svg
         viewBox="0 0 512 512"
         width={size}
         height={size}
-        aria-label={`cod3x sigil ${mode} (smooth)`}
+        role="img"
+        aria-label={`cod3x sigil: ${mode}`}
+        // Accessibility: mark as decorative if no meaningful content
+        aria-hidden={false}
+        focusable={false}
       >
+        <title>cod3x sigil - {mode} mode</title>
         <defs>
           <style>{animationStyles}</style>
         </defs>

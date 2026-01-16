@@ -45,6 +45,8 @@ export function FramePlayer({
         position: 'relative',
         width: size,
         height: size,
+        // Performance: contain to prevent layout thrashing
+        contain: 'layout paint',
         ...style,
       }}
     >
@@ -59,6 +61,8 @@ export function FramePlayer({
             willChange: 'opacity',
             pointerEvents: 'none',
           }}
+          // Accessibility: only active frame should be visible to screen readers
+          aria-hidden={i !== activeFrame}
           dangerouslySetInnerHTML={{ __html: svg }}
         />
       ))}
@@ -68,6 +72,12 @@ export function FramePlayer({
           width: 100%;
           height: 100%;
           display: block;
+        }
+        /* Reduced motion: instant transitions */
+        @media (prefers-reduced-motion: reduce) {
+          div > div {
+            transition-duration: 0.01ms !important;
+          }
         }
       `}</style>
     </div>
@@ -96,6 +106,7 @@ export function StaticSigil({ svg, size, className, style }: StaticSigilProps) {
       style={{
         width: size,
         height: size,
+        contain: 'layout paint',
         ...style,
       }}
       dangerouslySetInnerHTML={{ __html: svg }}
