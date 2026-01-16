@@ -18,5 +18,5 @@
     "lib": ["ES2022", "DOM"]
   },
   "include": ["src/**/*"],
-  "exclude": ["node_modules", "dist", "wasm"]
+  "exclude": ["node_modules", "dist", "wasm", "src/__tests__"]
 }

@@ -3,7 +3,7 @@
 export const theme = {
   colors: {
     // Base
-    bgVoid: '#030303',
+    bgVoid: '#010100',
     bgBase: '#0a0a0a',
     bgSurface: '#111111',
     bgRaised: '#1a1a1a',

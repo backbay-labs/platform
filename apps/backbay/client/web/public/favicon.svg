@@ -1,0 +1,20 @@
+<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-label="Backbay Rosette">
+  <defs>
+    <path id="bb-petal" d="M50 28 C56 34 56 44 50 50 C44 44 44 34 50 28 Z"/>
+  </defs>
+
+  <circle cx="50" cy="50" r="38" fill="none" stroke="#d4a84b" stroke-width="3"/>
+
+  <g fill="#d4a84b" opacity="0.70">
+    <use href="#bb-petal" />
+    <use href="#bb-petal" transform="rotate(45 50 50)"/>
+    <use href="#bb-petal" transform="rotate(90 50 50)"/>
+    <use href="#bb-petal" transform="rotate(135 50 50)"/>
+    <use href="#bb-petal" transform="rotate(180 50 50)"/>
+    <use href="#bb-petal" transform="rotate(225 50 50)"/>
+    <use href="#bb-petal" transform="rotate(270 50 50)"/>
+    <use href="#bb-petal" transform="rotate(315 50 50)"/>
+  </g>
+
+  <circle cx="50" cy="50" r="5.5" fill="#d4a84b" opacity="0.85"/>
+</svg>

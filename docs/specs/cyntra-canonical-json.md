@@ -8,7 +8,7 @@
 **Related:**
 - `docs/specs/cyntra-aegis-net-design-axioms.md` (commitments, signatures, public verifiability invariants)
 - `crates/cyntra-trust/src/receipt.rs` (receipt hashing/signing)
-- `kernel/src/cyntra/membrane/receipt.py` (Python receipt canonicalization)
+- `kernel/src/cyntra/trust/membrane/receipt.py` (Python receipt canonicalization)
 - `packages/membrane/src/lib/canonical.ts` (TypeScript canonicalization + hashing)
 - `docs/specs/cyntra-aegis-spine.md` (envelope/fact hashing, checkpoints)
 

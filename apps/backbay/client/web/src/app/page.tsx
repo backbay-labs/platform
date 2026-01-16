@@ -5,6 +5,8 @@ import { Desktop } from '@/components/desktop/Desktop';
 import { IconGrid } from '@/components/desktop/IconGrid';
 import { WindowContainer } from '@/components/window/WindowContainer';
 import { Taskbar } from '@/components/shell/Taskbar';
+import { ShellController } from '@/components/shell/ShellController';
+import { SigilCubeLayer } from '@/components/desktop/SigilCubeLayer';
 import { MobileLanding } from '@/components/mobile/MobileLanding';
 import { BootScreen } from '@/components/BootScreen';
 import { useIsMobile } from '@/hooks/useMediaQuery';
@@ -14,11 +16,14 @@ function DesktopExperience() {
   useKeyboardShortcuts();
 
   return (
-    <Desktop>
-      <IconGrid />
-      <WindowContainer />
-      <Taskbar />
-    </Desktop>
+    <ShellController>
+      <Desktop>
+        <IconGrid />
+        <WindowContainer />
+        <Taskbar />
+      </Desktop>
+      <SigilCubeLayer />
+    </ShellController>
   );
 }
 

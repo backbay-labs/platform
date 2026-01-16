@@ -1,6 +1,10 @@
-# Glia Fab Dojo World
+# Backbay Dojo World (Starknet / Dojo)
 
-Cairo ECS contracts for provable gameplay state on Starknet using the Dojo framework.
+Cairo ECS contracts for provable onchain world state on Starknet using the Dojo framework.
+
+This package is the Starknet/Dojo side of the “verified autonomy” stack:
+- **Assets/world actions live on Starknet** (Dojo ECS)
+- **Quality/provenance lives offchain** as signed receipts, and can be **anchored onchain** via attestations (see Membrane + Aegis specs)
 
 ## Architecture
 
@@ -82,7 +86,7 @@ dojoup
 ### Build
 
 ```bash
-cd fab/dojo
+cd packages/bb-dojo
 sozo build
 ```
 

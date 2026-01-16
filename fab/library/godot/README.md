@@ -73,7 +73,7 @@ The template includes autoloads for onchain gameplay state via Dojo:
 
 ### Quick Start
 
-1. Deploy Dojo contracts (see `fab/dojo/README.md`)
+1. Deploy Dojo contracts (see `packages/bb-dojo/README.md`)
 2. Configure endpoints in `FabDojoConfig`:
    ```gdscript
    FabDojoConfig.torii_url = "http://localhost:8080/graphql"
@@ -122,4 +122,4 @@ FabController.spawn_asset(
 )
 ```
 
-See `fab/dojo/README.md` for contract details and deployment instructions.
+See `packages/bb-dojo/README.md` for contract details and deployment instructions.

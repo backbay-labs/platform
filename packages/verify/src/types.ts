@@ -58,19 +58,11 @@ export interface MerkleProof {
 }
 
 /**
- * Toolchain enum
+ * Toolchain identifier.
+ *
+ * Backbay/Cyntra receipts treat toolchains as an open string (new toolchains must remain parseable).
  */
-export type Toolchain =
-  | 'claude'
-  | 'codex'
-  | 'opencode'
-  | 'crush'
-  | 'fab-world'
-  | 'comfyui'
-  | 'blender'
-  | 'blender-agent'
-  | 'fab'
-  | 'unknown';
+export type Toolchain = string;
 
 /**
  * Risk level enum
@@ -130,7 +122,7 @@ export interface Artifacts {
 export interface Verdict {
   passed: boolean;
   gate_id?: string;
-  scores?: Record<string, number>;
+  scores?: Record<string, unknown>;
   threshold?: number;
   risk_classification?: RiskLevel;
 }
@@ -211,18 +203,63 @@ export interface SignedRunReceipt {
 }
 
 /**
- * Options for chain verification
+ * Options for chain verification.
+ *
+ * Each chain verifier supports both simple and advanced configuration.
+ *
+ * @example Simple configuration
+ * ```ts
+ * const options: ChainVerificationOptions = {
+ *   rekor: true,
+ *   eas: { chainId: 8453 },
+ *   solana: { cluster: 'devnet' },
+ * };
+ * ```
+ *
+ * @example Advanced configuration with custom endpoints
+ * ```ts
+ * const options: ChainVerificationOptions = {
+ *   rekor: true,
+ *   eas: {
+ *     chainId: 8453,
+ *     graphqlUrl: 'https://my-graphql.example.com',
+ *     rpcUrl: 'https://my-rpc.example.com',
+ *   },
+ *   solana: {
+ *     cluster: 'mainnet-beta',
+ *     rpcUrl: 'https://my-solana-rpc.example.com',
+ *     programIds: {
+ *       registryProgramId: 'MyProgramId...',
+ *     },
+ *   },
+ * };
+ * ```
  */
 export interface ChainVerificationOptions {
   /** Check Sigstore Rekor */
   rekor?: boolean;
   /** Check Ethereum Attestation Service */
   eas?: {
+    /** Chain ID (required) */
     chainId: number;
+    /** Custom GraphQL endpoint URL (optional) */
+    graphqlUrl?: string;
+    /** Custom RPC URL for transaction lookups (optional) */
+    rpcUrl?: string;
   };
   /** Check Solana Aegis */
   solana?: {
+    /** Solana cluster (required) */
     cluster: 'mainnet-beta' | 'devnet' | 'testnet';
+    /** Custom RPC endpoint URL (optional) */
+    rpcUrl?: string;
+    /** Custom program IDs (optional) */
+    programIds?: {
+      registryProgramId?: string;
+      feeMarketProgramId?: string;
+    };
+    /** Connection commitment level (optional) */
+    commitment?: 'processed' | 'confirmed' | 'finalized';
   };
 }
 

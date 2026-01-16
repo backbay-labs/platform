@@ -2,25 +2,31 @@
   "name": "backbay-web",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
-    "lint": "next lint"
+    "dev": "bunx --bun next dev",
+    "build": "bunx --bun next build",
+    "start": "bunx --bun next start",
+    "lint": "bunx eslint .",
+    "typecheck": "bunx tsc --noEmit"
   },
   "dependencies": {
-    "next": "^14.2.21",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
+    "motion": "^12.23.25",
+    "next": "^16.0.7",
+    "react": "^19.1.1",
+    "react-dom": "^19.1.1",
+    "react-rnd": "^10.4.13",
     "styled-components": "^6.1.13",
-    "zustand": "^5.0.2",
-    "framer-motion": "^11.15.0",
-    "react-rnd": "^10.4.13"
+    "zustand": "^5.0.2"
   },
   "devDependencies": {
-    "typescript": "^5.7.2",
-    "@types/react": "^18.3.12",
-    "@types/react-dom": "^18.3.1",
-    "@types/node": "^22.10.2"
+    "@eslint/eslintrc": "^3",
+    "@next/eslint-plugin-next": "^16.0.7",
+    "@types/node": "^24.3.0",
+    "@types/react": "19.2.8",
+    "@types/react-dom": "19.2.3",
+    "eslint": "^9.34.0",
+    "eslint-config-next": "^16.0.7",
+    "typescript": "^5.9.2"
   }
 }

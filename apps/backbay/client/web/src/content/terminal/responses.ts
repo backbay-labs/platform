@@ -35,6 +35,12 @@ ${ASCII_DIVIDER_SHORT}
     open <app>    Open application (terminal, musicae, baia, play)
     music         Control Musicae [play|pause|next|prev]
 
+  INTERCEPTS
+    intercepts    List recent intercepts
+    trace <id>    View intercept details
+    clearance     Show operator clearance level
+    unlocks       Show unlocked items
+
   ███████         [REDACTED]
 
 ${ASCII_DIVIDER_SHORT}

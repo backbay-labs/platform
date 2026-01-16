@@ -82,53 +82,61 @@ const LOGO_PARTS = {
   ],
 }
 
-// Sparkle characters for animation
-const SPARKLE_CHARS = ["✦", "✧", "◆", "◇", "★", "☆", "·"]
+// Gold shimmer palette for the animated "3"
+const GOLD_SHIMMER_COLORS = [
+  "\x1b[38;2;132;90;32m",   // Deep brass
+  "\x1b[38;2;165;113;40m",  // Burnished bronze
+  "\x1b[38;2;198;142;58m",  // Antique gold
+  "\x1b[38;2;224;180;96m",  // Warm gold
+  "\x1b[38;2;242;215;150m", // Champagne
+  "\x1b[38;2;255;246;228m", // Ivory glint
+] as const
 
-// Get animated "3" with sparkle effect
+// Get animated "3" with smooth metallic shimmer
 function getAnimatedThree(frame: number): string[] {
   const result: string[] = []
 
-  // Multiple gold/amber shades for shimmer effect
-  const goldColors = [
-    "\x1b[38;2;255;215;0m",   // Gold
-    "\x1b[38;2;255;200;50m",  // Lighter gold
-    "\x1b[38;2;218;165;32m",  // Goldenrod
-    "\x1b[38;2;255;223;100m", // Pale gold
-    "\x1b[38;2;200;150;30m",  // Darker gold
-  ]
+  const height = LOGO_PARTS.three.length
+  const width = LOGO_PARTS.three[0]?.length ?? 0
 
-  for (let row = 0; row < LOGO_PARTS.three.length; row++) {
+  const diagonalSlope = 0.75
+  const travel = (width - 1) + (height - 1) * diagonalSlope
+  const shimmerCenter = (frame * 0.32) % (travel + 1)
+  const bandWidth = 1.65
+
+  for (let row = 0; row < height; row++) {
     let line = ""
+    let currentColor: string | null = null
     const chars = [...LOGO_PARTS.three[row]]
 
     for (let col = 0; col < chars.length; col++) {
       const char = chars[col]
 
-      // Only animate block characters
-      if (char === "█" || char === "▓" || char === "╔" || char === "╗" || char === "╚" || char === "╝" || char === "═") {
-        // Create a pseudo-random but deterministic sparkle pattern
-        const seed = (frame + row * 7 + col * 13) % 60
-
-        if (seed < 3) {
-          // Sparkle! Show a star character
-          const sparkleIdx = (frame + col) % SPARKLE_CHARS.length
-          const colorIdx = (frame + row + col) % goldColors.length
-          line += BG_COLOR + goldColors[colorIdx] + SPARKLE_CHARS[sparkleIdx]
-        } else if (seed < 10) {
-          // Shimmer - slightly different gold shade
-          const colorIdx = (frame + row + col) % goldColors.length
-          line += BG_COLOR + goldColors[colorIdx] + char
-        } else {
-          // Normal gold
-          line += BG_COLOR + goldColors[0] + char
-        }
-      } else if (char === " ") {
-        line += BG_COLOR + " "
-      } else {
-        // Border characters (╔╗╚╝═║) - gold but no sparkle
-        line += BG_COLOR + goldColors[0] + char
+      if (char === " ") {
+        line += " "
+        continue
       }
+
+      // Smooth diagonal shimmer band + subtle micro-variation for "metal" feel
+      const pos = col + row * diagonalSlope
+      let dist = Math.abs(pos - shimmerCenter)
+      dist = Math.min(dist, (travel + 1) - dist)
+      const glint = Math.exp(-(dist * dist) / (2 * bandWidth * bandWidth))
+
+      const microWave = (Math.sin(frame * 0.18 + row * 1.1 + col * 0.65) + 1) / 2
+      const intensity = Math.min(1, Math.max(0, 0.58 + glint * 0.42 + (microWave - 0.5) * 0.08))
+
+      const colorIdx = Math.min(
+        GOLD_SHIMMER_COLORS.length - 1,
+        Math.floor(intensity * (GOLD_SHIMMER_COLORS.length - 1)),
+      )
+      const color = GOLD_SHIMMER_COLORS[colorIdx]
+
+      if (color !== currentColor) {
+        line += BG_COLOR + color
+        currentColor = color
+      }
+      line += char
     }
     result.push(line + THEME.reset)
   }
@@ -145,6 +153,7 @@ const ESC = {
   altScreen: "\x1b[?1049h",
   mainScreen: "\x1b[?1049l",
   clearLine: "\x1b[2K",
+  clearToEndOfScreen: "\x1b[J",
 } as const
 
 // =============================================================================
@@ -262,13 +271,13 @@ export class TUIApp {
     // Start refresh loop
     this.refreshTimer = setInterval(() => this.refresh(), 2000)
 
-    // Start animation loop (faster for smooth animation)
+    // Start animation loop (smooth shimmer)
     this.animationTimer = setInterval(() => {
       this.state.animationFrame++
       if (this.state.inputMode === "main") {
         this.render()
       }
-    }, 150)
+    }, 80)
 
     // Initial render
     await this.refresh()
@@ -477,8 +486,8 @@ export class TUIApp {
   // ===========================================================================
 
   private render(): void {
-    // Clear screen and move to top
-    let output = ESC.clearScreen + ESC.moveTo(1, 1)
+    // Move to top; clear-to-end avoids full-screen flicker on animation frames
+    let output = ESC.moveTo(1, 1)
 
     let screenContent: string
     if (this.state.inputMode === "integrations") {
@@ -499,6 +508,7 @@ export class TUIApp {
     })
 
     output += paddedLines.join("\n")
+    output += THEME.bg + ESC.clearToEndOfScreen
     process.stdout.write(output)
   }
 

@@ -15,6 +15,11 @@ Specs:
 - `docs/architecture/frontiers-evidence-shelf.md` — frontier updates, regression tracking, determinism score, best-known shelf/gallery.
 - `docs/architecture/universe-blueprints.md` — three concrete universe designs: Fab shipping, code evolution, research/sim.
 - `docs/architecture/galaxy-v1.md` — Galaxy control plane: Universe-as-World, meta-frontiers, and routing.
+- `docs/architecture/backbay-industries-verified-autonomy.md` — Map Backbay Industries (verified autonomy) onto repo components (Aegis/Membrane/Dojo/Solana).
+- `docs/architecture/backbay-platform-architecture.md` — End-to-end Backbay platform architecture (control/execution/verification planes).
+- `docs/architecture/backbay-app-backend-architecture.md` — Backbay OS app backend proposal (Supabase + BFF + Membrane + Verify + Kernel).
+- `docs/architecture/aegis-net.md` — Aegis Net architecture: control/data planes, offchain/onchain components, flows, threat model.
+- `docs/architecture/protocol-surface-map.md` — Inventory of all major Web3/security protocol surfaces and how they bind to `receiptHash`.
 
 Related (overview-level):
 - `docs/universe.md`

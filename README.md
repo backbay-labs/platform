@@ -362,6 +362,8 @@ Issue hints:
 - [docs/specs/cyntra_spec.md](./docs/specs/cyntra_spec.md) — Kernel specification
 - [docs/specs/fab_spec_summary.md](./docs/specs/fab_spec_summary.md) — Asset pipeline
 - [docs/fab-godot-marker-contract.md](./docs/fab-godot-marker-contract.md) — Blender/Godot conventions
+- [docs/architecture/backbay-industries-verified-autonomy.md](./docs/architecture/backbay-industries-verified-autonomy.md) — Backbay Industries framing (Aegis/Membrane/Dojo/Solana) mapped onto the repo
+- [docs/specs/cyntra-aegis-trust-infrastructure.md](./docs/specs/cyntra-aegis-trust-infrastructure.md) — Trust infrastructure and public verifiability (Rekor/EAS/Solana)
 
 ## License
 

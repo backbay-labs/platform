@@ -12,7 +12,7 @@ export const RunReceiptSchema = z.object({
   /** Schema version for forward compatibility */
   version: z.union([z.literal("0.1.0"), z.literal("2.0.0")]),
   /** Stable receipt identifier (defaults to run ID) */
-  receipt_id: z.string().describe("Receipt ID (defaults to run.id)"),
+  receipt_id: z.string().optional().describe("Receipt ID (defaults to run.id)"),
 
   /** Universe identification */
   universe: z.object({
@@ -33,19 +33,8 @@ export const RunReceiptSchema = z.object({
     timestamp: z.string().datetime().describe("ISO 8601 timestamp of run start"),
     git_sha: z.string().length(40).describe("Full git commit SHA"),
     toolchain: z
-      .enum([
-        "codex",
-        "claude",
-        "opencode",
-        "crush",
-        "fab-world",
-        "comfyui",
-        "blender",
-        "blender-agent",
-        "fab",
-        "unknown",
-      ])
-      .describe("Toolchain that executed the run"),
+      .string()
+      .describe("Toolchain that executed the run (string; treat unknown values as valid)"),
   }),
 
   /** Artifacts produced by the run */
@@ -88,9 +77,9 @@ export const RunReceiptSchema = z.object({
     passed: z.boolean().describe("Whether all gates passed"),
     gate_id: z.string().optional().describe("Gate config ID if fab pipeline"),
     scores: z
-      .record(z.string(), z.number())
+      .record(z.string(), z.unknown())
       .optional()
-      .describe("Individual gate scores"),
+      .describe("Opaque score payload (may be nested; only verdict.passed is safety-critical)"),
     threshold: z.number().optional().describe("Minimum passing threshold"),
     risk_classification: z
       .enum(["low", "medium", "high", "critical"])

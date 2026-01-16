@@ -242,6 +242,55 @@ def trust_verify(run_dir: Path, expected_hash: str | None) -> None:
     console.print(json.dumps(payload, indent=2))
 
 
+@trust.command(name="verify-bundle")
+@click.argument("run_dir", type=Path)
+@click.option("--strict", is_flag=True, help="Treat warnings as errors")
+@click.option("--json", "as_json", is_flag=True, help="JSON output")
+def trust_verify_bundle(run_dir: Path, strict: bool, as_json: bool) -> None:
+    """Verify a run directory/bundle for conformance.
+
+    Validates:
+    - receipt.json schema conformance
+    - Hash consistency (manifest_hash, proof_hash, bundle_hash, ledger_root)
+    - Absolute path detection in attested artifacts
+    """
+    from cyntra.trust.primitives.verifier import verify_bundle
+
+    result = verify_bundle(run_dir, strict=strict)
+
+    if as_json:
+        console.print(json.dumps(result.to_dict(), indent=2))
+    else:
+        if result.valid:
+            console.print(f"[green]✓[/green] Bundle verified: {run_dir}")
+        else:
+            console.print(f"[red]✗[/red] Bundle verification failed: {run_dir}")
+
+        if result.issues:
+            console.print("\nIssues found:")
+            for issue in result.issues:
+                severity_color = {
+                    "error": "red",
+                    "warning": "yellow",
+                    "info": "blue",
+                }.get(issue.severity.value, "white")
+                console.print(
+                    f"  [{severity_color}]{issue.severity.value.upper()}[/{severity_color}] "
+                    f"[{issue.category}] {issue.message}"
+                )
+                if issue.expected and issue.actual:
+                    console.print(f"    expected: {issue.expected}")
+                    console.print(f"    actual:   {issue.actual}")
+
+        if result.computed_hashes:
+            console.print("\nComputed hashes:")
+            for key, value in result.computed_hashes.items():
+                console.print(f"  {key}: {value}")
+
+    if not result.valid:
+        raise SystemExit(1)
+
+
 @main.group()
 def skills() -> None:
     """Skill registry utilities (PSN foundation)."""

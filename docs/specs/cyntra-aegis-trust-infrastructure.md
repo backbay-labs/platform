@@ -1526,7 +1526,7 @@ contracts/
 ### D. Solana Programs to Deploy
 
 ```
-solana/programs/
+infra/solana/programs/
   aegis_registry/        # RunReceipt commitments + attestations
   aegis_staking/         # Stake/unbond/slash/jail
   aegis_fee_market/      # Tasks + payouts

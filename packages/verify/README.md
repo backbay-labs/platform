@@ -93,6 +93,147 @@ Fetch and verify attestations from multiple sources:
 - **EAS** - Ethereum Attestation Service
 - **Solana** - Aegis Registry
 
+## Configuration
+
+All chain verifiers support custom configuration for endpoints, program IDs, and RPC URLs. This allows using private infrastructure without forking the code.
+
+### Simple Configuration
+
+```typescript
+const chain = await fetchAndVerifyChain(receiptHash, {
+  rekor: true,
+  eas: { chainId: 8453 },           // Base
+  solana: { cluster: 'devnet' },
+});
+```
+
+### Advanced Configuration
+
+```typescript
+const chain = await fetchAndVerifyChain(receiptHash, {
+  rekor: true,
+  eas: {
+    chainId: 8453,
+    graphqlUrl: 'https://my-graphql.example.com',  // Custom GraphQL
+    rpcUrl: 'https://my-rpc.example.com',          // Custom RPC
+  },
+  solana: {
+    cluster: 'mainnet-beta',
+    rpcUrl: 'https://my-solana-rpc.example.com',   // Custom RPC
+    programIds: {
+      registryProgramId: 'MyProgramId...',         // Custom program
+    },
+    commitment: 'finalized',                        // Commitment level
+  },
+});
+```
+
+### Solana Configuration
+
+The Solana fetcher supports these options:
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `cluster` | `'mainnet-beta' \| 'devnet' \| 'testnet'` | Required | Solana cluster |
+| `rpcUrl` | `string` | Public cluster endpoint | Custom RPC endpoint |
+| `programIds.registryProgramId` | `string` | From `infra/solana/program_ids.json` | Aegis Registry program ID |
+| `programIds.feeMarketProgramId` | `string` | None | Aegis Fee Market program ID |
+| `commitment` | `'processed' \| 'confirmed' \| 'finalized'` | `'confirmed'` | Connection commitment |
+
+**Direct Solana fetcher usage:**
+
+```typescript
+import { fetchFromSolana, SolanaConfig } from '@cyntra/verify/fetchers/solana';
+
+const config: SolanaConfig = {
+  cluster: 'devnet',
+  rpcUrl: 'https://my-rpc.example.com',
+  programIds: {
+    registryProgramId: '5612LDBwkX4voFX4PP3mwHnrVigveTEXDxH7tAaxN5P8',
+  },
+};
+
+const result = await fetchFromSolana(receiptHash, config);
+```
+
+**Default program IDs** are sourced from `infra/solana/program_ids.json`:
+
+| Cluster | Registry Program ID |
+|---------|---------------------|
+| devnet | `5612LDBwkX4voFX4PP3mwHnrVigveTEXDxH7tAaxN5P8` |
+| mainnet-beta | Not deployed |
+| testnet | Not deployed |
+
+### EAS Configuration
+
+The EAS fetcher supports these options:
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `chainId` | `number` | Required | EVM chain ID |
+| `graphqlUrl` | `string` | Public EASScan endpoint | Custom GraphQL endpoint |
+| `rpcUrl` | `string` | Public RPC | Custom RPC for tx lookups |
+
+**Supported chains:**
+
+| Chain | ID | Default GraphQL Endpoint |
+|-------|-----|-------------------------|
+| Ethereum | 1 | `https://easscan.org/graphql` |
+| Optimism | 10 | `https://optimism.easscan.org/graphql` |
+| Arbitrum | 42161 | `https://arbitrum.easscan.org/graphql` |
+| Base | 8453 | `https://base.easscan.org/graphql` |
+
+**Direct EAS fetcher usage:**
+
+```typescript
+import { fetchFromEAS, EASConfig } from '@cyntra/verify/fetchers/eas';
+
+const config: EASConfig = {
+  chainId: 8453,
+  graphqlUrl: 'https://my-graphql.example.com',
+  rpcUrl: 'https://my-rpc.example.com',
+};
+
+const result = await fetchFromEAS(receiptHash, config);
+```
+
+### Helper Functions
+
+The Solana module exports helper functions for offline use:
+
+```typescript
+import {
+  deriveReceiptPDA,
+  deriveConfigPDA,
+  parseReceiptAccount,
+  parseRegistryConfig,
+  receiptHashToBytes,
+  normalizeReceiptHash,
+} from '@cyntra/verify/fetchers/solana';
+
+// Derive PDA without network calls
+const [receiptPda, bump] = deriveReceiptPDA(
+  '0xabcd...',
+  '5612LDBwkX4voFX4PP3mwHnrVigveTEXDxH7tAaxN5P8'
+);
+
+// Parse account data from raw bytes
+const receiptData = parseReceiptAccount(rawAccountBytes);
+console.log(receiptData.status); // 'verified' | 'pending' | 'quarantined'
+```
+
+## Testing
+
+Run the test suite:
+
+```bash
+cd packages/verify
+bun install
+bun test
+```
+
+Tests are fully offline - they use fixture bytes to verify parsing logic without making network calls.
+
 ## Building from Source
 
 ```bash

@@ -5,6 +5,9 @@
  * - IPFS uploads via web3.storage
  * - EAS attestations
  * - SIWE authentication
+ * - Starknet signature verification
+ * - Cartridge Controller bridge (Starknet sessions)
+ * - Cross-chain identity linking (EVM ↔ Starknet)
  */
 
 import { Hono } from "hono";

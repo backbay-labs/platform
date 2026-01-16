@@ -134,6 +134,7 @@ def _dedupe_fail_codes(*lists: list[str]) -> list[str]:
 
 
 def _build_proof(
+    run_dir: Path,
     run_id: str,
     issue_id: str | None,
     gate_config_id: str,
@@ -158,6 +159,12 @@ def _build_proof(
 
     timing = gate_verdict.get("timing") if isinstance(gate_verdict.get("timing"), dict) else {}
 
+    def _bundle_rel(path: Path) -> str:
+        try:
+            return path.relative_to(run_dir).as_posix()
+        except ValueError:
+            return path.as_posix()
+
     return {
         "schema_version": "1.0",
         "workcell_id": run_id,
@@ -177,9 +184,9 @@ def _build_proof(
         },
         "metadata": timing,
         "artifacts": {
-            "verdict_path": str(verdict_path),
-            "render_dir": str(render_dir),
-            "asset_proof_path": str(asset_proof_path),
+            "verdict_path": _bundle_rel(verdict_path),
+            "render_dir": _bundle_rel(render_dir),
+            "asset_proof_path": _bundle_rel(asset_proof_path),
         },
         "confidence": 0.9 if passed else 0.4,
         "risk_classification": "low" if passed else "high",
@@ -356,6 +363,7 @@ def main(args: list[str] | None = None) -> int:
         return 1
 
     proof = _build_proof(
+        run_dir=run_dir,
         run_id=run_id,
         issue_id=parsed.issue_id,
         gate_config_id=gate_config.gate_config_id,

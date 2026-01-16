@@ -299,7 +299,11 @@ export async function fetchAndVerifyChain(
         const { fetchFromEAS } = await import('./fetchers/eas');
         const result = await fetchFromEAS(
           receiptHash,
-          options.eas!.chainId,
+          {
+            chainId: options.eas!.chainId,
+            graphqlUrl: options.eas!.graphqlUrl,
+            rpcUrl: options.eas!.rpcUrl,
+          },
           runId,
         );
         if (result) {
@@ -323,7 +327,12 @@ export async function fetchAndVerifyChain(
     tasks.push(
       (async () => {
         const { fetchFromSolana } = await import('./fetchers/solana');
-        const result = await fetchFromSolana(receiptHash, options.solana!.cluster);
+        const result = await fetchFromSolana(receiptHash, {
+          cluster: options.solana!.cluster,
+          rpcUrl: options.solana!.rpcUrl,
+          programIds: options.solana!.programIds,
+          commitment: options.solana!.commitment,
+        });
         if (result) {
           chain.solana = {
             slot: result.slot,

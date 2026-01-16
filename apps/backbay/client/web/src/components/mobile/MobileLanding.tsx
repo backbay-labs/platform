@@ -1,6 +1,7 @@
 'use client';
 
 import styled, { keyframes } from 'styled-components';
+import { BackbayIcon } from '@/components/icons/BackbayIcon';
 
 const pulse = keyframes`
   0%, 100% { opacity: 0.6; }
@@ -22,9 +23,9 @@ const Header = styled.header`
 `;
 
 const Logo = styled.div`
-  font-size: 48px;
   margin-bottom: 24px;
   animation: ${pulse} 3s ease-in-out infinite;
+  color: ${({ theme }) => theme.colors.textBright};
 `;
 
 const Title = styled.h1`
@@ -164,7 +165,7 @@ export function MobileLanding() {
   return (
     <Container>
       <Header>
-        <Logo>◈</Logo>
+        <Logo><BackbayIcon size={48} /></Logo>
         <Title>Backbay Industries</Title>
         <Tagline>A holding company for digital ventures</Tagline>
       </Header>

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import styled, { keyframes, css } from 'styled-components';
+import { BackbayIcon } from './icons/BackbayIcon';
 
 const fadeOut = keyframes`
   from { opacity: 1; }
@@ -33,7 +34,6 @@ const Container = styled.div<{ $fading: boolean }>`
 `;
 
 const Logo = styled.div`
-  font-size: 64px;
   color: ${({ theme }) => theme.colors.gold};
   animation: ${pulse} 2s ease-in-out infinite;
 `;
@@ -90,7 +90,7 @@ export function BootScreen({ onComplete }: BootScreenProps) {
 
   return (
     <Container $fading={fading}>
-      <Logo>◈</Logo>
+      <Logo><BackbayIcon size={64} /></Logo>
       <Text>Initializing Machine Spirit</Text>
       <ProgressBar>
         <Progress $percent={progress} />

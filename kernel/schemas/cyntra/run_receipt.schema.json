@@ -1,0 +1,130 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://cyntra/schemas/cyntra/run_receipt.schema.json",
+  "title": "Cyntra / Backbay RunReceipt",
+  "description": "Attestable run summary: universe/world/run + artifact hashes + verdict (v0.1.0 and v2.0.0).",
+  "type": "object",
+  "required": ["version", "universe", "world", "run", "artifacts", "verdict"],
+  "properties": {
+    "version": { "type": "string", "enum": ["0.1.0", "2.0.0"] },
+    "receipt_id": { "type": "string" },
+    "universe": {
+      "type": "object",
+      "required": ["id", "name"],
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "world": {
+      "type": "object",
+      "required": ["id", "name"],
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "version": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "run": {
+      "type": "object",
+      "required": ["id", "timestamp", "git_sha", "toolchain"],
+      "properties": {
+        "id": { "type": "string" },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "git_sha": { "type": "string", "minLength": 40, "maxLength": 40 },
+        "toolchain": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "artifacts": {
+      "type": "object",
+      "required": ["manifest_hash"],
+      "properties": {
+        "manifest_hash": { "type": "string", "pattern": "^0x[a-f0-9]{64}$" },
+        "proof_hash": { "type": "string", "pattern": "^0x[a-f0-9]{64}$" },
+        "primary_asset_hash": { "type": "string", "pattern": "^0x[a-f0-9]{64}$" },
+        "ledger_root": { "type": "string", "pattern": "^0x[a-f0-9]{64}$" },
+        "bundle_hash": { "type": "string", "pattern": "^0x[a-f0-9]{64}$" },
+        "bundle_uri": { "type": "string" },
+        "bundle_size_bytes": { "type": "integer", "minimum": 0 },
+        "bundle_sig": { "type": "string" },
+        "ipfs_cid": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "verdict": {
+      "type": "object",
+      "required": ["passed"],
+      "properties": {
+        "passed": { "type": "boolean" },
+        "gate_id": { "type": "string" },
+        "scores": { "type": "object" },
+        "threshold": { "type": "number" },
+        "risk_classification": {
+          "type": "string",
+          "enum": ["low", "medium", "high", "critical"]
+        }
+      },
+      "additionalProperties": true
+    },
+    "provenance": {
+      "type": "object",
+      "properties": {
+        "kernel_version": { "type": "string" },
+        "provider": { "type": "string" },
+        "provider_attestation": { "type": "string" },
+        "policy_hash": { "type": "string" },
+        "lease_hash": { "type": "string", "pattern": "^0x[a-f0-9]{64}$" },
+        "violations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["guard", "severity", "message"],
+            "properties": {
+              "guard": { "type": "string" },
+              "severity": { "type": "string" },
+              "message": { "type": "string" },
+              "action": { "type": "string" }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "signatures": {
+      "type": "object",
+      "properties": {
+        "kernel": { "type": "string" },
+        "verifier": { "type": "string" },
+        "provider": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "attestation": {
+      "type": "object",
+      "required": ["uid", "chain_id", "attester", "timestamp"],
+      "properties": {
+        "uid": { "type": "string" },
+        "chain_id": { "type": "integer" },
+        "attester": { "type": "string" },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "additionalProperties": false
+    },
+    "transparency_log": {
+      "type": "object",
+      "required": ["log_id", "log_index"],
+      "properties": {
+        "log_id": { "type": "string" },
+        "log_index": { "type": "integer", "minimum": 0 },
+        "inclusion_proof": { "type": "string" }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}
+

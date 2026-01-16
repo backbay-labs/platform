@@ -1,23 +1,11 @@
 //! RunReceipt types and signing
 
 use serde::{Deserialize, Serialize};
-use chrono::{DateTime, Utc};
+use serde_json::Value as JsonValue;
 
 use crate::error::Result;
 use crate::signing::{Keypair, PublicKey, Signature, verify_signature};
 use crate::hashing::{Hash, sha256, keccak256};
-
-/// Toolchain used for execution
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Toolchain {
-    Claude,
-    Codex,
-    OpenCode,
-    Crush,
-    BlenderAgent,
-    Fab,
-}
 
 /// Risk classification level
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -49,20 +37,25 @@ pub struct WorldRef {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct RunRef {
     pub id: String,
-    pub timestamp: DateTime<Utc>,
+    /// ISO-8601 timestamp string (kept as string for cross-language hash stability).
+    pub timestamp: String,
     pub git_sha: String,
-    pub toolchain: Toolchain,
+    /// Toolchain identifier (open string; do not treat unknown values as errors).
+    pub toolchain: String,
 }
 
 /// Artifact hashes
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Artifacts {
     pub manifest_hash: Hash,
-    pub proof_hash: Hash,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub proof_hash: Option<Hash>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub primary_asset_hash: Option<Hash>,
-    pub ledger_root: Hash,
-    pub bundle_hash: Hash,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ledger_root: Option<Hash>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bundle_hash: Option<Hash>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bundle_uri: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -79,19 +72,12 @@ pub struct Verdict {
     pub passed: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gate_id: Option<String>,
-    #[serde(default)]
-    pub scores: std::collections::HashMap<String, f64>,
-    pub risk_classification: RiskLevel,
-}
-
-/// Provider type
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Provider {
-    Local,
-    E2b,
-    Modal,
-    Mcp,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scores: Option<JsonValue>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub threshold: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub risk_classification: Option<RiskLevel>,
 }
 
 /// Violation reference
@@ -100,6 +86,8 @@ pub struct ViolationRef {
     pub guard: String,
     pub severity: String,
     pub message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub action: Option<String>,
 }
 
 /// System attestation from NixOS/Aegis daemon
@@ -117,7 +105,7 @@ pub struct SystemAttestation {
     pub aegis_daemon_version: String,
     /// System boot timestamp
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub boot_timestamp: Option<DateTime<Utc>>,
+    pub boot_timestamp: Option<String>,
     /// Hardware ID (TPM attestation if available)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hardware_id: Option<String>,
@@ -125,7 +113,7 @@ pub struct SystemAttestation {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cpu_model: Option<String>,
     /// When attestation was collected
-    pub attested_at: DateTime<Utc>,
+    pub attested_at: String,
 }
 
 impl SystemAttestation {
@@ -149,12 +137,17 @@ pub struct AegisLedgerRef {
 /// Provenance information
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Provenance {
-    pub kernel_version: String,
-    pub provider: Provider,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kernel_version: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub provider: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub provider_attestation: Option<String>,
-    pub policy_hash: Hash,
-    #[serde(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub policy_hash: Option<Hash>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lease_hash: Option<Hash>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub violations: Vec<ViolationRef>,
     /// System attestation from Aegis daemon
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -164,44 +157,27 @@ pub struct Provenance {
     pub aegis_ledger: Option<AegisLedgerRef>,
 }
 
-/// External attestation reference
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct AttestationRef {
-    pub uid: String,
-    pub chain_id: u64,
-    pub attester: String,
-    pub timestamp: DateTime<Utc>,
-}
-
-/// Transparency log entry
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct TransparencyLogRef {
-    pub log_id: String,
-    pub log_index: u64,
-    pub inclusion_proof: String,
-}
-
 /// RunReceipt v2 (unsigned)
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct RunReceipt {
     pub version: String,
-    pub receipt_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub receipt_id: Option<String>,
     pub universe: UniverseRef,
     pub world: WorldRef,
     pub run: RunRef,
     pub artifacts: Artifacts,
     pub verdict: Verdict,
-    pub provenance: Provenance,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub attestation: Option<AttestationRef>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub transparency_log: Option<TransparencyLogRef>,
+    pub provenance: Option<Provenance>,
 }
 
 impl RunReceipt {
     /// Serialize to canonical JSON (sorted keys, no extra whitespace)
     pub fn to_canonical_json(&self) -> Result<String> {
-        // serde_json with sorted maps
+        // NOTE: canonical JSON for hashing/signatures should reflect only the hashable receipt core.
+        // Any appended references (attestations, transparency logs, signatures, etc.) must live
+        // outside the hashable receipt, otherwise onchain anchoring becomes circular.
         let value = serde_json::to_value(self)?;
         crate::canonical_json::canonicalize(&value)
     }
@@ -356,12 +332,12 @@ pub struct VerificationResult {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::HashMap;
+    use serde_json::json;
 
     fn make_test_receipt() -> RunReceipt {
         RunReceipt {
             version: "2.0.0".to_string(),
-            receipt_id: "test-receipt-001".to_string(),
+            receipt_id: Some("test-receipt-001".to_string()),
             universe: UniverseRef {
                 id: "universe-001".to_string(),
                 name: "Test Universe".to_string(),
@@ -373,16 +349,16 @@ mod tests {
             },
             run: RunRef {
                 id: "run-001".to_string(),
-                timestamp: Utc::now(),
-                git_sha: "abc123def456".to_string(),
-                toolchain: Toolchain::Claude,
+                timestamp: "2026-01-01T00:00:00Z".to_string(),
+                git_sha: "0123456789abcdef0123456789abcdef01234567".to_string(),
+                toolchain: "claude".to_string(),
             },
             artifacts: Artifacts {
                 manifest_hash: Hash::zero(),
-                proof_hash: Hash::zero(),
+                proof_hash: Some(Hash::zero()),
                 primary_asset_hash: None,
-                ledger_root: Hash::zero(),
-                bundle_hash: Hash::zero(),
+                ledger_root: None,
+                bundle_hash: None,
                 bundle_uri: None,
                 bundle_size_bytes: None,
                 bundle_sig: None,
@@ -391,20 +367,20 @@ mod tests {
             verdict: Verdict {
                 passed: true,
                 gate_id: Some("gate-001".to_string()),
-                scores: HashMap::new(),
-                risk_classification: RiskLevel::Low,
+                scores: Some(json!({"overall": 1.0})),
+                threshold: Some(0.7),
+                risk_classification: Some(RiskLevel::Low),
             },
-            provenance: Provenance {
-                kernel_version: "0.1.0".to_string(),
-                provider: Provider::Local,
+            provenance: Some(Provenance {
+                kernel_version: Some("0.1.0".to_string()),
+                provider: Some("local".to_string()),
                 provider_attestation: None,
-                policy_hash: Hash::zero(),
+                policy_hash: Some(Hash::zero()),
+                lease_hash: None,
                 violations: vec![],
                 system_attestation: None,
                 aegis_ledger: None,
-            },
-            attestation: None,
-            transparency_log: None,
+            }),
         }
     }
 

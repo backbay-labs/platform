@@ -1,0 +1,42 @@
+<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" fill="none" aria-label="Operator Sigil">
+  <defs>
+    <!-- rosette petal (same geometry used everywhere) -->
+    <path id="bb-petal" d="M50 28 C56 34 56 44 50 50 C44 44 44 34 50 28 Z"/>
+  </defs>
+
+  <!-- outer + inner rings -->
+  <circle cx="50" cy="50" r="38" stroke="currentColor" stroke-width="2" opacity="0.9"/>
+  <circle cx="50" cy="50" r="26" stroke="currentColor" stroke-width="2" opacity="0.35"/>
+
+  <!-- cardinal ticks -->
+  <g stroke="currentColor" stroke-width="2" opacity="0.55" stroke-linecap="square">
+    <path d="M50 8v6"/>
+    <path d="M50 86v6"/>
+    <path d="M8 50h6"/>
+    <path d="M86 50h6"/>
+  </g>
+
+  <!-- clearance ticks (LEVEL IV = 4 ticks on top arc) -->
+  <g stroke="currentColor" stroke-width="2" opacity="0.65" stroke-linecap="round">
+    <path d="M36 18 L38 14"/>
+    <path d="M44 14 L46 10"/>
+    <path d="M54 10 L56 14"/>
+    <path d="M62 14 L64 18"/>
+  </g>
+
+  <!-- rosette core (small + stamped) -->
+  <g stroke="currentColor" stroke-width="2" opacity="0.22">
+    <use href="#bb-petal"/>
+    <use href="#bb-petal" transform="rotate(45 50 50)"/>
+    <use href="#bb-petal" transform="rotate(90 50 50)"/>
+    <use href="#bb-petal" transform="rotate(135 50 50)"/>
+    <use href="#bb-petal" transform="rotate(180 50 50)"/>
+    <use href="#bb-petal" transform="rotate(225 50 50)"/>
+    <use href="#bb-petal" transform="rotate(270 50 50)"/>
+    <use href="#bb-petal" transform="rotate(315 50 50)"/>
+  </g>
+  <circle cx="50" cy="50" r="6" stroke="currentColor" stroke-width="2" opacity="0.18"/>
+
+  <!-- session indicator dot -->
+  <circle cx="74" cy="72" r="2.2" fill="currentColor" opacity="0.6"/>
+</svg>

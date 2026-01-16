@@ -8,6 +8,7 @@ import {
   PROJECT_DOSSIERS,
 } from '@/content/terminal/responses';
 import { SECRET_COMMANDS, UNKNOWN_COMMAND } from '@/content/terminal/secrets';
+import { useIntercepts } from '@/hooks/useIntercepts';
 
 export type OutputLine = {
   type: 'input' | 'output' | 'error' | 'system';
@@ -16,6 +17,7 @@ export type OutputLine = {
 
 export function useCommandInterpreter() {
   const openProcess = useProcessStore((state) => state.open);
+  const { getRecentIntercepts, getInterceptById, state: interceptsState } = useIntercepts();
 
   const processCommand = useCallback(
     (input: string): OutputLine[] => {
@@ -214,6 +216,91 @@ export function useCommandInterpreter() {
             },
           ];
 
+        // Intercepts command - list recent intercepts
+        case 'intercepts': {
+          const recent = getRecentIntercepts(10);
+          if (recent.length === 0) {
+            return [{ type: 'output', content: '  No intercepts logged.' }];
+          }
+
+          const lines = recent.map((i) => {
+            const solved = interceptsState.solvedInterceptIds.includes(i.id) ? '*' : ' ';
+            const type = i.type === 'hook' ? 'H' : 'V';
+            return `  ${solved} ${i.id}  [${type}]  ${i.headline.slice(0, 40)}${i.headline.length > 40 ? '...' : ''}`;
+          });
+
+          return [
+            {
+              type: 'output',
+              content: `  RECENT INTERCEPTS (${recent.length})
+  ─────────────────────────────────────────
+${lines.join('\n')}
+
+  * = solved, H = hook, V = vibe
+  Use 'trace <id>' to view details.`,
+            },
+          ];
+        }
+
+        // Trace command - view intercept details
+        case 'trace': {
+          const targetId = args[0]?.toUpperCase();
+          if (!targetId) {
+            return [
+              {
+                type: 'error',
+                content: '  Usage: trace <intercept-id>\n  Example: trace INT-0001',
+              },
+            ];
+          }
+
+          // Normalize ID format
+          const id = targetId.startsWith('INT-') ? targetId : `INT-${targetId.padStart(4, '0')}`;
+          const intercept = getInterceptById(id);
+
+          if (!intercept) {
+            return [{ type: 'error', content: `  Intercept not found: ${id}` }];
+          }
+
+          // Open Brief window for the intercept
+          openProcess('brief', { interceptId: id });
+          return [{ type: 'system', content: `  Opening trace for ${id}...` }];
+        }
+
+        // Clearance command - show current clearance level
+        case 'clearance':
+          return [
+            {
+              type: 'output',
+              content: `  OPERATOR CLEARANCE
+  ───────────────────
+  Level: ${interceptsState.clearanceLevel === 4 ? 'IV' : 'III'}
+  Solves: ${interceptsState.solvedInterceptIds.length}
+  Status: ${interceptsState.clearanceLevel === 4 ? 'ELEVATED' : 'STANDARD'}`,
+            },
+          ];
+
+        // Unlock command - show unlocked items
+        case 'unlock':
+        case 'unlocks': {
+          const unlockedItems = Object.entries(interceptsState.unlocks)
+            .filter(([_, unlocked]) => unlocked)
+            .map(([key]) => `  + ${key.replace(/_/g, ' ')}`);
+
+          if (unlockedItems.length === 0) {
+            return [{ type: 'output', content: '  No items unlocked.' }];
+          }
+
+          return [
+            {
+              type: 'output',
+              content: `  UNLOCKED ITEMS
+  ───────────────
+${unlockedItems.join('\n')}`,
+            },
+          ];
+        }
+
         default:
           // Check if it's a partial match for secret commands
           for (const secret of Object.keys(SECRET_COMMANDS)) {
@@ -224,7 +311,7 @@ export function useCommandInterpreter() {
           return [{ type: 'error', content: UNKNOWN_COMMAND(cmd) }];
       }
     },
-    [openProcess]
+    [openProcess, getRecentIntercepts, getInterceptById, interceptsState]
   );
 
   return { processCommand };

@@ -6,7 +6,6 @@
  *   membrane              Start the server
  *   membrane setup        Configure web3.storage credentials
  *   membrane status       Check service status
- *   membrane publish      Publish a run directory
  */
 
 import { parseArgs } from "node:util";

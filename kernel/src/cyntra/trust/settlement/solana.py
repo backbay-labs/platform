@@ -137,7 +137,8 @@ class AegisRegistryClient(SolanaClient):
         # For now, return a placeholder
         raise NotImplementedError(
             "AegisRegistry.post_receipt requires anchorpy integration. "
-            "See solana/programs/aegis_registry for the on-chain program."
+            "See infra/solana/programs/aegis_registry for the on-chain program and "
+            "kernel/src/cyntra/trust/settlement/anchor_client.py for the planned client."
         )
 
     async def submit_attestation(
@@ -206,7 +207,8 @@ class AegisStakingClient(SolanaClient):
             
         raise NotImplementedError(
             "AegisStaking.stake requires anchorpy integration. "
-            "See solana/programs/aegis_staking for the on-chain program."
+            "See infra/solana/programs/aegis_staking for the on-chain program and "
+            "kernel/src/cyntra/trust/settlement/anchor_client.py for the planned client."
         )
 
     async def begin_unbond(self, amount: int) -> str:
@@ -318,7 +320,8 @@ class AegisFeeMarketClient(SolanaClient):
             
         raise NotImplementedError(
             "AegisFeeMarket.create_task requires anchorpy integration. "
-            "See solana/programs/aegis_fee_market for the on-chain program."
+            "See infra/solana/programs/aegis_fee_market for the on-chain program and "
+            "kernel/src/cyntra/trust/settlement/anchor_client.py for the planned client."
         )
 
     async def claim_task(self, receipt_hash: str) -> str:
