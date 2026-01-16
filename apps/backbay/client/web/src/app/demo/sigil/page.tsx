@@ -35,6 +35,7 @@ export default function SigilDemoPage() {
   const [profile, setProfile] = useState<StyleProfileName>('clockwork');
   const [speed, setSpeed] = useState(1.0);
   const [paused, setPaused] = useState(false);
+  const [smooth, setSmooth] = useState(false);
 
   const ref = useRef<SigilAnimatorHandle>(null);
   const controller = useSigilController(ref);
@@ -81,6 +82,7 @@ export default function SigilDemoPage() {
               profile={profile}
               speed={speed}
               paused={paused}
+              smooth={smooth}
               size={192}
               color="#d4a84b"
             />
@@ -88,7 +90,7 @@ export default function SigilDemoPage() {
 
           <div style={{ textAlign: 'center' }}>
             <div style={{ fontSize: '0.75rem', opacity: 0.5 }}>
-              {profile} / {mode}
+              {profile} / {mode} {smooth ? '(smooth)' : '(frames)'}
             </div>
             <div style={{ fontSize: '0.625rem', opacity: 0.4 }}>
               {STYLE_PROFILES[profile].duration}ms cycle @ {speed}x
@@ -177,7 +179,7 @@ export default function SigilDemoPage() {
           </div>
 
           {/* Playback controls */}
-          <div style={{ display: 'flex', gap: '0.5rem' }}>
+          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
             <button
               onClick={() => setPaused(!paused)}
               style={{
@@ -193,6 +195,26 @@ export default function SigilDemoPage() {
             >
               {paused ? 'PLAY' : 'PAUSE'}
             </button>
+            <button
+              onClick={() => setSmooth(!smooth)}
+              style={{
+                padding: '0.5rem 1rem',
+                background: smooth ? '#7b2cbf' : 'transparent',
+                color: smooth ? '#fff' : '#d4a84b',
+                border: '1px solid #d4a84b44',
+                borderRadius: '0.25rem',
+                cursor: 'pointer',
+                fontFamily: 'inherit',
+                fontSize: '0.75rem',
+              }}
+            >
+              {smooth ? 'SMOOTH' : 'FRAMES'}
+            </button>
+          </div>
+          <div style={{ marginTop: '0.5rem', fontSize: '0.625rem', opacity: 0.5 }}>
+            {smooth
+              ? 'Single animated SVG with CSS animations'
+              : '8-frame cycling with opacity transitions'}
           </div>
         </div>
       </div>

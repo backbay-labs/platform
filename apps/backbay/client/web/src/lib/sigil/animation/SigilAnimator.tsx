@@ -18,6 +18,7 @@ import { getEffectiveProfile, ERROR_GLOW_COLOR } from './profiles';
 import { useFrameCycler, useReducedMotion } from './useFrameCycler';
 import { useFramePack } from './framePackRegistry';
 import { FramePlayer, StaticSigil } from './FramePlayer';
+import { SmoothPlayer } from './SmoothPlayer';
 import { useTransition } from './useTransition';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -234,10 +235,25 @@ export const SigilAnimator = forwardRef<SigilAnimatorHandle, SigilAnimatorProps>
       );
     }
 
-    // TODO: Smooth player implementation
+    // Smooth player (single animated SVG)
     if (smooth) {
-      // For now, fall through to frame player
-      // SmoothPlayer will be implemented in Phase 4
+      return (
+        <div
+          className={className}
+          style={containerStyle}
+          role="img"
+          aria-label={ariaLabel || `${sigil} sigil: ${mode}`}
+        >
+          <SmoothPlayer
+            mode={renderMode}
+            profile={profile}
+            size={sizeValue}
+            color={color}
+            glowColor={glowColor}
+            telemetry={telemetry}
+          />
+        </div>
+      );
     }
 
     // ─────────────────────────────────────────────────────────────────────────

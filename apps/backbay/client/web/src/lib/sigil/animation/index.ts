@@ -46,6 +46,7 @@
 
 export { SigilAnimator, useSigilController } from './SigilAnimator';
 export { FramePlayer, StaticSigil } from './FramePlayer';
+export { SmoothPlayer } from './SmoothPlayer';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Hooks
