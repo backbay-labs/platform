@@ -3,7 +3,7 @@
  *
  * Main component for rendering animated sigil icons.
  * Supports frame cycling, state machine modes, style profiles,
- * and telemetry-driven animation.
+ * animated transitions, and telemetry-driven animation.
  */
 
 import React, { forwardRef, useImperativeHandle, useState, useMemo } from 'react';
@@ -12,13 +12,13 @@ import type {
   SigilAnimatorHandle,
   SigilMode,
   StyleProfileName,
-  SIZE_PRESETS,
 } from './types';
 import { SIZE_PRESETS as SIZES } from './types';
-import { STYLE_PROFILES, getEffectiveProfile, ERROR_GLOW_COLOR } from './profiles';
+import { getEffectiveProfile, ERROR_GLOW_COLOR } from './profiles';
 import { useFrameCycler, useReducedMotion } from './useFrameCycler';
 import { useFramePack } from './framePackRegistry';
 import { FramePlayer, StaticSigil } from './FramePlayer';
+import { useTransition } from './useTransition';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Component
@@ -41,6 +41,7 @@ export const SigilAnimator = forwardRef<SigilAnimatorHandle, SigilAnimatorProps>
       telemetry,
       onModeChange,
       onCycleComplete,
+      onTransitionComplete,
       className,
     },
     ref
@@ -61,10 +62,27 @@ export const SigilAnimator = forwardRef<SigilAnimatorHandle, SigilAnimatorProps>
     const paused = pausedProp;
 
     // ─────────────────────────────────────────────────────────────────────────
+    // Transitions
+    // ─────────────────────────────────────────────────────────────────────────
+
+    const {
+      isTransitioning,
+      fromOpacity,
+      toOpacity,
+      jitter,
+      renderMode,
+      previousMode,
+      transition,
+    } = useTransition({
+      mode,
+      onTransitionComplete,
+    });
+
+    // ─────────────────────────────────────────────────────────────────────────
     // Derived values
     // ─────────────────────────────────────────────────────────────────────────
 
-    const isError = mode === 'error';
+    const isError = renderMode === 'error';
     const profile = useMemo(
       () => getEffectiveProfile(profileName, isError),
       [profileName, isError]
@@ -82,10 +100,22 @@ export const SigilAnimator = forwardRef<SigilAnimatorHandle, SigilAnimatorProps>
       (reducedMotion === 'auto' && prefersReduced);
 
     // ─────────────────────────────────────────────────────────────────────────
-    // Frame pack loading
+    // Frame pack loading (current mode)
     // ─────────────────────────────────────────────────────────────────────────
 
-    const { framePack, loading, error } = useFramePack(sigil, mode);
+    const {
+      framePack: currentFramePack,
+      loading: currentLoading,
+      error: currentError,
+    } = useFramePack(sigil, renderMode);
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Frame pack loading (previous mode, for transitions)
+    // ─────────────────────────────────────────────────────────────────────────
+
+    const {
+      framePack: previousFramePack,
+    } = useFramePack(sigil, previousMode ?? renderMode);
 
     // ─────────────────────────────────────────────────────────────────────────
     // Frame cycling
@@ -94,7 +124,7 @@ export const SigilAnimator = forwardRef<SigilAnimatorHandle, SigilAnimatorProps>
     const { activeFrame, setFrame, reset } = useFrameCycler({
       profile,
       speed,
-      paused: paused || shouldReduce || loading || !framePack,
+      paused: paused || shouldReduce || currentLoading || !currentFramePack,
       onCycleComplete,
     });
 
@@ -131,6 +161,7 @@ export const SigilAnimator = forwardRef<SigilAnimatorHandle, SigilAnimatorProps>
       const styles: React.CSSProperties = {
         display: 'inline-block',
         lineHeight: 0,
+        position: 'relative',
       };
 
       if (color) {
@@ -154,7 +185,7 @@ export const SigilAnimator = forwardRef<SigilAnimatorHandle, SigilAnimatorProps>
     // Loading / Error states
     // ─────────────────────────────────────────────────────────────────────────
 
-    if (loading) {
+    if (currentLoading) {
       return (
         <div
           className={className}
@@ -169,7 +200,7 @@ export const SigilAnimator = forwardRef<SigilAnimatorHandle, SigilAnimatorProps>
       );
     }
 
-    if (error || !framePack) {
+    if (currentError || !currentFramePack) {
       return (
         <div
           className={className}
@@ -198,7 +229,7 @@ export const SigilAnimator = forwardRef<SigilAnimatorHandle, SigilAnimatorProps>
           role="img"
           aria-label={ariaLabel || `${sigil} sigil: ${mode}`}
         >
-          <StaticSigil svg={framePack.frames[0]} size={sizeValue} />
+          <StaticSigil svg={currentFramePack.frames[0]} size={sizeValue} />
         </div>
       );
     }
@@ -209,7 +240,60 @@ export const SigilAnimator = forwardRef<SigilAnimatorHandle, SigilAnimatorProps>
       // SmoothPlayer will be implemented in Phase 4
     }
 
-    // Frame player (default)
+    // ─────────────────────────────────────────────────────────────────────────
+    // Transition rendering
+    // ─────────────────────────────────────────────────────────────────────────
+
+    if (isTransitioning && previousFramePack && transition.type !== 'cut') {
+      const isGlitch = transition.type === 'glitch';
+
+      return (
+        <div
+          className={className}
+          style={containerStyle}
+          role="img"
+          aria-label={ariaLabel || `${sigil} sigil: ${mode}`}
+        >
+          {/* Previous mode (fading out) */}
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              opacity: fromOpacity,
+              transform: isGlitch ? `translate(${-jitter.x}px, ${-jitter.y}px)` : undefined,
+              pointerEvents: 'none',
+            }}
+          >
+            <FramePlayer
+              frames={previousFramePack.frames}
+              activeFrame={activeFrame}
+              profile={profile}
+              size={sizeValue}
+            />
+          </div>
+
+          {/* Current mode (fading in) */}
+          <div
+            style={{
+              opacity: toOpacity,
+              transform: isGlitch ? `translate(${jitter.x}px, ${jitter.y}px)` : undefined,
+            }}
+          >
+            <FramePlayer
+              frames={currentFramePack.frames}
+              activeFrame={activeFrame}
+              profile={profile}
+              size={sizeValue}
+            />
+          </div>
+        </div>
+      );
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Normal rendering (no transition)
+    // ─────────────────────────────────────────────────────────────────────────
+
     return (
       <div
         className={className}
@@ -218,7 +302,7 @@ export const SigilAnimator = forwardRef<SigilAnimatorHandle, SigilAnimatorProps>
         aria-label={ariaLabel || `${sigil} sigil: ${mode}`}
       >
         <FramePlayer
-          frames={framePack.frames}
+          frames={currentFramePack.frames}
           activeFrame={activeFrame}
           profile={profile}
           size={sizeValue}

@@ -130,6 +130,9 @@ export interface SigilAnimatorProps {
   /** Called when a full animation cycle completes */
   onCycleComplete?: () => void;
 
+  /** Called when a mode transition animation completes */
+  onTransitionComplete?: () => void;
+
   /** Additional CSS class */
   className?: string;
 }

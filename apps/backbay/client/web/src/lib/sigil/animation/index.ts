@@ -25,6 +25,19 @@
  * <SigilAnimator ref={ref} sigil="cod3x" />
  * <button onClick={() => setMode('error')}>Trigger Error</button>
  * ```
+ *
+ * @example State machine usage
+ * ```tsx
+ * import { useSigilStateMachine, mapCod3xStatusToMode } from '@/lib/sigil/animation';
+ *
+ * const { mode, transition, canTransitionTo } = useSigilStateMachine('idle');
+ *
+ * // From telemetry
+ * useEffect(() => {
+ *   const sigilMode = mapCod3xStatusToMode(kernelStatus);
+ *   transition(sigilMode);
+ * }, [kernelStatus]);
+ * ```
  */
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -40,6 +53,13 @@ export { FramePlayer, StaticSigil } from './FramePlayer';
 
 export { useFrameCycler, useReducedMotion } from './useFrameCycler';
 export { useFramePack } from './framePackRegistry';
+export { useTransition } from './useTransition';
+export {
+  useSigilStateMachine,
+  isValidTransition,
+  getValidNextModes,
+  mapCod3xStatusToMode,
+} from './stateMachine';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Utilities
@@ -61,6 +81,20 @@ export {
   getEffectiveProfile,
 } from './profiles';
 
+export {
+  getTransitionConfig,
+  getTransitionEasing,
+  getGlitchJitter,
+  getGlitchOpacity,
+  GLITCH_PARAMS,
+  EASINGS,
+} from './transitions';
+
+export {
+  sigilStateMachineReducer,
+  createInitialState,
+} from './stateMachine';
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
 // ─────────────────────────────────────────────────────────────────────────────
@@ -81,3 +115,22 @@ export type {
 } from './types';
 
 export { SIZE_PRESETS } from './types';
+
+export type {
+  SigilStateMachineState,
+  SigilStateMachineAction,
+  UseSigilStateMachineReturn,
+  Cod3xStatus,
+} from './stateMachine';
+
+export type {
+  TransitionState,
+  GlitchParams,
+  EasingFunction,
+} from './transitions';
+
+export type {
+  UseTransitionOptions,
+  UseTransitionReturn,
+  TransitionRenderProps,
+} from './useTransition';
