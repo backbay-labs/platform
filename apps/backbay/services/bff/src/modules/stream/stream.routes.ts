@@ -5,10 +5,13 @@ import { identityMiddleware } from "../../core/identity";
 import { success } from "../../core/types";
 import { UnauthorizedError, NotFoundError } from "../../core/errors";
 import { streamService } from "./stream.service";
+import { identityBridge } from "./identity.bridge";
 import {
   LiveStreamsQuerySchema,
   GoLiveRequestSchema,
   ChatMessageRequestSchema,
+  CreateStreamIdentityResponseSchema,
+  StreamIdentitySchema,
 } from "./stream.dto";
 
 export const streamRoutes = new Elysia({ name: "stream-routes", prefix: "/stream" })
@@ -133,6 +136,67 @@ export const streamRoutes = new Elysia({ name: "stream-routes", prefix: "/stream
         tags: ["stream"],
         summary: "End stream",
         description: "End current live stream (requires authentication)",
+      },
+    }
+  )
+
+  // Get or create stream identity (requires auth)
+  .get(
+    "/identity",
+    async ({ identity }) => {
+      if (identity.kind !== "user") {
+        throw new UnauthorizedError("Authentication required");
+      }
+      const result = await identityBridge.getOrCreateIdentity(identity.userId);
+      return success(result);
+    },
+    {
+      response: CreateStreamIdentityResponseSchema,
+      detail: {
+        tags: ["stream"],
+        summary: "Get or create stream identity",
+        description: "Get existing stream identity or create new one for authenticated user",
+      },
+    }
+  )
+
+  // Rotate stream key (requires auth)
+  .post(
+    "/identity/rotate-key",
+    async ({ identity }) => {
+      if (identity.kind !== "user") {
+        throw new UnauthorizedError("Authentication required");
+      }
+      const updated = await identityBridge.rotateKey(identity.userId);
+      if (!updated) {
+        throw new NotFoundError("stream identity", identity.userId);
+      }
+      return success({ identity: updated });
+    },
+    {
+      detail: {
+        tags: ["stream"],
+        summary: "Rotate stream key",
+        description: "Generate a new stream key (invalidates old key)",
+      },
+    }
+  )
+
+  // Revoke stream identity (requires auth)
+  .delete(
+    "/identity",
+    async ({ identity }) => {
+      if (identity.kind !== "user") {
+        throw new UnauthorizedError("Authentication required");
+      }
+      const revoked = await identityBridge.revokeIdentity(identity.userId);
+      return success({ revoked });
+    },
+    {
+      detail: {
+        tags: ["stream"],
+        summary: "Revoke stream identity",
+        description: "Delete stream identity and revoke stream key",
       },
     }
   );
