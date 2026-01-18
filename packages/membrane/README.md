@@ -49,6 +49,7 @@ Run `membrane setup` / `membrane status` for guided setup and sanity checks.
 - **IPFS:** `POST /upload`
 - **EAS:** `POST /attest`, `GET /verify/:uid`
 - **Auth:** `POST /auth/nonce`, `POST /auth/verify`
+- **Identity:** `POST /identity/nonce`, `POST /identity/verify-siwe`, `GET /identity/session/:token`, `POST /identity/link`
 - **Starknet:** `POST /starknet/nonce`, `POST /starknet/verify`
 - **Controller:** `POST /controller/connect`, `POST /controller/execute`, `GET /controller/session/:id`
 

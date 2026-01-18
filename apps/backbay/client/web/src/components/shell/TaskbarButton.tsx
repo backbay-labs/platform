@@ -10,6 +10,8 @@ import {
   type WindowId
 } from '@/state/windowStore';
 import { useTaskbarStore } from '@/state/taskbarStore';
+import type { AppIconName } from '@/types/iconography';
+import { AppGlyph } from '@/components/icons/AppGlyph';
 
 const Button = styled.button<{ $active: boolean; $focused: boolean }>`
   display: flex;
@@ -49,12 +51,14 @@ const Button = styled.button<{ $active: boolean; $focused: boolean }>`
 `;
 
 const Icon = styled.span`
-  font-size: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 `;
 
 interface TaskbarButtonProps {
   windowId: WindowId;
-  icon?: string;
+  icon?: AppIconName;
   title: string;
 }
 
@@ -170,7 +174,11 @@ function TaskbarButtonInner({ windowId, icon, title }: TaskbarButtonProps) {
       onMouseLeave={handleMouseLeave}
       data-taskbar-button={windowId}
     >
-      {icon && <Icon>{icon}</Icon>}
+      {icon && (
+        <Icon>
+          <AppGlyph name={icon} size={14} />
+        </Icon>
+      )}
       {title}
     </Button>
   );

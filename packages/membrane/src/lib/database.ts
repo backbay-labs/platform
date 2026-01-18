@@ -43,6 +43,14 @@ export interface StoredLinkedIdentity {
   signature: string;
 }
 
+export interface StoredAuthSession {
+  token: string;
+  address: string;
+  chainId: string;
+  createdAt: number;
+  expiresAt: number;
+}
+
 /**
  * Get database path from config or default
  */
@@ -117,12 +125,24 @@ export function initDatabase(): Database {
     )
   `);
 
+  db.run(`
+    CREATE TABLE IF NOT EXISTS auth_sessions (
+      token TEXT PRIMARY KEY,
+      address TEXT NOT NULL,
+      chain_id TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      expires_at INTEGER NOT NULL
+    )
+  `);
+
   // Create indexes for common queries
   db.run("CREATE INDEX IF NOT EXISTS idx_sessions_address ON sessions(address)");
   db.run("CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at)");
   db.run("CREATE INDEX IF NOT EXISTS idx_nonces_expires ON nonces(expires_at)");
   db.run("CREATE INDEX IF NOT EXISTS idx_linked_starknet ON linked_identities(starknet_address)");
   db.run("CREATE INDEX IF NOT EXISTS idx_linked_evm ON linked_identities(evm_address)");
+  db.run("CREATE INDEX IF NOT EXISTS idx_auth_sessions_address ON auth_sessions(address)");
+  db.run("CREATE INDEX IF NOT EXISTS idx_auth_sessions_expires ON auth_sessions(expires_at)");
 
   return db;
 }
@@ -258,6 +278,47 @@ export function deleteNonce(address: string, type: "siwe" | "starknet"): void {
 export function deleteExpiredNonces(): number {
   const db = getDatabase();
   const stmt = db.prepare("DELETE FROM nonces WHERE expires_at < ?");
+  const result = stmt.run(Date.now());
+  return result.changes;
+}
+
+// ============================================================================
+// Auth Session Operations
+// ============================================================================
+
+export function saveAuthSession(session: StoredAuthSession): void {
+  const db = getDatabase();
+  const stmt = db.prepare(`
+    INSERT OR REPLACE INTO auth_sessions (token, address, chain_id, created_at, expires_at)
+    VALUES (?, ?, ?, ?, ?)
+  `);
+  stmt.run(
+    session.token,
+    session.address.toLowerCase(),
+    session.chainId,
+    session.createdAt,
+    session.expiresAt
+  );
+}
+
+export function getAuthSession(token: string): StoredAuthSession | null {
+  const db = getDatabase();
+  const stmt = db.prepare(`
+    SELECT token, address, chain_id as chainId, created_at as createdAt, expires_at as expiresAt
+    FROM auth_sessions WHERE token = ?
+  `);
+  return stmt.get(token) as StoredAuthSession | null;
+}
+
+export function deleteAuthSession(token: string): void {
+  const db = getDatabase();
+  const stmt = db.prepare("DELETE FROM auth_sessions WHERE token = ?");
+  stmt.run(token);
+}
+
+export function deleteExpiredAuthSessions(): number {
+  const db = getDatabase();
+  const stmt = db.prepare("DELETE FROM auth_sessions WHERE expires_at < ?");
   const result = stmt.run(Date.now());
   return result.changes;
 }

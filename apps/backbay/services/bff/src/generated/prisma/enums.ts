@@ -359,3 +359,79 @@ export const SafetyCheckStatus = {
 } as const
 
 export type SafetyCheckStatus = (typeof SafetyCheckStatus)[keyof typeof SafetyCheckStatus]
+
+
+export const RealmStatus = {
+  active: 'active',
+  building: 'building',
+  archived: 'archived'
+} as const
+
+export type RealmStatus = (typeof RealmStatus)[keyof typeof RealmStatus]
+
+
+export const ManifestEntryKind = {
+  folder: 'folder',
+  file: 'file',
+  contract: 'contract',
+  relic: 'relic',
+  index: 'index'
+} as const
+
+export type ManifestEntryKind = (typeof ManifestEntryKind)[keyof typeof ManifestEntryKind]
+
+
+export const ManifestAccess = {
+  council: 'council',
+  steward: 'steward',
+  open: 'open'
+} as const
+
+export type ManifestAccess = (typeof ManifestAccess)[keyof typeof ManifestAccess]
+
+
+export const CouncilProposalStatus = {
+  open: 'open',
+  passed: 'passed',
+  failed: 'failed',
+  expired: 'expired'
+} as const
+
+export type CouncilProposalStatus = (typeof CouncilProposalStatus)[keyof typeof CouncilProposalStatus]
+
+
+export const VoteDirection = {
+  for: 'for',
+  against: 'against'
+} as const
+
+export type VoteDirection = (typeof VoteDirection)[keyof typeof VoteDirection]
+
+
+export const VaultRole = {
+  owner: 'owner',
+  steward: 'steward',
+  council: 'council',
+  viewer: 'viewer'
+} as const
+
+export type VaultRole = (typeof VaultRole)[keyof typeof VaultRole]
+
+
+export const VaultInviteStatus = {
+  pending: 'pending',
+  accepted: 'accepted',
+  revoked: 'revoked'
+} as const
+
+export type VaultInviteStatus = (typeof VaultInviteStatus)[keyof typeof VaultInviteStatus]
+
+
+export const VaultProposalType = {
+  seal_entry: 'seal_entry',
+  unseal_entry: 'unseal_entry',
+  grant_role: 'grant_role',
+  revoke_role: 'revoke_role'
+} as const
+
+export type VaultProposalType = (typeof VaultProposalType)[keyof typeof VaultProposalType]

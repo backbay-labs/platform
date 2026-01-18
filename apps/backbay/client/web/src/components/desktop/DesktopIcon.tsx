@@ -3,6 +3,8 @@
 import React from 'react';
 import styled, { keyframes, css } from 'styled-components';
 import { motion } from 'motion/react';
+import type { AppIconName } from '@/types/iconography';
+import { AppGlyph } from '@/components/icons/AppGlyph';
 
 const fadeInOut = keyframes`
   0% { opacity: 0; transform: translateY(4px); }
@@ -54,7 +56,6 @@ const IconSymbol = styled.div<{ $selected: boolean }>`
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 28px;
   color: ${({ $selected, theme }) =>
     $selected ? theme.colors.gold : theme.colors.textBase};
   transition: all 350ms ease-out;
@@ -240,7 +241,7 @@ interface EconomyData {
 
 interface DesktopIconProps {
   id: string;
-  icon: string;
+  icon: AppIconName;
   label: string;
   selected?: boolean;
   classification?: 'CORE' | 'CIV' | 'NET' | 'SYS' | 'CLUSTER';
@@ -285,7 +286,9 @@ export function DesktopIcon({
           />
         </SvgIconWrapper>
       ) : (
-        <IconSymbol $selected={selected}>{icon}</IconSymbol>
+        <IconSymbol $selected={selected}>
+          <AppGlyph name={icon} size={26} />
+        </IconSymbol>
       )}
       <IconLabel $selected={selected}>{label}</IconLabel>
 

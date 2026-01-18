@@ -31,6 +31,7 @@ export const UpdateProjectSchema = t.Partial(
     name: t.String({ minLength: 1, maxLength: 255 }),
     metadata: t.Any(),
     world_version: t.String(),
+    base_revision: t.String(),
   })
 );
 
@@ -59,6 +60,12 @@ export const CanonEntitySchema = t.Object({
   description: t.Optional(t.String()),
   attributes: t.Optional(t.Record(t.String(), t.Any())),
   first_appearance: t.Optional(t.String()),
+  position: t.Optional(
+    t.Object({
+      x: t.Number(),
+      y: t.Number(),
+    })
+  ),
 });
 
 export const CanonLinkSchema = t.Object({
@@ -72,6 +79,12 @@ export const CanonLinkSchema = t.Object({
 export const CanonGraphSchema = t.Object({
   entities: t.Array(CanonEntitySchema),
   links: t.Array(CanonLinkSchema),
+});
+
+export const CanonGraphUpdateSchema = t.Object({
+  entities: t.Array(CanonEntitySchema),
+  links: t.Array(CanonLinkSchema),
+  base_revision: t.Optional(t.String()),
 });
 
 export const CanonOutputFormatSchema = t.Union([

@@ -94,12 +94,13 @@ async function ingestKernelReceipt(jobId: string, runId: string): Promise<{ rece
     const passed = verdict.passed === true;
 
     const receiptId = (typeof receipt.receipt_id === "string" && receipt.receipt_id) ? receipt.receipt_id : runId;
-    const createdAt =
-      (typeof receipt.run === "object" &&
-        receipt.run !== null &&
-        typeof (receipt.run as Record<string, unknown>).timestamp === "string" &&
-        (receipt.run as Record<string, unknown>).timestamp) ||
-      new Date().toISOString();
+    const createdAt = (() => {
+      if (typeof receipt.run === "object" && receipt.run !== null) {
+        const ts = (receipt.run as Record<string, unknown>).timestamp;
+        if (typeof ts === "string") return ts;
+      }
+      return new Date().toISOString();
+    })();
 
     const inputHash = typeof artifacts.manifest_hash === "string" ? artifacts.manifest_hash : receiptHash;
     const proofHash = typeof artifacts.proof_hash === "string" ? artifacts.proof_hash : receiptHash;
@@ -211,6 +212,8 @@ function startKernelWatch(jobId: string, runId: string): void {
   activeKernelWatches.set(jobId, { interval, runId, offset, lastStatus });
 }
 
+type CreateJobInput = Partial<Job> & Pick<Job, "type" | "cost_estimate"> & { id?: string };
+
 export const opsService = {
   async listJobs(params: { status?: Job["status"]; type?: Job["type"]; limit?: number }): Promise<Job[]> {
     const jobs = await opsRepository.listJobs({ status: params.status, type: params.type, limit: params.limit ?? 50 });
@@ -225,7 +228,7 @@ export const opsService = {
     throw new NotFoundError("Job", id);
   },
 
-  async createJob(input: Omit<Job, "id"> & { id?: string }): Promise<Job> {
+  async createJob(input: CreateJobInput): Promise<Job> {
     const job: Job = {
       id: input.id ?? `JOB-${randomUUID().slice(0, 4)}`,
       type: input.type,

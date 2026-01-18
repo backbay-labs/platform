@@ -85,6 +85,47 @@ export const RunReceiptSchema = z.object({
       .enum(["low", "medium", "high", "critical"])
       .optional(),
   }),
+  play: z
+    .object({
+      title_id: z.string().describe("Game title identifier"),
+      title_version: z.string().optional().describe("Game title version"),
+      engine: z.string().optional().describe("Runtime engine name"),
+      engine_version: z.string().optional().describe("Runtime engine version"),
+      session_id: z.string().describe("Play session identifier"),
+      mode: z.enum(["cfo", "builder", "full"]).describe("Agent capability mode"),
+      scenario_id: z.string().optional().describe("Scenario identifier"),
+      park_name: z.string().optional().describe("Park name"),
+      save_base_hash: z
+        .string()
+        .regex(/^0x[a-f0-9]{64}$/)
+        .optional()
+        .describe("Hash of base save snapshot"),
+      save_final_hash: z
+        .string()
+        .regex(/^0x[a-f0-9]{64}$/)
+        .optional()
+        .describe("Hash of final save snapshot"),
+      control_api_version: z.string().optional(),
+      control_api_hash: z
+        .string()
+        .regex(/^0x[a-f0-9]{64}$/)
+        .optional(),
+      capability_grants_hash: z
+        .string()
+        .regex(/^0x[a-f0-9]{64}$/)
+        .optional(),
+      asset_pack_hash: z
+        .string()
+        .regex(/^0x[a-f0-9]{64}$/)
+        .optional(),
+      stream: z
+        .object({
+          provider: z.string(),
+          room_id: z.string(),
+        })
+        .optional(),
+    })
+    .optional(),
 
   provenance: z
     .object({

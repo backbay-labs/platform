@@ -15,19 +15,19 @@ export const runsRoutes = new Elysia({ name: "runs-routes", prefix: "/runs" })
   .get(
     "/:id",
     async ({ params, identity }) =>
-      success(await runsService.getRun(params.id, identity?.userId ?? "user-demo")),
+      success(await runsService.getRun(params.id, identity.userId)),
     { params: RunIdParamSchema, detail: { tags: ["runs"], summary: "Get run by ID" } }
   )
   .get(
     "/:id/receipt",
     async ({ params, identity }) =>
-      success(await runsService.getReceipt(params.id, identity?.userId ?? "user-demo")),
+      success(await runsService.getReceipt(params.id, identity.userId)),
     { params: RunIdParamSchema, detail: { tags: ["runs"], summary: "Get run receipt" } }
   )
   .post(
     "/:id/cancel",
     async ({ params, identity }) =>
-      success(await runsService.cancelRun(params.id, identity?.userId ?? "user-demo")),
+      success(await runsService.cancelRun(params.id, identity.userId)),
     { params: RunIdParamSchema, detail: { tags: ["runs"], summary: "Cancel run" } }
   )
   // SSE stream for run events
@@ -35,7 +35,7 @@ export const runsRoutes = new Elysia({ name: "runs-routes", prefix: "/runs" })
     "/:id/stream",
     async ({ params, request, identity }) => {
       // Verify access first
-      await runsService.getRun(params.id, identity?.userId ?? "user-demo");
+      await runsService.getRun(params.id, identity.userId);
 
       const encoder = new TextEncoder();
 
@@ -77,7 +77,7 @@ export const projectRunsRoutes = new Elysia({ name: "project-runs-routes" })
       success(
         await runsService.listRuns({
           project_id: params.id,
-          user_id: identity?.userId ?? "user-demo",
+          user_id: identity.userId,
           status: query.status,
           toolchain: query.toolchain,
           limit: query.limit,
@@ -98,7 +98,7 @@ export const projectRunsRoutes = new Elysia({ name: "project-runs-routes" })
 
       const run = await runsService.createRun({
         project_id: params.id,
-        user_id: identity?.userId ?? "user-demo",
+        user_id: identity.userId,
         agent_id: body.agent_id,
         agent_name: agentName,
         toolchain: body.toolchain,

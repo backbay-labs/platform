@@ -37,6 +37,27 @@ export function setAuthToken(token: string | null): void {
 }
 
 /**
+ * Set a Membrane SIWE session token for API requests.
+ */
+export function setMembraneSessionToken(token: string | null): void {
+  authToken = token ? `membrane:${token}` : null;
+}
+
+/**
+ * Set a Membrane Controller session token for API requests.
+ */
+export function setControllerSessionToken(sessionId: string | null): void {
+  authToken = sessionId ? `controller:${sessionId}` : null;
+}
+
+/**
+ * Set a wallet session token for API requests.
+ */
+export function setWalletSessionToken(address: string | null, sessionId: string | null): void {
+  authToken = address && sessionId ? `wallet:${address}:${sessionId}` : null;
+}
+
+/**
  * Get the current auth token (for debugging/testing).
  */
 export function getAuthToken(): string | null {

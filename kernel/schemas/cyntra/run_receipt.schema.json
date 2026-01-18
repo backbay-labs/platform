@@ -69,6 +69,36 @@
       },
       "additionalProperties": true
     },
+    "play": {
+      "type": "object",
+      "required": ["title_id", "session_id", "mode"],
+      "properties": {
+        "title_id": { "type": "string" },
+        "title_version": { "type": "string" },
+        "engine": { "type": "string" },
+        "engine_version": { "type": "string" },
+        "session_id": { "type": "string" },
+        "mode": { "type": "string", "enum": ["cfo", "builder", "full"] },
+        "scenario_id": { "type": "string" },
+        "park_name": { "type": "string" },
+        "save_base_hash": { "type": "string", "pattern": "^0x[a-f0-9]{64}$" },
+        "save_final_hash": { "type": "string", "pattern": "^0x[a-f0-9]{64}$" },
+        "control_api_version": { "type": "string" },
+        "control_api_hash": { "type": "string", "pattern": "^0x[a-f0-9]{64}$" },
+        "capability_grants_hash": { "type": "string", "pattern": "^0x[a-f0-9]{64}$" },
+        "asset_pack_hash": { "type": "string", "pattern": "^0x[a-f0-9]{64}$" },
+        "stream": {
+          "type": "object",
+          "required": ["provider", "room_id"],
+          "properties": {
+            "provider": { "type": "string" },
+            "room_id": { "type": "string" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
     "provenance": {
       "type": "object",
       "properties": {
@@ -127,4 +157,3 @@
   },
   "additionalProperties": false
 }
-

@@ -62,6 +62,9 @@ export const OfferCreateSchema = t.Object({
 });
 
 export const OfferIdParamSchema = t.Object({ offer_id: t.String() });
+export const OfferListQuerySchema = t.Object({
+  type: t.Optional(OfferTypeSchema),
+});
 
 export const TaskCreateSchema = t.Object({
   offer_id: t.String(),
@@ -117,4 +120,3 @@ export const DecryptGrantSchema = t.Object({
   recipient: t.String(),
   expires_at: t.Integer({ minimum: 1 }),
 });
-

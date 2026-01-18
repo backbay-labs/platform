@@ -79,7 +79,14 @@ export const ModelName = {
   ProvidenceReceipt: 'ProvidenceReceipt',
   ProvidenceNode: 'ProvidenceNode',
   ProvidenceAttestation: 'ProvidenceAttestation',
-  ProvidenceArtifact: 'ProvidenceArtifact'
+  ProvidenceArtifact: 'ProvidenceArtifact',
+  VaultRealm: 'VaultRealm',
+  VaultEntry: 'VaultEntry',
+  VaultCouncilProposal: 'VaultCouncilProposal',
+  VaultCouncilVote: 'VaultCouncilVote',
+  VaultRealmMember: 'VaultRealmMember',
+  VaultRealmInvite: 'VaultRealmInvite',
+  VaultAuditLog: 'VaultAuditLog'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -575,6 +582,116 @@ export const ProvidenceArtifactScalarFieldEnum = {
 } as const
 
 export type ProvidenceArtifactScalarFieldEnum = (typeof ProvidenceArtifactScalarFieldEnum)[keyof typeof ProvidenceArtifactScalarFieldEnum]
+
+
+export const VaultRealmScalarFieldEnum = {
+  id: 'id',
+  name: 'name',
+  status: 'status',
+  steward: 'steward',
+  storageUsed: 'storageUsed',
+  storageTotal: 'storageTotal',
+  vaultId: 'vaultId',
+  storageBucket: 'storageBucket',
+  sigils: 'sigils',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type VaultRealmScalarFieldEnum = (typeof VaultRealmScalarFieldEnum)[keyof typeof VaultRealmScalarFieldEnum]
+
+
+export const VaultEntryScalarFieldEnum = {
+  id: 'id',
+  realmId: 'realmId',
+  parentId: 'parentId',
+  name: 'name',
+  kind: 'kind',
+  size: 'size',
+  updatedLabel: 'updatedLabel',
+  access: 'access',
+  sealed: 'sealed',
+  path: 'path',
+  storageBucket: 'storageBucket',
+  storagePath: 'storagePath',
+  sizeBytes: 'sizeBytes',
+  checksum: 'checksum',
+  mimeType: 'mimeType',
+  version: 'version',
+  versionGroupId: 'versionGroupId',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type VaultEntryScalarFieldEnum = (typeof VaultEntryScalarFieldEnum)[keyof typeof VaultEntryScalarFieldEnum]
+
+
+export const VaultCouncilProposalScalarFieldEnum = {
+  id: 'id',
+  title: 'title',
+  realmId: 'realmId',
+  proposalType: 'proposalType',
+  targetEntryId: 'targetEntryId',
+  targetUserId: 'targetUserId',
+  targetRole: 'targetRole',
+  status: 'status',
+  votesFor: 'votesFor',
+  votesAgainst: 'votesAgainst',
+  quorum: 'quorum',
+  closesAt: 'closesAt',
+  executedAt: 'executedAt',
+  executionError: 'executionError',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type VaultCouncilProposalScalarFieldEnum = (typeof VaultCouncilProposalScalarFieldEnum)[keyof typeof VaultCouncilProposalScalarFieldEnum]
+
+
+export const VaultCouncilVoteScalarFieldEnum = {
+  proposalId: 'proposalId',
+  voterId: 'voterId',
+  direction: 'direction',
+  createdAt: 'createdAt'
+} as const
+
+export type VaultCouncilVoteScalarFieldEnum = (typeof VaultCouncilVoteScalarFieldEnum)[keyof typeof VaultCouncilVoteScalarFieldEnum]
+
+
+export const VaultRealmMemberScalarFieldEnum = {
+  realmId: 'realmId',
+  userId: 'userId',
+  role: 'role',
+  joinedAt: 'joinedAt'
+} as const
+
+export type VaultRealmMemberScalarFieldEnum = (typeof VaultRealmMemberScalarFieldEnum)[keyof typeof VaultRealmMemberScalarFieldEnum]
+
+
+export const VaultRealmInviteScalarFieldEnum = {
+  id: 'id',
+  realmId: 'realmId',
+  invitee: 'invitee',
+  role: 'role',
+  status: 'status',
+  inviterId: 'inviterId',
+  createdAt: 'createdAt',
+  acceptedAt: 'acceptedAt'
+} as const
+
+export type VaultRealmInviteScalarFieldEnum = (typeof VaultRealmInviteScalarFieldEnum)[keyof typeof VaultRealmInviteScalarFieldEnum]
+
+
+export const VaultAuditLogScalarFieldEnum = {
+  id: 'id',
+  realmId: 'realmId',
+  actorId: 'actorId',
+  action: 'action',
+  metadata: 'metadata',
+  createdAt: 'createdAt'
+} as const
+
+export type VaultAuditLogScalarFieldEnum = (typeof VaultAuditLogScalarFieldEnum)[keyof typeof VaultAuditLogScalarFieldEnum]
 
 
 export const SortOrder = {

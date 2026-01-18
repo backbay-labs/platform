@@ -118,3 +118,83 @@ run = "uv run --project kernel --extra indexing cyntra index serve --env-file .e
 [tasks.index-serve-prod]
 description = "CocoIndex: serve query API (prod defaults; bind localhost)"
 run = "uv run --project kernel --extra indexing cyntra index serve --env-file .env --address 127.0.0.1:8020 --live"
+
+[tasks.dev-ag-ui-ext]
+description = "Watch ag-ui-ext package builds"
+run = "cd packages/ag-ui-ext && bun run dev"
+
+[tasks.dev-backbay-web]
+description = "Backbay web client"
+run = "cd apps/backbay/client/web && bun run dev"
+
+[tasks.dev-backbay-bff]
+description = "Backbay BFF service"
+run = "cd apps/backbay/services/bff && bun run dev"
+
+[tasks.dev-backbay-play-session-gateway]
+description = "Backbay play session gateway"
+run = "cd apps/backbay/services/play-session-gateway && bun run dev"
+
+[tasks.dev-backbay-openrct2-adapter]
+description = "Backbay OpenRCT2 RPC adapter"
+run = "cd apps/backbay/services/openrct2-rpc-adapter && bun run dev"
+
+[tasks.dev-backbay]
+description = "Backbay clients + services"
+run = "mise run -j 8 dev-backbay-web ::: dev-backbay-bff ::: dev-backbay-play-session-gateway ::: dev-backbay-openrct2-adapter"
+
+[tasks.dev-origin-web]
+description = "Origin web client"
+run = "cd apps/origin/client/web && bun run dev"
+
+[tasks.dev-origin-chatgpt-web]
+description = "Origin ChatGPT web client"
+run = "cd apps/origin/client/chatgpt/web && bun run dev"
+
+[tasks.dev-origin-mobile]
+description = "Origin mobile client (Expo)"
+run = "cd apps/origin/client/mobile && bun run start"
+
+[tasks.dev-origin-desktop]
+description = "Origin desktop client"
+run = "cd apps/origin/client/desktop && bun run dev"
+
+[tasks.dev-origin-bff]
+description = "Origin BFF service"
+run = "cd apps/origin/services/bff && bun run dev"
+
+[tasks.dev-origin-terminal-glia]
+description = "Origin Glia terminal CLI"
+run = "cd apps/origin/terminal/glia && bun run dev"
+
+[tasks.dev-origin-terminal-cod3x]
+description = "Origin Cod3x terminal CLI"
+run = "cd apps/origin/terminal/cod3x && bun run dev"
+
+[tasks.dev-origin]
+description = "Origin clients + services"
+run = "mise run -j 10 dev-origin-web ::: dev-origin-chatgpt-web ::: dev-origin-mobile ::: dev-origin-desktop ::: dev-origin-bff ::: dev-origin-terminal-glia ::: dev-origin-terminal-cod3x"
+
+[tasks.dev-medica-web]
+description = "Medica web client"
+run = "cd apps/medica/client/web && bun run dev"
+
+[tasks.dev-medica-chatgpt-web]
+description = "Medica ChatGPT web client"
+run = "cd apps/medica/client/chatgpt/web && bun run dev"
+
+[tasks.dev-medica-mobile]
+description = "Medica mobile client (Expo)"
+run = "cd apps/medica/client/mobile && bun run start"
+
+[tasks.dev-medica-bff]
+description = "Medica BFF service"
+run = "cd apps/medica/services/bff && bun run dev"
+
+[tasks.dev-medica]
+description = "Medica clients + services"
+run = "mise run -j 8 dev-medica-web ::: dev-medica-chatgpt-web ::: dev-medica-mobile ::: dev-medica-bff"
+
+[tasks.dev-all]
+description = "All apps/services (desktop, Backbay, Origin, Medica)"
+run = "mise run -j 24 dev ::: dev-ag-ui-ext ::: dev-backbay ::: dev-origin ::: dev-medica"

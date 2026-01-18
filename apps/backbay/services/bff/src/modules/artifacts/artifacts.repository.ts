@@ -1,5 +1,6 @@
 import { db } from "../../core/db";
 import { randomUUID } from "crypto";
+import { Prisma } from "../../generated/prisma/client";
 
 export type ArtifactType =
   | "image"
@@ -17,6 +18,14 @@ export type ArtifactType =
   | "design_token";
 
 export type CreatorType = "human" | "agent";
+
+function toNullableJson(
+  value: Record<string, unknown> | null | undefined
+): Prisma.InputJsonValue | Prisma.NullableJsonNullValueInput | undefined {
+  if (value === undefined) return undefined;
+  if (value === null) return Prisma.JsonNull;
+  return value as Prisma.InputJsonValue;
+}
 
 export interface Artifact {
   id: string;
@@ -242,7 +251,7 @@ export const artifactsRepository = {
         creatorName: input.creator_name ?? "Unknown",
         runId: input.run_id ?? null,
         mintable: input.mintable ?? true,
-        metadata: input.metadata ?? null,
+        metadata: toNullableJson(input.metadata ?? null),
       },
     });
 
@@ -290,7 +299,7 @@ export const artifactsRepository = {
       data: {
         name: input.name,
         mintable: input.mintable,
-        metadata: input.metadata,
+        metadata: toNullableJson(input.metadata),
       },
     });
 

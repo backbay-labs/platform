@@ -6,6 +6,7 @@ import {
   IncidentCreateSchema,
   IncidentIdParamSchema,
   IncidentVerifySchema,
+  OfferListQuerySchema,
   OfferCreateSchema,
   OfferIdParamSchema,
   TaskClaimSchema,
@@ -21,7 +22,7 @@ export const marketplaceRoutes = new Elysia({ name: "marketplace-routes", prefix
   .get(
     "/offers",
     async ({ query }) => marketplaceService.listOffers(query.type),
-    { detail: { tags: ["marketplace"], summary: "List offers" } }
+    { query: OfferListQuerySchema, detail: { tags: ["marketplace"], summary: "List offers" } }
   )
   .post(
     "/offers",

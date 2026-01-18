@@ -12,6 +12,9 @@ import { StartMenu } from './StartMenu';
 import { WindowPreview } from './WindowPreview';
 import { WorkspaceIndicatorCompact } from './WorkspaceIndicator';
 import { BackbayIcon } from '@/components/icons/BackbayIcon';
+import { LedgerGlyph, VaultGlyph } from '@/components/icons/BackbayGlyphs';
+import type { AppIconName } from '@/types/iconography';
+import { AppGlyph } from '@/components/icons/AppGlyph';
 
 // =============================================================================
 // Animations
@@ -315,8 +318,8 @@ export function Taskbar() {
   }, []);
 
   // Get icon for an app
-  const getAppIcon = (appId: string) => {
-    return processRegistry[appId]?.icon || '◇';
+  const getAppIcon = (appId: string): AppIconName => {
+    return processRegistry[appId]?.icon ?? 'vault';
   };
 
   // Check if a process is running
@@ -397,7 +400,7 @@ export function Taskbar() {
             $active={isProcessRunning('vault')}
             title="Vault - Your Files"
           >
-            📁
+            <VaultGlyph size={16} />
           </QuickActionButton>
 
           <div style={{ position: 'relative' }} ref={walletPopoverRef}>
@@ -407,7 +410,7 @@ export function Taskbar() {
               $hasWallet={!!user?.walletAddress}
               title="Wallet"
             >
-              💎
+              <LedgerGlyph size={16} />
             </QuickActionButton>
 
             {walletPopoverOpen && (
@@ -461,7 +464,7 @@ export function Taskbar() {
               onClick={() => handlePinnedClick(app.processId)}
               title={app.label}
             >
-              {app.icon}
+              <AppGlyph name={app.icon} size={14} />
             </PinnedButton>
           ))}
         </PinnedApps>

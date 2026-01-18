@@ -10,10 +10,12 @@ const envSchema = z.object({
 
   DATABASE_URL: z.string().url().optional(),
   DIRECT_URL: z.string().url().optional(),
+  PRISMA_ACCELERATE_URL: z.string().url().optional(),
 
   SUPABASE_URL: z.string().url().optional(),
   SUPABASE_ANON_KEY: z.string().optional(),
   SUPABASE_JWKS_URL: z.string().url().optional(),
+  SUPABASE_SERVICE_ROLE_KEY: z.string().optional(),
 
   MEMBRANE_URL: z.string().url().default("http://localhost:7331"),
 

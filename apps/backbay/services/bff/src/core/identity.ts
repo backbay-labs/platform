@@ -33,11 +33,14 @@ export interface IdentityContext {
 export const GUEST_COOKIE_NAME = "bb_guest_id";
 const GUEST_COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 30;
 
-const guestCookieSecret =
-  env.GUEST_COOKIE_SECRET || env.SUPABASE_ANON_KEY || "backbay-guest-cookie-secret";
+const guestCookieSecret = env.GUEST_COOKIE_SECRET || env.SUPABASE_ANON_KEY;
+if (!guestCookieSecret && env.NODE_ENV === "production") {
+  throw new Error("GUEST_COOKIE_SECRET must be set in production.");
+}
+const guestCookieSecretValue = guestCookieSecret || "backbay-guest-cookie-secret";
 
 function signGuestId(id: string): string {
-  const signature = createHmac("sha256", guestCookieSecret).update(id).digest("base64url");
+  const signature = createHmac("sha256", guestCookieSecretValue).update(id).digest("base64url");
   return `${id}.${signature}`;
 }
 
@@ -46,7 +49,7 @@ function verifyGuestCookie(raw: string | undefined): string | null {
   const [id, signature] = raw.split(".");
   if (!id || !signature) return null;
 
-  const expected = createHmac("sha256", guestCookieSecret).update(id).digest("base64url");
+  const expected = createHmac("sha256", guestCookieSecretValue).update(id).digest("base64url");
   if (expected.length !== signature.length) return null;
 
   const matches = timingSafeEqual(Buffer.from(signature), Buffer.from(expected));
@@ -110,4 +113,3 @@ export const identityMiddleware = new Elysia({ name: "identity-middleware" })
     return { identity, user: null, isAuthenticated: false, authError } satisfies IdentityContext;
   })
   .as("scoped");
-

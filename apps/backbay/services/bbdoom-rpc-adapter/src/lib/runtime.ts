@@ -1,0 +1,505 @@
+import { createHash, randomUUID } from "node:crypto";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { env } from "./env";
+
+export interface DoomPlayerState {
+  tick: number;
+  position: { x: number; y: number; z: number };
+  angle: { yaw: number; pitch: number };
+  health: number;
+  armor: number;
+  ammo: { bullets: number; shells: number; rockets: number; cells: number };
+  weapon: string;
+  autopilot: boolean;
+}
+
+export type ObjectiveStatus = "pending" | "complete" | "failed";
+
+export interface DoomObjective {
+  id: string;
+  description: string;
+  status: ObjectiveStatus;
+  progress?: number;
+}
+
+export interface DoomObjectivesState {
+  scenario_id: string;
+  title: string;
+  objectives: DoomObjective[];
+  tick: number;
+}
+
+export interface DoomObservation {
+  tick: number;
+  player: DoomPlayerState;
+  objectives: DoomObjectivesState;
+  timestamp: string;
+}
+
+export interface DoomEvent {
+  id: number;
+  type: string;
+  message: string;
+  tick: number;
+  timestamp: string;
+  data?: Record<string, unknown>;
+}
+
+export interface DoomRuntimeContext {
+  sessionId: string;
+  runId: string;
+  scenarioId?: string;
+}
+
+export interface ActResult {
+  ok: boolean;
+  tick: number;
+  message?: string;
+}
+
+const DEFAULT_SCENARIO = "aegis_drill";
+const DEFAULT_OBJECTIVES: DoomObjective[] = [
+  {
+    id: "reach_console",
+    description: "Locate the Aegis console in the drill chamber.",
+    status: "pending",
+  },
+  {
+    id: "power_drill",
+    description: "Power the Aegis Drill and hold position.",
+    status: "pending",
+  },
+  {
+    id: "extract_core",
+    description: "Extract the data core and return to the lift.",
+    status: "pending",
+  },
+];
+
+export class DoomRuntimeManager {
+  private sessions = new Map<string, DoomRuntimeSession>();
+
+  async getSession(context: DoomRuntimeContext) {
+    const key = context.sessionId;
+    const existing = this.sessions.get(key);
+    if (existing) return existing;
+    const session = new DoomRuntimeSession(context);
+    await session.initialize();
+    this.sessions.set(key, session);
+    return session;
+  }
+
+  async endSession(sessionId: string) {
+    const session = this.sessions.get(sessionId);
+    if (session) {
+      await session.flush();
+      this.sessions.delete(sessionId);
+    }
+  }
+}
+
+export class DoomRuntimeSession {
+  private runtimeDir: string;
+  private commandsPath: string;
+  private observationPath: string;
+  private eventsPath: string;
+  private receiptsPath: string;
+  private state: DoomObservation;
+  private events: DoomEvent[] = [];
+
+  constructor(private context: DoomRuntimeContext) {
+    this.runtimeDir = path.join(env.RUNTIME_ROOT, context.sessionId);
+    this.commandsPath = path.join(this.runtimeDir, "commands.jsonl");
+    this.observationPath = path.join(this.runtimeDir, "observations.json");
+    this.eventsPath = path.join(this.runtimeDir, "events.json");
+    this.receiptsPath = path.join(env.RECEIPTS_ROOT, context.sessionId, `${context.runId}.jsonl`);
+
+    this.state = buildInitialObservation(context.scenarioId);
+  }
+
+  async initialize() {
+    await fs.mkdir(this.runtimeDir, { recursive: true });
+    await fs.mkdir(path.dirname(this.receiptsPath), { recursive: true });
+
+    const existingObservation = await readJsonFile<DoomObservation>(this.observationPath);
+    if (existingObservation) {
+      this.state = existingObservation;
+    } else if (env.MODE === "mock") {
+      await this.writeObservation();
+    }
+
+    const existingEvents = await readJsonFile<{ events: DoomEvent[] }>(this.eventsPath);
+    if (existingEvents?.events) {
+      this.events = existingEvents.events;
+    } else if (env.MODE === "mock") {
+      await this.writeEvents();
+    }
+  }
+
+  async flush() {
+    if (env.MODE === "mock") {
+      await this.writeObservation();
+      await this.writeEvents();
+    }
+  }
+
+  async observePlayer() {
+    const observation = await this.readObservation();
+    return observation.player;
+  }
+
+  async observeObjectives(params: { include_completed?: boolean }) {
+    const observation = await this.readObservation();
+    if (params.include_completed) {
+      return observation.objectives;
+    }
+    return {
+      ...observation.objectives,
+      objectives: observation.objectives.objectives.filter((objective) => objective.status !== "complete"),
+    };
+  }
+
+  async observeEvents(params: { since?: number; limit?: number }) {
+    const events = await this.readEvents();
+    const since = typeof params.since === "number" ? params.since : 0;
+    const filtered = events.filter((event) => event.id >= since);
+    const limit = typeof params.limit === "number" ? params.limit : filtered.length;
+    return { events: filtered.slice(0, limit) };
+  }
+
+  async act(method: string, params: Record<string, unknown>): Promise<ActResult> {
+    const preState = await this.snapshotState();
+    await this.appendCommand({ method, params });
+
+    if (env.MODE === "mock") {
+      this.applyAction(method, params);
+      await this.writeObservation();
+      await this.writeEvents();
+    } else {
+      await delay(env.ACTION_DELAY_MS);
+    }
+
+    const postState = await this.snapshotState();
+    await this.appendReceipt(method, params, preState, postState);
+
+    return { ok: true, tick: postState.player.tick, message: "command queued" };
+  }
+
+  private async snapshotState() {
+    const observation = await this.readObservation();
+    return cloneState({
+      player: observation.player,
+      objectives: observation.objectives,
+    });
+  }
+
+  private async readObservation() {
+    if (env.MODE !== "mock") {
+      const observation = await readJsonFile<DoomObservation>(this.observationPath);
+      if (observation) {
+        this.state = observation;
+      }
+    }
+    return this.state;
+  }
+
+  private async readEvents() {
+    if (env.MODE !== "mock") {
+      const payload = await readJsonFile<{ events: DoomEvent[] }>(this.eventsPath);
+      if (payload?.events) {
+        this.events = payload.events;
+      }
+    }
+    return this.events;
+  }
+
+  private applyAction(method: string, params: Record<string, unknown>) {
+    const tick = bumpTick(this.state);
+
+    switch (method) {
+      case "act.move":
+        this.applyMove(params);
+        this.recordEvent({
+          type: "move",
+          message: "Movement executed",
+          tick,
+          data: params,
+        });
+        break;
+      case "act.look":
+        this.applyLook(params);
+        this.recordEvent({
+          type: "look",
+          message: "View adjusted",
+          tick,
+          data: params,
+        });
+        break;
+      case "act.fire":
+        this.applyFire(params);
+        this.recordEvent({
+          type: "fire",
+          message: "Weapon fired",
+          tick,
+          data: params,
+        });
+        break;
+      case "act.use":
+        this.applyUse(params);
+        this.recordEvent({
+          type: "use",
+          message: "Interaction triggered",
+          tick,
+          data: params,
+        });
+        break;
+      case "act.switchWeapon":
+        this.applySwitchWeapon(params);
+        this.recordEvent({
+          type: "weapon",
+          message: `Switched weapon to ${this.state.player.weapon}`,
+          tick,
+          data: params,
+        });
+        break;
+      case "act.toggleAutopilot":
+        this.applyToggleAutopilot(params);
+        this.recordEvent({
+          type: "autopilot",
+          message: this.state.player.autopilot ? "Autopilot enabled" : "Autopilot disabled",
+          tick,
+          data: params,
+        });
+        break;
+      default:
+        this.recordEvent({
+          type: "unknown",
+          message: `Unknown action: ${method}`,
+          tick,
+          data: params,
+        });
+        break;
+    }
+  }
+
+  private applyMove(params: Record<string, unknown>) {
+    const direction = typeof params.direction === "string" ? params.direction : "";
+    const forward = typeof params.forward === "number"
+      ? params.forward
+      : direction === "forward"
+        ? 1
+        : direction === "back"
+          ? -1
+          : 0;
+    const strafe = typeof params.strafe === "number"
+      ? params.strafe
+      : direction === "left" || direction === "strafe_left"
+        ? -1
+        : direction === "right" || direction === "strafe_right"
+          ? 1
+          : 0;
+    const up = typeof params.up === "number"
+      ? params.up
+      : direction === "up"
+        ? 1
+        : direction === "down"
+          ? -1
+          : 0;
+    const durationMs = typeof params.duration_ms === "number" ? params.duration_ms : 200;
+    const speed = typeof params.speed === "number" ? params.speed : 1;
+    const delta = (durationMs / 1000) * speed;
+
+    const yawRadians = (this.state.player.angle.yaw * Math.PI) / 180;
+    const cos = Math.cos(yawRadians);
+    const sin = Math.sin(yawRadians);
+
+    this.state.player.position.x = roundTo(
+      this.state.player.position.x + (forward * cos - strafe * sin) * delta,
+      4
+    );
+    this.state.player.position.y = roundTo(
+      this.state.player.position.y + (forward * sin + strafe * cos) * delta,
+      4
+    );
+    this.state.player.position.z = roundTo(this.state.player.position.z + up * delta, 4);
+  }
+
+  private applyLook(params: Record<string, unknown>) {
+    const yawDelta = typeof params.yaw_delta === "number" ? params.yaw_delta : 0;
+    const pitchDelta = typeof params.pitch_delta === "number" ? params.pitch_delta : 0;
+
+    this.state.player.angle.yaw = wrapAngle(this.state.player.angle.yaw + yawDelta);
+    this.state.player.angle.pitch = clamp(this.state.player.angle.pitch + pitchDelta, -80, 80);
+  }
+
+  private applyFire(_params: Record<string, unknown>) {
+    const ammo = this.state.player.ammo;
+    if (ammo.bullets > 0) {
+      ammo.bullets -= 1;
+    }
+  }
+
+  private applyUse(params: Record<string, unknown>) {
+    const target = typeof params.target === "string" ? params.target : "console";
+    const objectives = this.state.objectives.objectives;
+    if (target === "console" && objectives[0]?.status === "pending") {
+      objectives[0].status = "complete";
+    } else if (target === "drill" && objectives[1]?.status === "pending") {
+      objectives[1].status = "complete";
+    } else if (target === "core" && objectives[2]?.status === "pending") {
+      objectives[2].status = "complete";
+    }
+  }
+
+  private applySwitchWeapon(params: Record<string, unknown>) {
+    const weapon = typeof params.weapon === "string" ? params.weapon : "pistol";
+    this.state.player.weapon = weapon;
+  }
+
+  private applyToggleAutopilot(params: Record<string, unknown>) {
+    if (typeof params.enabled === "boolean") {
+      this.state.player.autopilot = params.enabled;
+    } else {
+      this.state.player.autopilot = !this.state.player.autopilot;
+    }
+  }
+
+  private async appendCommand(command: { method: string; params: Record<string, unknown> }) {
+    const record = {
+      id: randomUUID(),
+      session_id: this.context.sessionId,
+      run_id: this.context.runId,
+      timestamp: new Date().toISOString(),
+      ...command,
+    };
+    await fs.appendFile(this.commandsPath, `${JSON.stringify(record)}\n`, "utf8");
+  }
+
+  private async appendReceipt(
+    method: string,
+    params: Record<string, unknown>,
+    preState: { player: DoomPlayerState; objectives: DoomObjectivesState },
+    postState: { player: DoomPlayerState; objectives: DoomObjectivesState }
+  ) {
+    const preHash = hashState(preState);
+    const postHash = hashState(postState);
+    const record = {
+      id: randomUUID(),
+      session_id: this.context.sessionId,
+      run_id: this.context.runId,
+      timestamp: new Date().toISOString(),
+      method,
+      params,
+      pre_state: preState,
+      post_state: postState,
+      pre_hash: preHash,
+      post_hash: postHash,
+    };
+    await fs.appendFile(this.receiptsPath, `${JSON.stringify(record)}\n`, "utf8");
+  }
+
+  private recordEvent(event: { type: string; message: string; tick: number; data?: Record<string, unknown> }) {
+    this.events.push({
+      id: this.events.length,
+      type: event.type,
+      message: event.message,
+      tick: event.tick,
+      timestamp: new Date().toISOString(),
+      data: event.data,
+    });
+  }
+
+  private async writeObservation() {
+    const payload: DoomObservation = {
+      ...this.state,
+      timestamp: new Date().toISOString(),
+    };
+    await fs.writeFile(this.observationPath, JSON.stringify(payload, null, 2), "utf8");
+  }
+
+  private async writeEvents() {
+    const payload = { events: this.events };
+    await fs.writeFile(this.eventsPath, JSON.stringify(payload, null, 2), "utf8");
+  }
+}
+
+function buildInitialObservation(scenarioId?: string): DoomObservation {
+  const scenario = scenarioId ?? DEFAULT_SCENARIO;
+  return {
+    tick: 0,
+    timestamp: new Date().toISOString(),
+    player: {
+      tick: 0,
+      position: { x: 0, y: 0, z: 0 },
+      angle: { yaw: 0, pitch: 0 },
+      health: 100,
+      armor: 0,
+      ammo: { bullets: 50, shells: 0, rockets: 0, cells: 0 },
+      weapon: "pistol",
+      autopilot: false,
+    },
+    objectives: {
+      scenario_id: scenario,
+      title: "Aegis Drill",
+      objectives: DEFAULT_OBJECTIVES.map((objective) => ({ ...objective })),
+      tick: 0,
+    },
+  };
+}
+
+function bumpTick(state: DoomObservation) {
+  state.tick += 1;
+  state.player.tick = state.tick;
+  state.objectives.tick = state.tick;
+  return state.tick;
+}
+
+function hashState(state: { player: DoomPlayerState; objectives: DoomObjectivesState }) {
+  const canonical = stableStringify(state);
+  return `0x${createHash("sha256").update(canonical).digest("hex")}`;
+}
+
+function stableStringify(value: unknown): string {
+  if (value === null || typeof value !== "object") {
+    return JSON.stringify(value);
+  }
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => stableStringify(item)).join(",")}]`;
+  }
+  const entries = Object.entries(value as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b));
+  const body = entries.map(([key, val]) => `${JSON.stringify(key)}:${stableStringify(val)}`).join(",");
+  return `{${body}}`;
+}
+
+function roundTo(value: number, digits: number) {
+  const factor = 10 ** digits;
+  return Math.round(value * factor) / factor;
+}
+
+function clamp(value: number, min: number, max: number) {
+  return Math.min(Math.max(value, min), max);
+}
+
+function wrapAngle(value: number) {
+  let result = value % 360;
+  if (result < 0) result += 360;
+  return result;
+}
+
+async function readJsonFile<T>(filePath: string): Promise<T | null> {
+  try {
+    const payload = await fs.readFile(filePath, "utf8");
+    return JSON.parse(payload) as T;
+  } catch {
+    return null;
+  }
+}
+
+function delay(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function cloneState<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}

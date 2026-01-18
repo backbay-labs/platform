@@ -12,7 +12,7 @@ import { logger } from "./logger";
 
 let jwksClient: ReturnType<typeof createRemoteJWKSet> | null = null;
 
-const walletSessionCache = new Map<string, { expiresAt: number; address: string }>();
+const walletSessionCache = new Map<string, { expiresAt: number; address: string; chainId?: string }>();
 const WALLET_SESSION_CACHE_TTL = 5 * 60 * 1000;
 
 export interface SupabaseJWTPayload extends JWTPayload {
@@ -31,8 +31,9 @@ export interface UserContext {
   appMetadata: Record<string, unknown>;
   userMetadata: Record<string, unknown>;
   sessionId?: string;
-  authMethod: "jwt" | "wallet";
+  authMethod: "jwt" | "wallet" | "membrane";
   walletAddress?: string;
+  chainId?: string;
 }
 
 export interface AuthContext {
@@ -56,10 +57,17 @@ interface MembraneSessionResponse {
   valid: boolean;
 }
 
-async function verifyWalletSession(sessionId: string): Promise<string | null> {
+interface MembraneIdentitySessionResponse {
+  valid: boolean;
+  address?: string;
+  chainId?: string;
+  expiresAt?: string;
+}
+
+async function getMembraneControllerSession(sessionId: string): Promise<{ address: string; chainId?: string } | null> {
   const cached = walletSessionCache.get(sessionId);
   if (cached && cached.expiresAt > Date.now()) {
-    return cached.address;
+    return { address: cached.address, chainId: cached.chainId };
   }
 
   if (walletSessionCache.size > 100) {
@@ -81,9 +89,10 @@ async function verifyWalletSession(sessionId: string): Promise<string | null> {
     walletSessionCache.set(sessionId, {
       address: session.address,
       expiresAt: Date.now() + WALLET_SESSION_CACHE_TTL,
+      chainId: session.chainId,
     });
 
-    return session.address;
+    return { address: session.address, chainId: session.chainId };
   } catch (error) {
     logger.error("Failed to verify wallet session", {
       error: error instanceof Error ? error.message : "Unknown error",
@@ -99,24 +108,68 @@ async function verifyWalletToken(token: string): Promise<AuthContext> {
   }
 
   const [, claimedAddress, sessionId] = parts;
-  const verifiedAddress = await verifyWalletSession(sessionId);
+  const session = await getMembraneControllerSession(sessionId);
 
-  if (!verifiedAddress) {
+  if (!session?.address) {
     return { user: null, isAuthenticated: false, error: "Invalid or expired wallet session" };
   }
 
-  if (verifiedAddress.toLowerCase() !== claimedAddress.toLowerCase()) {
+  if (session.address.toLowerCase() !== claimedAddress.toLowerCase()) {
     return { user: null, isAuthenticated: false, error: "Wallet address mismatch" };
   }
 
   const user: UserContext = {
-    id: `wallet:${verifiedAddress.toLowerCase()}`,
+    id: `wallet:${session.address.toLowerCase()}`,
     role: "authenticated",
     appMetadata: {},
     userMetadata: {},
     sessionId,
     authMethod: "wallet",
-    walletAddress: verifiedAddress,
+    walletAddress: session.address,
+    chainId: session.chainId,
+  };
+
+  return { user, isAuthenticated: true, error: null };
+}
+
+async function getMembraneIdentitySession(token: string): Promise<{ address: string; chainId?: string } | null> {
+  try {
+    const response = await fetch(`${env.MEMBRANE_URL}/identity/session/${token}`);
+    if (!response.ok) return null;
+    const session: MembraneIdentitySessionResponse = await response.json();
+    if (!session.valid || !session.address) return null;
+    return { address: session.address, chainId: session.chainId };
+  } catch (error) {
+    logger.error("Failed to verify membrane session", {
+      error: error instanceof Error ? error.message : "Unknown error",
+    });
+    return null;
+  }
+}
+
+async function verifyMembraneToken(token: string): Promise<AuthContext> {
+  const parts = token.split(":");
+  const prefix = parts[0];
+  if (parts.length !== 2 || prefix !== "membrane") {
+    return { user: null, isAuthenticated: false, error: "Invalid membrane token format" };
+  }
+
+  const sessionToken = parts[1];
+  const session = await getMembraneIdentitySession(sessionToken);
+
+  if (!session?.address) {
+    return { user: null, isAuthenticated: false, error: "Invalid or expired membrane session" };
+  }
+
+  const user: UserContext = {
+    id: `wallet:${session.address.toLowerCase()}`,
+    role: "authenticated",
+    appMetadata: {},
+    userMetadata: {},
+    sessionId: sessionToken,
+    authMethod: "membrane",
+    walletAddress: session.address,
+    chainId: session.chainId,
   };
 
   return { user, isAuthenticated: true, error: null };
@@ -162,6 +215,27 @@ async function verifyToken(authHeader: string | undefined): Promise<AuthContext>
   if (token.startsWith("wallet:")) {
     return verifyWalletToken(token);
   }
+  if (token.startsWith("membrane:")) {
+    return verifyMembraneToken(token);
+  }
+  if (token.startsWith("controller:")) {
+    const session = token.substring("controller:".length);
+    const controllerSession = await getMembraneControllerSession(session);
+    if (!controllerSession?.address) {
+      return { user: null, isAuthenticated: false, error: "Invalid or expired controller session" };
+    }
+    const user: UserContext = {
+      id: `wallet:${controllerSession.address.toLowerCase()}`,
+      role: "authenticated",
+      appMetadata: {},
+      userMetadata: {},
+      sessionId: session,
+      authMethod: "wallet",
+      walletAddress: controllerSession.address,
+      chainId: controllerSession.chainId,
+    };
+    return { user, isAuthenticated: true, error: null };
+  }
   return verifyJwtToken(token);
 }
 
@@ -175,4 +249,3 @@ export const authMiddleware = new Elysia({ name: "auth-middleware" })
     };
   })
   .as("scoped");
-

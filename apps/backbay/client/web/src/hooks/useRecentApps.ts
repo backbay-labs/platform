@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import type { AppIconName } from '@/types/iconography';
 
 const STORAGE_KEY = 'backbay-recent-apps';
 const MAX_RECENT = 5;
@@ -9,7 +10,7 @@ export interface RecentApp {
   id: string;
   processId: string;
   label: string;
-  icon: string;
+  icon: AppIconName;
   documentId?: string;
   timestamp: number;
 }

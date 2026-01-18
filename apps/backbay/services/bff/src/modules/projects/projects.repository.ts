@@ -1,7 +1,16 @@
 import { db } from "../../core/db";
 import { randomUUID } from "crypto";
+import { Prisma } from "../../generated/prisma/client";
 
 export type AppType = "baia" | "musicae" | "canon" | "forge";
+
+function toNullableJson(
+  value: Record<string, unknown> | null | undefined
+): Prisma.InputJsonValue | Prisma.NullableJsonNullValueInput | undefined {
+  if (value === undefined) return undefined;
+  if (value === null) return Prisma.JsonNull;
+  return value as Prisma.InputJsonValue;
+}
 
 export interface Project {
   id: string;
@@ -139,13 +148,14 @@ export const projectsRepository = {
         name: input.name,
         worldId,
         worldVersion: "1.0.0",
-        metadata: input.metadata ?? null,
+        metadata: toNullableJson(input.metadata ?? null),
       },
       include: {
         _count: { select: { artifacts: true, runs: true } },
       },
     });
 
+    const count = (row as typeof row & { _count: { artifacts: number; runs: number } })._count;
     return {
       id: row.id,
       workspace_id: row.workspaceId,
@@ -156,8 +166,8 @@ export const projectsRepository = {
       metadata: row.metadata as Record<string, unknown> | null,
       created_at: toIso(row.createdAt),
       updated_at: toIso(row.updatedAt),
-      artifact_count: row._count.artifacts,
-      run_count: row._count.runs,
+      artifact_count: count.artifacts,
+      run_count: count.runs,
     };
   },
 
@@ -181,7 +191,7 @@ export const projectsRepository = {
       where: { id },
       data: {
         name: input.name,
-        metadata: input.metadata,
+        metadata: toNullableJson(input.metadata),
         worldVersion: input.world_version,
       },
       include: {
@@ -189,6 +199,7 @@ export const projectsRepository = {
       },
     });
 
+    const count = (row as typeof row & { _count: { artifacts: number; runs: number } })._count;
     return {
       id: row.id,
       workspace_id: row.workspaceId,
@@ -199,8 +210,8 @@ export const projectsRepository = {
       metadata: row.metadata as Record<string, unknown> | null,
       created_at: toIso(row.createdAt),
       updated_at: toIso(row.updatedAt),
-      artifact_count: row._count.artifacts,
-      run_count: row._count.runs,
+      artifact_count: count.artifacts,
+      run_count: count.runs,
     };
   },
 

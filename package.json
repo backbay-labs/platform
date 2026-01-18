@@ -61,7 +61,11 @@
   "private": true,
   "workspaces": [
     "apps/*",
-    "packages/*"
+    "apps/*/*",
+    "apps/*/*/*",
+    "apps/*/*/*/*",
+    "packages/*",
+    "packages/*/*"
   ],
   "engines": {
     "node": "24.11.0"

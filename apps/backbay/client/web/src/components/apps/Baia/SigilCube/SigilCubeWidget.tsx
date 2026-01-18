@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback, Suspense } from 'react';
+import { useState, useCallback, Suspense, useEffect } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { PerspectiveCamera } from '@react-three/drei';
 import styled, { keyframes } from 'styled-components';
@@ -129,23 +129,27 @@ export function SigilCubeWidget({
     }
   }, [isDragging, currentPos, onDragEnd]);
 
-  // Global mouse event listeners for drag
-  useState(() => {
+  useEffect(() => {
+    if (!isDragging) return;
     if (typeof window === 'undefined') return;
 
     const handleGlobalMove = (e: MouseEvent) => handleMouseMove(e);
     const handleGlobalUp = () => handleMouseUp();
 
-    if (isDragging) {
-      window.addEventListener('mousemove', handleGlobalMove);
-      window.addEventListener('mouseup', handleGlobalUp);
-    }
+    window.addEventListener('mousemove', handleGlobalMove);
+    window.addEventListener('mouseup', handleGlobalUp);
 
     return () => {
       window.removeEventListener('mousemove', handleGlobalMove);
       window.removeEventListener('mouseup', handleGlobalUp);
     };
-  });
+  }, [isDragging, handleMouseMove, handleMouseUp]);
+
+  useEffect(() => {
+    if (!isDragging) {
+      setCurrentPos(position);
+    }
+  }, [position, isDragging]);
 
   return (
     <Container

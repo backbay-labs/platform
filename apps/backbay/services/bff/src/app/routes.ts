@@ -9,6 +9,7 @@ import { opsRoutes } from "../modules/ops/ops.routes";
 import { streamRoutes } from "../modules/stream";
 import { systemRoutes } from "../modules/system/system.routes";
 import { verifyRoutes } from "../modules/verify/verify.routes";
+import { vaultRoutes } from "../modules/vault/vault.routes";
 
 // Creator Suite modules
 import { workspacesRoutes } from "../modules/workspaces/workspaces.routes";
@@ -17,6 +18,7 @@ import { artifactsRoutes, projectArtifactsRoutes } from "../modules/artifacts/ar
 import { runsRoutes, projectRunsRoutes } from "../modules/runs/runs.routes";
 import { listingsRoutes } from "../modules/listings/listings.routes";
 import { agentsRoutes } from "../modules/agents/agents.routes";
+import { consecrateRoutes } from "../modules/consecrate/consecrate.routes";
 
 // Providence marketplace
 import { providenceRoutes } from "../modules/providence/providence.routes";
@@ -42,5 +44,7 @@ export const moduleRoutes = new Elysia({
   .use(projectRunsRoutes)
   .use(listingsRoutes)
   .use(agentsRoutes)
+  .use(consecrateRoutes)
   // Providence marketplace
-  .use(providenceRoutes);
+  .use(providenceRoutes)
+  .use(vaultRoutes);

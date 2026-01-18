@@ -1,0 +1,2 @@
+{"id":"d1c47117-867a-422f-be74-13f4afa753ec","session_id":"bbdoom-smoke-1768725230","run_id":"play_bbdoom-smoke-1768725230","timestamp":"2026-01-18T08:33:51.090Z","method":"act.move","params":{"direction":"forward","duration_ms":500,"speed":1.2}}
+{"id":"65873beb-77a6-4aad-b241-d55907bb3e48","session_id":"bbdoom-smoke-1768725230","run_id":"play_bbdoom-smoke-1768725230","timestamp":"2026-01-18T08:33:51.093Z","method":"act.fire","params":{"duration_ms":360}}

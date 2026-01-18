@@ -1,0 +1,57 @@
+'use client';
+
+import type { AppIconName } from '@/types/iconography';
+import type { GlyphProps } from './BackbayGlyphs';
+import {
+  AtlasGlyph,
+  BaiaGlyph,
+  BriefGlyph,
+  CanonGlyph,
+  CathedralGlyph,
+  DossierGlyph,
+  ExchangeGlyph,
+  ForgeGlyph,
+  GraphLensGlyph,
+  LiveGlyph,
+  MusicaeGlyph,
+  NodesGlyph,
+  OpsGlyph,
+  PlayGlyph,
+  PortfolioGlyph,
+  ProvidenceGlyph,
+  SigilGlyph,
+  TerminalGlyph,
+  VaultGlyph,
+  VerifyGlyph,
+} from './BackbayGlyphs';
+
+const appGlyphMap: Record<AppIconName, (props: GlyphProps) => JSX.Element> = {
+  atlas: AtlasGlyph,
+  baia: BaiaGlyph,
+  brief: BriefGlyph,
+  canon: CanonGlyph,
+  cathedral: CathedralGlyph,
+  dossier: DossierGlyph,
+  exchange: ExchangeGlyph,
+  forge: ForgeGlyph,
+  graphlens: GraphLensGlyph,
+  live: LiveGlyph,
+  musicae: MusicaeGlyph,
+  nodes: NodesGlyph,
+  ops: OpsGlyph,
+  play: PlayGlyph,
+  portfolio: PortfolioGlyph,
+  providence: ProvidenceGlyph,
+  terminal: TerminalGlyph,
+  vault: VaultGlyph,
+  verify: VerifyGlyph,
+};
+
+interface AppGlyphProps extends GlyphProps {
+  name: AppIconName;
+}
+
+export function AppGlyph({ name, ...props }: AppGlyphProps) {
+  const Glyph = appGlyphMap[name] ?? SigilGlyph;
+  return <Glyph {...props} />;
+}

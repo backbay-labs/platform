@@ -1,0 +1,537 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://backbay/schemas/openrct2-rpc.schema.json",
+  "title": "OpenRCT2 RPC Request",
+  "type": "object",
+  "required": ["jsonrpc", "id", "method", "params"],
+  "properties": {
+    "jsonrpc": { "type": "string", "const": "2.0" },
+    "id": {
+      "oneOf": [
+        { "type": "string" },
+        { "type": "number" },
+        { "type": "null" }
+      ]
+    },
+    "method": {
+      "type": "string",
+      "enum": [
+        "observe.meta",
+        "observe.finance",
+        "observe.rides",
+        "observe.staff",
+        "observe.guests",
+        "observe.alerts",
+        "observe.heatmap",
+        "observe.map.window",
+        "observe.placement.candidates",
+        "act.pricing.set_ride",
+        "act.pricing.set_park_entry",
+        "act.marketing.start",
+        "act.marketing.stop",
+        "act.staff.hire",
+        "act.staff.fire",
+        "act.maintenance.set_interval",
+        "act.operations.open_close_ride",
+        "act.finance.loan.set",
+        "act.finance.loan.pay",
+        "act.research.set_budget",
+        "act.build.path.add",
+        "act.build.path.remove",
+        "act.build.place_object",
+        "act.build.repair_path",
+        "act.ride.build",
+        "act.scenery.place",
+        "act.terrain.raise",
+        "act.terrain.lower",
+        "act.water.add",
+        "act.water.remove"
+      ]
+    },
+    "params": { "type": "object" }
+  },
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": { "properties": { "method": { "const": "observe.meta" } } },
+      "then": { "properties": { "params": { "type": "object", "maxProperties": 0, "additionalProperties": false } } }
+    },
+    {
+      "if": { "properties": { "method": { "const": "observe.finance" } } },
+      "then": { "properties": { "params": { "type": "object", "maxProperties": 0, "additionalProperties": false } } }
+    },
+    {
+      "if": { "properties": { "method": { "const": "observe.rides" } } },
+      "then": {
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {
+              "include_closed": { "type": "boolean" }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "method": { "const": "observe.staff" } } },
+      "then": {
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {
+              "role": { "type": "string" }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "method": { "const": "observe.guests" } } },
+      "then": {
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {
+              "segment": { "type": "string" }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "method": { "const": "observe.alerts" } } },
+      "then": {
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {
+              "limit": { "type": "integer", "minimum": 1, "maximum": 200 }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "method": { "const": "observe.heatmap" } } },
+      "then": {
+        "properties": {
+          "params": {
+            "type": "object",
+            "required": ["kind"],
+            "properties": {
+              "kind": { "type": "string", "enum": ["traffic", "queue", "profit"] }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "method": { "const": "observe.map.window" } } },
+      "then": {
+        "properties": {
+          "params": {
+            "type": "object",
+            "required": ["window"],
+            "properties": {
+              "window": { "$ref": "#/$defs/window" }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "method": { "const": "observe.placement.candidates" } } },
+      "then": {
+        "properties": {
+          "params": {
+            "type": "object",
+            "required": ["category"],
+            "properties": {
+              "category": { "type": "string", "enum": ["bench", "light", "stall", "path"] },
+              "limit": { "type": "integer", "minimum": 1, "maximum": 50 },
+              "radius": { "type": "integer", "minimum": 1, "maximum": 16 }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "method": { "const": "act.pricing.set_ride" } } },
+      "then": {
+        "properties": {
+          "params": {
+            "type": "object",
+            "required": ["ride_id", "price"],
+            "properties": {
+              "ride_id": { "type": "string" },
+              "price": { "$ref": "#/$defs/money" }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "method": { "const": "act.pricing.set_park_entry" } } },
+      "then": {
+        "properties": {
+          "params": {
+            "type": "object",
+            "required": ["price"],
+            "properties": {
+              "price": { "$ref": "#/$defs/money" }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "method": { "const": "act.marketing.start" } } },
+      "then": {
+        "properties": {
+          "params": {
+            "type": "object",
+            "required": ["campaign"],
+            "properties": {
+              "campaign": { "type": "string" },
+              "budget": { "$ref": "#/$defs/money" }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "method": { "const": "act.marketing.stop" } } },
+      "then": {
+        "properties": {
+          "params": {
+            "type": "object",
+            "required": ["campaign_id"],
+            "properties": {
+              "campaign_id": { "type": "string" }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "method": { "const": "act.staff.hire" } } },
+      "then": {
+        "properties": {
+          "params": {
+            "type": "object",
+            "required": ["role", "count"],
+            "properties": {
+              "role": { "type": "string", "enum": ["handyman", "mechanic", "security", "entertainer"] },
+              "count": { "type": "integer", "minimum": 1, "maximum": 20 }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "method": { "const": "act.staff.fire" } } },
+      "then": {
+        "properties": {
+          "params": {
+            "type": "object",
+            "required": ["staff_ids"],
+            "properties": {
+              "staff_ids": {
+                "type": "array",
+                "items": { "type": "string" },
+                "minItems": 1,
+                "maxItems": 20
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "method": { "const": "act.maintenance.set_interval" } } },
+      "then": {
+        "properties": {
+          "params": {
+            "type": "object",
+            "required": ["ride_id", "minutes"],
+            "properties": {
+              "ride_id": { "type": "string" },
+              "minutes": { "type": "integer", "minimum": 1, "maximum": 120 }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "method": { "const": "act.operations.open_close_ride" } } },
+      "then": {
+        "properties": {
+          "params": {
+            "type": "object",
+            "required": ["ride_id", "open"],
+            "properties": {
+              "ride_id": { "type": "string" },
+              "open": { "type": "boolean" }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "method": { "const": "act.finance.loan.set" } } },
+      "then": {
+        "properties": {
+          "params": {
+            "type": "object",
+            "required": ["amount"],
+            "properties": {
+              "amount": { "$ref": "#/$defs/money" }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "method": { "const": "act.finance.loan.pay" } } },
+      "then": {
+        "properties": {
+          "params": {
+            "type": "object",
+            "required": ["amount"],
+            "properties": {
+              "amount": { "$ref": "#/$defs/money" }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "method": { "const": "act.research.set_budget" } } },
+      "then": {
+        "properties": {
+          "params": {
+            "type": "object",
+            "required": ["category", "amount"],
+            "properties": {
+              "category": { "type": "string" },
+              "amount": { "$ref": "#/$defs/money" }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "method": { "const": "act.build.path.add" } } },
+      "then": {
+        "properties": {
+          "params": {
+            "type": "object",
+            "required": ["tiles"],
+            "properties": {
+              "tiles": { "$ref": "#/$defs/tile_list_8" }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "method": { "const": "act.build.path.remove" } } },
+      "then": {
+        "properties": {
+          "params": {
+            "type": "object",
+            "required": ["tiles"],
+            "properties": {
+              "tiles": { "$ref": "#/$defs/tile_list_8" }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "method": { "const": "act.build.place_object" } } },
+      "then": {
+        "properties": {
+          "params": {
+            "type": "object",
+            "required": ["object_type", "x", "y"],
+            "properties": {
+              "object_type": { "type": "string", "enum": ["bench", "light", "stall"] },
+              "x": { "type": "integer" },
+              "y": { "type": "integer" },
+              "rotation": { "type": "integer", "minimum": 0, "maximum": 3 }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "method": { "const": "act.build.repair_path" } } },
+      "then": {
+        "properties": {
+          "params": {
+            "type": "object",
+            "required": ["tiles"],
+            "properties": {
+              "tiles": { "$ref": "#/$defs/tile_list_8" }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "method": { "const": "act.ride.build" } } },
+      "then": {
+        "properties": {
+          "params": {
+            "type": "object",
+            "required": ["blueprint_id", "position"],
+            "properties": {
+              "blueprint_id": { "type": "string" },
+              "position": { "$ref": "#/$defs/tile" },
+              "rotation": { "type": "integer", "minimum": 0, "maximum": 3 }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "method": { "const": "act.scenery.place" } } },
+      "then": {
+        "properties": {
+          "params": {
+            "type": "object",
+            "required": ["object_id", "x", "y"],
+            "properties": {
+              "object_id": { "type": "string" },
+              "x": { "type": "integer" },
+              "y": { "type": "integer" },
+              "rotation": { "type": "integer", "minimum": 0, "maximum": 3 }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "method": { "const": "act.terrain.raise" } } },
+      "then": {
+        "properties": {
+          "params": {
+            "type": "object",
+            "required": ["tiles"],
+            "properties": {
+              "tiles": { "$ref": "#/$defs/tile_list_8" },
+              "amount": { "type": "integer", "minimum": 1, "maximum": 4 }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "method": { "const": "act.terrain.lower" } } },
+      "then": {
+        "properties": {
+          "params": {
+            "type": "object",
+            "required": ["tiles"],
+            "properties": {
+              "tiles": { "$ref": "#/$defs/tile_list_8" },
+              "amount": { "type": "integer", "minimum": 1, "maximum": 4 }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "method": { "const": "act.water.add" } } },
+      "then": {
+        "properties": {
+          "params": {
+            "type": "object",
+            "required": ["tiles"],
+            "properties": {
+              "tiles": { "$ref": "#/$defs/tile_list_8" },
+              "depth": { "type": "integer", "minimum": 1, "maximum": 4 }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "method": { "const": "act.water.remove" } } },
+      "then": {
+        "properties": {
+          "params": {
+            "type": "object",
+            "required": ["tiles"],
+            "properties": {
+              "tiles": { "$ref": "#/$defs/tile_list_8" },
+              "depth": { "type": "integer", "minimum": 1, "maximum": 4 }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "tile": {
+      "type": "object",
+      "required": ["x", "y"],
+      "properties": {
+        "x": { "type": "integer" },
+        "y": { "type": "integer" }
+      },
+      "additionalProperties": false
+    },
+    "tile_list_8": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/tile" },
+      "minItems": 1,
+      "maxItems": 8
+    },
+    "window": {
+      "type": "object",
+      "required": ["x", "y", "width", "height"],
+      "properties": {
+        "x": { "type": "integer" },
+        "y": { "type": "integer" },
+        "width": { "type": "integer", "minimum": 1, "maximum": 128 },
+        "height": { "type": "integer", "minimum": 1, "maximum": 128 }
+      },
+      "additionalProperties": false
+    },
+    "money": {
+      "type": "number",
+      "minimum": 0
+    }
+  }
+}

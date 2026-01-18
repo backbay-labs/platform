@@ -184,3 +184,38 @@ export type ProvidenceAttestation = Prisma.ProvidenceAttestationModel
  * 
  */
 export type ProvidenceArtifact = Prisma.ProvidenceArtifactModel
+/**
+ * Model VaultRealm
+ * 
+ */
+export type VaultRealm = Prisma.VaultRealmModel
+/**
+ * Model VaultEntry
+ * 
+ */
+export type VaultEntry = Prisma.VaultEntryModel
+/**
+ * Model VaultCouncilProposal
+ * 
+ */
+export type VaultCouncilProposal = Prisma.VaultCouncilProposalModel
+/**
+ * Model VaultCouncilVote
+ * 
+ */
+export type VaultCouncilVote = Prisma.VaultCouncilVoteModel
+/**
+ * Model VaultRealmMember
+ * 
+ */
+export type VaultRealmMember = Prisma.VaultRealmMemberModel
+/**
+ * Model VaultRealmInvite
+ * 
+ */
+export type VaultRealmInvite = Prisma.VaultRealmInviteModel
+/**
+ * Model VaultAuditLog
+ * 
+ */
+export type VaultAuditLog = Prisma.VaultAuditLogModel

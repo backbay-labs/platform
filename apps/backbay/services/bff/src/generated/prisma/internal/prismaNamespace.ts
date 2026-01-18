@@ -412,7 +412,14 @@ export const ModelName = {
   ProvidenceReceipt: 'ProvidenceReceipt',
   ProvidenceNode: 'ProvidenceNode',
   ProvidenceAttestation: 'ProvidenceAttestation',
-  ProvidenceArtifact: 'ProvidenceArtifact'
+  ProvidenceArtifact: 'ProvidenceArtifact',
+  VaultRealm: 'VaultRealm',
+  VaultEntry: 'VaultEntry',
+  VaultCouncilProposal: 'VaultCouncilProposal',
+  VaultCouncilVote: 'VaultCouncilVote',
+  VaultRealmMember: 'VaultRealmMember',
+  VaultRealmInvite: 'VaultRealmInvite',
+  VaultAuditLog: 'VaultAuditLog'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -428,7 +435,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "user" | "node" | "nodeOffer" | "liveEvent" | "receipt" | "dispute" | "opsJob" | "opsJobStep" | "opsJobLog" | "marketOffer" | "marketTask" | "marketAttestation" | "marketIncident" | "marketIncidentVerification" | "marketDecryptGrant" | "workspace" | "collaborator" | "project" | "artifact" | "creatorRun" | "creatorRunInput" | "listing" | "listingArtifact" | "agentRegistry" | "providenceListing" | "providenceReceipt" | "providenceNode" | "providenceAttestation" | "providenceArtifact"
+    modelProps: "user" | "node" | "nodeOffer" | "liveEvent" | "receipt" | "dispute" | "opsJob" | "opsJobStep" | "opsJobLog" | "marketOffer" | "marketTask" | "marketAttestation" | "marketIncident" | "marketIncidentVerification" | "marketDecryptGrant" | "workspace" | "collaborator" | "project" | "artifact" | "creatorRun" | "creatorRunInput" | "listing" | "listingArtifact" | "agentRegistry" | "providenceListing" | "providenceReceipt" | "providenceNode" | "providenceAttestation" | "providenceArtifact" | "vaultRealm" | "vaultEntry" | "vaultCouncilProposal" | "vaultCouncilVote" | "vaultRealmMember" | "vaultRealmInvite" | "vaultAuditLog"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -2578,6 +2585,524 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    VaultRealm: {
+      payload: Prisma.$VaultRealmPayload<ExtArgs>
+      fields: Prisma.VaultRealmFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.VaultRealmFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultRealmPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.VaultRealmFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultRealmPayload>
+        }
+        findFirst: {
+          args: Prisma.VaultRealmFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultRealmPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.VaultRealmFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultRealmPayload>
+        }
+        findMany: {
+          args: Prisma.VaultRealmFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultRealmPayload>[]
+        }
+        create: {
+          args: Prisma.VaultRealmCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultRealmPayload>
+        }
+        createMany: {
+          args: Prisma.VaultRealmCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.VaultRealmCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultRealmPayload>[]
+        }
+        delete: {
+          args: Prisma.VaultRealmDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultRealmPayload>
+        }
+        update: {
+          args: Prisma.VaultRealmUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultRealmPayload>
+        }
+        deleteMany: {
+          args: Prisma.VaultRealmDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.VaultRealmUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.VaultRealmUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultRealmPayload>[]
+        }
+        upsert: {
+          args: Prisma.VaultRealmUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultRealmPayload>
+        }
+        aggregate: {
+          args: Prisma.VaultRealmAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateVaultRealm>
+        }
+        groupBy: {
+          args: Prisma.VaultRealmGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.VaultRealmGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.VaultRealmCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.VaultRealmCountAggregateOutputType> | number
+        }
+      }
+    }
+    VaultEntry: {
+      payload: Prisma.$VaultEntryPayload<ExtArgs>
+      fields: Prisma.VaultEntryFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.VaultEntryFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultEntryPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.VaultEntryFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultEntryPayload>
+        }
+        findFirst: {
+          args: Prisma.VaultEntryFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultEntryPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.VaultEntryFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultEntryPayload>
+        }
+        findMany: {
+          args: Prisma.VaultEntryFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultEntryPayload>[]
+        }
+        create: {
+          args: Prisma.VaultEntryCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultEntryPayload>
+        }
+        createMany: {
+          args: Prisma.VaultEntryCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.VaultEntryCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultEntryPayload>[]
+        }
+        delete: {
+          args: Prisma.VaultEntryDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultEntryPayload>
+        }
+        update: {
+          args: Prisma.VaultEntryUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultEntryPayload>
+        }
+        deleteMany: {
+          args: Prisma.VaultEntryDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.VaultEntryUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.VaultEntryUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultEntryPayload>[]
+        }
+        upsert: {
+          args: Prisma.VaultEntryUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultEntryPayload>
+        }
+        aggregate: {
+          args: Prisma.VaultEntryAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateVaultEntry>
+        }
+        groupBy: {
+          args: Prisma.VaultEntryGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.VaultEntryGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.VaultEntryCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.VaultEntryCountAggregateOutputType> | number
+        }
+      }
+    }
+    VaultCouncilProposal: {
+      payload: Prisma.$VaultCouncilProposalPayload<ExtArgs>
+      fields: Prisma.VaultCouncilProposalFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.VaultCouncilProposalFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultCouncilProposalPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.VaultCouncilProposalFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultCouncilProposalPayload>
+        }
+        findFirst: {
+          args: Prisma.VaultCouncilProposalFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultCouncilProposalPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.VaultCouncilProposalFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultCouncilProposalPayload>
+        }
+        findMany: {
+          args: Prisma.VaultCouncilProposalFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultCouncilProposalPayload>[]
+        }
+        create: {
+          args: Prisma.VaultCouncilProposalCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultCouncilProposalPayload>
+        }
+        createMany: {
+          args: Prisma.VaultCouncilProposalCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.VaultCouncilProposalCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultCouncilProposalPayload>[]
+        }
+        delete: {
+          args: Prisma.VaultCouncilProposalDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultCouncilProposalPayload>
+        }
+        update: {
+          args: Prisma.VaultCouncilProposalUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultCouncilProposalPayload>
+        }
+        deleteMany: {
+          args: Prisma.VaultCouncilProposalDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.VaultCouncilProposalUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.VaultCouncilProposalUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultCouncilProposalPayload>[]
+        }
+        upsert: {
+          args: Prisma.VaultCouncilProposalUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultCouncilProposalPayload>
+        }
+        aggregate: {
+          args: Prisma.VaultCouncilProposalAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateVaultCouncilProposal>
+        }
+        groupBy: {
+          args: Prisma.VaultCouncilProposalGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.VaultCouncilProposalGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.VaultCouncilProposalCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.VaultCouncilProposalCountAggregateOutputType> | number
+        }
+      }
+    }
+    VaultCouncilVote: {
+      payload: Prisma.$VaultCouncilVotePayload<ExtArgs>
+      fields: Prisma.VaultCouncilVoteFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.VaultCouncilVoteFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultCouncilVotePayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.VaultCouncilVoteFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultCouncilVotePayload>
+        }
+        findFirst: {
+          args: Prisma.VaultCouncilVoteFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultCouncilVotePayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.VaultCouncilVoteFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultCouncilVotePayload>
+        }
+        findMany: {
+          args: Prisma.VaultCouncilVoteFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultCouncilVotePayload>[]
+        }
+        create: {
+          args: Prisma.VaultCouncilVoteCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultCouncilVotePayload>
+        }
+        createMany: {
+          args: Prisma.VaultCouncilVoteCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.VaultCouncilVoteCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultCouncilVotePayload>[]
+        }
+        delete: {
+          args: Prisma.VaultCouncilVoteDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultCouncilVotePayload>
+        }
+        update: {
+          args: Prisma.VaultCouncilVoteUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultCouncilVotePayload>
+        }
+        deleteMany: {
+          args: Prisma.VaultCouncilVoteDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.VaultCouncilVoteUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.VaultCouncilVoteUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultCouncilVotePayload>[]
+        }
+        upsert: {
+          args: Prisma.VaultCouncilVoteUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultCouncilVotePayload>
+        }
+        aggregate: {
+          args: Prisma.VaultCouncilVoteAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateVaultCouncilVote>
+        }
+        groupBy: {
+          args: Prisma.VaultCouncilVoteGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.VaultCouncilVoteGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.VaultCouncilVoteCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.VaultCouncilVoteCountAggregateOutputType> | number
+        }
+      }
+    }
+    VaultRealmMember: {
+      payload: Prisma.$VaultRealmMemberPayload<ExtArgs>
+      fields: Prisma.VaultRealmMemberFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.VaultRealmMemberFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultRealmMemberPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.VaultRealmMemberFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultRealmMemberPayload>
+        }
+        findFirst: {
+          args: Prisma.VaultRealmMemberFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultRealmMemberPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.VaultRealmMemberFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultRealmMemberPayload>
+        }
+        findMany: {
+          args: Prisma.VaultRealmMemberFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultRealmMemberPayload>[]
+        }
+        create: {
+          args: Prisma.VaultRealmMemberCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultRealmMemberPayload>
+        }
+        createMany: {
+          args: Prisma.VaultRealmMemberCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.VaultRealmMemberCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultRealmMemberPayload>[]
+        }
+        delete: {
+          args: Prisma.VaultRealmMemberDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultRealmMemberPayload>
+        }
+        update: {
+          args: Prisma.VaultRealmMemberUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultRealmMemberPayload>
+        }
+        deleteMany: {
+          args: Prisma.VaultRealmMemberDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.VaultRealmMemberUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.VaultRealmMemberUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultRealmMemberPayload>[]
+        }
+        upsert: {
+          args: Prisma.VaultRealmMemberUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultRealmMemberPayload>
+        }
+        aggregate: {
+          args: Prisma.VaultRealmMemberAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateVaultRealmMember>
+        }
+        groupBy: {
+          args: Prisma.VaultRealmMemberGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.VaultRealmMemberGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.VaultRealmMemberCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.VaultRealmMemberCountAggregateOutputType> | number
+        }
+      }
+    }
+    VaultRealmInvite: {
+      payload: Prisma.$VaultRealmInvitePayload<ExtArgs>
+      fields: Prisma.VaultRealmInviteFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.VaultRealmInviteFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultRealmInvitePayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.VaultRealmInviteFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultRealmInvitePayload>
+        }
+        findFirst: {
+          args: Prisma.VaultRealmInviteFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultRealmInvitePayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.VaultRealmInviteFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultRealmInvitePayload>
+        }
+        findMany: {
+          args: Prisma.VaultRealmInviteFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultRealmInvitePayload>[]
+        }
+        create: {
+          args: Prisma.VaultRealmInviteCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultRealmInvitePayload>
+        }
+        createMany: {
+          args: Prisma.VaultRealmInviteCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.VaultRealmInviteCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultRealmInvitePayload>[]
+        }
+        delete: {
+          args: Prisma.VaultRealmInviteDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultRealmInvitePayload>
+        }
+        update: {
+          args: Prisma.VaultRealmInviteUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultRealmInvitePayload>
+        }
+        deleteMany: {
+          args: Prisma.VaultRealmInviteDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.VaultRealmInviteUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.VaultRealmInviteUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultRealmInvitePayload>[]
+        }
+        upsert: {
+          args: Prisma.VaultRealmInviteUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultRealmInvitePayload>
+        }
+        aggregate: {
+          args: Prisma.VaultRealmInviteAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateVaultRealmInvite>
+        }
+        groupBy: {
+          args: Prisma.VaultRealmInviteGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.VaultRealmInviteGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.VaultRealmInviteCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.VaultRealmInviteCountAggregateOutputType> | number
+        }
+      }
+    }
+    VaultAuditLog: {
+      payload: Prisma.$VaultAuditLogPayload<ExtArgs>
+      fields: Prisma.VaultAuditLogFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.VaultAuditLogFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultAuditLogPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.VaultAuditLogFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultAuditLogPayload>
+        }
+        findFirst: {
+          args: Prisma.VaultAuditLogFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultAuditLogPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.VaultAuditLogFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultAuditLogPayload>
+        }
+        findMany: {
+          args: Prisma.VaultAuditLogFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultAuditLogPayload>[]
+        }
+        create: {
+          args: Prisma.VaultAuditLogCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultAuditLogPayload>
+        }
+        createMany: {
+          args: Prisma.VaultAuditLogCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.VaultAuditLogCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultAuditLogPayload>[]
+        }
+        delete: {
+          args: Prisma.VaultAuditLogDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultAuditLogPayload>
+        }
+        update: {
+          args: Prisma.VaultAuditLogUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultAuditLogPayload>
+        }
+        deleteMany: {
+          args: Prisma.VaultAuditLogDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.VaultAuditLogUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.VaultAuditLogUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultAuditLogPayload>[]
+        }
+        upsert: {
+          args: Prisma.VaultAuditLogUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$VaultAuditLogPayload>
+        }
+        aggregate: {
+          args: Prisma.VaultAuditLogAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateVaultAuditLog>
+        }
+        groupBy: {
+          args: Prisma.VaultAuditLogGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.VaultAuditLogGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.VaultAuditLogCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.VaultAuditLogCountAggregateOutputType> | number
+        }
+      }
+    }
   }
 } & {
   other: {
@@ -3094,6 +3619,116 @@ export const ProvidenceArtifactScalarFieldEnum = {
 } as const
 
 export type ProvidenceArtifactScalarFieldEnum = (typeof ProvidenceArtifactScalarFieldEnum)[keyof typeof ProvidenceArtifactScalarFieldEnum]
+
+
+export const VaultRealmScalarFieldEnum = {
+  id: 'id',
+  name: 'name',
+  status: 'status',
+  steward: 'steward',
+  storageUsed: 'storageUsed',
+  storageTotal: 'storageTotal',
+  vaultId: 'vaultId',
+  storageBucket: 'storageBucket',
+  sigils: 'sigils',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type VaultRealmScalarFieldEnum = (typeof VaultRealmScalarFieldEnum)[keyof typeof VaultRealmScalarFieldEnum]
+
+
+export const VaultEntryScalarFieldEnum = {
+  id: 'id',
+  realmId: 'realmId',
+  parentId: 'parentId',
+  name: 'name',
+  kind: 'kind',
+  size: 'size',
+  updatedLabel: 'updatedLabel',
+  access: 'access',
+  sealed: 'sealed',
+  path: 'path',
+  storageBucket: 'storageBucket',
+  storagePath: 'storagePath',
+  sizeBytes: 'sizeBytes',
+  checksum: 'checksum',
+  mimeType: 'mimeType',
+  version: 'version',
+  versionGroupId: 'versionGroupId',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type VaultEntryScalarFieldEnum = (typeof VaultEntryScalarFieldEnum)[keyof typeof VaultEntryScalarFieldEnum]
+
+
+export const VaultCouncilProposalScalarFieldEnum = {
+  id: 'id',
+  title: 'title',
+  realmId: 'realmId',
+  proposalType: 'proposalType',
+  targetEntryId: 'targetEntryId',
+  targetUserId: 'targetUserId',
+  targetRole: 'targetRole',
+  status: 'status',
+  votesFor: 'votesFor',
+  votesAgainst: 'votesAgainst',
+  quorum: 'quorum',
+  closesAt: 'closesAt',
+  executedAt: 'executedAt',
+  executionError: 'executionError',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type VaultCouncilProposalScalarFieldEnum = (typeof VaultCouncilProposalScalarFieldEnum)[keyof typeof VaultCouncilProposalScalarFieldEnum]
+
+
+export const VaultCouncilVoteScalarFieldEnum = {
+  proposalId: 'proposalId',
+  voterId: 'voterId',
+  direction: 'direction',
+  createdAt: 'createdAt'
+} as const
+
+export type VaultCouncilVoteScalarFieldEnum = (typeof VaultCouncilVoteScalarFieldEnum)[keyof typeof VaultCouncilVoteScalarFieldEnum]
+
+
+export const VaultRealmMemberScalarFieldEnum = {
+  realmId: 'realmId',
+  userId: 'userId',
+  role: 'role',
+  joinedAt: 'joinedAt'
+} as const
+
+export type VaultRealmMemberScalarFieldEnum = (typeof VaultRealmMemberScalarFieldEnum)[keyof typeof VaultRealmMemberScalarFieldEnum]
+
+
+export const VaultRealmInviteScalarFieldEnum = {
+  id: 'id',
+  realmId: 'realmId',
+  invitee: 'invitee',
+  role: 'role',
+  status: 'status',
+  inviterId: 'inviterId',
+  createdAt: 'createdAt',
+  acceptedAt: 'acceptedAt'
+} as const
+
+export type VaultRealmInviteScalarFieldEnum = (typeof VaultRealmInviteScalarFieldEnum)[keyof typeof VaultRealmInviteScalarFieldEnum]
+
+
+export const VaultAuditLogScalarFieldEnum = {
+  id: 'id',
+  realmId: 'realmId',
+  actorId: 'actorId',
+  action: 'action',
+  metadata: 'metadata',
+  createdAt: 'createdAt'
+} as const
+
+export type VaultAuditLogScalarFieldEnum = (typeof VaultAuditLogScalarFieldEnum)[keyof typeof VaultAuditLogScalarFieldEnum]
 
 
 export const SortOrder = {
@@ -3730,6 +4365,118 @@ export type EnumProvidenceAttestationVerdictFieldRefInput<$PrismaModel> = FieldR
 export type ListEnumProvidenceAttestationVerdictFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'ProvidenceAttestationVerdict[]'>
     
 
+
+/**
+ * Reference to a field of type 'RealmStatus'
+ */
+export type EnumRealmStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'RealmStatus'>
+    
+
+
+/**
+ * Reference to a field of type 'RealmStatus[]'
+ */
+export type ListEnumRealmStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'RealmStatus[]'>
+    
+
+
+/**
+ * Reference to a field of type 'ManifestEntryKind'
+ */
+export type EnumManifestEntryKindFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'ManifestEntryKind'>
+    
+
+
+/**
+ * Reference to a field of type 'ManifestEntryKind[]'
+ */
+export type ListEnumManifestEntryKindFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'ManifestEntryKind[]'>
+    
+
+
+/**
+ * Reference to a field of type 'ManifestAccess'
+ */
+export type EnumManifestAccessFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'ManifestAccess'>
+    
+
+
+/**
+ * Reference to a field of type 'ManifestAccess[]'
+ */
+export type ListEnumManifestAccessFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'ManifestAccess[]'>
+    
+
+
+/**
+ * Reference to a field of type 'VaultProposalType'
+ */
+export type EnumVaultProposalTypeFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'VaultProposalType'>
+    
+
+
+/**
+ * Reference to a field of type 'VaultProposalType[]'
+ */
+export type ListEnumVaultProposalTypeFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'VaultProposalType[]'>
+    
+
+
+/**
+ * Reference to a field of type 'VaultRole'
+ */
+export type EnumVaultRoleFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'VaultRole'>
+    
+
+
+/**
+ * Reference to a field of type 'VaultRole[]'
+ */
+export type ListEnumVaultRoleFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'VaultRole[]'>
+    
+
+
+/**
+ * Reference to a field of type 'CouncilProposalStatus'
+ */
+export type EnumCouncilProposalStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'CouncilProposalStatus'>
+    
+
+
+/**
+ * Reference to a field of type 'CouncilProposalStatus[]'
+ */
+export type ListEnumCouncilProposalStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'CouncilProposalStatus[]'>
+    
+
+
+/**
+ * Reference to a field of type 'VoteDirection'
+ */
+export type EnumVoteDirectionFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'VoteDirection'>
+    
+
+
+/**
+ * Reference to a field of type 'VoteDirection[]'
+ */
+export type ListEnumVoteDirectionFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'VoteDirection[]'>
+    
+
+
+/**
+ * Reference to a field of type 'VaultInviteStatus'
+ */
+export type EnumVaultInviteStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'VaultInviteStatus'>
+    
+
+
+/**
+ * Reference to a field of type 'VaultInviteStatus[]'
+ */
+export type ListEnumVaultInviteStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'VaultInviteStatus[]'>
+    
+
 /**
  * Batch Payload for updateMany & deleteMany & createMany
  */
@@ -3854,6 +4601,13 @@ export type GlobalOmitConfig = {
   providenceNode?: Prisma.ProvidenceNodeOmit
   providenceAttestation?: Prisma.ProvidenceAttestationOmit
   providenceArtifact?: Prisma.ProvidenceArtifactOmit
+  vaultRealm?: Prisma.VaultRealmOmit
+  vaultEntry?: Prisma.VaultEntryOmit
+  vaultCouncilProposal?: Prisma.VaultCouncilProposalOmit
+  vaultCouncilVote?: Prisma.VaultCouncilVoteOmit
+  vaultRealmMember?: Prisma.VaultRealmMemberOmit
+  vaultRealmInvite?: Prisma.VaultRealmInviteOmit
+  vaultAuditLog?: Prisma.VaultAuditLogOmit
 }
 
 /* Types for Logging */

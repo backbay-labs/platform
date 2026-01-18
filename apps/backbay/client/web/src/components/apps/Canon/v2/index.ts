@@ -10,6 +10,7 @@ export { EntityMargin } from './EntityMargin';
 export { AmbientMargin } from './AmbientMargin';
 export { WritingSurface } from './WritingSurface';
 export { IntensityIndicator } from './IntensityIndicator';
+export { ConsecratePanel } from './ConsecratePanel';
 
 // Hooks
 export { useIntensity } from './hooks/useIntensity';

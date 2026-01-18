@@ -80,6 +80,45 @@ pub struct Verdict {
     pub risk_classification: Option<RiskLevel>,
 }
 
+/// Play session stream reference
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct PlayStream {
+    pub provider: String,
+    pub room_id: String,
+}
+
+/// Play session metadata
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct PlaySession {
+    pub title_id: String,
+    pub session_id: String,
+    pub mode: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title_version: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub engine: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub engine_version: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scenario_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub park_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub save_base_hash: Option<Hash>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub save_final_hash: Option<Hash>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub control_api_version: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub control_api_hash: Option<Hash>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub capability_grants_hash: Option<Hash>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub asset_pack_hash: Option<Hash>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stream: Option<PlayStream>,
+}
+
 /// Violation reference
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ViolationRef {
@@ -168,6 +207,8 @@ pub struct RunReceipt {
     pub run: RunRef,
     pub artifacts: Artifacts,
     pub verdict: Verdict,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub play: Option<PlaySession>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub provenance: Option<Provenance>,
 }
@@ -373,6 +414,7 @@ mod tests {
                 threshold: Some(0.7),
                 risk_classification: Some(RiskLevel::Low),
             },
+            play: None,
             provenance: Some(Provenance {
                 kernel_version: Some("0.1.0".to_string()),
                 provider: Some("local".to_string()),

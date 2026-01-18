@@ -2,13 +2,15 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import type { Identity } from '../../../../state/authStore';
 import type { CanonProject, OutputFormat } from '../types';
+import { ApiRequestError } from '../../../../lib/api/client';
 
 // Create hoisted mocks that are available before the vi.mock calls
-const { mockListProjects, mockCreateProject, mockUpdateProject, mockDeleteProject, mockAuthState } = vi.hoisted(() => {
+const { mockListProjects, mockCreateProject, mockUpdateProject, mockUpdateProjectFull, mockDeleteProject, mockAuthState } = vi.hoisted(() => {
   return {
     mockListProjects: vi.fn(),
     mockCreateProject: vi.fn(),
     mockUpdateProject: vi.fn(),
+    mockUpdateProjectFull: vi.fn(),
     mockDeleteProject: vi.fn(),
     mockAuthState: {
       isAuthenticated: false,
@@ -28,6 +30,7 @@ vi.mock('../../../../lib/api/canon', () => ({
     listProjects: mockListProjects,
     createProject: mockCreateProject,
     updateProject: mockUpdateProject,
+    updateProjectFull: mockUpdateProjectFull,
     deleteProject: mockDeleteProject,
   },
 }));
@@ -63,6 +66,7 @@ function createMockProject(overrides: Partial<CanonProject> = {}): CanonProject 
     name: 'Test Project',
     world_id: 'world-1',
     world_version: '0.1.0',
+    revision_id: 'rev-1',
     output_format: 'screenplay',
     canon_graph: { entities: [], links: [] },
     voice_profile: null,
@@ -135,6 +139,7 @@ describe('useCanonSync', () => {
           world_id: 'world-api-1',
           world_version: '1.0.0',
           app: 'canon' as const,
+          revision_id: 'rev-api-1',
           canon_graph: { entities: [], links: [] },
           output_format: 'screenplay' as OutputFormat,
           voice_profile: null,
@@ -218,7 +223,7 @@ describe('useCanonSync', () => {
         email: 'test@example.com',
       };
 
-      mockUpdateProject.mockResolvedValue({});
+      mockUpdateProjectFull.mockResolvedValue(createMockProject({ id: 'proj-1' }));
 
       const { result } = renderHook(() => useCanonSync());
       const project = createMockProject();
@@ -231,7 +236,7 @@ describe('useCanonSync', () => {
       expect(result.current.syncState.pendingChanges).toBe(true);
 
       // API should not be called yet
-      expect(mockUpdateProject).not.toHaveBeenCalled();
+      expect(mockUpdateProjectFull).not.toHaveBeenCalled();
 
       // Advance past debounce timer (2000ms)
       await act(async () => {
@@ -239,7 +244,11 @@ describe('useCanonSync', () => {
       });
 
       // Now API should be called
-      expect(mockUpdateProject).toHaveBeenCalled();
+      expect(mockUpdateProjectFull).toHaveBeenCalled();
+      expect(mockUpdateProjectFull).toHaveBeenCalledWith(
+        project.id,
+        expect.objectContaining({ base_revision: project.revision_id })
+      );
     });
 
     it('should only make one API call for rapid typing', async () => {
@@ -254,7 +263,7 @@ describe('useCanonSync', () => {
         email: 'test@example.com',
       };
 
-      mockUpdateProject.mockResolvedValue({});
+      mockUpdateProjectFull.mockResolvedValue(createMockProject({ id: 'proj-1' }));
 
       const { result } = renderHook(() => useCanonSync());
 
@@ -276,7 +285,7 @@ describe('useCanonSync', () => {
       });
 
       // At this point, no API calls should have been made
-      expect(mockUpdateProject).not.toHaveBeenCalled();
+      expect(mockUpdateProjectFull).not.toHaveBeenCalled();
 
       // Advance past debounce timer
       await act(async () => {
@@ -284,7 +293,73 @@ describe('useCanonSync', () => {
       });
 
       // Only one API call should have been made
-      expect(mockUpdateProject).toHaveBeenCalledTimes(1);
+      expect(mockUpdateProjectFull).toHaveBeenCalledTimes(1);
+    });
+
+    it('queues changes when offline', async () => {
+      vi.useFakeTimers();
+
+      mockAuthState.isAuthenticated = true;
+      mockAuthState.identity = {
+        kind: 'user',
+        userId: 'user-1',
+        isGuest: false,
+        role: 'authenticated',
+        email: 'test@example.com',
+      };
+
+      const onlineSpy = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+      mockUpdateProjectFull.mockRejectedValue(new TypeError('Failed to fetch'));
+
+      const { result } = renderHook(() => useCanonSync());
+      const project = createMockProject();
+
+      act(() => {
+        result.current.saveProject(project);
+      });
+
+      await act(async () => {
+        vi.advanceTimersByTime(2100);
+      });
+
+      const queueData = JSON.parse(localStorageMock.getItem('backbay:canon:queue') ?? '[]');
+      expect(queueData).toHaveLength(1);
+      expect(queueData[0].project.id).toBe(project.id);
+
+      onlineSpy.mockRestore();
+    });
+
+    it('captures conflicts from 409 responses', async () => {
+      vi.useFakeTimers();
+
+      mockAuthState.isAuthenticated = true;
+      mockAuthState.identity = {
+        kind: 'user',
+        userId: 'user-1',
+        isGuest: false,
+        role: 'authenticated',
+        email: 'test@example.com',
+      };
+
+      const remoteProject = createMockProject({ id: 'proj-1', revision_id: 'rev-remote' });
+      mockUpdateProjectFull.mockRejectedValue(
+        new ApiRequestError('Conflict', 'CONFLICT', 409, { project: remoteProject })
+      );
+
+      const { result } = renderHook(() => useCanonSync());
+      const project = createMockProject({ revision_id: 'rev-local' });
+
+      act(() => {
+        result.current.saveProject(project);
+      });
+
+      await act(async () => {
+        vi.advanceTimersByTime(2100);
+      });
+
+      expect(result.current.syncState.conflict).not.toBeNull();
+      expect(result.current.syncState.conflict?.projectId).toBe(project.id);
+      expect(result.current.syncState.syncError).toBe('Conflict detected');
     });
   });
 
@@ -320,6 +395,7 @@ describe('useCanonSync', () => {
         world_id: 'world-api-new',
         world_version: '1.0.0',
         app: 'canon' as const,
+        revision_id: 'rev-api-new',
         canon_graph: { entities: [], links: [] },
         output_format: 'screenplay' as OutputFormat,
         voice_profile: null,
@@ -378,6 +454,11 @@ describe('useCanonSync', () => {
         lastSyncedAt: null,
         syncError: null,
         pendingChanges: false,
+        pendingContentChanges: false,
+        pendingMetadataChanges: false,
+        queuedChanges: 0,
+        conflict: null,
+        lastSyncedProject: null,
       });
     });
 

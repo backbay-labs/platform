@@ -3,6 +3,7 @@ import { sha256Hex, canonicalize } from "../../core/canonical";
 import { liveService } from "../live/live.service";
 import { projectsRepository } from "../projects/projects.repository";
 import { workspacesRepository } from "../workspaces/workspaces.repository";
+import { env } from "../../lib/env";
 import {
   runsRepository,
   type CreatorRun,
@@ -86,7 +87,7 @@ export const runsService = {
     });
 
     // Return stub data if empty
-    if (runs.length === 0) {
+    if (runs.length === 0 && env.NODE_ENV !== "production") {
       return stubRuns.filter((r) => r.project_id === params.project_id);
     }
 
@@ -341,7 +342,8 @@ export const runsService = {
       artifacts: {
         manifest_hash: run.receipt_hash ?? "0x0",
         proof_hash: run.receipt_hash ?? "0x0",
-        primary_asset_hash: run.output_artifact_ids.length > 0 ? run.receipt_hash : undefined,
+        primary_asset_hash:
+          run.output_artifact_ids.length > 0 ? run.receipt_hash ?? undefined : undefined,
         bundle_uri: run.bundle_uri || undefined,
       },
       verdict: run.verdict ?? undefined,

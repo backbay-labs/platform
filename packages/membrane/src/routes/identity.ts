@@ -22,6 +22,10 @@ import {
   saveLinkedIdentity,
   getLinkedIdentitiesByAddress,
   getLinkedIdentityByStarknet,
+  saveAuthSession,
+  getAuthSession,
+  deleteAuthSession,
+  deleteExpiredAuthSessions,
 } from "../lib/database.js";
 
 const app = new Hono();
@@ -127,13 +131,21 @@ app.post(
         })
       );
 
+      const expiresAt = Date.now() + 24 * 60 * 60 * 1000;
+      deleteExpiredAuthSessions();
+      saveAuthSession({
+        token: sessionToken,
+        address,
+        chainId: String(siweMessage.chainId ?? "1"),
+        createdAt: Date.now(),
+        expiresAt,
+      });
+
       return c.json({
         verified: true,
         address: siweMessage.address,
         sessionToken,
-        expiresAt: new Date(
-          Date.now() + 24 * 60 * 60 * 1000
-        ).toISOString(), // 24 hours
+        expiresAt: new Date(expiresAt).toISOString(), // 24 hours
       });
     } catch (error) {
       return c.json(
@@ -145,6 +157,34 @@ app.post(
     }
   }
 );
+
+/**
+ * GET /identity/session/:token
+ *
+ * Validate a SIWE session token.
+ */
+app.get("/session/:token", (c) => {
+  const token = c.req.param("token");
+  deleteExpiredAuthSessions();
+  const session = getAuthSession(token);
+
+  if (!session) {
+    return c.json({ valid: false }, 404);
+  }
+
+  if (Date.now() > session.expiresAt) {
+    deleteAuthSession(token);
+    return c.json({ valid: false }, 401);
+  }
+
+  return c.json({
+    valid: true,
+    address: session.address,
+    chainId: session.chainId,
+    expiresAt: new Date(session.expiresAt).toISOString(),
+  });
+});
+
 
 /**
  * POST /identity/link

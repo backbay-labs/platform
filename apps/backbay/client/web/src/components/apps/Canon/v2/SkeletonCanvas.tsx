@@ -10,6 +10,7 @@ import { useIntensity, type IntensityLevel } from './hooks/useIntensity';
 import { SeedPlanter } from './SeedPlanter';
 import { EntityMargin } from './EntityMargin';
 import { AmbientMargin } from './AmbientMargin';
+import { ConsecratePanel } from './ConsecratePanel';
 import { WritingSurface } from './WritingSurface';
 import { IntensityIndicator } from './IntensityIndicator';
 import type { Seed, Entity } from './types';
@@ -19,6 +20,8 @@ interface SkeletonCanvasProps {
   onSeedPlant: (seed: Seed) => void;
   onContentChange: (content: string) => void;
   initialContent?: string;
+  projectId?: string | null;
+  documentId?: string | null;
 }
 
 // Subtle background noise texture
@@ -301,6 +304,30 @@ const ModeIndicator = styled.button<{ $active?: boolean }>`
   }
 `;
 
+const HeaderActions = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 12px;
+`;
+
+const ConsecrateButton = styled.button`
+  padding: 6px 12px;
+  border-radius: 4px;
+  border: 1px solid ${({ theme }) => theme.colors.gold}55;
+  background: ${({ theme }) => theme.colors.gold}1a;
+  font-family: ${({ theme }) => theme.fonts.display};
+  font-size: ${({ theme }) => theme.fontSizes.xs};
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: ${({ theme }) => theme.colors.gold};
+  transition: all 0.2s ease;
+
+  &:hover {
+    border-color: ${({ theme }) => theme.colors.gold};
+    background: ${({ theme }) => theme.colors.gold}2a;
+  }
+`;
+
 // Corner ornaments for that manuscript feel
 const CornerOrnament = styled.div<{ $position: 'tl' | 'tr' | 'bl' | 'br' }>`
   position: absolute;
@@ -381,12 +408,15 @@ export function SkeletonCanvas({
   onSeedPlant,
   onContentChange,
   initialContent = '',
+  projectId,
+  documentId,
 }: SkeletonCanvasProps) {
   const [content, setContent] = useState(initialContent);
   const [mode, setMode] = useState<'write' | 'structure' | 'research'>('write');
   const [detectedEntities, setDetectedEntities] = useState<Entity[]>([]);
   const [selectedEntityId, setSelectedEntityId] = useState<string | null>(null);
   const [ghostCompletion, setGhostCompletion] = useState<string | null>(null);
+  const [isConsecrateOpen, setIsConsecrateOpen] = useState(false);
 
   const { level, signals, presence, breathing, momentum } = useIntensity({
     content,
@@ -404,6 +434,14 @@ export function SkeletonCanvas({
     setContent(newContent);
     onContentChange(newContent);
   }, [onContentChange]);
+
+  // Sync internal content when the source document changes
+  useEffect(() => {
+    if (initialContent === content) return;
+    setContent(initialContent);
+    setGhostCompletion(null);
+    setSelectedEntityId(null);
+  }, [initialContent, content]);
 
   // Extract entities from signals
   useEffect(() => {
@@ -476,7 +514,12 @@ export function SkeletonCanvas({
           </div>
         </SeedIdentity>
 
-        <IntensityIndicator level={level} breathing={breathing} momentum={momentum} />
+        <HeaderActions>
+          <IntensityIndicator level={level} breathing={breathing} momentum={momentum} />
+          <ConsecrateButton type="button" onClick={() => setIsConsecrateOpen(true)}>
+            Consecrate
+          </ConsecrateButton>
+        </HeaderActions>
       </Header>
 
       <MainArea>
@@ -538,6 +581,15 @@ export function SkeletonCanvas({
           ))}
         </FooterRight>
       </Footer>
+
+      <ConsecratePanel
+        open={isConsecrateOpen}
+        onClose={() => setIsConsecrateOpen(false)}
+        projectId={projectId}
+        documentId={documentId}
+        seedName={seed.name}
+        content={content}
+      />
     </Container>
   );
 }

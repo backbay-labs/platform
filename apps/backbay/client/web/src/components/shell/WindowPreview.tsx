@@ -5,6 +5,8 @@ import { createPortal } from 'react-dom';
 import styled, { keyframes } from 'styled-components';
 import { useWindowStore, type WindowState } from '@/state/windowStore';
 import { useTaskbarStore } from '@/state/taskbarStore';
+import type { AppIconName } from '@/types/iconography';
+import { AppGlyph } from '@/components/icons/AppGlyph';
 
 // =============================================================================
 // Animations
@@ -89,7 +91,9 @@ const ThumbnailPlaceholder = styled.div`
 `;
 
 const PlaceholderIcon = styled.span`
-  font-size: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   opacity: 0.6;
 `;
 
@@ -158,7 +162,7 @@ const WindowStatusBadge = styled.span<{ $status: 'active' | 'minimized' | 'focus
 
 interface PreviewContentProps {
   window: WindowState;
-  icon?: string;
+  icon?: AppIconName;
   isFocused: boolean;
 }
 
@@ -192,7 +196,9 @@ function PreviewContent({ window, icon, isFocused }: PreviewContentProps) {
     <PreviewCard>
       <ThumbnailContainer $width={previewWidth} $height={previewHeight}>
         <ThumbnailPlaceholder>
-          <PlaceholderIcon>{icon || '◇'}</PlaceholderIcon>
+          <PlaceholderIcon>
+            <AppGlyph name={icon ?? 'vault'} size={22} />
+          </PlaceholderIcon>
           <PlaceholderText>
             {window.isMinimized ? 'Minimized' : window.windowType === 'cluster' ? 'Cluster' : 'Window'}
           </PlaceholderText>

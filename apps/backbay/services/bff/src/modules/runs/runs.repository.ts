@@ -1,8 +1,20 @@
 import { db } from "../../core/db";
 import { randomUUID } from "crypto";
+import { Prisma } from "../../generated/prisma/client";
 
 export type RunStatus = "queued" | "running" | "completed" | "failed" | "cancelled";
 export type AccessScope = "artifact" | "project" | "workspace";
+
+function toNullableJson(value: Record<string, unknown> | null | undefined): Prisma.InputJsonValue | Prisma.NullableJsonNullValueInput | undefined {
+  if (value === undefined) return undefined;
+  if (value === null) return Prisma.JsonNull;
+  return value as Prisma.InputJsonValue;
+}
+
+function toJsonValue(value: unknown): Prisma.InputJsonValue | undefined {
+  if (value === undefined) return undefined;
+  return value as Prisma.InputJsonValue;
+}
 
 export interface CreatorRun {
   id: string;
@@ -218,7 +230,7 @@ export const runsRepository = {
         agentId: input.agent_id,
         agentName: input.agent_name,
         prompt: input.prompt ?? null,
-        parameters: input.parameters ?? null,
+        parameters: toNullableJson(input.parameters ?? null),
         accessScope: input.access_scope ?? "project",
         costUsd: input.cost_estimate_usd ?? 0,
         inputArtifacts: {
@@ -231,6 +243,9 @@ export const runsRepository = {
       },
     });
 
+    const inputArtifacts =
+      (row as typeof row & { inputArtifacts: { artifactId: string }[] }).inputArtifacts ?? [];
+    const artifacts = (row as typeof row & { artifacts: { id: string }[] }).artifacts ?? [];
     return {
       id: row.id,
       project_id: row.projectId,
@@ -245,8 +260,8 @@ export const runsRepository = {
       receipt_hash: row.receiptHash,
       bundle_uri: row.bundleUri,
       verdict: row.verdict as RunVerdict | null,
-      input_artifact_ids: row.inputArtifacts.map((i) => i.artifactId),
-      output_artifact_ids: row.artifacts.map((a) => a.id),
+      input_artifact_ids: inputArtifacts.map((i) => i.artifactId),
+      output_artifact_ids: artifacts.map((a) => a.id),
       created_at: toIso(row.createdAt),
       updated_at: toIso(row.updatedAt),
     };
@@ -278,7 +293,7 @@ export const runsRepository = {
         costUsd: input.cost_usd,
         receiptHash: input.receipt_hash,
         bundleUri: input.bundle_uri,
-        verdict: input.verdict,
+        verdict: toJsonValue(input.verdict),
       },
       include: {
         inputArtifacts: true,
@@ -286,6 +301,9 @@ export const runsRepository = {
       },
     });
 
+    const inputArtifacts =
+      (row as typeof row & { inputArtifacts: { artifactId: string }[] }).inputArtifacts ?? [];
+    const artifacts = (row as typeof row & { artifacts: { id: string }[] }).artifacts ?? [];
     return {
       id: row.id,
       project_id: row.projectId,
@@ -300,8 +318,8 @@ export const runsRepository = {
       receipt_hash: row.receiptHash,
       bundle_uri: row.bundleUri,
       verdict: row.verdict as RunVerdict | null,
-      input_artifact_ids: row.inputArtifacts.map((i) => i.artifactId),
-      output_artifact_ids: row.artifacts.map((a) => a.id),
+      input_artifact_ids: inputArtifacts.map((i) => i.artifactId),
+      output_artifact_ids: artifacts.map((a) => a.id),
       created_at: toIso(row.createdAt),
       updated_at: toIso(row.updatedAt),
     };

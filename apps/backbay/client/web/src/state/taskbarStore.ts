@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { WindowId } from './windowStore';
+import type { AppIconName } from '@/types/iconography';
 
 /**
  * Store for tracking taskbar button positions and hover preview state.
@@ -17,7 +18,7 @@ export interface TaskbarButtonPosition {
 export interface PreviewState {
   windowId: WindowId;
   anchorRect: TaskbarButtonPosition;
-  icon?: string;
+  icon?: AppIconName;
 }
 
 interface TaskbarStore {
@@ -33,7 +34,7 @@ interface TaskbarStore {
   getButtonCenter: (windowId: WindowId) => { x: number; y: number } | undefined;
 
   // Preview hover state
-  startPreviewHover: (windowId: WindowId, icon?: string) => void;
+  startPreviewHover: (windowId: WindowId, icon?: AppIconName) => void;
   endPreviewHover: () => void;
   cancelHidePreview: () => void;
   hidePreview: () => void;

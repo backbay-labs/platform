@@ -7,7 +7,7 @@ import {
   ProjectIdParamSchema,
   UpdateProjectSchema,
   WorkspaceIdParamSchema,
-  CanonGraphSchema,
+  CanonGraphUpdateSchema,
   DesignSystemSchema,
 } from "./projects.dto";
 import { projectsService } from "./projects.service";
@@ -18,17 +18,18 @@ export const projectsRoutes = new Elysia({ name: "projects-routes", prefix: "/pr
   .get(
     "/:id",
     async ({ params, identity }) =>
-      success(await projectsService.getProject(params.id, identity?.userId ?? "user-demo")),
+      success(await projectsService.getProject(params.id, identity.userId)),
     { params: ProjectIdParamSchema, detail: { tags: ["projects"], summary: "Get project by ID" } }
   )
   .patch(
     "/:id",
     async ({ params, body, identity }) =>
       success(
-        await projectsService.updateProject(params.id, identity?.userId ?? "user-demo", {
+        await projectsService.updateProject(params.id, identity.userId, {
           name: body.name,
           metadata: body.metadata,
           world_version: body.world_version,
+          base_revision: body.base_revision,
         })
       ),
     {
@@ -40,7 +41,7 @@ export const projectsRoutes = new Elysia({ name: "projects-routes", prefix: "/pr
   .delete(
     "/:id",
     async ({ params, identity }) => {
-      await projectsService.deleteProject(params.id, identity?.userId ?? "user-demo");
+      await projectsService.deleteProject(params.id, identity.userId);
       return success({ deleted: true });
     },
     { params: ProjectIdParamSchema, detail: { tags: ["projects"], summary: "Delete project" } }
@@ -50,11 +51,11 @@ export const projectsRoutes = new Elysia({ name: "projects-routes", prefix: "/pr
     "/:id/canon-graph",
     async ({ params, body, identity }) =>
       success(
-        await projectsService.updateCanonGraph(params.id, identity?.userId ?? "user-demo", body)
+        await projectsService.updateCanonGraph(params.id, identity.userId, body)
       ),
     {
       params: ProjectIdParamSchema,
-      body: CanonGraphSchema,
+      body: CanonGraphUpdateSchema,
       detail: { tags: ["projects"], summary: "Update Canon graph (CANON projects only)" },
     }
   )
@@ -63,7 +64,7 @@ export const projectsRoutes = new Elysia({ name: "projects-routes", prefix: "/pr
     "/:id/design-system",
     async ({ params, body, identity }) =>
       success(
-        await projectsService.updateDesignSystem(params.id, identity?.userId ?? "user-demo", body)
+        await projectsService.updateDesignSystem(params.id, identity.userId, body)
       ),
     {
       params: ProjectIdParamSchema,
@@ -81,7 +82,7 @@ export const workspaceProjectsRoutes = new Elysia({ name: "workspace-projects-ro
       success(
         await projectsService.listProjects({
           workspace_id: params.id,
-          user_id: identity?.userId ?? "user-demo",
+          user_id: identity.userId,
           app: query.app,
           limit: query.limit,
           offset: query.offset,
@@ -99,7 +100,7 @@ export const workspaceProjectsRoutes = new Elysia({ name: "workspace-projects-ro
       success(
         await projectsService.createProject({
           workspace_id: params.id,
-          user_id: identity?.userId ?? "user-demo",
+          user_id: identity.userId,
           name: body.name,
           app: body.app,
           metadata: body.metadata,

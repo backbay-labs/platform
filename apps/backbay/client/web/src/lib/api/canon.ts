@@ -3,6 +3,13 @@
 import { get, post, patch, put, del } from './client';
 import type { CanonGraph, Document, OutputFormat, VoiceProfile } from '../../components/apps/Canon/types';
 
+function generateRevisionId(): string {
+  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
+    return crypto.randomUUID();
+  }
+  return `rev-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
 /**
  * Canon project as returned from BFF API.
  * Maps Project.metadata to Canon-specific fields.
@@ -14,6 +21,7 @@ export interface CanonProject {
   world_id: string;
   world_version: string;
   app: 'canon';
+  revision_id: string;
 
   // Canon-specific metadata (extracted from metadata field)
   canon_graph: CanonGraph;
@@ -42,6 +50,7 @@ interface RawProject {
     output_format?: OutputFormat;
     voice_profile?: VoiceProfile | null;
     documents?: Document[];
+    revision_id?: string;
   };
   created_at: string;
   updated_at: string;
@@ -60,6 +69,7 @@ function toCanonProject(raw: RawProject): CanonProject {
     world_id: raw.world_id,
     world_version: raw.world_version,
     app: 'canon',
+    revision_id: raw.metadata?.revision_id ?? generateRevisionId(),
     canon_graph: raw.metadata?.canon_graph ?? { entities: [], links: [] },
     output_format: raw.metadata?.output_format ?? 'screenplay',
     voice_profile: raw.metadata?.voice_profile ?? null,
@@ -77,6 +87,9 @@ function toCanonProject(raw: RawProject): CanonProject {
 function toMetadata(project: Partial<CanonProject>): Record<string, unknown> {
   const metadata: Record<string, unknown> = {};
 
+  if (project.revision_id !== undefined) {
+    metadata.revision_id = project.revision_id;
+  }
   if (project.canon_graph !== undefined) {
     metadata.canon_graph = project.canon_graph;
   }
@@ -118,6 +131,7 @@ export const canonApi = {
       name,
       app: 'canon',
       metadata: {
+        revision_id: generateRevisionId(),
         canon_graph: { entities: [], links: [] },
         output_format: 'screenplay',
         voice_profile: null,
@@ -134,6 +148,7 @@ export const canonApi = {
     name?: string;
     output_format?: OutputFormat;
     voice_profile?: VoiceProfile | null;
+    base_revision?: string;
   }): Promise<CanonProject> {
     const body: { name?: string; metadata?: Record<string, unknown> } = {};
 
@@ -152,6 +167,52 @@ export const canonApi = {
     if (Object.keys(metadata).length > 0) {
       body.metadata = metadata;
     }
+    if (updates.base_revision !== undefined) {
+      (body as { base_revision?: string }).base_revision = updates.base_revision;
+    }
+
+    const project = await patch<RawProject>(`/projects/${projectId}`, body);
+    return toCanonProject(project);
+  },
+
+  /**
+   * Update a Canon project with all metadata (documents, graph, etc.)
+   * Used by sync layer for full project saves.
+   */
+  async updateProjectFull(projectId: string, updates: {
+    name?: string;
+    output_format?: OutputFormat;
+    voice_profile?: VoiceProfile | null;
+    canon_graph?: CanonGraph;
+    documents?: Document[];
+    base_revision?: string;
+  }): Promise<CanonProject> {
+    const body: { name?: string; metadata?: Record<string, unknown> } = {};
+
+    if (updates.name !== undefined) {
+      body.name = updates.name;
+    }
+
+    const metadata: Record<string, unknown> = {};
+    if (updates.output_format !== undefined) {
+      metadata.output_format = updates.output_format;
+    }
+    if (updates.voice_profile !== undefined) {
+      metadata.voice_profile = updates.voice_profile;
+    }
+    if (updates.canon_graph !== undefined) {
+      metadata.canon_graph = updates.canon_graph;
+    }
+    if (updates.documents !== undefined) {
+      metadata.documents = updates.documents;
+    }
+
+    if (Object.keys(metadata).length > 0) {
+      body.metadata = metadata;
+    }
+    if (updates.base_revision !== undefined) {
+      (body as { base_revision?: string }).base_revision = updates.base_revision;
+    }
 
     const project = await patch<RawProject>(`/projects/${projectId}`, body);
     return toCanonProject(project);
@@ -160,8 +221,11 @@ export const canonApi = {
   /**
    * Update the Canon graph (entities and links)
    */
-  async updateCanonGraph(projectId: string, graph: CanonGraph): Promise<CanonProject> {
-    const project = await put<RawProject>(`/projects/${projectId}/canon-graph`, graph);
+  async updateCanonGraph(projectId: string, graph: CanonGraph, baseRevision?: string): Promise<CanonProject> {
+    const project = await put<RawProject>(`/projects/${projectId}/canon-graph`, {
+      ...graph,
+      base_revision: baseRevision,
+    });
     return toCanonProject(project);
   },
 

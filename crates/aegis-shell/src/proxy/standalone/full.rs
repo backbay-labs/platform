@@ -431,6 +431,14 @@ impl FullProxy {
     }
 
     /// Handle HTTP CONNECT request (for HTTPS tunneling)
+    ///
+    /// SECURITY: For HTTPS (port 443), we verify the TLS SNI BEFORE sending 200 OK
+    /// to prevent TOCTOU attacks where a client could:
+    /// 1. Send CONNECT for allowed domain (github.com)
+    /// 2. Receive 200 OK
+    /// 3. Send TLS ClientHello with blocked domain SNI
+    ///
+    /// The fix: Read ClientHello and verify SNI BEFORE responding with 200 OK.
     async fn handle_connect(
         mut reader: BufReader<TcpStream>,
         target: &str,
@@ -456,13 +464,12 @@ impl FullProxy {
         // Get the underlying stream back for bidirectional copy
         let mut stream = reader.into_inner();
 
-        // For HTTPS (port 443), we need to peek at the TLS ClientHello to get SNI
-        // For now, just use the CONNECT host as the target
-        let hostname = host.clone();
+        // Initial hostname from CONNECT target
+        let mut hostname = host.clone();
 
-        // Check policy
+        // Check policy for CONNECT target first (early rejection for obviously blocked domains)
         let policy_guard = policy.read().await;
-        let allowed = is_host_allowed(
+        let connect_allowed = is_host_allowed(
             &hostname,
             &policy_guard.egress.allowed_domains,
             &policy_guard.egress.denied_domains,
@@ -474,8 +481,8 @@ impl FullProxy {
             run_id: "unknown".to_string(),
             host: hostname.clone(),
             port,
-            allowed,
-            matched_rule: if allowed {
+            allowed: connect_allowed,
+            matched_rule: if connect_allowed {
                 Some("allowlist".to_string())
             } else {
                 Some("not in allowlist".to_string())
@@ -484,7 +491,7 @@ impl FullProxy {
             duration_ms: None,
         };
 
-        if !allowed {
+        if !connect_allowed {
             info!(host = %hostname, port = %port, "Blocking CONNECT (not in allowlist)");
             stream.write_all(HTTP_403_FORBIDDEN).await?;
             log_entry.duration_ms = Some(start.elapsed().as_millis() as u64);
@@ -492,50 +499,32 @@ impl FullProxy {
             return Ok(());
         }
 
-        // Connect to target
-        let target_addr = format!("{}:{}", host, port);
-        let target_stream = match TcpStream::connect(&target_addr).await {
-            Ok(s) => s,
-            Err(e) => {
-                warn!(target = %target_addr, error = %e, "Failed to connect to target");
-                let response = format!(
-                    "HTTP/1.1 502 Bad Gateway\r\nContent-Type: text/plain\r\nContent-Length: {}\r\n\r\n{}",
-                    e.to_string().len(),
-                    e
-                );
-                stream.write_all(response.as_bytes()).await?;
-                return Ok(());
-            }
-        };
-
-        // Send 200 Connection established
-        stream.write_all(HTTP_200_ESTABLISHED).await?;
-
-        debug!(target = %target_addr, "CONNECT tunnel established");
-
-        // If this is HTTPS, peek at the first bytes to verify SNI matches
+        // For HTTPS (port 443), we MUST verify SNI BEFORE sending 200 OK
+        // This prevents TOCTOU attacks where client sends CONNECT for allowed domain
+        // but then sends TLS ClientHello with blocked domain SNI
         if port == 443 {
-            // We need to use stream.peek() but TcpStream doesn't support peek directly in async
-            // Instead, we'll read the first bytes and then include them in the copy
+            // Read the TLS ClientHello from client BEFORE responding
             let mut peek_buf = [0u8; TLS_PEEK_SIZE];
 
-            // Use readable() to wait for data, then peek
+            // Wait for data to be available
             stream.readable().await?;
 
-            // Try to peek the data
+            // Read the ClientHello
             match stream.try_read(&mut peek_buf) {
                 Ok(0) => {
-                    // Connection closed
+                    // Connection closed before sending ClientHello
+                    debug!(peer = %peer_addr, "Connection closed before TLS ClientHello");
                     return Ok(());
                 }
                 Ok(n) => {
-                    let peeked = &peek_buf[..n];
+                    let client_hello = &peek_buf[..n];
 
-                    if is_tls_client_hello(peeked) {
-                        if let Some(sni) = extract_sni(peeked) {
-                            debug!(sni = %sni, host = %hostname, "Extracted SNI from ClientHello");
+                    // Verify this is a TLS ClientHello and extract SNI
+                    if is_tls_client_hello(client_hello) {
+                        if let Some(sni) = extract_sni(client_hello) {
+                            debug!(sni = %sni, connect_host = %hostname, "Extracted SNI from ClientHello");
 
-                            // Verify SNI matches the CONNECT target (or check policy again)
+                            // CRITICAL: Verify SNI against policy BEFORE sending 200 OK
                             let policy_guard = policy.read().await;
                             let sni_allowed = is_host_allowed(
                                 &sni,
@@ -545,7 +534,9 @@ impl FullProxy {
                             drop(policy_guard);
 
                             if !sni_allowed {
-                                info!(sni = %sni, "Blocking connection (SNI not in allowlist)");
+                                // SNI domain is blocked - reject connection
+                                info!(sni = %sni, connect_host = %hostname, "Blocking connection (SNI not in allowlist)");
+                                stream.write_all(HTTP_403_FORBIDDEN).await?;
                                 log_entry.host = sni;
                                 log_entry.allowed = false;
                                 log_entry.matched_rule = Some("SNI not in allowlist".to_string());
@@ -554,12 +545,38 @@ impl FullProxy {
                                 return Ok(());
                             }
 
-                            // Update log entry with SNI
-                            log_entry.host = sni;
+                            // Update hostname to use SNI for logging
+                            hostname = sni;
+                            log_entry.host = hostname.clone();
                         }
+                        // If we couldn't extract SNI, we still have the CONNECT host check
+                    } else {
+                        // Not a TLS ClientHello on port 443 - suspicious, but allow
+                        // if CONNECT target was allowed (could be non-standard protocol)
+                        debug!(peer = %peer_addr, "Non-TLS data on port 443");
                     }
 
-                    // Forward the peeked data to target
+                    // SNI verified (or no SNI to verify) - now connect to target
+                    let target_addr = format!("{}:{}", host, port);
+                    let target_stream = match TcpStream::connect(&target_addr).await {
+                        Ok(s) => s,
+                        Err(e) => {
+                            warn!(target = %target_addr, error = %e, "Failed to connect to target");
+                            let response = format!(
+                                "HTTP/1.1 502 Bad Gateway\r\nContent-Type: text/plain\r\nContent-Length: {}\r\n\r\n{}",
+                                e.to_string().len(),
+                                e
+                            );
+                            stream.write_all(response.as_bytes()).await?;
+                            return Ok(());
+                        }
+                    };
+
+                    // NOW send 200 OK (after SNI verification passed)
+                    stream.write_all(HTTP_200_ESTABLISHED).await?;
+                    debug!(target = %target_addr, hostname = %hostname, "CONNECT tunnel established (SNI verified)");
+
+                    // Forward the already-read ClientHello to target
                     let (mut target_read, mut target_write) = target_stream.into_split();
                     target_write.write_all(&peek_buf[..n]).await?;
 
@@ -577,27 +594,116 @@ impl FullProxy {
 
                     let bytes = c2t.unwrap_or(0) + t2c.unwrap_or(0);
                     log_entry.bytes_transferred = Some(bytes + n as u64);
+                    log_entry.allowed = true;
                     log_entry.duration_ms = Some(start.elapsed().as_millis() as u64);
                     Self::add_log_entry(&log, log_entry).await;
 
                     return Ok(());
                 }
                 Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                    // No data available yet, fall through to bidirectional copy below
-                    let mut target = target_stream;
-                    let (a_to_b, b_to_a) =
-                        tokio::io::copy_bidirectional(&mut stream, &mut target).await?;
+                    // No data available yet - wait a bit and retry
+                    // This shouldn't normally happen after readable() returns
+                    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
 
-                    log_entry.bytes_transferred = Some(a_to_b + b_to_a);
-                    log_entry.duration_ms = Some(start.elapsed().as_millis() as u64);
-                    Self::add_log_entry(&log, log_entry).await;
-                    return Ok(());
+                    // Try once more
+                    stream.readable().await?;
+                    match stream.try_read(&mut peek_buf) {
+                        Ok(0) => {
+                            return Ok(());
+                        }
+                        Ok(n) => {
+                            // Process as above - recursion would be cleaner but let's keep it flat
+                            let client_hello = &peek_buf[..n];
+
+                            if is_tls_client_hello(client_hello) {
+                                if let Some(sni) = extract_sni(client_hello) {
+                                    let policy_guard = policy.read().await;
+                                    let sni_allowed = is_host_allowed(
+                                        &sni,
+                                        &policy_guard.egress.allowed_domains,
+                                        &policy_guard.egress.denied_domains,
+                                    );
+                                    drop(policy_guard);
+
+                                    if !sni_allowed {
+                                        info!(sni = %sni, "Blocking connection (SNI not in allowlist)");
+                                        stream.write_all(HTTP_403_FORBIDDEN).await?;
+                                        log_entry.host = sni;
+                                        log_entry.allowed = false;
+                                        log_entry.matched_rule = Some("SNI not in allowlist".to_string());
+                                        log_entry.duration_ms = Some(start.elapsed().as_millis() as u64);
+                                        Self::add_log_entry(&log, log_entry).await;
+                                        return Ok(());
+                                    }
+                                    hostname = sni;
+                                    log_entry.host = hostname.clone();
+                                }
+                            }
+
+                            let target_addr = format!("{}:{}", host, port);
+                            let target_stream = match TcpStream::connect(&target_addr).await {
+                                Ok(s) => s,
+                                Err(e) => {
+                                    let response = format!(
+                                        "HTTP/1.1 502 Bad Gateway\r\nContent-Type: text/plain\r\nContent-Length: {}\r\n\r\n{}",
+                                        e.to_string().len(),
+                                        e
+                                    );
+                                    stream.write_all(response.as_bytes()).await?;
+                                    return Ok(());
+                                }
+                            };
+
+                            stream.write_all(HTTP_200_ESTABLISHED).await?;
+
+                            let (mut target_read, mut target_write) = target_stream.into_split();
+                            target_write.write_all(&peek_buf[..n]).await?;
+
+                            let (mut client_read, mut client_write) = stream.into_split();
+
+                            let (c2t, t2c) = tokio::join!(
+                                tokio::io::copy(&mut client_read, &mut target_write),
+                                tokio::io::copy(&mut target_read, &mut client_write)
+                            );
+
+                            let bytes = c2t.unwrap_or(0) + t2c.unwrap_or(0);
+                            log_entry.bytes_transferred = Some(bytes + n as u64);
+                            log_entry.allowed = true;
+                            log_entry.duration_ms = Some(start.elapsed().as_millis() as u64);
+                            Self::add_log_entry(&log, log_entry).await;
+
+                            return Ok(());
+                        }
+                        Err(e) => {
+                            return Err(e);
+                        }
+                    }
                 }
                 Err(e) => {
                     return Err(e);
                 }
             }
         }
+
+        // Non-HTTPS (non-443) - connect and proxy without SNI check
+        let target_addr = format!("{}:{}", host, port);
+        let target_stream = match TcpStream::connect(&target_addr).await {
+            Ok(s) => s,
+            Err(e) => {
+                warn!(target = %target_addr, error = %e, "Failed to connect to target");
+                let response = format!(
+                    "HTTP/1.1 502 Bad Gateway\r\nContent-Type: text/plain\r\nContent-Length: {}\r\n\r\n{}",
+                    e.to_string().len(),
+                    e
+                );
+                stream.write_all(response.as_bytes()).await?;
+                return Ok(());
+            }
+        };
+
+        // Send 200 Connection established
+        stream.write_all(HTTP_200_ESTABLISHED).await?;
+        debug!(target = %target_addr, "CONNECT tunnel established (non-HTTPS)");
 
         // Bidirectional copy (non-HTTPS)
         let mut target = target_stream;

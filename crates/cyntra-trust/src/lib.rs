@@ -24,7 +24,16 @@ pub use signing::{Keypair, PublicKey, Signature};
 pub use hashing::{Hash, sha256, sha256_hex, keccak256, keccak256_hex};
 pub use canonical_json::canonicalize as canonicalize_json;
 pub use merkle::{MerkleTree, MerkleProof};
-pub use receipt::{RunReceipt, SignedRunReceipt, Signatures, VerificationResult, SystemAttestation, AegisLedgerRef};
+pub use receipt::{
+    RunReceipt,
+    SignedRunReceipt,
+    Signatures,
+    VerificationResult,
+    SystemAttestation,
+    AegisLedgerRef,
+    PlaySession,
+    PlayStream,
+};
 pub use error::TrustError;
 pub use attestation::{
     AttestationRef, AttestationBundle,
@@ -39,6 +48,7 @@ pub mod prelude {
         Hash, sha256, keccak256,
         MerkleTree, MerkleProof,
         RunReceipt, SignedRunReceipt,
+        PlaySession, PlayStream,
         AttestationRef, AttestationBundle,
         TrustError,
     };

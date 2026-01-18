@@ -147,15 +147,17 @@ export const verifyService = {
       anchors,
     });
 
-    await liveService.ingest({
+    await liveService.ingest(
+      {
       event_id: `EVT-${receiptId}-anchored`,
       category: "VERIFY",
       title: `RECEIPT ANCHORED: ${receiptId}.`,
       severity: "info",
       timestamp: anchoredAt,
       ref: { app: "verify", entity_type: "receipt", entity_id: receiptId },
-      metadata: { ipfs_cid: payload.cid, eas_uid: payload.attestationUid },
-    });
+      },
+      { ipfs_cid: payload.cid, eas_uid: payload.attestationUid }
+    );
 
     return payload;
   },
@@ -191,15 +193,17 @@ export const verifyService = {
       eas_uid: payload.attestationUid,
     });
 
-    await liveService.ingest({
+    await liveService.ingest(
+      {
       event_id: `EVT-${receiptId}-attested`,
       category: "VERIFY",
       title: `RECEIPT ATTESTED: ${receiptId}.`,
       severity: "info",
       timestamp: new Date().toISOString(),
       ref: { app: "verify", entity_type: "receipt", entity_id: receiptId },
-      metadata: { eas_uid: payload.attestationUid },
-    });
+      },
+      { eas_uid: payload.attestationUid }
+    );
 
     return payload;
   },

@@ -53,6 +53,7 @@ export function useIntensity({
   const wordCountHistory = useRef<{ time: number; count: number }[]>([]);
   const previousContent = useRef(content);
   const breathingFrame = useRef<number | undefined>(undefined);
+  const wasActiveRef = useRef(false);
 
   // Entity detection (simple name pattern matching)
   const entityMentions = useRef<Map<string, number>>(new Map());
@@ -163,14 +164,13 @@ export function useIntensity({
       : 0;
 
     // Update signals
-    signals.current = {
-      wordCount: currentWordCount,
-      sessionWordCount: currentWordCount - sessionStartWordCount.current,
-      timeSinceLastKeystroke: now - lastKeystrokeTime.current,
-      deletionRate: deletionHistory.current.length,
-      cursorVelocity: Math.max(0, cursorVelocity),
-      entityMentions: detectEntities(content),
-    };
+    const nextEntityMentions = detectEntities(content);
+    signals.current.wordCount = currentWordCount;
+    signals.current.sessionWordCount = Math.max(0, currentWordCount - sessionStartWordCount.current);
+    signals.current.timeSinceLastKeystroke = now - lastKeystrokeTime.current;
+    signals.current.deletionRate = deletionHistory.current.length;
+    signals.current.cursorVelocity = Math.max(0, cursorVelocity);
+    signals.current.entityMentions = nextEntityMentions;
 
     // Update keystroke time
     if (content !== prev) {
@@ -178,7 +178,7 @@ export function useIntensity({
     }
 
     previousContent.current = content;
-    entityMentions.current = signals.current.entityMentions;
+    entityMentions.current = nextEntityMentions;
   }, [content, isActive, countWords, detectEntities]);
 
   // Debounced intensity calculation
@@ -230,12 +230,13 @@ export function useIntensity({
 
   // Reset session on activation
   useEffect(() => {
-    if (isActive) {
+    if (isActive && !wasActiveRef.current) {
       sessionStartWordCount.current = countWords(content);
       lastKeystrokeTime.current = Date.now();
       deletionHistory.current = [];
       wordCountHistory.current = [];
     }
+    wasActiveRef.current = isActive;
   }, [isActive, content, countWords]);
 
   return {

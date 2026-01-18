@@ -120,6 +120,35 @@ class TransparencyLog:
 
 
 @dataclass
+class PlayStream:
+    """Stream reference for play sessions."""
+
+    provider: str
+    room_id: str
+
+
+@dataclass
+class PlaySession:
+    """Play session metadata."""
+
+    title_id: str
+    session_id: str
+    mode: str
+    title_version: str | None = None
+    engine: str | None = None
+    engine_version: str | None = None
+    scenario_id: str | None = None
+    park_name: str | None = None
+    save_base_hash: str | None = None
+    save_final_hash: str | None = None
+    control_api_version: str | None = None
+    control_api_hash: str | None = None
+    capability_grants_hash: str | None = None
+    asset_pack_hash: str | None = None
+    stream: PlayStream | None = None
+
+
+@dataclass
 class RunReceipt:
     """
     Complete run receipt for attestation.
@@ -135,6 +164,7 @@ class RunReceipt:
     run: Run
     artifacts: Artifacts
     verdict: Verdict
+    play: PlaySession | None = None
     provenance: Provenance | None = None
     signatures: Signatures | None = None
     attestation: Attestation | None = None
@@ -209,6 +239,29 @@ class RunReceipt:
         transparency_log = None
         if data.get("transparency_log"):
             transparency_log = TransparencyLog(**data["transparency_log"])
+        play = None
+        if isinstance(data.get("play"), dict):
+            stream = None
+            stream_data = data["play"].get("stream")
+            if isinstance(stream_data, dict):
+                stream = PlayStream(**stream_data)
+            play = PlaySession(
+                title_id=data["play"].get("title_id", ""),
+                session_id=data["play"].get("session_id", ""),
+                mode=data["play"].get("mode", ""),
+                title_version=data["play"].get("title_version"),
+                engine=data["play"].get("engine"),
+                engine_version=data["play"].get("engine_version"),
+                scenario_id=data["play"].get("scenario_id"),
+                park_name=data["play"].get("park_name"),
+                save_base_hash=data["play"].get("save_base_hash"),
+                save_final_hash=data["play"].get("save_final_hash"),
+                control_api_version=data["play"].get("control_api_version"),
+                control_api_hash=data["play"].get("control_api_hash"),
+                capability_grants_hash=data["play"].get("capability_grants_hash"),
+                asset_pack_hash=data["play"].get("asset_pack_hash"),
+                stream=stream,
+            )
 
         receipt_id = data.get("receipt_id") or data.get("run", {}).get("id") or ""
 
@@ -220,6 +273,7 @@ class RunReceipt:
             run=Run(**data["run"]),
             artifacts=Artifacts(**data["artifacts"]),
             verdict=Verdict(**data["verdict"]),
+            play=play,
             provenance=provenance,
             signatures=signatures,
             attestation=attestation,
@@ -360,6 +414,30 @@ def generate_receipt(run_dir: Path) -> RunReceipt:
     receipt_id = context.get("receipt_id") or run_dir.name
 
     lease_hash = _extract_lease_hash(context, manifest_data)
+    play = None
+    play_data = context.get("play")
+    if isinstance(play_data, dict):
+        stream = None
+        stream_data = play_data.get("stream")
+        if isinstance(stream_data, dict):
+            stream = PlayStream(**stream_data)
+        play = PlaySession(
+            title_id=play_data.get("title_id", ""),
+            session_id=play_data.get("session_id", ""),
+            mode=play_data.get("mode", ""),
+            title_version=play_data.get("title_version"),
+            engine=play_data.get("engine"),
+            engine_version=play_data.get("engine_version"),
+            scenario_id=play_data.get("scenario_id"),
+            park_name=play_data.get("park_name"),
+            save_base_hash=play_data.get("save_base_hash"),
+            save_final_hash=play_data.get("save_final_hash"),
+            control_api_version=play_data.get("control_api_version"),
+            control_api_hash=play_data.get("control_api_hash"),
+            capability_grants_hash=play_data.get("capability_grants_hash"),
+            asset_pack_hash=play_data.get("asset_pack_hash"),
+            stream=stream,
+        )
 
     # Build receipt
     violations = [
@@ -422,6 +500,7 @@ def generate_receipt(run_dir: Path) -> RunReceipt:
             threshold=verdict_data.get("threshold"),
             risk_classification=verdict_data.get("risk_classification"),
         ),
+        play=play,
         provenance=provenance,
     )
 

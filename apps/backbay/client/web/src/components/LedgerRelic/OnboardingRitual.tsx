@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useCallback, useEffect } from 'react';
-import styled, { keyframes } from 'styled-components';
+import styled, { css, keyframes } from 'styled-components';
 import { motion, AnimatePresence } from 'motion/react';
 import type { StallItemType, StallConfig } from '@/lib/ledger';
 import { useLedgerActions } from '@/lib/ledger';
@@ -263,7 +263,7 @@ const VerificationStatus = styled.div<{ $verifying: boolean; $success: boolean }
 
   ${({ $verifying }) =>
     $verifying &&
-    `
+    css`
     background: linear-gradient(
       90deg,
       transparent 0%,
@@ -276,7 +276,7 @@ const VerificationStatus = styled.div<{ $verifying: boolean; $success: boolean }
 
   ${({ $success }) =>
     $success &&
-    `
+    css`
     animation: ${checkPulse} 0.4s ease;
   `}
 `;

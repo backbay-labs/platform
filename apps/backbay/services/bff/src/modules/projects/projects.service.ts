@@ -1,4 +1,5 @@
-import { ForbiddenError, NotFoundError } from "../../core/errors";
+import { randomUUID } from "crypto";
+import { ConflictError, ForbiddenError, NotFoundError } from "../../core/errors";
 import { liveService } from "../live/live.service";
 import { workspacesRepository } from "../workspaces/workspaces.repository";
 import {
@@ -21,6 +22,7 @@ const stubProjects: Project[] = [
     metadata: {
       canon_graph: { entities: [], links: [] },
       output_format: "screenplay",
+      revision_id: "rev-stub-canon-001",
     },
     created_at: new Date(Date.now() - 1000 * 60 * 60 * 24 * 5).toISOString(),
     updated_at: new Date(Date.now() - 1000 * 60 * 60 * 3).toISOString(),
@@ -42,6 +44,7 @@ const stubProjects: Project[] = [
         components: [],
       },
       specs: [],
+      revision_id: "rev-stub-forge-001",
     },
     created_at: new Date(Date.now() - 1000 * 60 * 60 * 24 * 4).toISOString(),
     updated_at: new Date(Date.now() - 1000 * 60 * 60 * 1).toISOString(),
@@ -58,6 +61,7 @@ const stubProjects: Project[] = [
     metadata: {
       style_library: { styles: [], prompt_kits: [] },
       palettes: [],
+      revision_id: "rev-stub-baia-001",
     },
     created_at: new Date(Date.now() - 1000 * 60 * 60 * 24 * 6).toISOString(),
     updated_at: new Date(Date.now() - 1000 * 60 * 60 * 12).toISOString(),
@@ -129,7 +133,7 @@ export const projectsService = {
 
     // Initialize default metadata based on app type
     const defaultMetadata = getDefaultMetadata(params.app);
-    const metadata = { ...defaultMetadata, ...params.metadata };
+    const metadata = withRevision({ ...defaultMetadata, ...params.metadata });
 
     const project = await projectsRepository.createProject({
       workspace_id: params.workspace_id,
@@ -151,25 +155,38 @@ export const projectsService = {
     return project;
   },
 
-  async updateProject(id: string, userId: string, input: UpdateProjectInput): Promise<Project> {
-    // Get workspace ID
-    const workspaceId = await projectsRepository.getWorkspaceId(id);
-    if (!workspaceId) {
-      throw new NotFoundError("Project", id);
-    }
-
-    // Check workspace editor access
-    const hasAccess = await workspacesRepository.hasAccess(workspaceId, userId, "editor");
-    if (!hasAccess) {
-      throw new ForbiddenError("You do not have editor access to this project");
-    }
-
-    const project = await projectsRepository.updateProject(id, input);
+  async updateProject(
+    id: string,
+    userId: string,
+    input: UpdateProjectInput & { base_revision?: string }
+  ): Promise<Project> {
+    const project = await projectsRepository.getProject(id);
     if (!project) {
       throw new NotFoundError("Project", id);
     }
 
-    return project;
+    // Check workspace editor access
+    const hasAccess = await workspacesRepository.hasAccess(project.workspace_id, userId, "editor");
+    if (!hasAccess) {
+      throw new ForbiddenError("You do not have editor access to this project");
+    }
+
+    const currentRevision = getRevisionId(project.metadata);
+    if (input.base_revision && currentRevision && input.base_revision !== currentRevision) {
+      throw new ConflictError("Project update conflict", { project });
+    }
+
+    const nextMetadata = withRevision(input.metadata ?? project.metadata ?? {});
+    const updated = await projectsRepository.updateProject(id, {
+      name: input.name,
+      metadata: nextMetadata,
+      world_version: input.world_version,
+    });
+    if (!updated) {
+      throw new NotFoundError("Project", id);
+    }
+
+    return updated;
   },
 
   async deleteProject(id: string, userId: string): Promise<void> {
@@ -204,7 +221,7 @@ export const projectsService = {
   async updateCanonGraph(
     id: string,
     userId: string,
-    canonGraph: { entities: unknown[]; links: unknown[] }
+    canonGraph: { entities: unknown[]; links: unknown[]; base_revision?: string }
   ): Promise<Project> {
     const project = await this.getProject(id, userId);
 
@@ -212,12 +229,13 @@ export const projectsService = {
       throw new ForbiddenError("Canon graph can only be updated on CANON projects");
     }
 
+    const { base_revision, ...graph } = canonGraph;
     const metadata = {
       ...(project.metadata ?? {}),
-      canon_graph: canonGraph,
+      canon_graph: graph,
     };
 
-    return this.updateProject(id, userId, { metadata });
+    return this.updateProject(id, userId, { metadata, base_revision });
   },
 
   async updateDesignSystem(
@@ -277,4 +295,14 @@ function getDefaultMetadata(app: AppType): Record<string, unknown> {
         boards: [],
       };
   }
+}
+
+function getRevisionId(metadata: Record<string, unknown> | null): string | null {
+  if (!metadata) return null;
+  const revision = metadata.revision_id;
+  return typeof revision === "string" ? revision : null;
+}
+
+function withRevision(metadata: Record<string, unknown>): Record<string, unknown> {
+  return { ...metadata, revision_id: randomUUID() };
 }

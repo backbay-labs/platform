@@ -5,6 +5,7 @@ import { Wallpaper } from './Wallpaper';
 import { OverviewMode } from './OverviewMode';
 import { useGestures } from '@/hooks/useGestures';
 import { LedgerRelic } from '@/components/LedgerRelic';
+import { AngelSentinel } from '@/components/shell/AngelSentinel';
 
 const DesktopContainer = styled.div`
   position: fixed;
@@ -45,6 +46,8 @@ export function Desktop({ children }: DesktopProps) {
       <TopRightWidget>
         <LedgerRelic />
       </TopRightWidget>
+
+      <AngelSentinel />
 
       <OverviewMode />
     </DesktopContainer>

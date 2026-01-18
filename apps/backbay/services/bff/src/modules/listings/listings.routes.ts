@@ -32,7 +32,7 @@ export const listingsRoutes = new Elysia({ name: "listings-routes", prefix: "/li
     async ({ body, identity }) =>
       success(
         await listingsService.createListing({
-          user_id: identity?.userId ?? "user-demo",
+          user_id: identity.userId,
           title: body.title,
           description: body.description,
           preview_uris: body.preview_uris,
@@ -63,7 +63,7 @@ export const listingsRoutes = new Elysia({ name: "listings-routes", prefix: "/li
     "/:id",
     async ({ params, body, identity }) =>
       success(
-        await listingsService.updateListing(params.id, identity?.userId ?? "user-demo", {
+        await listingsService.updateListing(params.id, identity.userId, {
           title: body.title,
           description: body.description,
           preview_uris: body.preview_uris,
@@ -82,7 +82,7 @@ export const listingsRoutes = new Elysia({ name: "listings-routes", prefix: "/li
     "/:id/mint",
     async ({ params, body, identity }) =>
       success(
-        await listingsService.mintListing(params.id, identity?.userId ?? "user-demo", {
+        await listingsService.mintListing(params.id, identity.userId, {
           storage_backend: body.storage_backend,
           verification_tier: body.verification_tier,
         })
@@ -97,7 +97,7 @@ export const listingsRoutes = new Elysia({ name: "listings-routes", prefix: "/li
     "/:id/purchase",
     async ({ params, body, identity }) =>
       success(
-        await listingsService.purchaseListing(params.id, identity?.userId ?? "user-demo", {
+        await listingsService.purchaseListing(params.id, identity.userId, {
           payment_method: body.payment_method,
           payment_reference: body.payment_reference,
         })
@@ -111,6 +111,6 @@ export const listingsRoutes = new Elysia({ name: "listings-routes", prefix: "/li
   .post(
     "/:id/delist",
     async ({ params, identity }) =>
-      success(await listingsService.delistListing(params.id, identity?.userId ?? "user-demo")),
+      success(await listingsService.delistListing(params.id, identity.userId)),
     { params: ListingIdParamSchema, detail: { tags: ["listings"], summary: "Delist listing" } }
   );

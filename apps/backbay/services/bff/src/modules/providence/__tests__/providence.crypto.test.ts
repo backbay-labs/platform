@@ -94,7 +94,7 @@ describe("Providence Crypto", () => {
     test("produces consistent hash for same receipt", () => {
       const receipt: MinimumViableReceipt = {
         version: "1.0",
-        type: "mva",
+        type: "artifact_sign",
         receipt_id: "test-receipt-1",
         artifact_hash: "a".repeat(64),
         artifact_name: "test.json",
@@ -113,7 +113,7 @@ describe("Providence Crypto", () => {
     test("produces different hash for different receipts", () => {
       const receipt1: MinimumViableReceipt = {
         version: "1.0",
-        type: "mva",
+        type: "artifact_sign",
         receipt_id: "test-receipt-1",
         artifact_hash: "a".repeat(64),
         artifact_name: "test.json",
@@ -207,7 +207,7 @@ describe("Providence Crypto", () => {
     test("returns invalid for malformed signature", async () => {
       const receipt: MinimumViableReceipt = {
         version: "1.0",
-        type: "mva",
+        type: "artifact_sign",
         receipt_id: "test-receipt-1",
         artifact_hash: "a".repeat(64),
         artifact_name: "test.json",
@@ -226,7 +226,7 @@ describe("Providence Crypto", () => {
     test("returns invalid for wrong public key format", async () => {
       const receipt: MinimumViableReceipt = {
         version: "1.0",
-        type: "mva",
+        type: "artifact_sign",
         receipt_id: "test-receipt-1",
         artifact_hash: "a".repeat(64),
         artifact_name: "test.json",

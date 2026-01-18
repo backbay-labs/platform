@@ -12,6 +12,8 @@ import { InterceptsPanel } from './InterceptsPanel';
 import { OperatorHeader } from './OperatorHeader';
 import { IncantationPlaceholder } from './IncantationPlaceholder';
 import { BackbayIcon } from '@/components/icons/BackbayIcon';
+import { AppGlyph } from '@/components/icons/AppGlyph';
+import { GridGlyph, RefreshGlyph } from '@/components/icons/BackbayGlyphs';
 import type { Intercept } from '@/content/intercepts';
 
 // ============================================================================
@@ -117,12 +119,14 @@ const SidebarButton = styled.button<{ $active?: boolean; $danger?: boolean }>`
 `;
 
 const SidebarIcon = styled.span<{ $active?: boolean; $danger?: boolean }>`
-  font-size: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   color: ${({ $active, $danger, theme }) =>
     $danger ? '#b84040' : $active ? theme.colors.gold : theme.colors.textDim};
   flex-shrink: 0;
   width: 20px;
-  text-align: center;
+  height: 20px;
   transition: color 0.2s ease, text-shadow 0.2s ease;
 
   ${SidebarButton}:hover & {
@@ -347,12 +351,16 @@ const AppButton = styled(motion.button)<{ $selected: boolean; $running: boolean;
     $pinned &&
     `
     &::before {
-      content: '📌';
+      content: '';
       position: absolute;
       top: 4px;
       right: 4px;
-      font-size: 10px;
-      opacity: 0.6;
+      width: 10px;
+      height: 10px;
+      border: 1px solid ${theme.colors.borderMid};
+      background:
+        linear-gradient(135deg, transparent 45%, ${theme.colors.goldDim} 45%, ${theme.colors.goldDim} 55%, transparent 55%);
+      opacity: 0.7;
     }
   `}
 
@@ -376,7 +384,11 @@ const AppButton = styled(motion.button)<{ $selected: boolean; $running: boolean;
 `;
 
 const AppIcon = styled.span`
-  font-size: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
   color: ${({ theme }) => theme.colors.textBase};
   transition: all 0.15s ease;
 
@@ -433,10 +445,12 @@ const RecentItem = styled(motion.button)<{ $selected: boolean }>`
 `;
 
 const RecentIcon = styled.span`
-  font-size: 18px;
-  color: ${({ theme }) => theme.colors.textDim};
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 24px;
-  text-align: center;
+  height: 24px;
+  color: ${({ theme }) => theme.colors.textDim};
 `;
 
 const RecentLabel = styled.span`
@@ -771,7 +785,9 @@ export function StartMenu({ isOpen, onClose }: StartMenuProps) {
                     setSearchQuery('');
                   }}
                 >
-                  <SidebarIcon $active={showAllApps}>▤</SidebarIcon>
+                  <SidebarIcon $active={showAllApps}>
+                    <GridGlyph size={16} />
+                  </SidebarIcon>
                   <AnimatePresence>
                     {sidebarExpanded && (
                       <SidebarLabel
@@ -805,7 +821,9 @@ export function StartMenu({ isOpen, onClose }: StartMenuProps) {
                     }}
                     title={sidebarExpanded ? undefined : `${app.label} (right-click to unpin)`}
                   >
-                    <SidebarIcon>{app.icon}</SidebarIcon>
+                  <SidebarIcon>
+                    <AppGlyph name={app.icon} size={16} />
+                  </SidebarIcon>
                     <AnimatePresence>
                       {sidebarExpanded && (
                         <SidebarLabel
@@ -827,7 +845,9 @@ export function StartMenu({ isOpen, onClose }: StartMenuProps) {
                   $danger
                   onClick={() => window.location.reload()}
                 >
-                  <SidebarIcon $danger>⟳</SidebarIcon>
+                  <SidebarIcon $danger>
+                    <RefreshGlyph size={16} />
+                  </SidebarIcon>
                   <AnimatePresence>
                     {sidebarExpanded && (
                       <SidebarLabel
@@ -919,7 +939,9 @@ export function StartMenu({ isOpen, onClose }: StartMenuProps) {
                           onMouseEnter={() => setSelectedIndex(index)}
                           title="Right-click to pin/unpin from sidebar"
                         >
-                          <AppIcon>{app.icon}</AppIcon>
+                          <AppIcon>
+                            <AppGlyph name={app.icon} size={24} />
+                          </AppIcon>
                           <AppLabel>{app.label}</AppLabel>
                         </AppButton>
                       ))}
@@ -961,7 +983,9 @@ export function StartMenu({ isOpen, onClose }: StartMenuProps) {
                           onMouseEnter={() => setSelectedIndex(index)}
                           title="Right-click to pin/unpin from sidebar"
                         >
-                          <AppIcon>{app.icon}</AppIcon>
+                          <AppIcon>
+                            <AppGlyph name={app.icon} size={24} />
+                          </AppIcon>
                           <AppLabel>{app.label}</AppLabel>
                         </AppButton>
                       ))}
@@ -998,7 +1022,9 @@ export function StartMenu({ isOpen, onClose }: StartMenuProps) {
                                 }}
                                 onMouseEnter={() => setSelectedIndex(index)}
                               >
-                                <RecentIcon>{recent.icon}</RecentIcon>
+                                <RecentIcon>
+                                  <AppGlyph name={recent.icon} size={16} />
+                                </RecentIcon>
                                 <RecentLabel>{recent.label}</RecentLabel>
                                 <RecentMeta>Dossier</RecentMeta>
                               </RecentItem>

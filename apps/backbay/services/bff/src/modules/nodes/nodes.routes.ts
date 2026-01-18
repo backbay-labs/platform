@@ -26,9 +26,8 @@ export const nodesRoutes = new Elysia({ name: "nodes-routes", prefix: "/nodes" }
   .post(
     "/",
     async ({ body }) => {
-      const node = await nodesService.upsert(body);
+      const node = await nodesService.upsert({ ...body, offers: body.offers ?? [] });
       return success(node);
     },
     { body: UpsertNodeSchema, detail: { tags: ["nodes"], summary: "Upsert node (ingest)" } }
   );
-

@@ -9,7 +9,6 @@
     "declaration": true,
     "noEmitOnError": false,
     "outDir": "dist",
-    "rootDir": "src",
     "baseUrl": ".",
     "types": ["bun-types"],
     "paths": {
@@ -17,6 +16,6 @@
       "@backbay/contract": ["../../../../packages/backbay-contract/src/index.ts"]
     }
   },
-  "include": ["src/**/*.ts"],
+  "include": ["src/**/*.ts", "../../../../packages/backbay-contract/src/**/*.ts"],
   "exclude": ["node_modules", "dist"]
 }

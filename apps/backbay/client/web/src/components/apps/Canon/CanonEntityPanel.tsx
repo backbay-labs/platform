@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import styled from 'styled-components';
 import type { Entity, Link, LinkType } from './types';
 import { ENTITY_TYPE_CONFIG, LINK_TYPE_CONFIG } from './types';
@@ -251,6 +251,11 @@ export function CanonEntityPanel({
   const [showAddLink, setShowAddLink] = useState(false);
   const [newLinkType, setNewLinkType] = useState<LinkType>('relationship');
   const [newLinkTarget, setNewLinkTarget] = useState('');
+
+  useEffect(() => {
+    setEditName(entity?.name ?? '');
+    setEditDescription(entity?.description ?? '');
+  }, [entity?.id]);
 
   if (!entity) {
     return (

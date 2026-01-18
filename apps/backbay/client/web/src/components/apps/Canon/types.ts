@@ -13,6 +13,10 @@ export interface Entity {
   description: string;
   attributes: Record<string, unknown>;
   first_appearance: string | null; // Artifact ID
+  position?: {
+    x: number;
+    y: number;
+  };
 }
 
 export interface Link {
@@ -46,6 +50,8 @@ export interface Document {
   created_at: string;
   updated_at: string;
   word_count: number;
+  outline?: OutlineItem[];
+  revisions?: DocumentRevision[];
 }
 
 export interface CanonProject {
@@ -54,6 +60,7 @@ export interface CanonProject {
   name: string;
   world_id: string;
   world_version: string;
+  revision_id: string;
   output_format: OutputFormat;
   canon_graph: CanonGraph;
   voice_profile: VoiceProfile | null;
@@ -73,6 +80,8 @@ export interface AgentRun {
   completed_at: string | null;
   output_preview: string | null;
   cost_usd: number;
+  latency_ms?: number;
+  token_count?: number;
 }
 
 export type CanonView = 'editor' | 'graph' | 'split';
@@ -106,3 +115,38 @@ export const OUTPUT_FORMAT_CONFIG: Record<OutputFormat, { label: string; descrip
   pitch_deck: { label: 'Pitch Deck', description: 'Story bible / pitch document' },
   serial_fiction: { label: 'Serial Fiction', description: 'Chapter-based serialized story' },
 };
+
+export interface OutlineItem {
+  id: string;
+  title: string;
+  summary: string;
+  order: number;
+}
+
+export interface DocumentRevision {
+  id: string;
+  document_id: string;
+  version: number;
+  content: string;
+  word_count: number;
+  created_at: string;
+}
+
+export interface WriterTemplate {
+  id: string;
+  name: string;
+  description: string;
+  output_format: OutputFormat;
+  document_type: Document['type'];
+  content: string;
+  outline?: OutlineItem[];
+}
+
+export interface CanonAgentProfile {
+  id: string;
+  name: string;
+  description: string;
+  price_usd: number;
+  tasks: string[];
+  toolchain?: string;
+}

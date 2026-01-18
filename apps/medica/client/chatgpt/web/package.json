@@ -1,5 +1,5 @@
 {
-  "name": "glia-coach-web",
+  "name": "@medica/glia-coach-web",
   "version": "0.1.0",
   "private": true,
   "type": "module",

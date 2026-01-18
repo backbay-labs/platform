@@ -266,6 +266,59 @@ enum SafetyCheckStatus {
   failed
 }
 
+// Vault enums
+enum RealmStatus {
+  active
+  building
+  archived
+}
+
+enum ManifestEntryKind {
+  folder
+  file
+  contract
+  relic
+  index
+}
+
+enum ManifestAccess {
+  council
+  steward
+  open
+}
+
+enum CouncilProposalStatus {
+  open
+  passed
+  failed
+  expired
+}
+
+enum VoteDirection {
+  for
+  against
+}
+
+enum VaultRole {
+  owner
+  steward
+  council
+  viewer
+}
+
+enum VaultInviteStatus {
+  pending
+  accepted
+  revoked
+}
+
+enum VaultProposalType {
+  seal_entry
+  unseal_entry
+  grant_role
+  revoke_role
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Models
 // ─────────────────────────────────────────────────────────────────────────────
@@ -862,4 +915,145 @@ model ProvidenceArtifact {
   @@index([uploaderId])
   @@index([status])
   @@map("providence_artifacts")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Vault (Realms + Council)
+// ─────────────────────────────────────────────────────────────────────────────
+
+model VaultRealm {
+  id           String       @id @db.Text
+  name         String       @db.Text
+  status       RealmStatus
+  steward      String       @db.Text
+  storageUsed  Int
+  storageTotal Int
+  vaultId      String       @db.Text
+  storageBucket String      @db.Text
+  sigils       String[]
+  createdAt    DateTime     @default(now()) @db.Timestamp
+  updatedAt    DateTime     @updatedAt @db.Timestamp
+
+  entries   VaultEntry[]
+  proposals VaultCouncilProposal[]
+  members   VaultRealmMember[]
+  invites   VaultRealmInvite[]
+  audits    VaultAuditLog[]
+
+  @@index([status])
+  @@map("vault_realms")
+}
+
+model VaultEntry {
+  id           String             @id @db.Text
+  realmId      String             @db.Text
+  parentId     String?            @db.Text
+  name         String             @db.Text
+  kind         ManifestEntryKind
+  size         String             @db.Text
+  updatedLabel String             @db.Text
+  access       ManifestAccess
+  sealed       Boolean            @default(false)
+  path         String             @db.Text
+  storageBucket String?           @db.Text
+  storagePath  String?            @db.Text
+  sizeBytes    BigInt?
+  checksum     String?            @db.Text
+  mimeType     String?            @db.Text
+  version      Int                @default(1)
+  versionGroupId String?          @db.Text
+  createdAt    DateTime           @default(now()) @db.Timestamp
+  updatedAt    DateTime           @updatedAt @db.Timestamp
+
+  realm VaultRealm @relation(fields: [realmId], references: [id], onDelete: Cascade)
+  parent VaultEntry? @relation("VaultEntryTree", fields: [parentId], references: [id], onDelete: Cascade)
+  children VaultEntry[] @relation("VaultEntryTree")
+
+  @@index([realmId])
+  @@index([parentId])
+  @@index([path])
+  @@map("vault_entries")
+}
+
+model VaultCouncilProposal {
+  id           String                @id @db.Text
+  title        String                @db.Text
+  realmId      String                @db.Text
+  proposalType VaultProposalType
+  targetEntryId String?              @db.Text
+  targetUserId String?               @db.Text
+  targetRole  VaultRole?
+  status       CouncilProposalStatus
+  votesFor     Int
+  votesAgainst Int
+  quorum       Int
+  closesAt     DateTime              @db.Timestamp
+  executedAt   DateTime?             @db.Timestamp
+  executionError String?             @db.Text
+  createdAt    DateTime              @default(now()) @db.Timestamp
+  updatedAt    DateTime              @updatedAt @db.Timestamp
+
+  realm VaultRealm         @relation(fields: [realmId], references: [id], onDelete: Cascade)
+  votes VaultCouncilVote[]
+
+  @@index([realmId])
+  @@index([status])
+  @@map("vault_council_proposals")
+}
+
+model VaultCouncilVote {
+  proposalId String        @db.Text
+  voterId    String        @db.Text
+  direction  VoteDirection
+  createdAt  DateTime      @default(now()) @db.Timestamp
+
+  proposal VaultCouncilProposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+
+  @@id([proposalId, voterId])
+  @@index([proposalId])
+  @@map("vault_council_votes")
+}
+
+model VaultRealmMember {
+  realmId  String    @db.Text
+  userId   String    @db.Text
+  role     VaultRole
+  joinedAt DateTime  @default(now()) @db.Timestamp
+
+  realm VaultRealm @relation(fields: [realmId], references: [id], onDelete: Cascade)
+
+  @@id([realmId, userId])
+  @@index([userId])
+  @@map("vault_realm_members")
+}
+
+model VaultRealmInvite {
+  id         String           @id @default(cuid()) @db.Text
+  realmId    String           @db.Text
+  invitee    String           @db.Text
+  role       VaultRole
+  status     VaultInviteStatus
+  inviterId  String           @db.Text
+  createdAt  DateTime         @default(now()) @db.Timestamp
+  acceptedAt DateTime?        @db.Timestamp
+
+  realm VaultRealm @relation(fields: [realmId], references: [id], onDelete: Cascade)
+
+  @@index([realmId])
+  @@index([invitee])
+  @@map("vault_realm_invites")
+}
+
+model VaultAuditLog {
+  id        String   @id @default(cuid()) @db.Text
+  realmId   String   @db.Text
+  actorId   String   @db.Text
+  action    String   @db.Text
+  metadata  Json?
+  createdAt DateTime @default(now()) @db.Timestamp
+
+  realm VaultRealm @relation(fields: [realmId], references: [id], onDelete: Cascade)
+
+  @@index([realmId])
+  @@map("vault_audit_log")
 }

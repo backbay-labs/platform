@@ -1,5 +1,22 @@
 import { db } from "../../core/db";
 import { randomUUID } from "crypto";
+import { Prisma } from "../../generated/prisma/client";
+
+function toNullableJson(
+  value: Record<string, unknown> | null | undefined
+): Prisma.InputJsonValue | Prisma.NullableJsonNullValueInput | undefined {
+  if (value === undefined) return undefined;
+  if (value === null) return Prisma.JsonNull;
+  return value as Prisma.InputJsonValue;
+}
+
+function toJsonValue(value: unknown): Prisma.InputJsonValue {
+  return value as Prisma.InputJsonValue;
+}
+
+function asSafetyChecks(value: unknown): SafetyCheck[] {
+  return Array.isArray(value) ? (value as SafetyCheck[]) : [];
+}
 
 export type ListingType = "asset" | "blueprint" | "service" | "bundle";
 export type LicenseType = "personal" | "commercial" | "commercial_resale" | "exclusive" | "custom";
@@ -151,7 +168,7 @@ export const listingsRepository = {
       created_by: row.createdBy,
       models_used: row.modelsUsed,
       reproducibility: row.reproducibility,
-      safety_checks: row.safetyChecks as SafetyCheck[] ?? [],
+      safety_checks: asSafetyChecks(row.safetyChecks),
       status: row.status,
       created_at: toIso(row.createdAt),
       updated_at: toIso(row.updatedAt),
@@ -172,6 +189,7 @@ export const listingsRepository = {
 
     if (!row) return null;
 
+    const artifactIds = (row as typeof row & { artifacts: { artifactId: string }[] }).artifacts ?? [];
     return {
       id: row.id,
       seller_id: row.sellerId,
@@ -179,7 +197,7 @@ export const listingsRepository = {
       description: row.description,
       preview_uris: row.previewUris,
       listing_type: row.listingType,
-      artifact_ids: row.artifacts.map((a) => a.artifactId),
+      artifact_ids: artifactIds.map((a) => a.artifactId),
       license_type: row.licenseType,
       license_terms: row.licenseTerms as Record<string, unknown> | null,
       price_amount: Number(row.priceAmount),
@@ -197,7 +215,7 @@ export const listingsRepository = {
       created_by: row.createdBy,
       models_used: row.modelsUsed,
       reproducibility: row.reproducibility,
-      safety_checks: row.safetyChecks as SafetyCheck[] ?? [],
+      safety_checks: asSafetyChecks(row.safetyChecks),
       status: row.status,
       created_at: toIso(row.createdAt),
       updated_at: toIso(row.updatedAt),
@@ -253,10 +271,10 @@ export const listingsRepository = {
         previewUris: input.preview_uris ?? [],
         listingType: input.listing_type,
         licenseType: input.license_type,
-        licenseTerms: input.license_terms ?? null,
+        licenseTerms: toNullableJson(input.license_terms ?? null),
         priceAmount: BigInt(input.price_amount),
         priceCurrency: input.price_currency,
-        creatorSplits: input.creator_splits ?? [{ user_id: input.seller_id, bps: 10000 }],
+        creatorSplits: toJsonValue(input.creator_splits ?? [{ user_id: input.seller_id, bps: 10000 }]),
         agentProviderBps: input.agent_provider_bps ?? 0,
         platformBps: 250,
         resaleRoyaltyBps: input.resale_royalty_bps ?? 0,
@@ -275,6 +293,7 @@ export const listingsRepository = {
       },
     });
 
+    const artifactIds = (row as typeof row & { artifacts: { artifactId: string }[] }).artifacts ?? [];
     return {
       id: row.id,
       seller_id: row.sellerId,
@@ -282,7 +301,7 @@ export const listingsRepository = {
       description: row.description,
       preview_uris: row.previewUris,
       listing_type: row.listingType,
-      artifact_ids: row.artifacts.map((a) => a.artifactId),
+      artifact_ids: artifactIds.map((a) => a.artifactId),
       license_type: row.licenseType,
       license_terms: row.licenseTerms as Record<string, unknown> | null,
       price_amount: Number(row.priceAmount),
@@ -300,7 +319,7 @@ export const listingsRepository = {
       created_by: row.createdBy,
       models_used: row.modelsUsed,
       reproducibility: row.reproducibility,
-      safety_checks: row.safetyChecks as SafetyCheck[] ?? [],
+      safety_checks: asSafetyChecks(row.safetyChecks),
       status: row.status,
       created_at: toIso(row.createdAt),
       updated_at: toIso(row.updatedAt),
@@ -341,6 +360,7 @@ export const listingsRepository = {
       },
     });
 
+    const artifactIds = (row as typeof row & { artifacts: { artifactId: string }[] }).artifacts ?? [];
     return {
       id: row.id,
       seller_id: row.sellerId,
@@ -348,7 +368,7 @@ export const listingsRepository = {
       description: row.description,
       preview_uris: row.previewUris,
       listing_type: row.listingType,
-      artifact_ids: row.artifacts.map((a) => a.artifactId),
+      artifact_ids: artifactIds.map((a) => a.artifactId),
       license_type: row.licenseType,
       license_terms: row.licenseTerms as Record<string, unknown> | null,
       price_amount: Number(row.priceAmount),
@@ -366,7 +386,7 @@ export const listingsRepository = {
       created_by: row.createdBy,
       models_used: row.modelsUsed,
       reproducibility: row.reproducibility,
-      safety_checks: row.safetyChecks as SafetyCheck[] ?? [],
+      safety_checks: asSafetyChecks(row.safetyChecks),
       status: row.status,
       created_at: toIso(row.createdAt),
       updated_at: toIso(row.updatedAt),
@@ -403,6 +423,7 @@ export const listingsRepository = {
       },
     });
 
+    const artifactIds = (row as typeof row & { artifacts: { artifactId: string }[] }).artifacts ?? [];
     return {
       id: row.id,
       seller_id: row.sellerId,
@@ -410,7 +431,7 @@ export const listingsRepository = {
       description: row.description,
       preview_uris: row.previewUris,
       listing_type: row.listingType,
-      artifact_ids: row.artifacts.map((a) => a.artifactId),
+      artifact_ids: artifactIds.map((a) => a.artifactId),
       license_type: row.licenseType,
       license_terms: row.licenseTerms as Record<string, unknown> | null,
       price_amount: Number(row.priceAmount),
@@ -428,7 +449,7 @@ export const listingsRepository = {
       created_by: row.createdBy,
       models_used: row.modelsUsed,
       reproducibility: row.reproducibility,
-      safety_checks: row.safetyChecks as SafetyCheck[] ?? [],
+      safety_checks: asSafetyChecks(row.safetyChecks),
       status: row.status,
       created_at: toIso(row.createdAt),
       updated_at: toIso(row.updatedAt),

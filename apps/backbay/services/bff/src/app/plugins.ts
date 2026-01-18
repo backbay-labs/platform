@@ -23,11 +23,13 @@ function parseCorsOrigin(): NonNullable<Parameters<typeof cors>[0]>["origin"] {
   return parts.length > 1 ? parts : parts[0];
 }
 
+const corsOrigin = parseCorsOrigin();
+
 export const plugins = new Elysia({ name: "global-plugins" })
   .use(
     cors({
-      origin: parseCorsOrigin(),
-      credentials: true,
+      origin: corsOrigin,
+      credentials: corsOrigin !== true,
       methods: ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
       allowedHeaders: [
         "Content-Type",

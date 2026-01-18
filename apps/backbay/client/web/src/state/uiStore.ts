@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import type { AppIconName } from '@/types/iconography';
 
 export type ShellTargetType = 'desktop' | 'icon' | 'window' | 'taskbar';
 
@@ -7,7 +8,7 @@ export type ShellTargetType = 'desktop' | 'icon' | 'window' | 'taskbar';
 export interface SidebarAppConfig {
   id: string;
   processId: string;
-  icon: string;
+  icon: AppIconName;
   label: string;
 }
 
@@ -64,10 +65,10 @@ interface UiState {
 
 // Default sidebar apps (core apps for quick access)
 const defaultSidebarApps: SidebarAppConfig[] = [
-  { id: 'exchange', processId: 'exchange', icon: '⬡', label: 'Exchange' },
-  { id: 'portfolio', processId: 'portfolio', icon: '◈', label: 'Portfolio' },
-  { id: 'atlas', processId: 'atlas', icon: '◬', label: 'Atlas' },
-  { id: 'ops', processId: 'ops', icon: '⚙', label: 'Ops' },
+  { id: 'exchange', processId: 'exchange', icon: 'exchange', label: 'Exchange' },
+  { id: 'portfolio', processId: 'portfolio', icon: 'portfolio', label: 'Portfolio' },
+  { id: 'atlas', processId: 'atlas', icon: 'atlas', label: 'Atlas' },
+  { id: 'ops', processId: 'ops', icon: 'ops', label: 'Ops' },
 ];
 
 export const useUiStore = create<UiState>()(

@@ -19,7 +19,7 @@ export const workspacesRoutes = new Elysia({ name: "workspaces-routes", prefix: 
     async ({ query, identity }) =>
       success(
         await workspacesService.listWorkspaces({
-          user_id: identity?.userId ?? "user-demo",
+          user_id: identity.userId,
           limit: query.limit,
           offset: query.offset,
         })
@@ -32,7 +32,7 @@ export const workspacesRoutes = new Elysia({ name: "workspaces-routes", prefix: 
       success(
         await workspacesService.createWorkspace({
           name: body.name,
-          owner_id: identity?.userId ?? "user-demo",
+          owner_id: identity.userId,
           spend_cap_usd: body.spend_cap_usd,
           collaborators: body.collaborators,
         })
@@ -42,14 +42,14 @@ export const workspacesRoutes = new Elysia({ name: "workspaces-routes", prefix: 
   .get(
     "/:id",
     async ({ params, identity }) =>
-      success(await workspacesService.getWorkspace(params.id, identity?.userId ?? "user-demo")),
+      success(await workspacesService.getWorkspace(params.id, identity.userId)),
     { params: WorkspaceIdParamSchema, detail: { tags: ["workspaces"], summary: "Get workspace" } }
   )
   .patch(
     "/:id",
     async ({ params, body, identity }) =>
       success(
-        await workspacesService.updateWorkspace(params.id, identity?.userId ?? "user-demo", {
+        await workspacesService.updateWorkspace(params.id, identity.userId, {
           name: body.name,
           spend_cap_usd: body.spend_cap_usd,
         })
@@ -63,7 +63,7 @@ export const workspacesRoutes = new Elysia({ name: "workspaces-routes", prefix: 
   .delete(
     "/:id",
     async ({ params, identity }) => {
-      await workspacesService.deleteWorkspace(params.id, identity?.userId ?? "user-demo");
+      await workspacesService.deleteWorkspace(params.id, identity.userId);
       return success({ deleted: true });
     },
     { params: WorkspaceIdParamSchema, detail: { tags: ["workspaces"], summary: "Delete workspace" } }
@@ -73,7 +73,7 @@ export const workspacesRoutes = new Elysia({ name: "workspaces-routes", prefix: 
     "/:id/collaborators",
     async ({ params, body, identity }) =>
       success(
-        await workspacesService.addCollaborator(params.id, identity?.userId ?? "user-demo", {
+        await workspacesService.addCollaborator(params.id, identity.userId, {
           user_id: body.user_id,
           role: body.role,
           royalty_split_bps: body.royalty_split_bps,
@@ -89,7 +89,7 @@ export const workspacesRoutes = new Elysia({ name: "workspaces-routes", prefix: 
     "/:id/collaborators/:userId",
     async ({ params, body, identity }) =>
       success(
-        await workspacesService.updateCollaborator(params.id, identity?.userId ?? "user-demo", params.userId, {
+        await workspacesService.updateCollaborator(params.id, identity.userId, params.userId, {
           role: body.role,
           royalty_split_bps: body.royalty_split_bps,
         })
@@ -103,7 +103,7 @@ export const workspacesRoutes = new Elysia({ name: "workspaces-routes", prefix: 
   .delete(
     "/:id/collaborators/:userId",
     async ({ params, identity }) => {
-      await workspacesService.removeCollaborator(params.id, identity?.userId ?? "user-demo", params.userId);
+      await workspacesService.removeCollaborator(params.id, identity.userId, params.userId);
       return success({ deleted: true });
     },
     { params: CollaboratorIdParamSchema, detail: { tags: ["workspaces"], summary: "Remove collaborator" } }

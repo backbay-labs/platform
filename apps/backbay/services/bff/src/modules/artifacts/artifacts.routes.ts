@@ -16,26 +16,26 @@ export const artifactsRoutes = new Elysia({ name: "artifacts-routes", prefix: "/
   .get(
     "/:id",
     async ({ params, identity }) =>
-      success(await artifactsService.getArtifact(params.id, identity?.userId ?? "user-demo")),
+      success(await artifactsService.getArtifact(params.id, identity.userId)),
     { params: ArtifactIdParamSchema, detail: { tags: ["artifacts"], summary: "Get artifact by ID" } }
   )
   .get(
     "/:id/provenance",
     async ({ params, identity }) =>
-      success(await artifactsService.getProvenance(params.id, identity?.userId ?? "user-demo")),
+      success(await artifactsService.getProvenance(params.id, identity.userId)),
     { params: ArtifactIdParamSchema, detail: { tags: ["artifacts"], summary: "Get artifact provenance" } }
   )
   .get(
     "/:id/versions",
     async ({ params, identity }) =>
-      success(await artifactsService.getVersionHistory(params.id, identity?.userId ?? "user-demo")),
+      success(await artifactsService.getVersionHistory(params.id, identity.userId)),
     { params: ArtifactIdParamSchema, detail: { tags: ["artifacts"], summary: "Get artifact version history" } }
   )
   .patch(
     "/:id",
     async ({ params, body, identity }) =>
       success(
-        await artifactsService.updateArtifact(params.id, identity?.userId ?? "user-demo", {
+        await artifactsService.updateArtifact(params.id, identity.userId, {
           name: body.name,
           mintable: body.mintable,
           metadata: body.metadata,
@@ -50,7 +50,7 @@ export const artifactsRoutes = new Elysia({ name: "artifacts-routes", prefix: "/
   .delete(
     "/:id",
     async ({ params, identity }) => {
-      await artifactsService.deleteArtifact(params.id, identity?.userId ?? "user-demo");
+      await artifactsService.deleteArtifact(params.id, identity.userId);
       return success({ deleted: true });
     },
     { params: ArtifactIdParamSchema, detail: { tags: ["artifacts"], summary: "Delete artifact" } }
@@ -65,7 +65,7 @@ export const projectArtifactsRoutes = new Elysia({ name: "project-artifacts-rout
       success(
         await artifactsService.listArtifacts({
           project_id: params.id,
-          user_id: identity?.userId ?? "user-demo",
+          user_id: identity.userId,
           type: query.type,
           mintable: query.mintable === true ? true : query.mintable === false ? false : undefined,
           limit: query.limit,
@@ -84,7 +84,7 @@ export const projectArtifactsRoutes = new Elysia({ name: "project-artifacts-rout
       success(
         await artifactsService.createArtifact({
           project_id: params.id,
-          user_id: identity?.userId ?? "user-demo",
+          user_id: identity.userId,
           name: body.name,
           type: body.type,
           mime_type: body.mime_type,

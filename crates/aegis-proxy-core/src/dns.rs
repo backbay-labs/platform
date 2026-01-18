@@ -32,38 +32,54 @@
 /// assert_eq!(parse_dns_query(&query), Some("example.com".to_string()));
 /// ```
 pub fn parse_dns_query(data: &[u8]) -> Option<String> {
-    // DNS header is 12 bytes minimum
     if data.len() < 12 {
-        return None;
+        return None; // Too short for DNS header
     }
 
-    // Skip header (12 bytes) to reach question section
-    let mut pos = 12;
+    let mut pos = 12; // Skip DNS header
     let mut domain_parts = Vec::new();
+    let mut jumps = 0;
+    const MAX_JUMPS: u8 = 10; // Prevent infinite loops
 
-    // Parse length-prefixed labels until we hit the root label (0)
     while pos < data.len() {
         let len = data[pos] as usize;
+
         if len == 0 {
-            break;
-        }
-        pos += 1;
-
-        // Check bounds
-        if pos + len > data.len() {
-            return None;
+            break; // End of domain
         }
 
-        // Extract label and add to parts
-        domain_parts.push(String::from_utf8_lossy(&data[pos..pos + len]).to_string());
-        pos += len;
+        // Check for compression pointer (top 2 bits set = 0xC0)
+        if (len & 0xC0) == 0xC0 {
+            if pos + 1 >= data.len() {
+                return None; // Truncated pointer
+            }
+            jumps += 1;
+            if jumps > MAX_JUMPS {
+                return None; // Too many jumps, possible loop
+            }
+            // Calculate offset (lower 14 bits)
+            let offset = ((len & 0x3F) << 8) | (data[pos + 1] as usize);
+            if offset >= data.len() {
+                return None; // Invalid offset
+            }
+            pos = offset;
+            continue;
+        }
+
+        if len > 63 || pos + 1 + len > data.len() {
+            return None; // Invalid label length
+        }
+
+        let label = std::str::from_utf8(&data[pos + 1..pos + 1 + len]).ok()?;
+        domain_parts.push(label.to_string());
+        pos += 1 + len;
     }
 
     if domain_parts.is_empty() {
-        None
-    } else {
-        Some(domain_parts.join("."))
+        return None;
     }
+
+    Some(domain_parts.join("."))
 }
 
 /// Build an NXDOMAIN response for a DNS query.

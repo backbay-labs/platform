@@ -1,5 +1,6 @@
 import dynamic from 'next/dynamic';
 import type { ComponentType } from 'react';
+import type { AppIconName } from '@/types/iconography';
 
 // Window types for Hyprland-style sizing behavior
 // cluster = near full-screen immersive (Alexandria, Alpha, Opus, Baia)
@@ -9,7 +10,7 @@ export type WindowType = 'cluster' | 'node';
 export interface ProcessDefinition {
   Component: ComponentType<{ id: string }>;
   title: string;
-  icon: string;
+  icon: AppIconName;
   defaultSize: { width: number; height: number };
   minSize?: { width: number; height: number };
   singleton?: boolean; // Only one instance allowed
@@ -103,6 +104,16 @@ const Forge = dynamic(
   { ssr: false }
 );
 
+const CathedralConsole = dynamic(
+  () => import('@/components/apps/CathedralConsole').then((mod) => mod.CathedralConsole),
+  { ssr: false }
+);
+
+const GraphLensCathedral = dynamic(
+  () => import('@/components/apps/GraphLensCathedral').then((mod) => mod.GraphLensCathedral),
+  { ssr: false }
+);
+
 // Security Apps
 const Providence = dynamic(
   () => import('@/components/apps/Providence').then((mod) => mod.Providence),
@@ -117,7 +128,7 @@ export const processRegistry: Record<string, ProcessDefinition> = {
   dossier: {
     Component: Dossier,
     title: 'Dossier',
-    icon: '📋',
+    icon: 'dossier',
     defaultSize: { width: 700, height: 520 },
     minSize: { width: 600, height: 500 },
     windowType: 'cluster', // Opens large for cluster docs (Alexandria, Alpha, Opus)
@@ -125,7 +136,7 @@ export const processRegistry: Record<string, ProcessDefinition> = {
   baia: {
     Component: Baia,
     title: 'Baia',
-    icon: '◈',
+    icon: 'baia',
     defaultSize: { width: 600, height: 500 },
     minSize: { width: 500, height: 400 },
     windowType: 'cluster', // Generative art cluster
@@ -137,7 +148,7 @@ export const processRegistry: Record<string, ProcessDefinition> = {
   terminal: {
     Component: Terminal,
     title: 'Terminal',
-    icon: '☠',
+    icon: 'terminal',
     defaultSize: { width: 720, height: 480 },
     minSize: { width: 400, height: 300 },
     singleton: true,
@@ -147,7 +158,7 @@ export const processRegistry: Record<string, ProcessDefinition> = {
   musicae: {
     Component: Musicae,
     title: 'Musicae',
-    icon: '♫',
+    icon: 'musicae',
     defaultSize: { width: 380, height: 420 },
     minSize: { width: 340, height: 360 },
     singleton: true,
@@ -156,7 +167,7 @@ export const processRegistry: Record<string, ProcessDefinition> = {
   brief: {
     Component: Brief,
     title: 'Brief',
-    icon: '◫',
+    icon: 'brief',
     defaultSize: { width: 420, height: 340 },
     minSize: { width: 320, height: 280 },
     backgroundColor: 'rgba(10, 10, 10, 0.95)',
@@ -165,7 +176,7 @@ export const processRegistry: Record<string, ProcessDefinition> = {
   exchange: {
     Component: Exchange,
     title: 'Exchange',
-    icon: '⬡',
+    icon: 'exchange',
     defaultSize: { width: 720, height: 560 },
     minSize: { width: 600, height: 480 },
     singleton: true,
@@ -175,7 +186,7 @@ export const processRegistry: Record<string, ProcessDefinition> = {
   portfolio: {
     Component: Portfolio,
     title: 'Portfolio',
-    icon: '◈',
+    icon: 'portfolio',
     defaultSize: { width: 720, height: 520 },
     minSize: { width: 600, height: 420 },
     singleton: true,
@@ -185,7 +196,7 @@ export const processRegistry: Record<string, ProcessDefinition> = {
   vault: {
     Component: Vault,
     title: 'Vault',
-    icon: '⬡',
+    icon: 'vault',
     defaultSize: { width: 680, height: 540 },
     minSize: { width: 560, height: 440 },
     singleton: true,
@@ -195,7 +206,7 @@ export const processRegistry: Record<string, ProcessDefinition> = {
   atlas: {
     Component: Atlas,
     title: 'Atlas',
-    icon: '◬',
+    icon: 'atlas',
     defaultSize: { width: 720, height: 560 },
     minSize: { width: 600, height: 460 },
     singleton: true,
@@ -205,7 +216,7 @@ export const processRegistry: Record<string, ProcessDefinition> = {
   live: {
     Component: Live,
     title: 'Live',
-    icon: '◉',
+    icon: 'live',
     defaultSize: { width: 680, height: 520 },
     minSize: { width: 560, height: 420 },
     singleton: true,
@@ -215,7 +226,7 @@ export const processRegistry: Record<string, ProcessDefinition> = {
   play: {
     Component: Play,
     title: 'Play',
-    icon: '▣',
+    icon: 'play',
     defaultSize: { width: 680, height: 560 },
     minSize: { width: 560, height: 460 },
     singleton: true,
@@ -225,7 +236,7 @@ export const processRegistry: Record<string, ProcessDefinition> = {
   canon: {
     Component: Canon,
     title: 'Canon',
-    icon: '✎',
+    icon: 'canon',
     defaultSize: { width: 900, height: 650 },
     minSize: { width: 700, height: 500 },
     singleton: false,
@@ -235,17 +246,37 @@ export const processRegistry: Record<string, ProcessDefinition> = {
   forge: {
     Component: Forge,
     title: 'Forge',
-    icon: '⚒',
+    icon: 'forge',
     defaultSize: { width: 960, height: 680 },
     minSize: { width: 780, height: 540 },
     singleton: false,
     backgroundColor: 'rgba(10, 10, 10, 0.95)',
     windowType: 'node',
   },
+  cathedral: {
+    Component: CathedralConsole,
+    title: 'Cathedral Console',
+    icon: 'cathedral',
+    defaultSize: { width: 840, height: 620 },
+    minSize: { width: 640, height: 480 },
+    singleton: true,
+    backgroundColor: 'rgba(7, 6, 9, 0.95)',
+    windowType: 'cluster',
+  },
+  graphlens: {
+    Component: GraphLensCathedral,
+    title: 'Graph Lens',
+    icon: 'graphlens',
+    defaultSize: { width: 900, height: 680 },
+    minSize: { width: 700, height: 520 },
+    singleton: true,
+    backgroundColor: 'rgba(7, 6, 9, 0.95)',
+    windowType: 'cluster',
+  },
   ops: {
     Component: Ops,
     title: 'Ops',
-    icon: '⚙',
+    icon: 'ops',
     defaultSize: { width: 760, height: 560 },
     minSize: { width: 640, height: 480 },
     singleton: true,
@@ -255,7 +286,7 @@ export const processRegistry: Record<string, ProcessDefinition> = {
   verify: {
     Component: Verify,
     title: 'Verify',
-    icon: '✓',
+    icon: 'verify',
     defaultSize: { width: 720, height: 540 },
     minSize: { width: 600, height: 440 },
     singleton: true,
@@ -265,7 +296,7 @@ export const processRegistry: Record<string, ProcessDefinition> = {
   nodes: {
     Component: Nodes,
     title: 'Nodes',
-    icon: '⬢',
+    icon: 'nodes',
     defaultSize: { width: 740, height: 560 },
     minSize: { width: 620, height: 460 },
     singleton: true,
@@ -275,7 +306,7 @@ export const processRegistry: Record<string, ProcessDefinition> = {
   providence: {
     Component: Providence,
     title: 'Providence',
-    icon: '⛊',
+    icon: 'providence',
     defaultSize: { width: 800, height: 600 },
     minSize: { width: 680, height: 500 },
     singleton: true,
@@ -288,7 +319,7 @@ export const processRegistry: Record<string, ProcessDefinition> = {
 export interface DesktopIconConfig {
   id: string;
   processId: string;
-  icon: string;
+  icon: AppIconName;
   label: string;
   // For dossier viewer, which document to open
   documentId?: string;
@@ -315,17 +346,17 @@ export interface IconGroup {
 // Desktop icons - clusters and nodes (original layout)
 export const desktopIcons: DesktopIconConfig[] = [
   // Clusters (decentralized industry marketplaces)
-  { id: 'alexandria', processId: 'dossier', icon: '📚', label: 'Alexandria', documentId: 'alexandria', svgIcon: '/alexandria.svg' },
-  { id: 'alpha', processId: 'dossier', icon: '📈', label: 'Alpha', documentId: 'alpha', svgIcon: '/alpha.svg' },
-  { id: 'opus', processId: 'dossier', icon: '⚕', label: 'Opus', documentId: 'opus', svgIcon: '/opus.svg' },
-  { id: 'baia', processId: 'baia', icon: '◈', label: 'Baia', svgIcon: '/baia.svg' },
+  { id: 'alexandria', processId: 'dossier', icon: 'dossier', label: 'Alexandria', documentId: 'alexandria', svgIcon: '/alexandria.svg' },
+  { id: 'alpha', processId: 'dossier', icon: 'dossier', label: 'Alpha', documentId: 'alpha', svgIcon: '/alpha.svg' },
+  { id: 'opus', processId: 'dossier', icon: 'dossier', label: 'Opus', documentId: 'opus', svgIcon: '/opus.svg' },
+  { id: 'baia', processId: 'baia', icon: 'baia', label: 'Baia', svgIcon: '/baia.svg' },
   // Nodes (infrastructure)
-  { id: 'kdot', processId: 'dossier', icon: '⟁', label: 'KDoT', documentId: 'kdot', svgIcon: '/kdot.svg' },
-  { id: 'aegis', processId: 'dossier', icon: '⛊', label: 'Aegis', documentId: 'aegis', svgIcon: '/aegis.svg' },
+  { id: 'kdot', processId: 'dossier', icon: 'dossier', label: 'KDoT', documentId: 'kdot', svgIcon: '/kdot.svg' },
+  { id: 'aegis', processId: 'dossier', icon: 'dossier', label: 'Aegis', documentId: 'aegis', svgIcon: '/aegis.svg' },
   // System & Apps
-  { id: 'terminal', processId: 'terminal', icon: '☠', label: 'Terminal' },
-  { id: 'musicae', processId: 'musicae', icon: '♫', label: 'Musicae' },
-  { id: 'play', processId: 'play', icon: '▣', label: 'Play' },
+  { id: 'terminal', processId: 'terminal', icon: 'terminal', label: 'Terminal' },
+  { id: 'musicae', processId: 'musicae', icon: 'musicae', label: 'Musicae' },
+  { id: 'play', processId: 'play', icon: 'play', label: 'Play' },
 ];
 
 // Grouped icon layout for desktop grid (clusters/nodes only - system apps are in taskbar)
@@ -337,7 +368,7 @@ export const iconGroups: IconGroup[] = [
       {
         id: 'alexandria',
         processId: 'dossier',
-        icon: '📚',
+        icon: 'dossier',
         label: 'Alexandria',
         documentId: 'alexandria',
         classification: 'CLUSTER',
@@ -348,7 +379,7 @@ export const iconGroups: IconGroup[] = [
       {
         id: 'alpha',
         processId: 'dossier',
-        icon: '📈',
+        icon: 'dossier',
         label: 'Alpha',
         documentId: 'alpha',
         classification: 'CLUSTER',
@@ -359,7 +390,7 @@ export const iconGroups: IconGroup[] = [
       {
         id: 'opus',
         processId: 'dossier',
-        icon: '⚕',
+        icon: 'dossier',
         label: 'Opus',
         documentId: 'opus',
         classification: 'CLUSTER',
@@ -370,7 +401,7 @@ export const iconGroups: IconGroup[] = [
       {
         id: 'baia',
         processId: 'baia',
-        icon: '◈',
+        icon: 'baia',
         label: 'Baia',
         classification: 'CLUSTER',
         status: 'ACTIVE',
@@ -386,7 +417,7 @@ export const iconGroups: IconGroup[] = [
       {
         id: 'kdot',
         processId: 'dossier',
-        icon: '⟁',
+        icon: 'dossier',
         label: 'KDoT',
         documentId: 'kdot',
         classification: 'NET',
@@ -396,7 +427,7 @@ export const iconGroups: IconGroup[] = [
       {
         id: 'aegis',
         processId: 'dossier',
-        icon: '⛊',
+        icon: 'dossier',
         label: 'Aegis',
         documentId: 'aegis',
         classification: 'NET',
@@ -411,37 +442,39 @@ export const iconGroups: IconGroup[] = [
 export const allApps: DesktopIconConfig[] = [
   ...desktopIcons,
   // Economy Apps
-  { id: 'exchange', processId: 'exchange', icon: '⬡', label: 'Exchange' },
-  { id: 'portfolio', processId: 'portfolio', icon: '◈', label: 'Portfolio' },
-  { id: 'vault', processId: 'vault', icon: '⬡', label: 'Vault' },
+  { id: 'exchange', processId: 'exchange', icon: 'exchange', label: 'Exchange' },
+  { id: 'portfolio', processId: 'portfolio', icon: 'portfolio', label: 'Portfolio' },
+  { id: 'vault', processId: 'vault', icon: 'vault', label: 'Vault' },
   // Operations Apps
-  { id: 'ops', processId: 'ops', icon: '⚙', label: 'Ops' },
-  { id: 'verify', processId: 'verify', icon: '✓', label: 'Verify' },
-  { id: 'nodes', processId: 'nodes', icon: '⬢', label: 'Nodes' },
+  { id: 'ops', processId: 'ops', icon: 'ops', label: 'Ops' },
+  { id: 'verify', processId: 'verify', icon: 'verify', label: 'Verify' },
+  { id: 'nodes', processId: 'nodes', icon: 'nodes', label: 'Nodes' },
   // World Apps
-  { id: 'live', processId: 'live', icon: '◉', label: 'Live' },
-  { id: 'atlas', processId: 'atlas', icon: '◬', label: 'Atlas' },
+  { id: 'live', processId: 'live', icon: 'live', label: 'Live' },
+  { id: 'atlas', processId: 'atlas', icon: 'atlas', label: 'Atlas' },
   // Creator Suite Apps
-  { id: 'canon', processId: 'canon', icon: '✎', label: 'Canon' },
-  { id: 'forge', processId: 'forge', icon: '⚒', label: 'Forge' },
+  { id: 'canon', processId: 'canon', icon: 'canon', label: 'Canon' },
+  { id: 'forge', processId: 'forge', icon: 'forge', label: 'Forge' },
+  { id: 'cathedral', processId: 'cathedral', icon: 'cathedral', label: 'Cathedral' },
+  { id: 'graphlens', processId: 'graphlens', icon: 'graphlens', label: 'Graph Lens' },
   // Security Apps
-  { id: 'providence', processId: 'providence', icon: '⛊', label: 'Providence' },
+  { id: 'providence', processId: 'providence', icon: 'providence', label: 'Providence' },
 ];
 
 // Taskbar pinned apps - system utilities shown in taskbar
 export const taskbarApps: DesktopIconConfig[] = [
-  { id: 'terminal', processId: 'terminal', icon: '☠', label: 'Terminal', classification: 'SYS', status: 'ACTIVE' },
-  { id: 'musicae', processId: 'musicae', icon: '♫', label: 'Musicae', classification: 'CIV', status: 'ACTIVE' },
-  { id: 'baia', processId: 'baia', icon: '◈', label: 'Baia', classification: 'CIV', status: 'ACTIVE' },
-  { id: 'play', processId: 'play', icon: '▣', label: 'Play', classification: 'CIV', status: 'ACTIVE' },
+  { id: 'terminal', processId: 'terminal', icon: 'terminal', label: 'Terminal', classification: 'SYS', status: 'ACTIVE' },
+  { id: 'musicae', processId: 'musicae', icon: 'musicae', label: 'Musicae', classification: 'CIV', status: 'ACTIVE' },
+  { id: 'baia', processId: 'baia', icon: 'baia', label: 'Baia', classification: 'CIV', status: 'ACTIVE' },
+  { id: 'play', processId: 'play', icon: 'play', label: 'Play', classification: 'CIV', status: 'ACTIVE' },
 ];
 
 // Default sidebar apps for StartMenu quick access (core apps)
 export const defaultSidebarApps: DesktopIconConfig[] = [
-  { id: 'exchange', processId: 'exchange', icon: '⬡', label: 'Exchange', classification: 'CORE', status: 'ACTIVE' },
-  { id: 'portfolio', processId: 'portfolio', icon: '◈', label: 'Portfolio', classification: 'CORE', status: 'ACTIVE' },
-  { id: 'atlas', processId: 'atlas', icon: '◬', label: 'Atlas', classification: 'CORE', status: 'ACTIVE' },
-  { id: 'ops', processId: 'ops', icon: '⚙', label: 'Ops', classification: 'CORE', status: 'ACTIVE' },
+  { id: 'exchange', processId: 'exchange', icon: 'exchange', label: 'Exchange', classification: 'CORE', status: 'ACTIVE' },
+  { id: 'portfolio', processId: 'portfolio', icon: 'portfolio', label: 'Portfolio', classification: 'CORE', status: 'ACTIVE' },
+  { id: 'atlas', processId: 'atlas', icon: 'atlas', label: 'Atlas', classification: 'CORE', status: 'ACTIVE' },
+  { id: 'ops', processId: 'ops', icon: 'ops', label: 'Ops', classification: 'CORE', status: 'ACTIVE' },
 ];
 
 // Legacy alias for backwards compatibility
