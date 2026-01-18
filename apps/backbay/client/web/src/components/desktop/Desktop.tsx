@@ -4,6 +4,7 @@ import styled from 'styled-components';
 import { Wallpaper } from './Wallpaper';
 import { OverviewMode } from './OverviewMode';
 import { useGestures } from '@/hooks/useGestures';
+import { LedgerRelic } from '@/components/LedgerRelic';
 
 const DesktopContainer = styled.div`
   position: fixed;
@@ -19,6 +20,14 @@ const DesktopArea = styled.div`
   padding-bottom: calc(16px + ${({ theme }) => theme.spacing.taskbarHeight});
 `;
 
+// Top-right corner widget area for LedgerRelic
+const TopRightWidget = styled.div`
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 100;
+`;
+
 interface DesktopProps {
   children?: React.ReactNode;
 }
@@ -31,6 +40,12 @@ export function Desktop({ children }: DesktopProps) {
     <DesktopContainer>
       <Wallpaper />
       <DesktopArea>{children}</DesktopArea>
+
+      {/* Seller metrics widget - top right corner of desktop */}
+      <TopRightWidget>
+        <LedgerRelic />
+      </TopRightWidget>
+
       <OverviewMode />
     </DesktopContainer>
   );

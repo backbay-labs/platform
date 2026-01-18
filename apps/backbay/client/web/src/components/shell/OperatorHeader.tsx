@@ -5,7 +5,6 @@ import styled, { keyframes } from 'styled-components';
 import { motion, AnimatePresence } from 'motion/react';
 import { OperatorSigil, type OperatorStatus } from './OperatorSigil';
 import { useAuthStore } from '@/state/authStore';
-import { LedgerRelic } from '@/components/LedgerRelic';
 
 // =============================================================================
 // Animations
@@ -60,13 +59,6 @@ const TextBlock = styled.div`
   justify-content: center;
   gap: 4px;
   flex: 1;
-`;
-
-const RightSection = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  flex-shrink: 0;
 `;
 
 const OperatorName = styled.span`
@@ -387,10 +379,6 @@ export function OperatorHeader({
         )}
       </TextBlock>
 
-      {/* Ledger Relic - Seller metrics widget */}
-      <RightSection>
-        <LedgerRelic />
-      </RightSection>
 
       {/* Dropdown auth form */}
       <AnimatePresence>

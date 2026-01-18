@@ -1,15 +1,10 @@
-/* eslint-disable import/no-unresolved */
-import "dotenv/config";
-import { defineConfig, env } from "@prisma/config";
+import { defineConfig } from "prisma/config";
 
 export default defineConfig({
   schema: "./schema.prisma",
-  migrations: {
-    path: "./migrations",
-    seed: "bun prisma/seed.ts",
-  },
+  
   datasource: {
-    url: env("DATABASE_URL"),
+    // Using pooler connection (IPv4 compatible) for Supabase
+    url: "postgresql://postgres.vndmuqjtmdnqwvdoyvhu:Gxf98kZ_7uj.GM+@aws-0-us-west-2.pooler.supabase.com:5432/postgres",
   },
 });
-

@@ -28,9 +28,9 @@ const Container = styled.div<{ $hasError: boolean }>`
   gap: 6px;
   padding: 4px 8px;
   background: ${({ theme, $hasError }) =>
-    $hasError ? theme.colors.error + '15' : theme.colors.bgBase + 'cc'};
+    $hasError ? theme.colors.crimson + '15' : theme.colors.bgBase + 'cc'};
   border: 1px solid ${({ theme, $hasError }) =>
-    $hasError ? theme.colors.error + '44' : theme.colors.borderSubtle};
+    $hasError ? theme.colors.crimson + '44' : theme.colors.borderSubtle};
   border-radius: 4px;
   backdrop-filter: blur(4px);
 `;
@@ -46,7 +46,7 @@ const Dot = styled.div<{ $status: 'idle' | 'pending' | 'syncing' | 'error' }>`
       case 'pending':
         return theme.colors.gold;
       case 'error':
-        return theme.colors.error;
+        return theme.colors.crimson;
       default:
         return theme.colors.steel;
     }
@@ -78,7 +78,7 @@ const Label = styled.span<{ $error?: boolean }>`
   letter-spacing: 0.05em;
   text-transform: uppercase;
   color: ${({ theme, $error }) =>
-    $error ? theme.colors.error : theme.colors.textMuted};
+    $error ? theme.colors.crimson : theme.colors.textMuted};
 `;
 
 const Tooltip = styled.div`
@@ -87,7 +87,7 @@ const Tooltip = styled.div`
   right: 0;
   margin-top: 4px;
   padding: 6px 10px;
-  background: ${({ theme }) => theme.colors.bgPanel};
+  background: ${({ theme }) => theme.colors.bgSurface};
   border: 1px solid ${({ theme }) => theme.colors.borderSubtle};
   border-radius: 4px;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
