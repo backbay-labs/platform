@@ -12,6 +12,7 @@ export * from './traits';
 import { generateSigilGeometry } from './geometry';
 import { detectTraits, calculateRarity, generateSigilId } from './traits';
 import { intentionToSeedSync, randomSeed } from './hash';
+import { generateHybridGeometry } from './drawing/hybridGenerator';
 import type { Sigil, SigilGenerationParams } from './types';
 
 /**
@@ -24,16 +25,31 @@ export function generateSigil(params: SigilGenerationParams): Sigil {
     complexity,
     palette,
     seed: providedSeed,
+    userSketch,
+    hybridMode = 'pure',
   } = params;
 
   // Determine seed
   const seed = providedSeed || (intention ? intentionToSeedSync(intention) : randomSeed());
 
-  // Generate geometry
-  const geometry = generateSigilGeometry({
-    ...params,
-    seed,
-  });
+  // Generate geometry - hybrid or pure algorithmic
+  let geometry;
+  if (userSketch && userSketch.basePaths.length > 0 && hybridMode !== 'pure') {
+    // Use hybrid generator with user sketch
+    geometry = generateHybridGeometry({
+      sketch: userSketch,
+      style,
+      complexity,
+      seed,
+      mode: hybridMode,
+    });
+  } else {
+    // Pure algorithmic generation
+    geometry = generateSigilGeometry({
+      ...params,
+      seed,
+    });
+  }
 
   // Detect traits
   const traits = detectTraits(geometry, seed, style, complexity);

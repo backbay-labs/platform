@@ -13,481 +13,386 @@ export interface DossierData {
 }
 
 export const dossiers: Record<string, DossierData> = {
-  origin: {
-    title: 'Origin',
-    classification: 'LEVEL-III',
-    icon: '◉',
-    tagline: 'Premier platform for identity infrastructure',
+  alexandria: {
+    title: 'Alexandria',
+    classification: 'LEVEL-II',
+    icon: '📚',
+    tagline: 'Decentralized knowledge and learning marketplace',
     sections: [
       {
         id: 'overview',
         title: 'Overview',
-        content: `Origin is Backbay Industries' foundational identity and authentication infrastructure. A cornerstone for secure digital interactions across all platforms.
+        content: `Alexandria is the decentralized knowledge economy on Backbay. A marketplace where creators sell and lease knowledge seeds—complete agentic systems, training pipelines, and educational blueprints.
 
-The system provides enterprise-grade identity management while maintaining the flexibility required for modern distributed applications. Origin serves as the authentication backbone for both internal ventures and external partnerships.`,
+Build your own MCAT prep platform. Deploy a personalized tutoring system. License an entire curriculum. Alexandria makes institutional-grade learning infrastructure accessible to anyone.`,
       },
       {
-        id: 'capabilities',
-        title: 'Capabilities',
-        content: `• Decentralized identity verification with zero-knowledge proofs
-• Multi-factor authentication with hardware key support
-• Cross-platform credential management and federation
-• Enterprise SSO integration (SAML, OIDC, LDAP)
-• Biometric authentication pipelines
-• Session management and anomaly detection
-• Audit logging with cryptographic attestation`,
+        id: 'offerings',
+        title: 'Offerings',
+        content: `• Knowledge Seeds — Complete agentic training systems
+• Curriculum Blueprints — End-to-end educational frameworks
+• Assessment Engines — Adaptive testing and evaluation systems
+• Tutoring Agents — Personalized learning companions
+• Research Pipelines — Academic research automation
+• Certification Systems — Verifiable credential issuance
+• Content Libraries — Licensed educational materials`,
       },
       {
-        id: 'architecture',
-        title: 'Architecture',
-        content: `Origin employs a distributed architecture designed for resilience and scale:
+        id: 'economics',
+        title: 'Economics',
+        content: `MARKETPLACE STRUCTURE
+├── One-time Purchase — Full ownership transfer
+├── Lease Model — Time-bound licensing (monthly/annual)
+├── Revenue Share — Percentage of downstream revenue
+└── Staking — Lock tokens for priority access
 
-CORE LAYER
-├── Identity Provider (IdP)
-├── Credential Store (HSM-backed)
-├── Session Manager
-└── Audit Engine
-
-FEDERATION LAYER
-├── SAML Bridge
-├── OIDC Provider
-├── LDAP Connector
-└── Custom Protocol Adapters
-
-VERIFICATION LAYER
-├── ZK Proof Validator
-├── Biometric Matcher
-├── Risk Assessment Engine
-└── Fraud Detection System`,
+CREATOR BENEFITS
+• 85% revenue share on direct sales
+• Royalties on derivative works
+• Reputation staking multipliers
+• Early access to platform features`,
       },
       {
-        id: 'integration',
-        title: 'Integration',
-        content: `Origin provides multiple integration pathways:
+        id: 'getting-started',
+        title: 'Getting Started',
+        content: `FOR BUYERS
+1. Browse the Alexandria marketplace
+2. Preview seed capabilities and reviews
+3. Purchase or lease desired blueprints
+4. Deploy to your own infrastructure
+5. Customize and iterate
 
-SDK AVAILABILITY
-• JavaScript/TypeScript (npm)
-• Python (pip)
-• Go (modules)
-• Rust (crates)
-
-API ENDPOINTS
-• REST API with OpenAPI 3.1 specification
-• GraphQL interface for complex queries
-• WebSocket streams for real-time events
-• gRPC for high-performance backends`,
+FOR CREATORS
+1. Package your knowledge system
+2. Define licensing terms
+3. Submit for quality verification
+4. Set pricing and royalty structure
+5. Launch on marketplace`,
       },
       {
         id: 'status',
         title: 'Status',
-        content: `DEPLOYMENT: Active Development
-PHASE: Alpha
-TARGET: Q2 2026
+        content: `CLUSTER STATUS: Active
+LISTINGS: 847
+24H VOLUME: 1.2M
 
-Current milestones:
-☑ Core identity provider
-☑ Basic credential management
-☐ Federation layer
-☐ Zero-knowledge integration
-☐ Public beta release`,
+Featured categories:
+☑ Test Prep (MCAT, LSAT, GRE)
+☑ Language Learning
+☑ Technical Certification
+☐ K-12 Curricula (coming soon)
+☐ Corporate Training (coming soon)`,
       },
     ],
   },
 
-  medica: {
-    title: 'Medica',
-    classification: 'LEVEL-II',
-    icon: '⚕',
-    tagline: 'Healthcare technology infrastructure',
+  alpha: {
+    title: 'Alpha',
+    classification: 'LEVEL-III',
+    icon: '📈',
+    tagline: 'Decentralized marketplace for quantitative finance',
     sections: [
       {
         id: 'overview',
         title: 'Overview',
-        content: `Medica provides healthcare technology infrastructure connecting providers, patients, and systems through secure, HIPAA-compliant channels.
+        content: `Alpha is where quants compete, collaborate, and commercialize. A decentralized marketplace for trading strategies, predictive models, and autonomous financial agents.
 
-The platform enables seamless health data exchange while maintaining the highest standards of privacy and regulatory compliance. Medica serves as the digital nervous system for modern healthcare operations.`,
+Lease your alpha. Sell your signals. Deploy self-managing portfolios. Alpha transforms proprietary trading systems into liquid, tradeable assets.`,
       },
       {
-        id: 'capabilities',
-        title: 'Capabilities',
-        content: `• HIPAA-compliant data exchange and storage
-• HL7 FHIR R4 native implementation
-• Clinical decision support systems
-• Patient engagement and portal platform
-• Provider network management
-• Claims processing integration
-• Telehealth infrastructure
-• Medical device data aggregation`,
+        id: 'offerings',
+        title: 'Offerings',
+        content: `• Signal Feeds — Real-time trading signals with track records
+• Strategy Blueprints — Complete algorithmic trading systems
+• Risk Models — Portfolio optimization and risk management
+• Data Pipelines — Alternative data processing systems
+• Execution Agents — Autonomous order execution
+• Backtesting Frameworks — Historical strategy validation
+• Hedge Fund Kits — Full stack fund infrastructure`,
+      },
+      {
+        id: 'verification',
+        title: 'Verification',
+        content: `All strategies undergo cryptographic verification:
+
+PERFORMANCE ATTESTATION
+├── Audited track records (on-chain proofs)
+├── Drawdown verification
+├── Sharpe ratio attestation
+└── Slippage modeling
+
+RISK DISCLOSURE
+├── Maximum historical drawdown
+├── Correlation to major indices
+├── Liquidity requirements
+└── Capital constraints
+
+Strategies without verification are clearly marked as UNAUDITED.`,
+      },
+      {
+        id: 'economics',
+        title: 'Economics',
+        content: `PRICING MODELS
+• Subscription — Fixed monthly/annual fee
+• Performance Fee — Percentage of generated returns
+• Hybrid — Base fee + performance incentive
+• Auction — Competitive bidding for exclusive access
+
+LEADERBOARD INCENTIVES
+Top performers receive:
+• Platform token rewards
+• Reduced fees
+• Featured placement
+• Institutional deal flow`,
+      },
+      {
+        id: 'status',
+        title: 'Status',
+        content: `CLUSTER STATUS: Active
+LISTINGS: 234
+24H VOLUME: 4.8M
+
+Active categories:
+☑ Crypto Momentum Strategies
+☑ Statistical Arbitrage
+☑ Options Flow Analysis
+☑ Sentiment Signals
+☐ Institutional Market Making (invite-only)`,
+      },
+    ],
+  },
+
+  opus: {
+    title: 'Opus',
+    classification: 'LEVEL-II',
+    icon: '⚕',
+    tagline: 'Decentralized healthcare infrastructure marketplace',
+    sections: [
+      {
+        id: 'overview',
+        title: 'Overview',
+        content: `Opus is the healthcare cluster on Backbay. Deploy complete EHR systems. Launch recovery communities. Build telehealth platforms. Opus provides agentic blueprints for healthcare infrastructure.
+
+HIPAA-compliant by design. Interoperable by default. Opus enables healthcare innovation without the infrastructure burden.`,
+      },
+      {
+        id: 'offerings',
+        title: 'Offerings',
+        content: `• EHR Systems — Complete electronic health record deployments
+• Practice Management — Scheduling, billing, patient engagement
+• Telehealth Platforms — Video consultation infrastructure
+• Recovery Communities — Peer support and tracking systems
+• Clinical Decision Support — AI-assisted diagnosis tools
+• Care Coordination — Multi-provider communication systems
+• Patient Portals — Self-service health management`,
       },
       {
         id: 'compliance',
         title: 'Compliance',
-        content: `Medica maintains rigorous compliance standards:
+        content: `All Opus blueprints include:
 
-CERTIFICATIONS
-• HIPAA (Health Insurance Portability and Accountability Act)
-• HITECH (Health Information Technology for Economic and Clinical Health)
-• SOC 2 Type II
-• ISO 27001
+REGULATORY COMPLIANCE
+├── HIPAA — Privacy and security controls
+├── HITECH — Meaningful use requirements
+├── 21 CFR Part 11 — Electronic records/signatures
+└── State-specific requirements
 
 DATA HANDLING
-• End-to-end encryption (AES-256)
-• At-rest encryption (HSM-managed keys)
-• Audit trails with tamper-evident logging
-• Data residency controls
-• Automatic PHI detection and masking`,
+├── End-to-end encryption (AES-256)
+├── Audit logging with tamper-evident trails
+├── Data residency controls
+└── Automatic PHI detection and masking
+
+Compliance attestations verified by third-party auditors.`,
       },
       {
-        id: 'networks',
-        title: 'Networks',
-        content: `Currently serving healthcare networks:
+        id: 'deployment',
+        title: 'Deployment',
+        content: `DEPLOYMENT OPTIONS
+• Cloud-hosted (Backbay infrastructure)
+• Self-hosted (your cloud, your control)
+• Hybrid (sensitive data on-premise)
+• Edge (offline-capable deployments)
 
-ACTIVE DEPLOYMENTS
-├── Regional health systems: 8
-├── Specialty practices: 42
-├── Urgent care networks: 3
-└── Telehealth providers: 7
-
-PATIENT REACH
-• 2.4M active patient records
-• 890K monthly encounters processed
-• 99.97% uptime (trailing 12 months)`,
+SUPPORT TIERS
+• Community — Forum support, documentation
+• Professional — Email support, SLA guarantees
+• Enterprise — Dedicated support, custom development`,
       },
       {
         id: 'status',
         title: 'Status',
-        content: `DEPLOYMENT: Production
-NETWORKS: 12 active
-UPTIME: 99.97%
+        content: `CLUSTER STATUS: Launching Soon
+LISTINGS: 0
+24H VOLUME: —
 
-Recent developments:
-☑ FHIR R4 migration complete
-☑ Telehealth module launched
-☑ Patient portal v3.0 released
-☐ AI diagnostic assistant (beta)
-☐ Wearable integration expansion`,
+Roadmap:
+☐ Beta program launch
+☐ First EHR blueprints
+☐ Compliance certification
+☐ Public marketplace opening
+☐ Enterprise partnerships`,
       },
     ],
   },
 
-  imperium: {
-    title: 'Imperium',
-    classification: 'LEVEL-IV',
-    icon: '⚔',
-    tagline: 'Strategic command platform for enterprise operations',
+  kdot: {
+    title: 'KDoT',
+    classification: 'PUBLIC',
+    icon: '⟁',
+    tagline: 'Kernel Design of Thought — reasoning infrastructure',
     sections: [
       {
         id: 'overview',
         title: 'Overview',
-        content: `Imperium is the strategic command platform for enterprise operations. Centralized control for distributed systems, providing real-time visibility and automated response capabilities.
+        content: `KDoT (Kernel Design of Thought) is the reasoning kernel powering Backbay agents. An open protocol for structured thinking, chain-of-thought orchestration, and verifiable reasoning.
 
-The platform serves as the nerve center for organizational operations, aggregating signals from across the technology stack and enabling coordinated action at scale.`,
+KDoT transforms opaque AI outputs into transparent, auditable thought processes. Every decision traceable. Every inference verifiable.`,
       },
       {
         id: 'capabilities',
         title: 'Capabilities',
-        content: `• Real-time operational dashboards with customizable views
-• Automated incident detection and response
-• Resource allocation optimization engine
-• Compliance monitoring and reporting
-• Multi-cloud infrastructure orchestration
-• Cost management and forecasting
-• Security operations center (SOC) integration
-• Business continuity automation`,
-      },
-      {
-        id: 'command-structure',
-        title: 'Command Structure',
-        content: `Imperium operates through hierarchical command layers:
-
-STRATEGIC LAYER
-└── Executive dashboards, KPI tracking, forecasting
-
-TACTICAL LAYER
-└── Team operations, sprint management, resource allocation
-
-OPERATIONAL LAYER
-└── Infrastructure control, deployment automation, monitoring
-
-RESPONSE LAYER
-└── Incident management, runbook execution, escalation
-
-Each layer maintains appropriate access controls and audit requirements.`,
-      },
-      {
-        id: 'integrations',
-        title: 'Integrations',
-        content: `Imperium aggregates data from:
-
-INFRASTRUCTURE
-• AWS, GCP, Azure (native APIs)
-• Kubernetes clusters
-• On-premise systems via agents
-
-OBSERVABILITY
-• Datadog, New Relic, Prometheus
-• PagerDuty, OpsGenie
-• Custom telemetry sources
-
-BUSINESS SYSTEMS
-• Salesforce, HubSpot
-• Jira, Linear, Asana
-• Slack, Teams, Discord`,
-      },
-      {
-        id: 'status',
-        title: 'Status',
-        content: `DEPLOYMENT: Internal
-CLASSIFICATION: LEVEL-IV
-EXTERNAL RELEASE: Pending
-
-Current state:
-☑ Core command platform
-☑ Multi-cloud integration
-☑ Incident response automation
-☐ AI-driven anomaly detection
-☐ External customer release`,
-      },
-    ],
-  },
-
-  cod3x: {
-    title: 'Cod3x',
-    classification: 'PUBLIC',
-    icon: '⟁',
-    tagline: 'Open-source development toolkit',
-    sections: [
-      {
-        id: 'overview',
-        title: 'Overview',
-        content: `Cod3x is an open-source development toolkit for building secure, auditable applications. Tools for the machine-spirit—designed to elevate code quality and security across projects.
-
-The toolkit embodies our belief that security should be accessible to all developers, not just those with dedicated security teams.`,
-      },
-      {
-        id: 'components',
-        title: 'Components',
-        content: `• Cryptographic primitives library (battle-tested implementations)
-• Secure coding linters and static analyzers
-• Audit trail generation and verification tools
-• Compliance documentation generators
-• Secret scanning and rotation utilities
-• Dependency vulnerability tracking
-• Code signing and verification
-• Secure development templates`,
-      },
-      {
-        id: 'packages',
-        title: 'Packages',
-        content: `Available packages:
-
-@cod3x/crypto
-└── Cryptographic primitives, key management
-
-@cod3x/lint
-└── Security-focused ESLint rules
-
-@cod3x/audit
-└── Audit trail generation
-
-@cod3x/comply
-└── Compliance report generators
-
-@cod3x/secrets
-└── Secret detection and management
-
-@cod3x/templates
-└── Secure project scaffolding`,
-      },
-      {
-        id: 'repository',
-        title: 'Repository',
-        content: `SOURCE: github.com/backbay/cod3x
-LICENSE: MIT
-
-STATISTICS
-• Stars: 2.4k
-• Contributors: 47
-• Weekly downloads: 12k
-
-COMMUNITY
-• Discord: discord.gg/cod3x
-• Documentation: docs.cod3x.dev
-• Examples: github.com/cod3x/examples`,
-      },
-      {
-        id: 'status',
-        title: 'Status',
-        content: `VERSION: 2.3.1
-LICENSE: MIT
-MAINTENANCE: Active
-
-Recent releases:
-• v2.3.1 - Security patch for crypto module
-• v2.3.0 - Added SBOM generation
-• v2.2.0 - Python linter support
-• v2.1.0 - Compliance report templates`,
-      },
-    ],
-  },
-
-  glia: {
-    title: 'Glia',
-    classification: 'PUBLIC',
-    icon: '◇',
-    tagline: 'Open-source framework for interconnected AI systems',
-    sections: [
-      {
-        id: 'overview',
-        title: 'Overview',
-        content: `Glia is an open-source framework for building interconnected AI systems. Neural bridges for machine collaboration—enabling AI agents to coordinate, share context, and achieve goals beyond individual capability.
-
-Named after glial cells that support and connect neurons, Glia provides the connective tissue for distributed AI architectures.`,
-      },
-      {
-        id: 'components',
-        title: 'Components',
-        content: `• Agent orchestration framework
-• Inter-model communication protocols
-• Distributed inference coordination
-• Memory and context sharing systems
-• Tool use standardization (MCP-compatible)
-• Multi-modal routing and fusion
-• Evaluation and benchmarking harness
-• Observability and debugging tools`,
+        content: `• Thought Graphs — Structured representation of reasoning chains
+• Verification Proofs — Cryptographic attestation of reasoning steps
+• Tool Orchestration — Coordinated multi-tool execution
+• Memory Management — Long-term context preservation
+• Rollback & Replay — Debugging and analysis of thought processes
+• Multi-Agent Coordination — Collaborative reasoning protocols
+• Audit Trails — Complete reasoning transparency`,
       },
       {
         id: 'architecture',
         title: 'Architecture',
-        content: `Glia operates through layered abstraction:
+        content: `KDoT operates through layered abstraction:
 
-ORCHESTRATION LAYER
-├── Task decomposition
-├── Agent selection and routing
-├── Result aggregation
-└── Error recovery
-
-COMMUNICATION LAYER
-├── Message passing (async)
-├── Shared memory spaces
-├── Event broadcasting
-└── State synchronization
+THOUGHT LAYER
+├── Chain-of-thought decomposition
+├── Hypothesis generation
+├── Evidence evaluation
+└── Conclusion synthesis
 
 EXECUTION LAYER
-├── Model adapters (OpenAI, Anthropic, local)
-├── Tool execution sandboxes
-├── Resource management
-└── Rate limiting and quotas`,
+├── Tool invocation
+├── State management
+├── Error recovery
+└── Progress tracking
+
+VERIFICATION LAYER
+├── Proof generation
+├── Signature attestation
+├── Audit logging
+└── Replay validation`,
       },
       {
-        id: 'repository',
-        title: 'Repository',
-        content: `SOURCE: github.com/backbay/glia
-LICENSE: Apache 2.0
+        id: 'integration',
+        title: 'Integration',
+        content: `NODE OPERATION
+Run a KDoT node to:
+• Process reasoning requests from the network
+• Earn tokens for verified thought work
+• Stake for priority job routing
+• Participate in consensus verification
 
-STATISTICS
-• Stars: 1.8k
-• Contributors: 23
-• Weekly downloads: 4.2k
+SDK AVAILABILITY
+• TypeScript (@backbay/kdot)
+• Python (kdot-py)
+• Rust (kdot-rs)
 
-COMMUNITY
-• Discord: discord.gg/glia-ai
-• Documentation: glia.dev/docs
-• Research: arxiv.org/glia-paper`,
+API: WebSocket streaming + REST endpoints`,
       },
       {
         id: 'status',
         title: 'Status',
-        content: `VERSION: 0.9.2
-LICENSE: Apache 2.0
-MAINTENANCE: Active
+        content: `NODE STATUS: Active
+NETWORK NODES: 1,247
+DAILY INFERENCES: 2.4M
 
-Roadmap:
-☑ Core orchestration
-☑ OpenAI/Anthropic adapters
-☑ MCP tool compatibility
-☐ v1.0 stable release
-☐ Visual workflow builder
-☐ Enterprise features`,
+Recent developments:
+☑ Core reasoning protocol
+☑ Multi-model orchestration
+☑ Proof generation v2
+☐ Decentralized consensus
+☐ Token incentive launch`,
       },
     ],
   },
 
   aegis: {
-    title: 'Aegis Net',
+    title: 'Aegis',
     classification: 'PUBLIC',
     icon: '⛊',
-    tagline: 'Open-source security monitoring and threat detection',
+    tagline: 'Decentralized security and cryptographic attestation',
     sections: [
       {
         id: 'overview',
         title: 'Overview',
-        content: `Aegis Net is an open-source security monitoring and threat detection network. Shields for the digital realm—providing community-powered security intelligence and automated defense capabilities.
+        content: `Aegis is the security layer of Backbay. Run a node to protect your machine and cryptographically sign your production. Decentralized security monitoring meets verifiable computation.
 
-The project aggregates threat data from participating nodes to provide early warning and coordinated response to emerging threats.`,
+Every output on Backbay can be traced to a verified execution environment. Aegis makes trust computable.`,
       },
       {
-        id: 'components',
-        title: 'Components',
-        content: `• Distributed threat intelligence aggregation
-• Machine learning anomaly detection models
-• Incident response automation playbooks
-• Security event correlation engine
-• Network traffic analysis tools
-• Malware signature database
-• Vulnerability tracking and alerting
-• SIEM integration connectors`,
+        id: 'capabilities',
+        title: 'Capabilities',
+        content: `• Execution Attestation — Proof of deterministic execution
+• Threat Detection — Distributed anomaly monitoring
+• Secret Management — Encrypted key storage and rotation
+• Audit Logging — Tamper-evident execution trails
+• Network Security — Federated threat intelligence
+• Compliance Proofs — Regulatory attestation generation
+• Identity Verification — Cryptographic operator authentication`,
       },
       {
-        id: 'network',
-        title: 'Network',
-        content: `Aegis operates as a federated network:
+        id: 'attestation',
+        title: 'Attestation',
+        content: `Aegis generates cryptographic proofs for:
 
-NODE TYPES
-├── Sentinel (full detection suite)
-├── Observer (passive monitoring)
-├── Relay (intelligence sharing)
-└── Archive (historical analysis)
+EXECUTION PROOFS
+├── Input hash
+├── Environment fingerprint
+├── Execution trace
+└── Output hash
 
-NETWORK STATISTICS
-• Active nodes: 847
-• Daily events processed: 2.1M
-• Threat signatures: 142k
-• Average detection time: 4.2 minutes`,
+VERIFICATION CHAIN
+├── Operator signature
+├── Node attestation
+├── Network consensus
+└── On-chain anchor
+
+Proofs are anchored to Solana for permanent verification.`,
       },
       {
-        id: 'repository',
-        title: 'Repository',
-        content: `SOURCE: github.com/backbay/aegis-net
-LICENSE: GPL-3.0
+        id: 'node-operation',
+        title: 'Node Operation',
+        content: `RUN AN AEGIS NODE
+1. Install the Aegis daemon
+2. Configure security policies
+3. Register with the network
+4. Begin processing attestation requests
 
-STATISTICS
-• Stars: 3.1k
-• Contributors: 89
-• Active deployments: 847
+TRUST TIERS
+• Bronze — Basic attestation (new nodes)
+• Silver — Verified uptime (30+ days)
+• Gold — Staked operators (1000+ tokens)
 
-COMMUNITY
-• Discord: discord.gg/aegis-sec
-• Documentation: aegis-net.dev
-• Threat feed: threats.aegis-net.dev`,
+Higher tiers receive priority routing and increased rewards.`,
       },
       {
         id: 'status',
         title: 'Status',
-        content: `VERSION: 1.4.0
-LICENSE: GPL-3.0
-MAINTENANCE: Active
+        content: `NODE STATUS: Active
+NETWORK NODES: 892
+DAILY ATTESTATIONS: 1.8M
 
-Recent updates:
-• v1.4.0 - ML model improvements
-• v1.3.5 - SIEM connector expansion
-• v1.3.0 - Kubernetes monitoring
-• v1.2.0 - Cloud-native deployment`,
+Network statistics:
+• Average attestation time: 340ms
+• Network uptime: 99.97%
+• Threat signatures: 147K
+• False positive rate: 0.02%`,
       },
     ],
   },
 };
 
 export function getDossier(documentId: string): DossierData {
-  return dossiers[documentId] || dossiers.origin;
+  return dossiers[documentId] || dossiers.alexandria;
 }

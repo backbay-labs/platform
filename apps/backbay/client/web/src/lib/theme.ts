@@ -21,10 +21,16 @@ export const theme = {
     steel: '#4a6fa5',
     steelBright: '#6b8cbe',
     steelGlow: '#4a6fa522',
+
+    // Crimson accent
+    crimson: '#dc143c',
+    crimsonDim: '#a01030',
+    crimsonGlow: '#dc143c33',
   },
 
   fonts: {
     display: "'Cinzel', serif",
+    displayOrnate: "'Cinzel Decorative', 'Cinzel', serif",
     body: "'Rajdhani', sans-serif",
     mono: "'JetBrains Mono', monospace",
   },

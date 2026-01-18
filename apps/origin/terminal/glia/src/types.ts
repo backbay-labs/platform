@@ -106,6 +106,10 @@ export const Command = z.enum([
   "where",    // Find code locations
   "session",  // Session management
   "context",  // Context management
+  "bridge",   // Manage neural bridges (daemon RPC)
+  "daemon",   // Run/control the local daemon
+  "market",   // Talk to the market (via daemon)
+  "tui",      // Launch the interactive terminal UI
   "help",     // Show help
 ])
 
@@ -191,6 +195,8 @@ export const CLIArgs = z.object({
   json: z.boolean().default(false),
   model: z.string().optional(),
   session: SessionId.optional(),
+  socket: z.string().optional(),
+  background: z.boolean().default(false),
   help: z.boolean().default(false),
   version: z.boolean().default(false),
 })

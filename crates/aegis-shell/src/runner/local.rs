@@ -6,21 +6,27 @@
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use chrono::Utc;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::Command;
-use tokio::sync::RwLock;
+use tokio::sync::{broadcast, RwLock};
 use tracing::{debug, info, warn};
 
 use cyntra_trust::Hash;
 use cyntra_trust::receipt::{
-    Artifacts, Provenance, RunReceipt, RunRef, UniverseRef, Verdict, WorldRef,
+    AegisLedgerRef, Artifacts, Provenance, RunReceipt, RunRef, SystemAttestation, UniverseRef,
+    Verdict, WorldRef,
 };
 use crate::error::{Result, ShellError};
 use crate::irm::{IrmEvent, PolicyDecision};
+use crate::proxy::{
+    create_injector, DaemonBackend, EnvironmentInjector, HealthMonitor, HealthMonitorPolicy,
+    InjectorKind, ModeResolver, ProxyBackend, ProxyConfig as DaemonProxyConfig, ProxyEndpoint,
+    ProxyManager, ResolvedMode, RunRegistration, StandaloneBackend,
+};
 
 use super::{ExecutionResult, Runner, RunnerConfig};
 
@@ -31,6 +37,14 @@ pub struct LocalRunner {
     event_count: AtomicUsize,
     violation_count: AtomicUsize,
     events: Arc<RwLock<Vec<IrmEvent>>>,
+    /// Proxy manager for network egress control
+    proxy_manager: Option<Arc<ProxyManager>>,
+    /// Proxy endpoint configuration (set after proxy starts)
+    proxy_endpoint: RwLock<Option<ProxyEndpoint>>,
+    /// Environment injector for proxy configuration
+    injector: Option<Arc<dyn EnvironmentInjector>>,
+    /// Health monitor shutdown channel
+    health_monitor_shutdown: RwLock<Option<broadcast::Sender<()>>>,
 }
 
 impl LocalRunner {
@@ -40,13 +54,142 @@ impl LocalRunner {
             "LocalRunner is for development only. Use Wasm or MicroVM mode for production."
         );
 
+        // Initialize proxy if configured
+        let (proxy_manager, injector) = if let Some(ref proxy_config) = config.proxy_config {
+            // Create injector based on injection strategy
+            let injector_kind = InjectorKind::from_config(proxy_config.settings.injection);
+            let injector = create_injector(injector_kind);
+
+            // Note: Proxy backend will be created and started in run()
+            // since we need async resolution. We just store the injector here.
+            info!(
+                level = ?proxy_config.settings.level,
+                mode = ?proxy_config.settings.mode,
+                injection = ?proxy_config.settings.injection,
+                "Proxy configured for LocalRunner"
+            );
+
+            (None, Some(injector))
+        } else {
+            (None, None)
+        };
+
         Ok(Self {
             config,
             running: AtomicBool::new(false),
             event_count: AtomicUsize::new(0),
             violation_count: AtomicUsize::new(0),
             events: Arc::new(RwLock::new(Vec::new())),
+            proxy_manager,
+            proxy_endpoint: RwLock::new(None),
+            injector,
+            health_monitor_shutdown: RwLock::new(None),
         })
+    }
+
+    /// Initialize and start the proxy backend
+    ///
+    /// This is called at the start of run() when proxy_config is set.
+    async fn init_proxy(&self) -> Result<ProxyEndpoint> {
+        let proxy_config = self.config.proxy_config.as_ref().ok_or_else(|| {
+            ShellError::Config("No proxy configuration available".to_string())
+        })?;
+
+        // Resolve mode (auto-detect daemon or use standalone)
+        let resolver = ModeResolver::new(proxy_config.settings.clone());
+        let resolved_mode = resolver.resolve().await.map_err(|e| {
+            ShellError::Config(format!("Failed to resolve proxy mode: {}", e))
+        })?;
+
+        // Create the appropriate backend
+        let backend: Arc<dyn ProxyBackend> = match resolved_mode {
+            ResolvedMode::Standalone(level) => {
+                info!(level = ?level, "Using standalone proxy backend");
+                Arc::new(Self::create_standalone_backend(level, &self.config.policy))
+            }
+            ResolvedMode::Daemon(info) => {
+                info!(endpoint = %info.endpoint, "Using daemon proxy backend");
+                Arc::new(DaemonBackend::http(&info.endpoint).map_err(|e| {
+                    ShellError::Config(format!("Failed to create daemon backend: {}", e))
+                })?)
+            }
+        };
+
+        // Create proxy manager and start
+        let manager = ProxyManager::new(backend);
+        let daemon_config = DaemonProxyConfig {
+            enabled: true,
+            dns_listen: format!(
+                "{}:{}",
+                proxy_config.settings.standalone_bind_address,
+                proxy_config.settings.standalone_dns_port
+            ),
+            http_listen: format!(
+                "{}:{}",
+                proxy_config.settings.standalone_bind_address,
+                proxy_config.settings.standalone_http_port
+            ),
+            upstream_dns: "8.8.8.8:53".to_string(),
+        };
+
+        let endpoint = manager.start(&daemon_config).await.map_err(|e| {
+            ShellError::Execution(format!("Failed to start proxy: {}", e))
+        })?;
+
+        info!(%endpoint, "Proxy started successfully");
+
+        // Store endpoint
+        *self.proxy_endpoint.write().await = Some(endpoint.clone());
+
+        Ok(endpoint)
+    }
+
+    /// Create a standalone backend based on the resolved level
+    fn create_standalone_backend(
+        level: crate::proxy::StandaloneLevel,
+        policy: &crate::config::Policy,
+    ) -> StandaloneBackend {
+        use crate::proxy::StandaloneLevel;
+
+        match level {
+            StandaloneLevel::DnsOnly => StandaloneBackend::dns_only_default(policy.clone()),
+            StandaloneLevel::FullProxy => StandaloneBackend::full_proxy(policy.clone()),
+            StandaloneLevel::LoggingOnly => StandaloneBackend::logging_only(),
+        }
+    }
+
+    /// Start the health monitor for the proxy
+    fn start_health_monitor(
+        &self,
+        backend: Arc<dyn ProxyBackend>,
+        policy: HealthMonitorPolicy,
+        check_interval: Duration,
+    ) -> broadcast::Sender<()> {
+        let (shutdown_tx, shutdown_rx) = broadcast::channel(1);
+        let (monitor, _health_rx) = HealthMonitor::new(backend, policy, check_interval);
+
+        tokio::spawn(async move {
+            monitor.run(shutdown_rx).await;
+        });
+
+        shutdown_tx
+    }
+
+    /// Convert failure policy from config to health monitor policy
+    fn convert_failure_policy(
+        &self,
+        on_failure: crate::proxy::FailurePolicy,
+        pause_retry_timeout: u64,
+    ) -> HealthMonitorPolicy {
+        use crate::proxy::FailurePolicy;
+
+        match on_failure {
+            FailurePolicy::FailClosed => HealthMonitorPolicy::FailClosed,
+            FailurePolicy::FailOpen => HealthMonitorPolicy::fail_open(),
+            FailurePolicy::PauseRetry => {
+                HealthMonitorPolicy::pause_retry(Duration::from_secs(pause_retry_timeout))
+            }
+        }
     }
 
     /// Record an event
@@ -118,19 +261,91 @@ impl Runner for LocalRunner {
             });
         }
 
+        // Initialize proxy if configured
+        let proxy_endpoint = if self.config.proxy_config.is_some() {
+            match self.init_proxy().await {
+                Ok(endpoint) => Some(endpoint),
+                Err(e) => {
+                    // Check failure policy
+                    let proxy_config = self.config.proxy_config.as_ref().unwrap();
+                    match proxy_config.settings.on_failure {
+                        crate::proxy::FailurePolicy::FailClosed => {
+                            return Ok(ExecutionResult {
+                                exit_code: 1,
+                                stdout: String::new(),
+                                stderr: format!("Proxy initialization failed (fail-closed): {}", e),
+                                duration_ms: 0,
+                                terminated: true,
+                                termination_reason: Some(format!("Proxy failure: {}", e)),
+                            });
+                        }
+                        crate::proxy::FailurePolicy::FailOpen => {
+                            warn!("Proxy initialization failed (fail-open), continuing without proxy: {}", e);
+                            None
+                        }
+                        crate::proxy::FailurePolicy::PauseRetry => {
+                            // For now, treat pause-retry as fail-closed at init time
+                            return Ok(ExecutionResult {
+                                exit_code: 1,
+                                stdout: String::new(),
+                                stderr: format!("Proxy initialization failed: {}", e),
+                                duration_ms: 0,
+                                terminated: true,
+                                termination_reason: Some(format!("Proxy failure: {}", e)),
+                            });
+                        }
+                    }
+                }
+            }
+        } else {
+            None
+        };
+
+        // Register run with proxy manager if proxy is active
+        if let Some(ref manager) = self.proxy_manager {
+            let registration = RunRegistration::new(
+                &self.config.run_id,
+                "default",
+                &self.config.workdir,
+                format!("{} {}", command, args.join(" ")),
+            );
+            if let Err(e) = manager.register_run(&registration).await {
+                warn!("Failed to register run with proxy: {}", e);
+            }
+        }
+
         self.running.store(true, Ordering::SeqCst);
         let start = Instant::now();
 
-        // Spawn the command
-        let mut child = Command::new(command)
-            .args(args)
+        // Build command with proxy environment if configured
+        let mut cmd = Command::new(command);
+        cmd.args(args)
             .current_dir(&self.config.workdir)
             .envs(&self.config.env)
             .stdin(Stdio::inherit())
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
+            .stderr(Stdio::piped());
+
+        // Inject proxy environment variables if proxy is active
+        if let Some(ref endpoint) = proxy_endpoint {
+            if let Some(ref injector) = self.injector {
+                if let Err(e) = injector.prepare(&mut cmd, endpoint, &self.config.run_id).await {
+                    warn!("Failed to inject proxy environment: {}", e);
+                }
+            }
+        }
+
+        // Spawn the command
+        let mut child = cmd
             .spawn()
             .map_err(|e| ShellError::Execution(format!("Failed to spawn process: {}", e)))?;
+
+        // Set subprocess PID on health monitor if we have one
+        // Note: Health monitor would need to be stored in self for this to work
+        // For now, we log the PID for debugging
+        if let Some(pid) = child.id() {
+            debug!(pid, "Subprocess started");
+        }
 
         // Capture output
         let stdout = child.stdout.take().expect("stdout capture failed");
@@ -185,6 +400,35 @@ impl Runner for LocalRunner {
 
         self.running.store(false, Ordering::SeqCst);
 
+        // Cleanup proxy resources
+        if proxy_endpoint.is_some() {
+            // Unregister run from proxy
+            if let Some(ref manager) = self.proxy_manager {
+                if let Err(e) = manager.unregister_run(&self.config.run_id).await {
+                    warn!("Failed to unregister run from proxy: {}", e);
+                }
+            }
+
+            // Cleanup injector resources
+            if let Some(ref injector) = self.injector {
+                if let Err(e) = injector.cleanup(&self.config.run_id).await {
+                    warn!("Failed to cleanup proxy injector: {}", e);
+                }
+            }
+
+            // Shutdown health monitor
+            if let Some(shutdown_tx) = self.health_monitor_shutdown.write().await.take() {
+                let _ = shutdown_tx.send(());
+            }
+
+            // Shutdown proxy manager
+            if let Some(ref manager) = self.proxy_manager {
+                if let Err(e) = manager.shutdown().await {
+                    warn!("Failed to shutdown proxy: {}", e);
+                }
+            }
+        }
+
         // Record completion event
         self.record_event(IrmEvent {
             event_id: uuid::Uuid::new_v4().to_string(),
@@ -195,13 +439,14 @@ impl Runner for LocalRunner {
                 "exit_code": result.exit_code,
                 "duration_ms": result.duration_ms,
                 "terminated": result.terminated,
+                "proxy_used": proxy_endpoint.is_some(),
             }),
             decision: PolicyDecision::Allow,
         }).await;
 
         debug!(
-            "Execution completed: exit_code={}, duration={}ms",
-            result.exit_code, result.duration_ms
+            "Execution completed: exit_code={}, duration={}ms, proxy_used={}",
+            result.exit_code, result.duration_ms, proxy_endpoint.is_some()
         );
 
         Ok(result)
@@ -212,6 +457,47 @@ impl Runner for LocalRunner {
         let violation_count = events.iter()
             .filter(|e| matches!(e.decision, PolicyDecision::Deny { .. }))
             .count();
+
+        // Build proxy-aware provenance
+        let proxy_endpoint = self.proxy_endpoint.read().await;
+        let proxy_provider = if proxy_endpoint.is_some() {
+            if let Some(ref manager) = self.proxy_manager {
+                Some(manager.backend_name().to_string())
+            } else {
+                Some("standalone".to_string())
+            }
+        } else {
+            None
+        };
+
+        // Build system attestation if proxy was used
+        let system_attestation = if proxy_endpoint.is_some() {
+            Some(SystemAttestation {
+                nixos_system_hash: None,
+                nixos_config_hash: None,
+                kernel_version: std::env::consts::OS.to_string(),
+                aegis_daemon_version: env!("CARGO_PKG_VERSION").to_string(),
+                boot_timestamp: None,
+                hardware_id: None,
+                cpu_model: None,
+                attested_at: Utc::now().to_rfc3339(),
+            })
+        } else {
+            None
+        };
+
+        // Build aegis ledger reference
+        let aegis_ledger = Some(AegisLedgerRef {
+            ledger_root: format!("local-{}", self.config.run_id),
+            event_count: events.len(),
+            violation_count,
+        });
+
+        // Determine provider string
+        let provider = match &proxy_provider {
+            Some(p) => format!("local+proxy:{}", p),
+            None => "local".to_string(),
+        };
 
         Ok(RunReceipt {
             version: "2.0.0".to_string(),
@@ -251,13 +537,13 @@ impl Runner for LocalRunner {
             },
             provenance: Some(Provenance {
                 kernel_version: Some(env!("CARGO_PKG_VERSION").to_string()),
-                provider: Some("local".to_string()),
+                provider: Some(provider),
                 provider_attestation: None,
                 policy_hash: None,
                 lease_hash: None,
                 violations: vec![],
-                system_attestation: None,
-                aegis_ledger: None,
+                system_attestation,
+                aegis_ledger,
             }),
         })
     }
@@ -299,6 +585,7 @@ mod tests {
             workdir: std::env::current_dir().unwrap(),
             policy: Policy::default(),
             env: std::env::vars().collect(),
+            proxy_config: None,
         };
 
         let runner = LocalRunner::new(config).unwrap();
@@ -320,6 +607,7 @@ mod tests {
             workdir: std::env::current_dir().unwrap(),
             policy,
             env: std::env::vars().collect(),
+            proxy_config: None,
         };
 
         let runner = LocalRunner::new(config).unwrap();

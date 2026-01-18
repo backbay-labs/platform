@@ -1,6 +1,11 @@
 import dynamic from 'next/dynamic';
 import type { ComponentType } from 'react';
 
+// Window types for Hyprland-style sizing behavior
+// cluster = near full-screen immersive (Alexandria, Alpha, Opus, Baia)
+// node = standard windows (KDoT, Aegis, and utility apps)
+export type WindowType = 'cluster' | 'node';
+
 export interface ProcessDefinition {
   Component: ComponentType<{ id: string }>;
   title: string;
@@ -9,6 +14,8 @@ export interface ProcessDefinition {
   minSize?: { width: number; height: number };
   singleton?: boolean; // Only one instance allowed
   backgroundColor?: string;
+  // Hyprland-style window behavior
+  windowType?: WindowType; // cluster = near-fullscreen, node = standard, utility = compact
 }
 
 // Dynamic imports for code splitting (ssr: false since these use browser APIs)
@@ -85,7 +92,48 @@ const Atlas = dynamic(
   { ssr: false }
 );
 
+// Creator Suite Apps
+const Canon = dynamic(
+  () => import('@/components/apps/Canon').then((mod) => mod.Canon),
+  { ssr: false }
+);
+
+const Forge = dynamic(
+  () => import('@/components/apps/Forge').then((mod) => mod.Forge),
+  { ssr: false }
+);
+
+// Security Apps
+const Providence = dynamic(
+  () => import('@/components/apps/Providence').then((mod) => mod.Providence),
+  { ssr: false }
+);
+
 export const processRegistry: Record<string, ProcessDefinition> = {
+  // ═══════════════════════════════════════════════════════════════════════════
+  // CLUSTERS - Near full-screen immersive experiences
+  // Alexandria, Alpha, Opus, Baia - the flagship industry marketplaces
+  // ═══════════════════════════════════════════════════════════════════════════
+  dossier: {
+    Component: Dossier,
+    title: 'Dossier',
+    icon: '📋',
+    defaultSize: { width: 700, height: 520 },
+    minSize: { width: 600, height: 500 },
+    windowType: 'cluster', // Opens large for cluster docs (Alexandria, Alpha, Opus)
+  },
+  baia: {
+    Component: Baia,
+    title: 'Baia',
+    icon: '◈',
+    defaultSize: { width: 600, height: 500 },
+    minSize: { width: 500, height: 400 },
+    windowType: 'cluster', // Generative art cluster
+  },
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // NODES - Standard windows for infrastructure (KDoT, Aegis) and utility apps
+  // ═══════════════════════════════════════════════════════════════════════════
   terminal: {
     Component: Terminal,
     title: 'Terminal',
@@ -94,13 +142,7 @@ export const processRegistry: Record<string, ProcessDefinition> = {
     minSize: { width: 400, height: 300 },
     singleton: true,
     backgroundColor: 'rgba(10, 10, 10, 0.95)',
-  },
-  dossier: {
-    Component: Dossier,
-    title: 'Dossier',
-    icon: '📋',
-    defaultSize: { width: 700, height: 520 },
-    minSize: { width: 500, height: 400 },
+    windowType: 'node',
   },
   musicae: {
     Component: Musicae,
@@ -109,22 +151,7 @@ export const processRegistry: Record<string, ProcessDefinition> = {
     defaultSize: { width: 380, height: 420 },
     minSize: { width: 340, height: 360 },
     singleton: true,
-  },
-  baia: {
-    Component: Baia,
-    title: 'Baia',
-    icon: '◈',
-    defaultSize: { width: 600, height: 500 },
-    minSize: { width: 500, height: 400 },
-  },
-  play: {
-    Component: Play,
-    title: 'Play',
-    icon: '▣',
-    defaultSize: { width: 680, height: 560 },
-    minSize: { width: 560, height: 460 },
-    singleton: true,
-    backgroundColor: 'rgba(10, 10, 10, 0.95)',
+    windowType: 'node',
   },
   brief: {
     Component: Brief,
@@ -133,6 +160,7 @@ export const processRegistry: Record<string, ProcessDefinition> = {
     defaultSize: { width: 420, height: 340 },
     minSize: { width: 320, height: 280 },
     backgroundColor: 'rgba(10, 10, 10, 0.95)',
+    windowType: 'node',
   },
   exchange: {
     Component: Exchange,
@@ -142,8 +170,8 @@ export const processRegistry: Record<string, ProcessDefinition> = {
     minSize: { width: 600, height: 480 },
     singleton: true,
     backgroundColor: 'rgba(10, 10, 10, 0.95)',
+    windowType: 'node',
   },
-  // Economy Apps
   portfolio: {
     Component: Portfolio,
     title: 'Portfolio',
@@ -152,6 +180,7 @@ export const processRegistry: Record<string, ProcessDefinition> = {
     minSize: { width: 600, height: 420 },
     singleton: true,
     backgroundColor: 'rgba(10, 10, 10, 0.95)',
+    windowType: 'node',
   },
   vault: {
     Component: Vault,
@@ -161,44 +190,7 @@ export const processRegistry: Record<string, ProcessDefinition> = {
     minSize: { width: 560, height: 440 },
     singleton: true,
     backgroundColor: 'rgba(10, 10, 10, 0.95)',
-  },
-  // Operations Apps
-  ops: {
-    Component: Ops,
-    title: 'Ops',
-    icon: '⚙',
-    defaultSize: { width: 760, height: 560 },
-    minSize: { width: 640, height: 480 },
-    singleton: true,
-    backgroundColor: 'rgba(10, 10, 10, 0.95)',
-  },
-  verify: {
-    Component: Verify,
-    title: 'Verify',
-    icon: '✓',
-    defaultSize: { width: 720, height: 540 },
-    minSize: { width: 600, height: 440 },
-    singleton: true,
-    backgroundColor: 'rgba(10, 10, 10, 0.95)',
-  },
-  nodes: {
-    Component: Nodes,
-    title: 'Nodes',
-    icon: '⬢',
-    defaultSize: { width: 740, height: 560 },
-    minSize: { width: 620, height: 460 },
-    singleton: true,
-    backgroundColor: 'rgba(10, 10, 10, 0.95)',
-  },
-  // World Apps
-  live: {
-    Component: Live,
-    title: 'Live',
-    icon: '◉',
-    defaultSize: { width: 680, height: 520 },
-    minSize: { width: 560, height: 420 },
-    singleton: true,
-    backgroundColor: 'rgba(10, 10, 10, 0.95)',
+    windowType: 'node',
   },
   atlas: {
     Component: Atlas,
@@ -208,6 +200,87 @@ export const processRegistry: Record<string, ProcessDefinition> = {
     minSize: { width: 600, height: 460 },
     singleton: true,
     backgroundColor: 'rgba(10, 10, 10, 0.95)',
+    windowType: 'node',
+  },
+  live: {
+    Component: Live,
+    title: 'Live',
+    icon: '◉',
+    defaultSize: { width: 680, height: 520 },
+    minSize: { width: 560, height: 420 },
+    singleton: true,
+    backgroundColor: 'rgba(10, 10, 10, 0.95)',
+    windowType: 'node',
+  },
+  play: {
+    Component: Play,
+    title: 'Play',
+    icon: '▣',
+    defaultSize: { width: 680, height: 560 },
+    minSize: { width: 560, height: 460 },
+    singleton: true,
+    backgroundColor: 'rgba(10, 10, 10, 0.95)',
+    windowType: 'node',
+  },
+  canon: {
+    Component: Canon,
+    title: 'Canon',
+    icon: '✎',
+    defaultSize: { width: 900, height: 650 },
+    minSize: { width: 700, height: 500 },
+    singleton: false,
+    backgroundColor: 'rgba(10, 10, 10, 0.95)',
+    windowType: 'node',
+  },
+  forge: {
+    Component: Forge,
+    title: 'Forge',
+    icon: '⚒',
+    defaultSize: { width: 960, height: 680 },
+    minSize: { width: 780, height: 540 },
+    singleton: false,
+    backgroundColor: 'rgba(10, 10, 10, 0.95)',
+    windowType: 'node',
+  },
+  ops: {
+    Component: Ops,
+    title: 'Ops',
+    icon: '⚙',
+    defaultSize: { width: 760, height: 560 },
+    minSize: { width: 640, height: 480 },
+    singleton: true,
+    backgroundColor: 'rgba(10, 10, 10, 0.95)',
+    windowType: 'node',
+  },
+  verify: {
+    Component: Verify,
+    title: 'Verify',
+    icon: '✓',
+    defaultSize: { width: 720, height: 540 },
+    minSize: { width: 600, height: 440 },
+    singleton: true,
+    backgroundColor: 'rgba(10, 10, 10, 0.95)',
+    windowType: 'node',
+  },
+  nodes: {
+    Component: Nodes,
+    title: 'Nodes',
+    icon: '⬢',
+    defaultSize: { width: 740, height: 560 },
+    minSize: { width: 620, height: 460 },
+    singleton: true,
+    backgroundColor: 'rgba(10, 10, 10, 0.95)',
+    windowType: 'node',
+  },
+  providence: {
+    Component: Providence,
+    title: 'Providence',
+    icon: '⛊',
+    defaultSize: { width: 800, height: 600 },
+    minSize: { width: 680, height: 500 },
+    singleton: true,
+    backgroundColor: '#0A1628', // Providence navy
+    windowType: 'node',
   },
 };
 
@@ -220,8 +293,16 @@ export interface DesktopIconConfig {
   // For dossier viewer, which document to open
   documentId?: string;
   // Optional classification and status for icon display
-  classification?: 'CORE' | 'CIV' | 'NET' | 'SYS';
+  classification?: 'CORE' | 'CIV' | 'NET' | 'SYS' | 'CLUSTER';
   status?: 'ACTIVE' | 'STANDBY' | 'PENDING' | 'LOCKED';
+  // Economy metrics for clusters (displayed instead of status)
+  economy?: {
+    volume24h?: string; // e.g., "2.4M"
+    listings?: number;
+    trend?: 'up' | 'down' | 'stable';
+  };
+  // SVG icon path (replaces unicode icon)
+  svgIcon?: string;
 }
 
 // Icon group structure for desktop grid layout
@@ -231,41 +312,97 @@ export interface IconGroup {
   icons: DesktopIconConfig[];
 }
 
-// Desktop icons - venues/platforms and nodes (original layout)
+// Desktop icons - clusters and nodes (original layout)
 export const desktopIcons: DesktopIconConfig[] = [
-  // Premier Platforms (open dossier with specific doc)
-  { id: 'origin', processId: 'dossier', icon: '◉', label: 'Origin', documentId: 'origin' },
-  { id: 'medica', processId: 'dossier', icon: '⚕', label: 'Medica', documentId: 'medica' },
-  { id: 'imperium', processId: 'dossier', icon: '⚔', label: 'Imperium', documentId: 'imperium' },
-  // Open Source
-  { id: 'cod3x', processId: 'dossier', icon: '⟁', label: 'Cod3x', documentId: 'cod3x' },
-  { id: 'glia', processId: 'dossier', icon: '◇', label: 'Glia', documentId: 'glia' },
-  { id: 'aegis', processId: 'dossier', icon: '⛊', label: 'Aegis Net', documentId: 'aegis' },
+  // Clusters (decentralized industry marketplaces)
+  { id: 'alexandria', processId: 'dossier', icon: '📚', label: 'Alexandria', documentId: 'alexandria', svgIcon: '/alexandria.svg' },
+  { id: 'alpha', processId: 'dossier', icon: '📈', label: 'Alpha', documentId: 'alpha', svgIcon: '/alpha.svg' },
+  { id: 'opus', processId: 'dossier', icon: '⚕', label: 'Opus', documentId: 'opus', svgIcon: '/opus.svg' },
+  { id: 'baia', processId: 'baia', icon: '◈', label: 'Baia', svgIcon: '/baia.svg' },
+  // Nodes (infrastructure)
+  { id: 'kdot', processId: 'dossier', icon: '⟁', label: 'KDoT', documentId: 'kdot', svgIcon: '/kdot.svg' },
+  { id: 'aegis', processId: 'dossier', icon: '⛊', label: 'Aegis', documentId: 'aegis', svgIcon: '/aegis.svg' },
   // System & Apps
   { id: 'terminal', processId: 'terminal', icon: '☠', label: 'Terminal' },
   { id: 'musicae', processId: 'musicae', icon: '♫', label: 'Musicae' },
-  { id: 'baia', processId: 'baia', icon: '◈', label: 'Baia' },
   { id: 'play', processId: 'play', icon: '▣', label: 'Play' },
 ];
 
-// Grouped icon layout for desktop grid (platforms/network only - system apps are in taskbar)
+// Grouped icon layout for desktop grid (clusters/nodes only - system apps are in taskbar)
 export const iconGroups: IconGroup[] = [
   {
-    id: 'platforms',
-    label: 'Platforms',
+    id: 'clusters',
+    label: 'Clusters',
     icons: [
-      { id: 'origin', processId: 'dossier', icon: '◉', label: 'Origin', documentId: 'origin', classification: 'CORE', status: 'ACTIVE' },
-      { id: 'medica', processId: 'dossier', icon: '⚕', label: 'Medica', documentId: 'medica', classification: 'CORE', status: 'ACTIVE' },
-      { id: 'imperium', processId: 'dossier', icon: '⚔', label: 'Imperium', documentId: 'imperium', classification: 'CORE', status: 'STANDBY' },
+      {
+        id: 'alexandria',
+        processId: 'dossier',
+        icon: '📚',
+        label: 'Alexandria',
+        documentId: 'alexandria',
+        classification: 'CLUSTER',
+        status: 'ACTIVE',
+        svgIcon: '/alexandria.svg',
+        economy: { volume24h: '1.2M', listings: 847, trend: 'up' },
+      },
+      {
+        id: 'alpha',
+        processId: 'dossier',
+        icon: '📈',
+        label: 'Alpha',
+        documentId: 'alpha',
+        classification: 'CLUSTER',
+        status: 'ACTIVE',
+        svgIcon: '/alpha.svg',
+        economy: { volume24h: '4.8M', listings: 234, trend: 'up' },
+      },
+      {
+        id: 'opus',
+        processId: 'dossier',
+        icon: '⚕',
+        label: 'Opus',
+        documentId: 'opus',
+        classification: 'CLUSTER',
+        status: 'PENDING',
+        svgIcon: '/opus.svg',
+        economy: { volume24h: '0', listings: 0, trend: 'stable' },
+      },
+      {
+        id: 'baia',
+        processId: 'baia',
+        icon: '◈',
+        label: 'Baia',
+        classification: 'CLUSTER',
+        status: 'ACTIVE',
+        svgIcon: '/baia.svg',
+        economy: { volume24h: '892K', listings: 1243, trend: 'up' },
+      },
     ],
   },
   {
-    id: 'network',
-    label: 'Network',
+    id: 'nodes',
+    label: 'Nodes',
     icons: [
-      { id: 'cod3x', processId: 'dossier', icon: '⟁', label: 'Cod3x', documentId: 'cod3x', classification: 'NET', status: 'ACTIVE' },
-      { id: 'glia', processId: 'dossier', icon: '◇', label: 'Glia', documentId: 'glia', classification: 'NET', status: 'ACTIVE' },
-      { id: 'aegis', processId: 'dossier', icon: '⛊', label: 'Aegis', documentId: 'aegis', classification: 'NET', status: 'PENDING' },
+      {
+        id: 'kdot',
+        processId: 'dossier',
+        icon: '⟁',
+        label: 'KDoT',
+        documentId: 'kdot',
+        classification: 'NET',
+        status: 'ACTIVE',
+        svgIcon: '/kdot.svg',
+      },
+      {
+        id: 'aegis',
+        processId: 'dossier',
+        icon: '⛊',
+        label: 'Aegis',
+        documentId: 'aegis',
+        classification: 'NET',
+        status: 'ACTIVE',
+        svgIcon: '/aegis.svg',
+      },
     ],
   },
 ];
@@ -284,6 +421,11 @@ export const allApps: DesktopIconConfig[] = [
   // World Apps
   { id: 'live', processId: 'live', icon: '◉', label: 'Live' },
   { id: 'atlas', processId: 'atlas', icon: '◬', label: 'Atlas' },
+  // Creator Suite Apps
+  { id: 'canon', processId: 'canon', icon: '✎', label: 'Canon' },
+  { id: 'forge', processId: 'forge', icon: '⚒', label: 'Forge' },
+  // Security Apps
+  { id: 'providence', processId: 'providence', icon: '⛊', label: 'Providence' },
 ];
 
 // Taskbar pinned apps - system utilities shown in taskbar

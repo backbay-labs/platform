@@ -64,12 +64,13 @@ export const useProcessStore = create<ProcessStore>((set, get) => ({
       title = `${docName} — Dossier`;
     }
 
-    // Open window
+    // Open window with windowType for Hyprland-style sizing
     windowStore.openWindow(windowId, processId, title, {
       width: definition.defaultSize.width,
       height: definition.defaultSize.height,
       minWidth: definition.minSize?.width,
       minHeight: definition.minSize?.height,
+      windowType: definition.windowType ?? 'node',
     });
 
     // Create process instance

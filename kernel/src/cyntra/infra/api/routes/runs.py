@@ -56,6 +56,20 @@ def _load_events(run_dir: Path, limit: int = 100) -> list[dict[str, Any]]:
     return events
 
 
+def _load_json_file(run_dir: Path, filename: str) -> dict[str, Any]:
+    """Load a JSON file from a run directory."""
+    path = run_dir / filename
+    if not path.exists():
+        raise HTTPException(status_code=404, detail=f"{filename} not found for run")
+    try:
+        data = json.loads(path.read_text())
+    except (json.JSONDecodeError, OSError) as exc:
+        raise HTTPException(status_code=500, detail=f"Failed to load {filename}") from exc
+    if not isinstance(data, dict):
+        raise HTTPException(status_code=500, detail=f"Invalid {filename} format")
+    return data
+
+
 @router.get("/{run_id}")
 async def get_run_status(run_id: str) -> dict[str, Any]:
     """
@@ -92,6 +106,33 @@ async def get_run_status(run_id: str) -> dict[str, Any]:
         "events": events,
         "event_count": len(events),
     }
+
+
+@router.get("/{run_id}/receipt")
+async def get_run_receipt(run_id: str) -> dict[str, Any]:
+    """
+    Fetch the generated run receipt (`receipt.json`).
+
+    This is useful for downstream systems (BFFs, publishers) that need the
+    canonical RunReceipt payload to publish/attest or index.
+    """
+    run_dir = _get_run_dir(run_id)
+    if not run_dir.exists():
+        raise HTTPException(status_code=404, detail=f"Run {run_id} not found")
+    return _load_json_file(run_dir, "receipt.json")
+
+
+@router.get("/{run_id}/bundle_pointer")
+async def get_run_bundle_pointer(run_id: str) -> dict[str, Any]:
+    """
+    Fetch the bundle pointer (`bundle_pointer.json`) if present.
+
+    This file is produced when a bundle store is configured during finalization.
+    """
+    run_dir = _get_run_dir(run_id)
+    if not run_dir.exists():
+        raise HTTPException(status_code=404, detail=f"Run {run_id} not found")
+    return _load_json_file(run_dir, "bundle_pointer.json")
 
 
 async def _stream_telemetry(

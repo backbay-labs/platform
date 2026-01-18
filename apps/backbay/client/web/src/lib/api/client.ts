@@ -1,0 +1,131 @@
+// Shared API client for BackBay BFF
+
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+
+export interface ApiResponse<T> {
+  data: T;
+}
+
+export interface ApiError {
+  error: {
+    code: string;
+    message: string;
+    details?: unknown;
+  };
+}
+
+export class ApiRequestError extends Error {
+  constructor(
+    message: string,
+    public code: string,
+    public status: number,
+    public details?: unknown
+  ) {
+    super(message);
+    this.name = 'ApiRequestError';
+  }
+}
+
+let authToken: string | null = null;
+
+/**
+ * Set the auth token for API requests.
+ * Call this after Supabase login to attach JWT to requests.
+ */
+export function setAuthToken(token: string | null): void {
+  authToken = token;
+}
+
+/**
+ * Get the current auth token (for debugging/testing).
+ */
+export function getAuthToken(): string | null {
+  return authToken;
+}
+
+/**
+ * Core fetch wrapper for BFF API calls.
+ * - Sends credentials (cookies) for guest identity
+ * - Attaches Authorization header if token is set
+ * - Unwraps { data: T } response format
+ */
+export async function fetchApi<T>(
+  path: string,
+  options?: RequestInit
+): Promise<T> {
+  const url = `${API_BASE}/api/v1${path}`;
+
+  const headers: HeadersInit = {
+    'Content-Type': 'application/json',
+    ...options?.headers,
+  };
+
+  if (authToken) {
+    (headers as Record<string, string>)['Authorization'] = `Bearer ${authToken}`;
+  }
+
+  const response = await fetch(url, {
+    ...options,
+    headers,
+    credentials: 'include', // sends bb_guest_id cookie
+  });
+
+  if (!response.ok) {
+    const error: ApiError = await response.json().catch(() => ({
+      error: { code: 'UNKNOWN', message: response.statusText },
+    }));
+    throw new ApiRequestError(
+      error.error.message,
+      error.error.code,
+      response.status,
+      error.error.details
+    );
+  }
+
+  const result: ApiResponse<T> = await response.json();
+  return result.data;
+}
+
+/**
+ * GET request helper
+ */
+export function get<T>(path: string): Promise<T> {
+  return fetchApi<T>(path, { method: 'GET' });
+}
+
+/**
+ * POST request helper
+ */
+export function post<T>(path: string, body?: unknown): Promise<T> {
+  return fetchApi<T>(path, {
+    method: 'POST',
+    body: body ? JSON.stringify(body) : undefined,
+  });
+}
+
+/**
+ * PATCH request helper
+ */
+export function patch<T>(path: string, body?: unknown): Promise<T> {
+  return fetchApi<T>(path, {
+    method: 'PATCH',
+    body: body ? JSON.stringify(body) : undefined,
+  });
+}
+
+/**
+ * PUT request helper
+ */
+export function put<T>(path: string, body?: unknown): Promise<T> {
+  return fetchApi<T>(path, {
+    method: 'PUT',
+    body: body ? JSON.stringify(body) : undefined,
+  });
+}
+
+/**
+ * DELETE request helper
+ */
+export function del<T>(path: string): Promise<T> {
+  return fetchApi<T>(path, { method: 'DELETE' });
+}

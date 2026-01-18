@@ -30,6 +30,10 @@ use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 use aegis_shell::{
     config::ShellConfig,
     error::Result,
+    proxy::{
+        config::ProxyConfig, DaemonTransport, FailurePolicy, InjectionStrategy,
+        ProxyConfigLoader, ProxyLevel, ProxyMode, ProxySettings,
+    },
     runner::{ExecutionMode, RunnerConfig},
 };
 
@@ -64,6 +68,21 @@ EXAMPLES:
 
     # View current policy
     aegis-shell policy show
+
+PROXY OPTIONS:
+    --proxy <MODE>           Proxy mode: auto, standalone, daemon
+                             auto: Use daemon if available, fallback to standalone
+                             standalone: Run proxy within shell process
+                             daemon: Connect to external aegis-daemon
+
+    --proxy-level <LEVEL>    Filtering level: dns-only, full-proxy, logging-only
+                             dns-only: Lightweight DNS interception
+                             full-proxy: Full HTTP/HTTPS with TLS interception
+                             logging-only: Log connections without interception
+
+    --proxy-transport        Daemon transport: http, unix-socket, file
+    --proxy-injection        Env injection: standard, dns-override, namespace
+    --proxy-on-failure       Failure policy: fail-closed, fail-open, pause-retry
 
 SECURITY:
     Default policy blocks:
@@ -109,6 +128,30 @@ struct Cli {
     #[arg(long)]
     json: bool,
 
+    /// Proxy mode: auto, standalone, daemon
+    #[arg(long, value_enum, default_value = "auto")]
+    proxy: CliProxyMode,
+
+    /// Proxy filtering level: dns_only, full_proxy, logging_only
+    #[arg(long, value_enum, default_value = "dns-only")]
+    proxy_level: CliProxyLevel,
+
+    /// Daemon transport: http, unix_socket, file
+    #[arg(long, value_enum, default_value = "http")]
+    proxy_transport: CliDaemonTransport,
+
+    /// Environment injection: standard, dns_override, namespace
+    #[arg(long, value_enum, default_value = "standard")]
+    proxy_injection: CliInjectionStrategy,
+
+    /// Failure policy: fail_closed, fail_open, pause_retry
+    #[arg(long, value_enum, default_value = "fail-closed")]
+    proxy_on_failure: CliFailurePolicy,
+
+    /// Disable proxy entirely (no network filtering)
+    #[arg(long)]
+    no_proxy: bool,
+
     #[command(subcommand)]
     command: Option<Commands>,
 
@@ -134,6 +177,143 @@ impl From<CliExecutionMode> for ExecutionMode {
             CliExecutionMode::Microvm => ExecutionMode::MicroVm,
             CliExecutionMode::Local => ExecutionMode::Local,
         }
+    }
+}
+
+/// CLI proxy mode enum
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+enum CliProxyMode {
+    /// Auto-detect: use daemon if available, fall back to standalone
+    Auto,
+    /// Run standalone proxy within the shell process
+    Standalone,
+    /// Connect to external aegis-daemon
+    Daemon,
+}
+
+impl From<CliProxyMode> for ProxyMode {
+    fn from(mode: CliProxyMode) -> Self {
+        match mode {
+            CliProxyMode::Auto => ProxyMode::Auto,
+            CliProxyMode::Standalone => ProxyMode::Standalone,
+            CliProxyMode::Daemon => ProxyMode::Daemon,
+        }
+    }
+}
+
+/// CLI proxy level enum
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+enum CliProxyLevel {
+    /// Only intercept DNS queries (lightweight)
+    #[value(name = "dns-only")]
+    DnsOnly,
+    /// Full HTTP/HTTPS proxy with TLS interception
+    #[value(name = "full-proxy")]
+    FullProxy,
+    /// Log connections only, don't intercept
+    #[value(name = "logging-only")]
+    LoggingOnly,
+}
+
+impl From<CliProxyLevel> for ProxyLevel {
+    fn from(level: CliProxyLevel) -> Self {
+        match level {
+            CliProxyLevel::DnsOnly => ProxyLevel::DnsOnly,
+            CliProxyLevel::FullProxy => ProxyLevel::FullProxy,
+            CliProxyLevel::LoggingOnly => ProxyLevel::LoggingOnly,
+        }
+    }
+}
+
+/// CLI daemon transport enum
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+enum CliDaemonTransport {
+    /// HTTP REST API
+    Http,
+    /// Unix domain socket
+    #[value(name = "unix-socket")]
+    UnixSocket,
+    /// File-based communication (for restricted environments)
+    File,
+}
+
+impl From<CliDaemonTransport> for DaemonTransport {
+    fn from(transport: CliDaemonTransport) -> Self {
+        match transport {
+            CliDaemonTransport::Http => DaemonTransport::Http,
+            CliDaemonTransport::UnixSocket => DaemonTransport::UnixSocket,
+            CliDaemonTransport::File => DaemonTransport::File,
+        }
+    }
+}
+
+/// CLI injection strategy enum
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+enum CliInjectionStrategy {
+    /// Standard environment variable injection (HTTP_PROXY, etc.)
+    Standard,
+    /// Override /etc/resolv.conf with custom DNS
+    #[value(name = "dns-override")]
+    DnsOverride,
+    /// Use network namespace isolation (Linux only)
+    Namespace,
+}
+
+impl From<CliInjectionStrategy> for InjectionStrategy {
+    fn from(strategy: CliInjectionStrategy) -> Self {
+        match strategy {
+            CliInjectionStrategy::Standard => InjectionStrategy::Standard,
+            CliInjectionStrategy::DnsOverride => InjectionStrategy::DnsOverride,
+            CliInjectionStrategy::Namespace => InjectionStrategy::Namespace,
+        }
+    }
+}
+
+/// CLI failure policy enum
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+enum CliFailurePolicy {
+    /// Block all network access if proxy fails
+    #[value(name = "fail-closed")]
+    FailClosed,
+    /// Allow network access without proxy (insecure)
+    #[value(name = "fail-open")]
+    FailOpen,
+    /// Pause execution and retry connection
+    #[value(name = "pause-retry")]
+    PauseRetry,
+}
+
+impl From<CliFailurePolicy> for FailurePolicy {
+    fn from(policy: CliFailurePolicy) -> Self {
+        match policy {
+            CliFailurePolicy::FailClosed => FailurePolicy::FailClosed,
+            CliFailurePolicy::FailOpen => FailurePolicy::FailOpen,
+            CliFailurePolicy::PauseRetry => FailurePolicy::PauseRetry,
+        }
+    }
+}
+
+/// Bundle of CLI proxy options for passing to run_agent
+#[derive(Debug, Clone)]
+struct CliProxyOptions {
+    mode: CliProxyMode,
+    level: CliProxyLevel,
+    transport: CliDaemonTransport,
+    injection: CliInjectionStrategy,
+    on_failure: CliFailurePolicy,
+    /// Disable proxy entirely
+    no_proxy: bool,
+}
+
+impl CliProxyOptions {
+    /// Apply CLI overrides to proxy settings
+    fn apply_to_settings(&self, mut settings: ProxySettings) -> ProxySettings {
+        settings.mode = self.mode.into();
+        settings.level = self.level.into();
+        settings.daemon_transport = self.transport.into();
+        settings.injection = self.injection.into();
+        settings.on_failure = self.on_failure.into();
+        settings
     }
 }
 
@@ -275,9 +455,19 @@ async fn run(cli: Cli) -> Result<()> {
     // Load configuration
     let config = ShellConfig::load(cli.policy.as_deref())?;
 
+    // Extract proxy options from CLI
+    let proxy_options = CliProxyOptions {
+        mode: cli.proxy,
+        level: cli.proxy_level,
+        transport: cli.proxy_transport,
+        injection: cli.proxy_injection,
+        on_failure: cli.proxy_on_failure,
+        no_proxy: cli.no_proxy,
+    };
+
     match cli.command {
         Some(Commands::Run { args }) => {
-            run_agent(&config, cli.mode.into(), args, cli.run_id, cli.workdir, cli.json).await
+            run_agent(&config, cli.mode.into(), args, cli.run_id, cli.workdir, cli.json, proxy_options).await
         }
         Some(Commands::Receipts { command }) => handle_receipts(command).await,
         Some(Commands::Violations { command }) => handle_violations(command).await,
@@ -287,7 +477,7 @@ async fn run(cli: Cli) -> Result<()> {
         None => {
             // If agent_args provided (after --), run the agent
             if !cli.agent_args.is_empty() {
-                run_agent(&config, cli.mode.into(), cli.agent_args, cli.run_id, cli.workdir, cli.json).await
+                run_agent(&config, cli.mode.into(), cli.agent_args, cli.run_id, cli.workdir, cli.json, proxy_options).await
             } else {
                 // Show welcome message
                 println!();
@@ -313,6 +503,7 @@ async fn run_agent(
     run_id: Option<String>,
     workdir: Option<PathBuf>,
     json_output: bool,
+    proxy_options: CliProxyOptions,
 ) -> Result<()> {
     use aegis_shell::runner::create_runner;
 
@@ -331,6 +522,26 @@ async fn run_agent(
 
     let run_id = run_id.unwrap_or_else(|| format!("run-{}", uuid::Uuid::new_v4()));
     let workdir = workdir.unwrap_or_else(|| std::env::current_dir().unwrap_or_default());
+
+    // Load proxy config and apply CLI overrides (unless --no-proxy is set)
+    let (proxy_config, proxy_mode_str, proxy_level_str) = if proxy_options.no_proxy {
+        (None, "disabled", "none")
+    } else {
+        let proxy_loader = ProxyConfigLoader::new();
+        let proxy_settings = proxy_loader.load()?;
+        let proxy_settings = proxy_options.apply_to_settings(proxy_settings);
+        let mode_str = match proxy_settings.mode {
+            ProxyMode::Auto => "auto",
+            ProxyMode::Standalone => "standalone",
+            ProxyMode::Daemon => "daemon",
+        };
+        let level_str = match proxy_settings.level {
+            ProxyLevel::DnsOnly => "dns-only",
+            ProxyLevel::FullProxy => "full-proxy",
+            ProxyLevel::LoggingOnly => "logging-only",
+        };
+        (Some(ProxyConfig::new(proxy_settings)), mode_str, level_str)
+    };
 
     // Print startup banner
     let mode_str = match mode {
@@ -357,14 +568,22 @@ async fn run_agent(
             style("Run ID:").dim(),
             style(&run_id).dim()
         );
+        println!(
+            "   {} {} ({})",
+            style("Proxy:").dim(),
+            proxy_mode_str,
+            proxy_level_str
+        );
         println!();
     }
 
     info!(
-        "Starting agent in {:?} mode: {} (run_id: {})",
+        "Starting agent in {:?} mode: {} (run_id: {}, proxy: {}/{})",
         mode,
         args.join(" "),
-        run_id
+        run_id,
+        proxy_mode_str,
+        proxy_level_str
     );
 
     let runner_config = RunnerConfig {
@@ -373,6 +592,7 @@ async fn run_agent(
         workdir,
         policy: config.policy.clone(),
         env: std::env::vars().collect(),
+        proxy_config,
     };
 
     let runner = create_runner(runner_config)?;

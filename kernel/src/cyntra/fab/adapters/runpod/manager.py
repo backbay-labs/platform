@@ -256,6 +256,7 @@ class RunPodManager:
                     }
                     machine {
                         gpuDisplayName
+                        podHostId
                     }
                     costPerHr
                 }
@@ -298,21 +299,20 @@ class RunPodManager:
             gpu_util = gpus[0].get("gpuUtilPercent") if gpus else None
             mem_util = gpus[0].get("memoryUtilPercent") if gpus else None
 
-            # Build SSH command if we have SSH port
-            ssh_port = None
-            for port in ports:
-                if port.private_port == 22:
-                    ssh_port = port
-
+            # Build SSH command using RunPod's proxy (more reliable than direct IP)
+            pod_host_id = pod.get("machine", {}).get("podHostId")
             ssh_command = None
-            if ssh_port:
-                ssh_command = f"ssh root@{ssh_port.ip} -p {ssh_port.public_port} -i {self.config.ssh_key_path}"
+            if pod_host_id:
+                # RunPod SSH proxy format: {podHostId}@ssh.runpod.io
+                ssh_command = f"ssh -o StrictHostKeyChecking=no {pod_host_id}@ssh.runpod.io -i {self.config.ssh_key_path}"
 
-            # Check for ComfyUI port
+            # Check for ComfyUI port - use RunPod's HTTP proxy
             comfyui_url = None
+            pod_id = pod.get("id", "")
             for port in ports:
                 if port.private_port == self.config.comfyui_port:
-                    comfyui_url = f"http://{port.ip}:{port.public_port}"
+                    # Use RunPod's HTTP proxy URL (more reliable than SSH tunnels)
+                    comfyui_url = f"https://{pod_id}-{self.config.comfyui_port}.proxy.runpod.net"
 
             pods.append(
                 PodStatus(
@@ -403,6 +403,7 @@ class RunPodManager:
         image: str | None = None,
         image_target: str | None = None,
         env: dict[str, str] | None = None,
+        docker_args: str | None = None,
     ) -> PodStatus:
         """
         Create a new pod with ComfyUI pre-installed.
@@ -452,6 +453,10 @@ class RunPodManager:
                 "env": env_list,
             }
         }
+
+        # Add docker args if specified (used for startup commands)
+        if docker_args:
+            variables["input"]["dockerArgs"] = docker_args
 
         data = await self._graphql(query, variables)
         result = data.get("podFindAndDeployOnDemand", {})

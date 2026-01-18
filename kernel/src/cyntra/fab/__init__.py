@@ -9,8 +9,18 @@ This module provides deterministic asset evaluation through:
 
 from pathlib import Path
 
-from .api import WorldRunner
-from .core import PipelineOrchestrator, StageContext, StageSpec, StageTypeRegistry
+# Core API (optional - requires stages which may have missing dependencies)
+try:
+    from .api import WorldRunner
+    from .core import PipelineOrchestrator, StageContext, StageSpec, StageTypeRegistry
+    _HAS_CORE_API = True
+except ImportError:
+    _HAS_CORE_API = False
+    WorldRunner = None  # type: ignore
+    PipelineOrchestrator = None  # type: ignore
+    StageContext = None  # type: ignore
+    StageSpec = None  # type: ignore
+    StageTypeRegistry = None  # type: ignore
 
 from .config import GateConfig, find_gate_config, load_gate_config
 from .gate import GateResult, run_gate

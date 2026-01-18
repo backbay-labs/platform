@@ -242,6 +242,13 @@ export interface ChainVerificationOptions {
   eas?: {
     /** Chain ID (required) */
     chainId: number;
+    /**
+     * Expected schema id (optional).
+     *
+     * If provided, verification requires the fetched attestation's schemaId to match.
+     * This is a discovery hardening check; cryptographic binding remains `receiptHash`.
+     */
+    schemaId?: string;
     /** Custom GraphQL endpoint URL (optional) */
     graphqlUrl?: string;
     /** Custom RPC URL for transaction lookups (optional) */
@@ -282,6 +289,9 @@ export interface EASVerification {
   verified: boolean;
   chainId: number;
   blockNumber: number;
+  schemaId?: string;
+  revoked?: boolean;
+  receiptHash?: string;
 }
 
 /**

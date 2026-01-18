@@ -290,3 +290,5 @@ Given a proof bundle and some combination of chain references:
 For a full “surface-by-surface” mapping (paths, I/O, trust assumptions), see:
 - `docs/architecture/protocol-surface-map.md`
 
+For a step-by-step verifier workflow (L0→L3), see:
+- `docs/architecture/verifier-playbook.md`

@@ -1,110 +1,167 @@
-import type { Realm, Contract } from '@/types/entities';
+export interface Game {
+  id: string;
+  title: string;
+  developer: string;
+  publisher: string;
+  genre: string[];
+  tags: string[];
+  price: number;
+  discountPercent?: number;
+  releaseDate: string;
+  rating: number; // 0-100
+  reviewCount: number;
+  description: string;
+  shortDescription: string;
+  coverImage: string; // placeholder color/gradient
+  installed: boolean;
+  owned: boolean;
+  hoursPlayed?: number;
+  lastPlayed?: string;
+  achievements?: { unlocked: number; total: number };
+  size: string; // e.g. "42.3 GB"
+}
 
-export const stubRealms: Realm[] = [
+export interface GameCategory {
+  id: string;
+  name: string;
+  icon: string;
+}
+
+export const gameCategories: GameCategory[] = [
+  { id: 'action', name: 'Action', icon: '⚔' },
+  { id: 'rpg', name: 'RPG', icon: '⚗' },
+  { id: 'strategy', name: 'Strategy', icon: '♟' },
+  { id: 'simulation', name: 'Simulation', icon: '⚙' },
+  { id: 'indie', name: 'Indie', icon: '◇' },
+  { id: 'multiplayer', name: 'Multiplayer', icon: '◈' },
+];
+
+export const stubGames: Game[] = [
   {
-    id: 'REALM-CIT',
-    name: 'Citadel Prime',
-    status: 'active',
-    population: 12847,
-    treasury: 24500,
-    active_contracts: 7,
+    id: 'backbay-imperium',
+    title: 'Backbay Imperium',
+    developer: 'Backbay Industries',
+    publisher: 'Backbay Industries',
+    genre: ['Strategy', 'Simulation'],
+    tags: ['Building', 'Economy', 'Multiplayer', 'Procedural'],
+    price: 0,
+    releaseDate: '2026-01-01',
+    rating: 94,
+    reviewCount: 12847,
+    description: 'Build your empire in this procedurally generated world. Command legions, manage resources, and forge alliances in a living universe powered by verified autonomous agents.',
+    shortDescription: 'Build your empire in a procedurally generated world',
+    coverImage: 'linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%)',
+    installed: true,
+    owned: true,
+    hoursPlayed: 247,
+    lastPlayed: '2026-01-16T01:30:00Z',
+    achievements: { unlocked: 42, total: 120 },
+    size: '24.7 GB',
   },
   {
-    id: 'REALM-FRG',
-    name: 'Forge Depths',
-    status: 'building',
-    population: 2103,
-    treasury: 8200,
-    active_contracts: 3,
+    id: 'void-runners',
+    title: 'Void Runners',
+    developer: 'Origin Forge',
+    publisher: 'Backbay Industries',
+    genre: ['Action', 'RPG'],
+    tags: ['Roguelike', 'Fast-paced', 'Co-op', 'Sci-Fi'],
+    price: 29.99,
+    discountPercent: 40,
+    releaseDate: '2025-11-15',
+    rating: 89,
+    reviewCount: 8234,
+    description: 'Dash through procedurally generated voids, collect artifacts, and survive the entropy. Each run is unique, every death teaches.',
+    shortDescription: 'Roguelike action through procedural voids',
+    coverImage: 'linear-gradient(135deg, #2d132c 0%, #801336 50%, #c72c41 100%)',
+    installed: true,
+    owned: true,
+    hoursPlayed: 86,
+    lastPlayed: '2026-01-14T22:15:00Z',
+    achievements: { unlocked: 28, total: 65 },
+    size: '12.3 GB',
   },
   {
-    id: 'REALM-VES',
-    name: 'Vessel Harbor',
-    status: 'active',
-    population: 5621,
-    treasury: 15600,
-    active_contracts: 5,
+    id: 'citadel-defense',
+    title: 'Citadel Defense',
+    developer: 'Forge Depths Studio',
+    publisher: 'Backbay Industries',
+    genre: ['Strategy', 'Tower Defense'],
+    tags: ['Tactics', 'Single-player', 'Medieval', 'Waves'],
+    price: 14.99,
+    releaseDate: '2025-08-20',
+    rating: 82,
+    reviewCount: 3421,
+    description: 'Defend your citadel against endless waves of invaders. Build towers, train units, and deploy powerful spells.',
+    shortDescription: 'Strategic tower defense with medieval flair',
+    coverImage: 'linear-gradient(135deg, #1b262c 0%, #0f4c75 50%, #3282b8 100%)',
+    installed: false,
+    owned: true,
+    hoursPlayed: 24,
+    lastPlayed: '2025-12-28T18:00:00Z',
+    achievements: { unlocked: 12, total: 40 },
+    size: '8.6 GB',
+  },
+  {
+    id: 'neural-nexus',
+    title: 'Neural Nexus',
+    developer: 'Synapse Labs',
+    publisher: 'Glia Network',
+    genre: ['Puzzle', 'Simulation'],
+    tags: ['Brain', 'Relaxing', 'Abstract', 'Procedural'],
+    price: 19.99,
+    releaseDate: '2025-06-01',
+    rating: 91,
+    reviewCount: 5678,
+    description: 'Connect neurons, build networks, and watch consciousness emerge. A meditative journey through artificial minds.',
+    shortDescription: 'Meditative puzzle through artificial minds',
+    coverImage: 'linear-gradient(135deg, #0c0032 0%, #190061 50%, #240090 100%)',
+    installed: false,
+    owned: false,
+    size: '4.2 GB',
+  },
+  {
+    id: 'forge-master',
+    title: 'Forge Master',
+    developer: 'Anvil Works',
+    publisher: 'Origin Collective',
+    genre: ['Simulation', 'Crafting'],
+    tags: ['Blacksmith', 'Management', 'Relaxing', 'Medieval'],
+    price: 24.99,
+    discountPercent: 25,
+    releaseDate: '2025-03-15',
+    rating: 87,
+    reviewCount: 4123,
+    description: 'Master the ancient art of forging. Craft legendary weapons, manage your smithy, and become the greatest forge master.',
+    shortDescription: 'Craft legendary weapons in your smithy',
+    coverImage: 'linear-gradient(135deg, #1a1a1a 0%, #4a3728 50%, #8b4513 100%)',
+    installed: false,
+    owned: false,
+    size: '15.8 GB',
+  },
+  {
+    id: 'aegis-protocol',
+    title: 'Aegis Protocol',
+    developer: 'Shield Systems',
+    publisher: 'Backbay Industries',
+    genre: ['Action', 'Stealth'],
+    tags: ['Cyberpunk', 'Hacking', 'Story-rich', 'Single-player'],
+    price: 49.99,
+    releaseDate: '2025-12-01',
+    rating: 95,
+    reviewCount: 15234,
+    description: 'In a world of surveillance, become the ghost in the machine. Hack systems, infiltrate megacorps, and uncover the truth.',
+    shortDescription: 'Cyberpunk stealth through corporate networks',
+    coverImage: 'linear-gradient(135deg, #000000 0%, #1a1a2e 50%, #00ff88 100%)',
+    installed: true,
+    owned: true,
+    hoursPlayed: 156,
+    lastPlayed: '2026-01-15T23:45:00Z',
+    achievements: { unlocked: 67, total: 85 },
+    size: '68.4 GB',
   },
 ];
 
-export const stubContracts: Contract[] = [
-  {
-    id: 'CON-001',
-    realm_id: 'REALM-CIT',
-    title: 'Watchtower Models',
-    type: 'asset',
-    reward: 500,
-    reward_unit: '◈',
-    status: 'open',
-    due_date: '3d',
-  },
-  {
-    id: 'CON-002',
-    realm_id: 'REALM-CIT',
-    title: 'Guard Animations',
-    type: 'asset',
-    reward: 240,
-    reward_unit: '◈',
-    status: 'claimed',
-    due_date: '5d',
-  },
-  {
-    id: 'CON-003',
-    realm_id: 'REALM-CIT',
-    title: 'Dungeon Tileset',
-    type: 'asset',
-    reward: 800,
-    reward_unit: '◈',
-    status: 'open',
-    due_date: '7d',
-  },
-  {
-    id: 'CON-004',
-    realm_id: 'REALM-CIT',
-    title: 'Defense AI Agent',
-    type: 'compute',
-    reward: 120,
-    reward_unit: '◈/mo',
-    status: 'active',
-  },
-  {
-    id: 'CON-005',
-    realm_id: 'REALM-FRG',
-    title: 'Forge Hammer Collection',
-    type: 'asset',
-    reward: 350,
-    reward_unit: '◈',
-    status: 'open',
-    due_date: '4d',
-  },
-  {
-    id: 'CON-006',
-    realm_id: 'REALM-FRG',
-    title: 'Anvil Procedural Gen',
-    type: 'asset',
-    reward: 420,
-    reward_unit: '◈',
-    status: 'claimed',
-    due_date: '6d',
-  },
-  {
-    id: 'CON-007',
-    realm_id: 'REALM-VES',
-    title: 'Hull Components',
-    type: 'asset',
-    reward: 600,
-    reward_unit: '◈',
-    status: 'open',
-    due_date: '5d',
-  },
-  {
-    id: 'CON-008',
-    realm_id: 'REALM-VES',
-    title: 'Dock Infrastructure',
-    type: 'asset',
-    reward: 1200,
-    reward_unit: '◈',
-    status: 'active',
-    due_date: '10d',
-  },
-];
+export const featuredGame = stubGames[0];
+export const saleGames = stubGames.filter(g => g.discountPercent);
+export const ownedGames = stubGames.filter(g => g.owned);
+export const installedGames = stubGames.filter(g => g.installed);

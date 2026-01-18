@@ -168,10 +168,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "aegis-proxy-core"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "serde",
+ "serde_json",
+ "thiserror 1.0.69",
+ "tokio",
+ "tokio-test",
+ "tracing",
+]
+
+[[package]]
 name = "aegis-shell"
 version = "0.1.0"
 dependencies = [
  "aegis-daemon",
+ "aegis-proxy-core",
  "anyhow",
  "assert_cmd",
  "async-trait",
@@ -186,6 +200,7 @@ dependencies = [
  "nix 0.29.0",
  "notify",
  "predicates",
+ "reqwest",
  "serde",
  "serde_json",
  "serde_yaml",

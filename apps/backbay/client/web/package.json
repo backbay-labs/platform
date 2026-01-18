@@ -8,9 +8,12 @@
     "build": "bunx --bun next build",
     "start": "bunx --bun next start",
     "lint": "bunx eslint .",
-    "typecheck": "bunx tsc --noEmit"
+    "typecheck": "bunx tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.49.4",
     "motion": "^12.23.25",
     "next": "^16.0.7",
     "react": "^19.1.1",
@@ -22,11 +25,15 @@
   "devDependencies": {
     "@eslint/eslintrc": "^3",
     "@next/eslint-plugin-next": "^16.0.7",
+    "@testing-library/react": "^16.1.0",
+    "@testing-library/jest-dom": "^6.6.3",
     "@types/node": "^24.3.0",
     "@types/react": "19.2.8",
     "@types/react-dom": "19.2.3",
     "eslint": "^9.34.0",
     "eslint-config-next": "^16.0.7",
-    "typescript": "^5.9.2"
+    "jsdom": "^26.1.0",
+    "typescript": "^5.9.2",
+    "vitest": "^3.1.4"
   }
 }

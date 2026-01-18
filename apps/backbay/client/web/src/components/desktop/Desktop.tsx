@@ -2,6 +2,8 @@
 
 import styled from 'styled-components';
 import { Wallpaper } from './Wallpaper';
+import { OverviewMode } from './OverviewMode';
+import { useGestures } from '@/hooks/useGestures';
 
 const DesktopContainer = styled.div`
   position: fixed;
@@ -22,10 +24,14 @@ interface DesktopProps {
 }
 
 export function Desktop({ children }: DesktopProps) {
+  // Initialize gesture detection for trackpad interactions
+  useGestures();
+
   return (
     <DesktopContainer>
       <Wallpaper />
       <DesktopArea>{children}</DesktopArea>
+      <OverviewMode />
     </DesktopContainer>
   );
 }

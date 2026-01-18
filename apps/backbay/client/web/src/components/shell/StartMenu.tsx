@@ -10,6 +10,7 @@ import { useRecentApps } from '@/hooks/useRecentApps';
 import { useIntercepts } from '@/hooks/useIntercepts';
 import { InterceptsPanel } from './InterceptsPanel';
 import { OperatorHeader } from './OperatorHeader';
+import { IncantationPlaceholder } from './IncantationPlaceholder';
 import { BackbayIcon } from '@/components/icons/BackbayIcon';
 import type { Intercept } from '@/content/intercepts';
 
@@ -198,24 +199,50 @@ const SearchInputWrapper = styled.div`
 
 const SearchInput = styled.input`
   width: 100%;
-  padding: 12px 14px;
+  padding: 12px 40px 12px 14px;
   background: ${({ theme }) => theme.colors.bgVoid};
   border: 1px solid ${({ theme }) => theme.colors.borderMid};
   border-radius: 2px;
-  font-family: ${({ theme }) => theme.fonts.mono};
+  font-family: ${({ theme }) => theme.fonts.display};
   font-size: ${({ theme }) => theme.fontSizes.sm};
-  color: ${({ theme }) => theme.colors.textBase};
+  font-weight: ${({ theme }) => theme.fontWeights.medium};
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: ${({ theme }) => theme.colors.gold};
   outline: none;
   transition: all 0.2s ease;
-  letter-spacing: 0.02em;
 
   &::placeholder {
-    color: ${({ theme }) => theme.colors.textMuted};
-    font-style: italic;
+    /* Hide native placeholder - we use overlay instead */
+    color: transparent;
   }
 
   &:focus {
     background: ${({ theme }) => theme.colors.bgSurface};
+  }
+`;
+
+// Ornamental search sigil
+const SearchSigil = styled.div`
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 20px;
+  height: 20px;
+  pointer-events: none;
+  color: ${({ theme }) => theme.colors.textMuted};
+  opacity: 0.6;
+  transition: opacity 0.2s ease, color 0.2s ease;
+
+  ${SearchInputWrapper}:focus-within & {
+    color: ${({ theme }) => theme.colors.gold};
+    opacity: 0.8;
+  }
+
+  svg {
+    width: 100%;
+    height: 100%;
   }
 `;
 
@@ -525,6 +552,7 @@ export function StartMenu({ isOpen, onClose }: StartMenuProps) {
   const [selectedIndex, setSelectedIndex] = useState(-1);
   const [sidebarExpanded, setSidebarExpanded] = useState(false);
   const [showAllApps, setShowAllApps] = useState(false);
+  const [searchFocused, setSearchFocused] = useState(false);
 
   const menuRef = useRef<HTMLElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -821,19 +849,48 @@ export function StartMenu({ isOpen, onClose }: StartMenuProps) {
               {/* Operator Identity Panel */}
               <OperatorHeader clearanceLevel={clearanceLevel} />
 
-              {/* Search */}
+              {/* Search with Incantation Placeholder */}
               <SearchContainer>
                 <SearchInputWrapper>
                   <SearchInput
                     ref={searchInputRef}
                     type="text"
-                    placeholder="Search markets, listings, realms..."
+                    aria-label="Search markets, listings, realms"
                     value={searchQuery}
                     onChange={(e) => {
                       setSearchQuery(e.target.value);
                       setSelectedIndex(-1);
                     }}
+                    onFocus={() => setSearchFocused(true)}
+                    onBlur={() => setSearchFocused(false)}
                   />
+                  <IncantationPlaceholder
+                    value={searchQuery}
+                    isFocused={searchFocused}
+                    focusBehavior="fade"
+                    fontSize={12}
+                    padding="12px 14px"
+                    onClick={() => searchInputRef.current?.focus()}
+                  />
+                  {/* Ornamental search sigil */}
+                  <SearchSigil>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+                      {/* Outer eye/lens shape */}
+                      <ellipse cx="10" cy="10" rx="7" ry="7" />
+                      {/* Inner circle - pupil */}
+                      <circle cx="10" cy="10" r="3" />
+                      {/* Center dot */}
+                      <circle cx="10" cy="10" r="1" fill="currentColor" stroke="none" />
+                      {/* Handle with crossbar */}
+                      <line x1="15" y1="15" x2="22" y2="22" strokeLinecap="round" />
+                      <line x1="18" y1="17" x2="20" y2="19" strokeLinecap="round" opacity="0.5" />
+                      {/* Cardinal points on lens */}
+                      <line x1="10" y1="3" x2="10" y2="5" strokeLinecap="round" opacity="0.4" />
+                      <line x1="10" y1="15" x2="10" y2="17" strokeLinecap="round" opacity="0.4" />
+                      <line x1="3" y1="10" x2="5" y2="10" strokeLinecap="round" opacity="0.4" />
+                      <line x1="15" y1="10" x2="17" y2="10" strokeLinecap="round" opacity="0.4" />
+                    </svg>
+                  </SearchSigil>
                 </SearchInputWrapper>
               </SearchContainer>
 

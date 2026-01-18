@@ -19,6 +19,8 @@ members = [
     "cyntra-trust",
     "cyntra-trust-wasm",
     "cyntra-trust-py",
+    # Aegis proxy core (shared utilities)
+    "aegis-proxy-core",
     # Aegis security daemon
     "aegis-daemon",
     # Aegis shell (secure agent wrapper)

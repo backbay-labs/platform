@@ -1,0 +1,101 @@
+{
+  "_comment": "LTX-2 Camera Control: Use camera motion LoRAs for cinematic moves (dolly, jib, static)",
+
+  "1": {
+    "class_type": "CheckpointLoaderSimple",
+    "inputs": {
+      "ckpt_name": "ltx-2-19b-dev-fp8.safetensors"
+    },
+    "_meta": {
+      "title": "Load LTX-2 Base Model"
+    }
+  },
+  "2": {
+    "class_type": "LoraLoader",
+    "inputs": {
+      "lora_name": "ltx-2-19b-lora-camera-control-dolly-in.safetensors",
+      "strength_model": 1.0,
+      "strength_clip": 1.0,
+      "model": ["1", 0],
+      "clip": ["1", 1]
+    },
+    "_meta": {
+      "title": "Load Camera LoRA (dolly-in)"
+    }
+  },
+  "5": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "text": "A dramatic reveal of a ancient temple entrance, camera smoothly dollies forward through the doorway, volumetric light rays, dust particles in the air, cinematic, high quality, 4K",
+      "clip": ["2", 1]
+    },
+    "_meta": {
+      "title": "Positive Prompt (include camera direction)"
+    }
+  },
+  "6": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "text": "blurry, low quality, distorted, watermark, text, static camera, jittery, handheld",
+      "clip": ["2", 1]
+    },
+    "_meta": {
+      "title": "Negative Prompt"
+    }
+  },
+  "10": {
+    "class_type": "EmptyLTXVLatentVideo",
+    "inputs": {
+      "width": 768,
+      "height": 512,
+      "length": 97,
+      "batch_size": 1
+    },
+    "_meta": {
+      "title": "Empty Latent Video"
+    }
+  },
+  "15": {
+    "class_type": "KSampler",
+    "inputs": {
+      "seed": 42,
+      "steps": 30,
+      "cfg": 3.0,
+      "sampler_name": "euler",
+      "scheduler": "normal",
+      "denoise": 1.0,
+      "model": ["2", 0],
+      "positive": ["5", 0],
+      "negative": ["6", 0],
+      "latent_image": ["10", 0]
+    },
+    "_meta": {
+      "title": "Camera-Controlled Generation"
+    }
+  },
+  "20": {
+    "class_type": "VAEDecode",
+    "inputs": {
+      "samples": ["15", 0],
+      "vae": ["1", 2]
+    },
+    "_meta": {
+      "title": "VAE Decode"
+    }
+  },
+  "25": {
+    "class_type": "VHS_VideoCombine",
+    "inputs": {
+      "images": ["20", 0],
+      "frame_rate": 24,
+      "loop_count": 0,
+      "filename_prefix": "ltx2_camera_output",
+      "format": "video/h264-mp4",
+      "pingpong": false,
+      "save_output": true
+    },
+    "_meta": {
+      "title": "Save Video"
+    }
+  }
+}

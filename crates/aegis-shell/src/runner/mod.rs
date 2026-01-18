@@ -17,6 +17,7 @@
 //!     workdir: PathBuf::from("."),
 //!     policy: Policy::default(),
 //!     env: HashMap::new(),
+//!     proxy_config: None,
 //! };
 //!
 //! let runner = create_runner(config)?;
@@ -38,6 +39,7 @@ use cyntra_trust::receipt::RunReceipt;
 
 use crate::config::Policy;
 use crate::error::{Result, ShellError};
+use crate::proxy::config::ProxyConfig as ShellProxyConfig;
 
 pub use local::LocalRunner;
 pub use wasm::WasmRunner;
@@ -69,6 +71,8 @@ pub struct RunnerConfig {
     pub policy: Policy,
     /// Environment variables
     pub env: HashMap<String, String>,
+    /// Proxy configuration (optional)
+    pub proxy_config: Option<ShellProxyConfig>,
 }
 
 /// Result of agent execution

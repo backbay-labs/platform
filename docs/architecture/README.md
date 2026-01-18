@@ -20,6 +20,8 @@ Specs:
 - `docs/architecture/backbay-app-backend-architecture.md` — Backbay OS app backend proposal (Supabase + BFF + Membrane + Verify + Kernel).
 - `docs/architecture/aegis-net.md` — Aegis Net architecture: control/data planes, offchain/onchain components, flows, threat model.
 - `docs/architecture/protocol-surface-map.md` — Inventory of all major Web3/security protocol surfaces and how they bind to `receiptHash`.
+- `docs/architecture/verifier-playbook.md` — Practical L0→L3 verification checklist and failure modes (receipt-first).
+- `docs/architecture/marketplace-to-solana-mapping.md` — Mapping of marketplace OpenAPI surfaces to Solana programs/instructions (receipt-first).
 
 Related (overview-level):
 - `docs/universe.md`

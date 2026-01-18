@@ -33,6 +33,7 @@ if TYPE_CHECKING:
     )
     from cyntra.core.adapters.router import RoutingDecision, ToolchainRouter
     from cyntra.core.adapters.test_architect import TestArchitectAdapter
+    from cyntra.core.adapters.generative_art import GenerativeArtAdapter, SigilArtAdapter
 
 __all__ = [
     # Code adapters
@@ -64,6 +65,9 @@ __all__ = [
     "YoutuAgentAdapter",
     # Test Architect adapter
     "TestArchitectAdapter",
+    # Generative Art adapter
+    "GenerativeArtAdapter",
+    "SigilArtAdapter",  # Backwards compat alias
     # Registry helpers
     "get_adapter",
     "get_available_adapters",
@@ -84,6 +88,8 @@ _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
     "FabWorldAdapter": ("cyntra.core.adapters.fab_world", "FabWorldAdapter"),
     "ComfyUIAdapter": ("cyntra.core.adapters.comfyui", "ComfyUIAdapter"),
     "TestArchitectAdapter": ("cyntra.core.adapters.test_architect", "TestArchitectAdapter"),
+    "GenerativeArtAdapter": ("cyntra.core.adapters.generative_art", "GenerativeArtAdapter"),
+    "SigilArtAdapter": ("cyntra.core.adapters.generative_art", "SigilArtAdapter"),
     # router
     "ToolchainRouter": ("cyntra.core.adapters.router", "ToolchainRouter"),
     "RoutingDecision": ("cyntra.core.adapters.router", "RoutingDecision"),
@@ -135,6 +141,8 @@ def get_adapter(name: str, config: dict | None = None):  # -> ToolchainAdapter |
     "comfyui": ("cyntra.core.adapters.comfyui", "ComfyUIAdapter"),
     "test-architect": ("cyntra.core.adapters.test_architect", "TestArchitectAdapter"),
     "youtu-agent": ("cyntra.core.adapters.youtu_agent", "YoutuAgentAdapter"),
+    "generative-art": ("cyntra.core.adapters.generative_art", "GenerativeArtAdapter"),
+    "sigil-art": ("cyntra.core.adapters.generative_art", "SigilArtAdapter"),
     }
 
     key = name.lower()

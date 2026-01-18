@@ -333,6 +333,8 @@ pub struct VerificationResult {
 mod tests {
     use super::*;
     use serde_json::json;
+    use std::fs;
+    use std::path::PathBuf;
 
     fn make_test_receipt() -> RunReceipt {
         RunReceipt {
@@ -480,5 +482,27 @@ mod tests {
 
         let result = restored.verify(&keys);
         assert!(result.valid);
+    }
+
+    #[test]
+    fn test_receipt_hash_conformance_vector_v2() {
+        let repo_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let vector_path = repo_root.join("docs/architecture/test-vectors/run-receipt-v2.vector.json");
+        let expected_path =
+            repo_root.join("docs/architecture/test-vectors/run-receipt-v2.expected.json");
+
+        let vector: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(vector_path).unwrap()).unwrap();
+        let expected: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(expected_path).unwrap()).unwrap();
+
+        let expected_canonical = expected["canonical_json"].as_str().unwrap();
+        let expected_hash = expected["receipt_hash_sha256"].as_str().unwrap();
+
+        let canonical = crate::canonical_json::canonicalize(&vector).unwrap();
+        assert_eq!(canonical, expected_canonical);
+
+        let actual_hash = crate::hashing::sha256(canonical.as_bytes()).to_hex_prefixed();
+        assert_eq!(actual_hash, expected_hash);
     }
 }

@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none" aria-label="Opus cluster sigil">
+  <defs>
+    <style>
+      @keyframes outerPulse {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.75; }
+      }
+      @keyframes dashFlow {
+        from { stroke-dashoffset: 0; }
+        to { stroke-dashoffset: -60; }
+      }
+      @keyframes heartbeat {
+        0%, 100% { opacity: 0.75; transform: scale(1); }
+        15% { opacity: 1; transform: scale(1.05); }
+        30% { opacity: 0.85; transform: scale(1); }
+        45% { opacity: 1; transform: scale(1.03); }
+      }
+      @keyframes pulseLine {
+        0%, 100% { opacity: 0.5; }
+        50% { opacity: 0.85; }
+      }
+      @keyframes wingFloat {
+        0%, 100% { opacity: 0.6; transform: translateY(0); }
+        50% { opacity: 0.8; transform: translateY(-2px); }
+      }
+      @keyframes orbGlow {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.6; }
+      }
+      .outer-seal { animation: outerPulse 3s ease-in-out infinite; }
+      .inner-seal { stroke-dasharray: 20 16; animation: dashFlow 5s linear infinite; }
+      .heart { animation: heartbeat 1.5s ease-in-out infinite; transform-origin: 256px 234px; }
+      .pulse-left { animation: pulseLine 1.5s ease-in-out infinite; }
+      .pulse-right { animation: pulseLine 1.5s ease-in-out infinite; animation-delay: -0.75s; }
+      .wing-left { animation: wingFloat 3s ease-in-out infinite; }
+      .wing-right { animation: wingFloat 3s ease-in-out infinite; animation-delay: -0.5s; }
+      .top-orb { animation: orbGlow 2s ease-in-out infinite; }
+    </style>
+  </defs>
+
+  <!-- Outer seal - unified base gold -->
+  <g stroke="#c9a55a" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <circle class="outer-seal" cx="256" cy="256" r="220"></circle>
+    <circle class="inner-seal" cx="256" cy="256" r="180" opacity="0.30" stroke="#a6884a"></circle>
+  </g>
+
+  <!-- Caduceus-inspired staff - base gold -->
+  <g stroke="#c9a55a" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M256 100 V412" opacity="0.70"></path>
+  </g>
+
+  <!-- Serpent coils - base gold muted -->
+  <g stroke="#a6884a" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M256 160 C296 180, 296 220, 256 240 C216 260, 216 300, 256 320 C296 340, 296 380, 256 400" opacity="0.45"></path>
+    <path d="M256 160 C216 180, 216 220, 256 240 C296 260, 296 300, 256 320 C216 340, 216 380, 256 400" opacity="0.45"></path>
+  </g>
+
+  <!-- Wings - base gold light -->
+  <g stroke="#c9a55a" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <g class="wing-left">
+      <path d="M200 140 C160 120, 120 140, 100 180" opacity="0.55"></path>
+      <path d="M180 150 C150 135, 115 155, 95 195" opacity="0.35"></path>
+    </g>
+    <g class="wing-right">
+      <path d="M312 140 C352 120, 392 140, 412 180" opacity="0.55"></path>
+      <path d="M332 150 C362 135, 397 155, 417 195" opacity="0.35"></path>
+    </g>
+  </g>
+
+  <!-- Central healing cross - base gold -->
+  <g stroke="#c9a55a" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M216 256 H296" opacity="0.65"></path>
+    <path d="M256 216 V296" opacity="0.65"></path>
+  </g>
+
+  <!-- Heart/core - ACCENT: warm coral/rose (animated) -->
+  <g stroke="#f472b6" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <path class="heart" d="M232 236 C220 224, 220 204, 244 220 L256 208 L268 220 C292 204, 292 224, 280 236 L256 260 Z"></path>
+  </g>
+
+  <!-- Pulse lines - ACCENT: teal (animated) -->
+  <g stroke="#2dd4bf" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <path class="pulse-left" d="M120 256 L160 256 L180 230 L200 282 L216 256"></path>
+    <path class="pulse-right" d="M296 256 L312 282 L332 230 L352 256 L392 256"></path>
+  </g>
+
+  <!-- Top orb - ACCENT: teal glow (animated) -->
+  <g stroke="#2dd4bf" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <circle class="top-orb" cx="256" cy="100" r="18"></circle>
+    <circle cx="256" cy="100" r="8" opacity="0.60" stroke="#14b8a6"></circle>
+  </g>
+
+  <!-- Cardinal anchors - base gold -->
+  <g stroke="#c9a55a" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M256 56 V76"></path>
+    <path d="M456 256 H436"></path>
+    <path d="M56 256 H76"></path>
+  </g>
+
+  <!-- Node markers - muted base -->
+  <g stroke="#a6884a" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="100" cy="180" r="6" opacity="0.55"></circle>
+    <circle cx="412" cy="180" r="6" opacity="0.55"></circle>
+    <circle cx="180" cy="350" r="5" opacity="0.45"></circle>
+    <circle cx="332" cy="350" r="5" opacity="0.45"></circle>
+  </g>
+
+  <!-- Base anchor - base gold -->
+  <g stroke="#c9a55a" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M232 420 H280" opacity="0.55"></path>
+    <circle cx="256" cy="420" r="6" opacity="0.60"></circle>
+  </g>
+</svg>

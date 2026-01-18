@@ -32,6 +32,8 @@ export type EASChainId = 1 | 10 | 42161 | 8453;
 export interface EASConfig {
   /** Chain ID (required) */
   chainId: number;
+  /** Expected schema id (optional; used for higher-level verification logic). */
+  schemaId?: string;
   /** Custom GraphQL endpoint URL (optional; defaults to public EASScan endpoint) */
   graphqlUrl?: string;
   /** Custom RPC URL for transaction lookups (optional; defaults to public RPC) */
@@ -63,12 +65,29 @@ const CHAINS = EAS_CHAINS;
 export interface EASEntry {
   uid: string;
   attester: string;
-  attesterPubkey: string;
   data: string;
-  signature: string;
   blockNumber: number;
   timestamp: string;
   schemaId: string;
+  /** Decoded data JSON from EASScan (best-effort parsing). */
+  decoded?: Record<string, unknown>;
+  /** Attested receipt hash extracted from decoded data (0x-prefixed). */
+  receiptHash?: string;
+  /** Attested run id extracted from decoded data (if present). */
+  runId?: string;
+  /** Revocation time (0 = not revoked). */
+  revocationTime?: number;
+  /** Expiration time (0 = no expiration). */
+  expirationTime?: number;
+
+  /**
+   * Legacy compatibility fields (do not treat as cryptographic verification).
+   *
+   * EAS attestations are ECDSA-signed transactions; signature verification is a chain concern.
+   * These are kept only to avoid breaking older consumers.
+   */
+  attesterPubkey?: string;
+  signature?: string;
 }
 
 /**
@@ -119,13 +138,27 @@ export async function fetchFromEAS(
     : `0x${receiptHash}`;
 
   try {
-    const att =
-      (await fetchAttestationByValue(effectiveGraphqlUrl, normalizedHash)) ??
-      (runId && runId !== normalizedHash
+    const attByHash = await fetchAttestationByValue(
+      effectiveGraphqlUrl,
+      normalizedHash,
+    );
+    const attByRunId =
+      !attByHash && runId && runId !== normalizedHash
         ? await fetchAttestationByValue(effectiveGraphqlUrl, runId)
-        : null);
+        : null;
+
+    const att = attByHash ?? attByRunId;
 
     if (!att) {
+      return null;
+    }
+
+    const decoded = safeParseJson(att.decodedDataJson);
+    const attestedReceiptHash = normalizeHex32(decoded?.['receiptHash']);
+
+    // Never accept an attestation unless it binds to the expected receipt hash.
+    // (We may use runId as a fallback search key, but receiptHash is the binding.)
+    if (!attestedReceiptHash || attestedReceiptHash !== normalizedHash.toLowerCase()) {
       return null;
     }
 
@@ -148,12 +181,19 @@ export async function fetchFromEAS(
     return {
       uid: att.id,
       attester: att.attester,
-      attesterPubkey: att.attester, // In EAS, attester is the signer
       data: att.data,
-      signature: att.data, // EAS data includes signature
       blockNumber,
       timestamp: new Date(att.time * 1000).toISOString(),
       schemaId: att.schemaId,
+      decoded: decoded ?? undefined,
+      receiptHash: attestedReceiptHash,
+      runId: typeof decoded?.['runId'] === 'string' ? (decoded['runId'] as string) : undefined,
+      revocationTime: att.revocationTime,
+      expirationTime: att.expirationTime,
+
+      // Legacy compatibility
+      attesterPubkey: att.attester,
+      signature: att.data,
     };
   } catch (error) {
     console.error('EAS fetch error:', error);
@@ -169,6 +209,9 @@ async function fetchAttestationByValue(
   attester: string;
   txid: string;
   data: string;
+  decodedDataJson: string;
+  revocationTime: number;
+  expirationTime: number;
   time: number;
   schemaId: string;
 } | null> {
@@ -219,6 +262,25 @@ async function fetchAttestationByValue(
   }
 
   return attestations[0];
+}
+
+function safeParseJson(value: unknown): Record<string, unknown> | null {
+  if (typeof value !== 'string' || value.length === 0) return null;
+  try {
+    const parsed = JSON.parse(value);
+    if (!parsed || typeof parsed !== 'object') return null;
+    if (Array.isArray(parsed)) return null;
+    return parsed as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+function normalizeHex32(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const prefixed = value.startsWith('0x') ? value : `0x${value}`;
+  if (!/^0x[0-9a-fA-F]{64}$/.test(prefixed)) return null;
+  return prefixed.toLowerCase();
 }
 
 /**

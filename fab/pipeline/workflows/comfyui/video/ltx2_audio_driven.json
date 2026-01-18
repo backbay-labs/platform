@@ -1,0 +1,153 @@
+{
+  "_comment": "LTX-2 Audio-Driven I2V: Generate video synchronized to audio input (music, dialogue, SFX)",
+
+  "1": {
+    "class_type": "CheckpointLoaderSimple",
+    "inputs": {
+      "ckpt_name": "ltx-2-19b-dev-fp8.safetensors"
+    },
+    "_meta": {
+      "title": "Load LTX-2 Base Model"
+    }
+  },
+  "5": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "input_image.png",
+      "upload": "image"
+    },
+    "_meta": {
+      "title": "Load Reference Image"
+    }
+  },
+  "6": {
+    "class_type": "ImageResizeKJ",
+    "inputs": {
+      "image": ["5", 0],
+      "width": 768,
+      "height": 512,
+      "keep_proportion": true,
+      "divisible_by": 32,
+      "interpolation": "lanczos"
+    },
+    "_meta": {
+      "title": "Resize Image"
+    }
+  },
+  "10": {
+    "class_type": "VHS_LoadAudio",
+    "inputs": {
+      "audio_file": "input_audio.wav",
+      "start_time": 0.0,
+      "duration": 4.0
+    },
+    "_meta": {
+      "title": "Load Audio File"
+    }
+  },
+  "11": {
+    "class_type": "LTXVAudioEncoder",
+    "inputs": {
+      "audio": ["10", 0],
+      "model": ["1", 0]
+    },
+    "_meta": {
+      "title": "Encode Audio for LTX-2"
+    }
+  },
+  "15": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "text": "The scene comes alive with motion synchronized to the audio, smooth natural movements, cinematic quality, high detail",
+      "clip": ["1", 1]
+    },
+    "_meta": {
+      "title": "Positive Prompt"
+    }
+  },
+  "16": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "text": "blurry, low quality, distorted, watermark, text, static, out of sync, jittery",
+      "clip": ["1", 1]
+    },
+    "_meta": {
+      "title": "Negative Prompt"
+    }
+  },
+  "20": {
+    "class_type": "VAEEncode",
+    "inputs": {
+      "pixels": ["6", 0],
+      "vae": ["1", 2]
+    },
+    "_meta": {
+      "title": "VAE Encode Image"
+    }
+  },
+  "21": {
+    "class_type": "RepeatLatentBatch",
+    "inputs": {
+      "samples": ["20", 0],
+      "amount": 97
+    },
+    "_meta": {
+      "title": "Repeat for Video Length"
+    }
+  },
+  "25": {
+    "class_type": "LTXVAudioConditioningCombine",
+    "inputs": {
+      "positive": ["15", 0],
+      "negative": ["16", 0],
+      "audio_embeds": ["11", 0]
+    },
+    "_meta": {
+      "title": "Combine Audio + Text Conditioning"
+    }
+  },
+  "30": {
+    "class_type": "KSampler",
+    "inputs": {
+      "seed": 42,
+      "steps": 30,
+      "cfg": 3.0,
+      "sampler_name": "euler",
+      "scheduler": "normal",
+      "denoise": 0.85,
+      "model": ["1", 0],
+      "positive": ["25", 0],
+      "negative": ["25", 1],
+      "latent_image": ["21", 0]
+    },
+    "_meta": {
+      "title": "Audio-Synced Generation"
+    }
+  },
+  "35": {
+    "class_type": "VAEDecode",
+    "inputs": {
+      "samples": ["30", 0],
+      "vae": ["1", 2]
+    },
+    "_meta": {
+      "title": "VAE Decode"
+    }
+  },
+  "40": {
+    "class_type": "VHS_VideoCombine",
+    "inputs": {
+      "images": ["35", 0],
+      "frame_rate": 24,
+      "loop_count": 0,
+      "filename_prefix": "ltx2_audio_output",
+      "format": "video/h264-mp4",
+      "pingpong": false,
+      "save_output": true,
+      "audio": ["10", 0]
+    },
+    "_meta": {
+      "title": "Save Video with Audio"
+    }
+  }
+}

@@ -1,13 +1,20 @@
 'use client';
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import styled, { keyframes, css } from 'styled-components';
 import { SigilCanvas } from './SigilCanvas';
 import { BurnAnimation } from './BurnAnimation';
 import { useSigilGenerator } from './useSigilGenerator';
+import type { BaiaMode } from './useSigilGenerator';
 import { useGrimoire } from './useGrimoire';
+import { DrawCanvas, DrawToolbar, useDrawingState } from './DrawCanvas';
+import { IntentionSuggestions } from './IntentionSuggestions';
+import { FileUpload, FilePreview, useFileProcessor } from './FileUpload';
 import { RARITY_CONFIG, PALETTE_COLORS } from '@/lib/sigil/types';
 import type { SigilStyle, SigilPalette, Sigil } from '@/lib/sigil/types';
+import { strokesToUserSketchGeometry, analyzeSketch, normalizeStrokes } from '@/lib/sigil/drawing';
+import type { IntentionSuggestion } from '@/lib/sigil/drawing/types';
+import type { ProcessedFile } from '@/lib/sigil/upload/types';
 
 interface BaiaProps {
   id: string;
@@ -32,6 +39,38 @@ const CanvasArea = styled.div`
   border-right: 1px solid ${({ theme }) => theme.colors.borderSubtle};
   position: relative;
   overflow: hidden;
+`;
+
+const ModeBar = styled.div`
+  display: flex;
+  padding: 8px 16px;
+  gap: 4px;
+  border-bottom: 1px solid ${({ theme }) => theme.colors.borderSubtle};
+  background: ${({ theme }) => theme.colors.bgBase};
+`;
+
+const ModeButton = styled.button<{ $active?: boolean }>`
+  flex: 1;
+  padding: 8px 12px;
+  font-family: ${({ theme }) => theme.fonts.display};
+  font-size: ${({ theme }) => theme.fontSizes.xs};
+  font-weight: ${({ theme }) => theme.fontWeights.semibold};
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  background: ${({ theme, $active }) =>
+    $active ? theme.colors.gold + '22' : 'transparent'};
+  color: ${({ theme, $active }) =>
+    $active ? theme.colors.gold : theme.colors.textDim};
+  border: 1px solid ${({ theme, $active }) =>
+    $active ? theme.colors.gold : theme.colors.borderSubtle};
+  border-radius: ${({ theme }) => theme.spacing.borderRadius};
+  cursor: pointer;
+  transition: all 0.15s ease;
+
+  &:hover {
+    border-color: ${({ theme }) => theme.colors.gold}88;
+    color: ${({ theme }) => theme.colors.textBase};
+  }
 `;
 
 const IntentionBar = styled.div`
@@ -297,6 +336,43 @@ const ActivatedMessage = styled.div`
   }
 `;
 
+const UploadArea = styled.div`
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 500px;
+  padding: 24px;
+`;
+
+const UploadedFilesArea = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+`;
+
+const UploadMoreRow = styled.div`
+  opacity: 0.7;
+  transition: opacity 0.2s ease;
+
+  &:hover {
+    opacity: 1;
+  }
+
+  /* Make the upload zone more compact */
+  & > div {
+    min-height: 80px;
+    padding: 12px;
+  }
+`;
+
+const FileListRow = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 200px;
+  overflow-y: auto;
+`;
+
 const STYLES: { value: SigilStyle; label: string }[] = [
   { value: 'gothic', label: 'Gothic' },
   { value: 'circuit', label: 'Circuit' },
@@ -312,12 +388,58 @@ const PALETTES: { value: SigilPalette; label: string }[] = [
   { value: 'void', label: 'Void' },
 ];
 
+const MODES: { value: BaiaMode; label: string }[] = [
+  { value: 'generate', label: 'Generate' },
+  { value: 'draw', label: 'Draw' },
+  { value: 'hybrid', label: 'Hybrid' },
+  { value: 'upload', label: 'Upload' },
+];
+
 export function Baia({ id }: BaiaProps) {
   const [state, actions] = useSigilGenerator();
   const { addSigil, getActivatedSigils } = useGrimoire();
   const [isBurning, setIsBurning] = useState(false);
   const [isActivated, setIsActivated] = useState(false);
   const [spawnedCubeId, setSpawnedCubeId] = useState<string | null>(null);
+
+  // Drawing state
+  const drawing = useDrawingState();
+  const [suggestions, setSuggestions] = useState<IntentionSuggestion[]>([]);
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const analyzeTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+  // File upload state
+  const fileProcessor = useFileProcessor();
+
+  const colors = PALETTE_COLORS[state.palette];
+
+  // Analyze strokes when they change (debounced)
+  useEffect(() => {
+    if (state.mode !== 'draw' && state.mode !== 'hybrid') return;
+    if (drawing.strokeCount === 0) {
+      setSuggestions([]);
+      return;
+    }
+
+    setIsAnalyzing(true);
+
+    if (analyzeTimerRef.current) {
+      clearTimeout(analyzeTimerRef.current);
+    }
+
+    analyzeTimerRef.current = setTimeout(() => {
+      const normalized = normalizeStrokes(drawing.state.strokes);
+      const analysis = analyzeSketch(normalized);
+      setSuggestions(analysis.intentions);
+      setIsAnalyzing(false);
+    }, 300);
+
+    return () => {
+      if (analyzeTimerRef.current) {
+        clearTimeout(analyzeTimerRef.current);
+      }
+    };
+  }, [drawing.state.strokes, drawing.strokeCount, state.mode]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && state.intention.trim()) {
@@ -360,27 +482,131 @@ export function Baia({ id }: BaiaProps) {
   const handleNewSigil = useCallback(() => {
     setIsActivated(false);
     setSpawnedCubeId(null);
+    drawing.clear();
+    setSuggestions([]);
     actions.clear();
-  }, [actions]);
+  }, [actions, drawing]);
+
+  const handleSuggestionSelect = useCallback((theme: string) => {
+    const currentIntention = state.intention.trim();
+    if (currentIntention) {
+      // Append if not already included
+      if (!currentIntention.toLowerCase().includes(theme.toLowerCase())) {
+        actions.setIntention(`${currentIntention}, ${theme}`);
+      }
+    } else {
+      // Set as new intention
+      actions.setIntention(theme.charAt(0).toUpperCase() + theme.slice(1));
+    }
+  }, [state.intention, actions]);
+
+  const handleEnhanceSketch = useCallback(() => {
+    if (drawing.strokeCount === 0) return;
+
+    const normalized = normalizeStrokes(drawing.state.strokes);
+    const sketchGeometry = strokesToUserSketchGeometry(normalized);
+    actions.generateFromSketch(sketchGeometry);
+  }, [drawing.state.strokes, drawing.strokeCount, actions]);
+
+  const handleModeChange = useCallback((newMode: BaiaMode) => {
+    actions.setMode(newMode);
+    // Clear drawing when switching away from draw mode
+    if (newMode === 'generate') {
+      drawing.clear();
+      setSuggestions([]);
+    }
+    // Clear files when switching away from upload mode
+    if (newMode !== 'upload') {
+      fileProcessor.clearFiles();
+    }
+  }, [actions, drawing, fileProcessor]);
+
+  const handleFileSelect = useCallback(() => {
+    // File selection will auto-generate when file is processed
+  }, []);
+
+  const handleGenerateFromFile = useCallback(() => {
+    const activeFile = fileProcessor.getActiveFile();
+    if (activeFile && activeFile.analysis && !activeFile.isProcessing) {
+      actions.generateFromFile(activeFile);
+    }
+  }, [fileProcessor, actions]);
 
   const rarityConfig = state.sigil ? RARITY_CONFIG[state.sigil.rarity] : null;
   const canActivate = state.sigil && !isBurning && !isActivated && !state.showAnimation;
+  const showDrawCanvas = state.mode === 'draw' || (state.mode === 'hybrid' && !state.sigil);
+  const showSigilCanvas = state.mode === 'generate' || (state.mode === 'hybrid' && state.sigil) || (state.mode === 'upload' && state.sigil);
+  const showUploadArea = state.mode === 'upload' && !state.sigil;
+  const activeFile = fileProcessor.getActiveFile();
+  const canGenerateFromFile = activeFile && activeFile.analysis && !activeFile.isProcessing && !state.isGenerating;
 
   return (
     <Container>
       <CanvasArea>
-        <IntentionBar>
-          <IntentionInput
-            type="text"
-            placeholder="Enter your intention... (e.g., 'I am abundant and successful')"
-            value={state.intention}
-            onChange={(e) => actions.setIntention(e.target.value)}
-            onKeyDown={handleKeyDown}
-          />
-        </IntentionBar>
+        <ModeBar>
+          {MODES.map(({ value, label }) => (
+            <ModeButton
+              key={value}
+              $active={state.mode === value}
+              onClick={() => handleModeChange(value)}
+            >
+              {label}
+            </ModeButton>
+          ))}
+        </ModeBar>
+
+        {state.mode === 'generate' && (
+          <IntentionBar>
+            <IntentionInput
+              type="text"
+              placeholder="Enter your intention... (e.g., 'I am abundant and successful')"
+              value={state.intention}
+              onChange={(e) => actions.setIntention(e.target.value)}
+              onKeyDown={handleKeyDown}
+            />
+          </IntentionBar>
+        )}
 
         <CanvasWrapper>
-          {!isBurning && (
+          {showDrawCanvas && !isBurning && (
+            <DrawCanvas
+              state={drawing.state}
+              onStart={drawing.startStroke}
+              onMove={drawing.continueStroke}
+              onEnd={drawing.endStroke}
+              primaryColor={colors.primary}
+              secondaryColor={colors.secondary}
+            />
+          )}
+
+          {showUploadArea && !isBurning && (
+            <UploadArea>
+              {fileProcessor.state.files.length === 0 ? (
+                <FileUpload
+                  processor={fileProcessor}
+                  onFileSelect={handleFileSelect}
+                />
+              ) : (
+                <UploadedFilesArea>
+                  {activeFile && (
+                    <FilePreview
+                      file={activeFile}
+                      isActive
+                      onRemove={() => fileProcessor.removeFile(activeFile.file.id)}
+                    />
+                  )}
+                  <UploadMoreRow>
+                    <FileUpload
+                      processor={fileProcessor}
+                      onFileSelect={handleFileSelect}
+                    />
+                  </UploadMoreRow>
+                </UploadedFilesArea>
+              )}
+            </UploadArea>
+          )}
+
+          {showSigilCanvas && !isBurning && (
             <SigilCanvas
               geometry={state.sigil?.geometry ?? null}
               palette={state.palette}
@@ -406,6 +632,15 @@ export function Baia({ id }: BaiaProps) {
           )}
         </CanvasWrapper>
 
+        {(state.mode === 'draw' || state.mode === 'hybrid') && drawing.strokeCount > 0 && (
+          <IntentionSuggestions
+            suggestions={suggestions}
+            isAnalyzing={isAnalyzing}
+            onSelect={handleSuggestionSelect}
+            selectedIntention={state.intention}
+          />
+        )}
+
         {state.sigil && (
           <SigilInfo>
             <SeedDisplay>
@@ -421,6 +656,25 @@ export function Baia({ id }: BaiaProps) {
       </CanvasArea>
 
       <Sidebar>
+        {/* Draw toolbar when in draw mode */}
+        {state.mode === 'draw' && (
+          <DrawToolbar
+            tool={drawing.state.tool}
+            showGrid={drawing.state.showGrid}
+            snapToGrid={drawing.state.snapToGrid}
+            canUndo={drawing.canUndo}
+            strokeCount={drawing.strokeCount}
+            onToolChange={drawing.setTool}
+            onToggleGrid={drawing.toggleGrid}
+            onToggleSnap={drawing.toggleSnap}
+            onUndo={drawing.undo}
+            onClear={drawing.clear}
+            onEnhance={handleEnhanceSketch}
+            canEnhance={drawing.strokeCount > 0 && !state.isGenerating}
+          />
+        )}
+
+        {/* Style/Palette controls - always visible */}
         <Section>
           <SectionTitle>Style</SectionTitle>
           <RadioGroup>
@@ -501,19 +755,51 @@ export function Baia({ id }: BaiaProps) {
           </TraitsSection>
         )}
 
-        <ButtonRow>
-          <Button
-            $primary
-            $disabled={!state.intention.trim() || isBurning || isActivated}
-            onClick={actions.generate}
-            disabled={!state.intention.trim() || isBurning || isActivated}
-          >
-            Generate
-          </Button>
-          <Button onClick={handleNewSigil} disabled={isBurning}>
-            {isActivated ? 'New' : 'Clear'}
-          </Button>
-        </ButtonRow>
+        {/* Generate/Clear buttons - only in generate mode */}
+        {state.mode === 'generate' && (
+          <ButtonRow>
+            <Button
+              $primary
+              $disabled={!state.intention.trim() || isBurning || isActivated}
+              onClick={actions.generate}
+              disabled={!state.intention.trim() || isBurning || isActivated}
+            >
+              Generate
+            </Button>
+            <Button onClick={handleNewSigil} disabled={isBurning}>
+              {isActivated ? 'New' : 'Clear'}
+            </Button>
+          </ButtonRow>
+        )}
+
+        {/* Hybrid mode buttons */}
+        {state.mode === 'hybrid' && state.sigil && (
+          <ButtonRow>
+            <Button onClick={handleNewSigil} disabled={isBurning}>
+              {isActivated ? 'New' : 'Reset'}
+            </Button>
+          </ButtonRow>
+        )}
+
+        {/* Upload mode buttons */}
+        {state.mode === 'upload' && (
+          <ButtonRow>
+            {!state.sigil ? (
+              <Button
+                $primary
+                $disabled={!canGenerateFromFile}
+                onClick={handleGenerateFromFile}
+                disabled={!canGenerateFromFile}
+              >
+                {activeFile?.isProcessing ? 'Analyzing...' : 'Generate'}
+              </Button>
+            ) : (
+              <Button onClick={handleNewSigil} disabled={isBurning}>
+                {isActivated ? 'New' : 'Reset'}
+              </Button>
+            )}
+          </ButtonRow>
+        )}
 
         {state.sigil && !isActivated && (
           <ActivateButton

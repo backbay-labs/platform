@@ -1,0 +1,121 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none" aria-label="Aegis node sigil">
+  <defs>
+    <style>
+      @keyframes outerPulse {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.75; }
+      }
+      @keyframes dashFlow {
+        from { stroke-dashoffset: 0; }
+        to { stroke-dashoffset: -60; }
+      }
+      @keyframes shieldPulse {
+        0%, 100% { opacity: 0.75; }
+        50% { opacity: 0.90; }
+      }
+      @keyframes lockPulse {
+        0%, 100% { opacity: 0.8; r: 48; }
+        50% { opacity: 1; r: 50; }
+      }
+      @keyframes checkGlow {
+        0%, 100% { opacity: 0.7; }
+        50% { opacity: 1; }
+      }
+      @keyframes hashSequence {
+        0%, 25% { opacity: 0.55; }
+        50% { opacity: 0.9; }
+        75%, 100% { opacity: 0.55; }
+      }
+      @keyframes networkNode {
+        0%, 100% { opacity: 0.75; }
+        50% { opacity: 1; }
+      }
+      .outer-seal { animation: outerPulse 3s ease-in-out infinite; }
+      .dash-ring { stroke-dasharray: 18 12; animation: dashFlow 4s linear infinite; }
+      .shield { animation: shieldPulse 2.5s ease-in-out infinite; }
+      .lock-outer { animation: lockPulse 2s ease-in-out infinite; }
+      .check { animation: checkGlow 1.5s ease-in-out infinite; }
+      .hash-1 { animation: hashSequence 2s ease-in-out infinite; }
+      .hash-2 { animation: hashSequence 2s ease-in-out infinite; animation-delay: -0.5s; }
+      .hash-3 { animation: hashSequence 2s ease-in-out infinite; animation-delay: -1s; }
+      .hash-4 { animation: hashSequence 2s ease-in-out infinite; animation-delay: -1.5s; }
+      .network-node { animation: networkNode 2s ease-in-out infinite; }
+      .network-node-2 { animation-delay: -0.5s; }
+      .network-node-3 { animation-delay: -1s; }
+      .network-node-4 { animation-delay: -1.5s; }
+    </style>
+  </defs>
+
+  <!-- Outer seal - unified base gold -->
+  <g stroke="#c9a55a" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <circle class="outer-seal" cx="256" cy="256" r="220"></circle>
+    <circle class="dash-ring" cx="256" cy="256" r="180" opacity="0.35" stroke="#a6884a"></circle>
+  </g>
+
+  <!-- Shield form - base gold -->
+  <g stroke="#c9a55a" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <path class="shield" d="M256 80 L400 140 L400 280 C400 360, 340 420, 256 440 C172 420, 112 360, 112 280 L112 140 Z" opacity="0.75"></path>
+    <path d="M256 120 L360 164 L360 276 C360 336, 316 384, 256 400 C196 384, 152 336, 152 276 L152 164 Z" opacity="0.40" stroke="#a6884a"></path>
+  </g>
+
+  <!-- Central lock/seal - base gold -->
+  <g stroke="#c9a55a" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <circle class="lock-outer" cx="256" cy="256" r="48"></circle>
+    <circle cx="256" cy="256" r="20" stroke="#a6884a"></circle>
+  </g>
+
+  <!-- Lock keyhole - muted base -->
+  <g stroke="#a6884a" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M256 240 V230" opacity="0.70"></path>
+    <path d="M244 260 V280" opacity="0.55"></path>
+    <path d="M268 260 V280" opacity="0.55"></path>
+    <circle cx="256" cy="260" r="14" opacity="0.45"></circle>
+  </g>
+
+  <!-- Protection rays - base gold -->
+  <g stroke="#c9a55a" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M256 176 V140" opacity="0.55"></path>
+    <path d="M320 200 L352 172" opacity="0.40"></path>
+    <path d="M192 200 L160 172" opacity="0.40"></path>
+  </g>
+
+  <!-- Cryptographic hash marks - ACCENT: cool cyan (animated) -->
+  <g stroke="#7dd3fc" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <path class="hash-1" d="M184 320 H220"></path>
+    <path class="hash-2" d="M292 320 H328"></path>
+    <path class="hash-3" d="M200 348 H244"></path>
+    <path class="hash-4" d="M268 348 H312"></path>
+  </g>
+
+  <!-- Verification check - ACCENT: teal/green for trust (animated) -->
+  <g stroke="#34d399" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <path class="check" d="M232 256 L252 276 L296 232"></path>
+  </g>
+
+  <!-- Network nodes - base gold -->
+  <g stroke="#c9a55a" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <circle class="network-node" cx="112" cy="140" r="8"></circle>
+    <circle class="network-node network-node-2" cx="400" cy="140" r="8"></circle>
+    <circle class="network-node network-node-3" cx="160" cy="400" r="6" opacity="0.50"></circle>
+    <circle class="network-node network-node-4" cx="352" cy="400" r="6" opacity="0.50"></circle>
+  </g>
+
+  <!-- Cardinal anchors - base gold -->
+  <g stroke="#c9a55a" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M256 56 V76"></path>
+    <path d="M456 256 H436"></path>
+    <path d="M56 256 H76"></path>
+  </g>
+
+  <!-- Connection lines - muted base -->
+  <g stroke="#a6884a" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M112 140 L152 164" opacity="0.25"></path>
+    <path d="M400 140 L360 164" opacity="0.25"></path>
+  </g>
+
+  <!-- Base anchor - base gold -->
+  <g stroke="#c9a55a" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="256" cy="440" r="8"></circle>
+    <path d="M256 448 V470"></path>
+  </g>
+</svg>

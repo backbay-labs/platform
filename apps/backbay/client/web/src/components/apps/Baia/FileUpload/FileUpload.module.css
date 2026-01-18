@@ -1,0 +1,153 @@
+/**
+ * FileUpload Styles
+ * Dark theme with gold accent, matching Baia aesthetic
+ */
+
+.dropZone {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 180px;
+  padding: 24px;
+  border: 2px dashed var(--border-subtle, #333);
+  border-radius: 12px;
+  background: var(--surface-elevated, #1a1a1a);
+  cursor: pointer;
+  transition: all 0.2s ease;
+  overflow: hidden;
+}
+
+.dropZone:hover {
+  border-color: var(--accent-gold, #d4a84b);
+  background: rgba(212, 168, 75, 0.05);
+}
+
+.dropZone:focus {
+  outline: none;
+  border-color: var(--accent-gold, #d4a84b);
+  box-shadow: 0 0 0 2px rgba(212, 168, 75, 0.2);
+}
+
+.dropZone.dragging {
+  border-color: var(--accent-gold, #d4a84b);
+  border-style: solid;
+  background: rgba(212, 168, 75, 0.1);
+  transform: scale(1.01);
+}
+
+.dropZone.uploading {
+  pointer-events: none;
+  opacity: 0.8;
+}
+
+.hiddenInput {
+  position: absolute;
+  width: 0;
+  height: 0;
+  opacity: 0;
+  overflow: hidden;
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  z-index: 1;
+}
+
+.icon {
+  color: var(--text-secondary, #888);
+  transition: color 0.2s ease, transform 0.2s ease;
+}
+
+.dropZone:hover .icon,
+.dropZone.dragging .icon {
+  color: var(--accent-gold, #d4a84b);
+  transform: translateY(-2px);
+}
+
+.dropZone.uploading .icon {
+  color: var(--accent-gold, #d4a84b);
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+}
+
+.primary {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-primary, #eee);
+}
+
+.link {
+  color: var(--accent-gold, #d4a84b);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.secondary {
+  font-size: 13px;
+  color: var(--text-secondary, #888);
+}
+
+.hint {
+  font-size: 11px;
+  color: var(--text-tertiary, #666);
+  margin-top: 4px;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    circle at center,
+    rgba(212, 168, 75, 0.15) 0%,
+    transparent 70%
+  );
+  pointer-events: none;
+  animation: pulse 1.5s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  0%, 100% {
+    opacity: 0.5;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* Compact variant for sidebar */
+.dropZone.compact {
+  min-height: 120px;
+  padding: 16px;
+}
+
+.compact .icon svg {
+  width: 36px;
+  height: 36px;
+}
+
+.compact .text {
+  gap: 4px;
+}
+
+.compact .primary {
+  font-size: 13px;
+}
+
+.compact .secondary {
+  font-size: 12px;
+}
+
+.compact .hint {
+  display: none;
+}

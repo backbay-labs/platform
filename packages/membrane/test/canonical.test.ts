@@ -1,4 +1,7 @@
 import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { canonicalize, hashObject, verifyHash, sha256 } from "../src/lib/canonical.js";
 
 describe("canonicalize", () => {
@@ -221,5 +224,30 @@ describe("RunReceipt canonicalization", () => {
     };
 
     expect(hashObject(receipt1)).toBe(hashObject(receipt2));
+  });
+
+  it("should match the cross-language receiptHash conformance vector (v2)", async () => {
+    const __filename = fileURLToPath(import.meta.url);
+    const __dirname = path.dirname(__filename);
+    const repoRoot = path.resolve(__dirname, "../../..");
+
+    const vector = JSON.parse(
+      readFileSync(
+        path.join(repoRoot, "docs/architecture/test-vectors/run-receipt-v2.vector.json"),
+        "utf-8"
+      )
+    );
+    const expected = JSON.parse(
+      readFileSync(
+        path.join(repoRoot, "docs/architecture/test-vectors/run-receipt-v2.expected.json"),
+        "utf-8"
+      )
+    );
+
+    const canonical = canonicalize(vector);
+    expect(canonical).toBe(expected.canonical_json);
+
+    const receiptHash = await sha256(canonical);
+    expect(receiptHash).toBe(expected.receipt_hash_sha256);
   });
 });

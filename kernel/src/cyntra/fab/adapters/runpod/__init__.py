@@ -3,6 +3,7 @@
 Provides RunPod GPU pod management for various ML inference servers:
 - manager: Core RunPod API and SSH tunnel management
 - gen3r: Gen3R video-to-3D reconstruction
+- ltx2: LTX-2 video generation (19B audio-video model)
 - nitrogen: NitroGen H100 inference
 - realm: Realm asset generation (SDXL, Trellis, TripoSR)
 - worldplay: WorldPlay video generation
@@ -40,6 +41,12 @@ from .worldplay import (
     WorldPlayPodConfig,
     WorldPlayRunPodManager,
 )
+from .ltx2 import (
+    LTX2Endpoint,
+    LTX2PodConfig,
+    LTX2RunPodManager,
+    get_ltx2_endpoint,
+)
 
 __all__ = [
     # Manager
@@ -68,4 +75,9 @@ __all__ = [
     "WorldPlayEndpoint",
     "WorldPlayPodConfig",
     "WorldPlayRunPodManager",
+    # LTX-2
+    "LTX2Endpoint",
+    "LTX2PodConfig",
+    "LTX2RunPodManager",
+    "get_ltx2_endpoint",
 ]

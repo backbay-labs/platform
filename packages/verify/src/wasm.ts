@@ -31,7 +31,32 @@ export async function initWasm(): Promise<void> {
     try {
       // Dynamic import for tree-shaking
       const wasm = await import('../wasm/cyntra_trust_wasm.js');
-      await wasm.default();
+      try {
+        // Browser-style init (uses fetch on the wasm URL).
+        await wasm.default();
+      } catch (error) {
+        // Node/Vitest fallback: wasm-bindgen's default init uses fetch(URL), which may not
+        // support file: URLs in some runtimes. If fetch-based init fails, load the wasm bytes
+        // directly from disk and pass them to the init function.
+        const isNode =
+          typeof process !== 'undefined' &&
+          typeof process.versions === 'object' &&
+          !!process.versions?.node;
+
+        if (!isNode) {
+          throw error;
+        }
+
+        const { readFile } = await import('node:fs/promises');
+        const { fileURLToPath } = await import('node:url');
+
+        const wasmPath = fileURLToPath(
+          new URL('../wasm/cyntra_trust_wasm_bg.wasm', import.meta.url),
+        );
+        const wasmBytes = await readFile(wasmPath);
+
+        await wasm.default(wasmBytes);
+      }
       wasmInstance = wasm as unknown as CyntraTrustWasm;
     } catch (error) {
       initPromise = null;

@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none" aria-label="Alpha cluster sigil">
+  <defs>
+    <style>
+      @keyframes outerPulse {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.75; }
+      }
+      @keyframes dashFlow {
+        from { stroke-dashoffset: 0; }
+        to { stroke-dashoffset: -60; }
+      }
+      @keyframes chartPulse {
+        0%, 100% { opacity: 0.55; }
+        50% { opacity: 0.85; }
+      }
+      @keyframes eyePulse {
+        0%, 100% { opacity: 0.8; r: 28; }
+        50% { opacity: 1; r: 30; }
+      }
+      @keyframes nodeGlow {
+        0%, 100% { opacity: 0.8; }
+        50% { opacity: 1; }
+      }
+      @keyframes arrowPulse {
+        0%, 100% { opacity: 0.7; transform: translateY(0); }
+        50% { opacity: 1; transform: translateY(-2px); }
+      }
+      .outer-seal { animation: outerPulse 2.5s ease-in-out infinite; }
+      .inner-seal { stroke-dasharray: 16 12; animation: dashFlow 4s linear infinite; }
+      .chart-line { animation: chartPulse 3s ease-in-out infinite; }
+      .market-eye { animation: eyePulse 2s ease-in-out infinite; }
+      .data-node { animation: nodeGlow 1.5s ease-in-out infinite; }
+      .data-node-2 { animation-delay: -0.4s; }
+      .data-node-3 { animation-delay: -0.8s; }
+      .data-node-4 { animation-delay: -1.2s; }
+      .arrow-group { animation: arrowPulse 1.5s ease-in-out infinite; }
+    </style>
+  </defs>
+
+  <!-- Outer seal - unified base gold -->
+  <g stroke="#c9a55a" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <circle class="outer-seal" cx="256" cy="256" r="220"></circle>
+    <circle class="inner-seal" cx="256" cy="256" r="172" opacity="0.35" stroke="#a6884a"></circle>
+  </g>
+
+  <!-- Greek Alpha (stylized) - base gold -->
+  <g stroke="#c9a55a" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M196 340 L256 140 L316 340" opacity="0.80"></path>
+    <path d="M218 280 H294" opacity="0.65"></path>
+  </g>
+
+  <!-- Ascending chart pattern - ACCENT: electric cyan (animated) -->
+  <g stroke="#00e5ff" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <path class="chart-line" d="M100 380 L160 320 L220 350 L280 260 L340 290 L400 180"></path>
+  </g>
+
+  <!-- Growth arrows - ACCENT: cyan (animated) -->
+  <g class="arrow-group" stroke="#4dd0e1" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M380 200 L400 180 L420 200" opacity="0.70"></path>
+    <path d="M400 180 V210" opacity="0.50"></path>
+  </g>
+
+  <!-- Data grid - muted base -->
+  <g stroke="#a6884a" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M140 400 V420" opacity="0.35"></path>
+    <path d="M200 400 V420" opacity="0.35"></path>
+    <path d="M260 400 V420" opacity="0.35"></path>
+    <path d="M320 400 V420" opacity="0.35"></path>
+    <path d="M380 400 V420" opacity="0.35"></path>
+  </g>
+
+  <!-- Hexagonal frame - base gold -->
+  <g stroke="#a6884a" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M256 92 L370 148 L370 364 L256 420 L142 364 L142 148 Z" opacity="0.25"></path>
+  </g>
+
+  <!-- Inner diamond - base gold -->
+  <g stroke="#c9a55a" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M256 180 L320 256 L256 332 L192 256 Z" opacity="0.35"></path>
+  </g>
+
+  <!-- Central eye - ACCENT: bright cyan (animated) -->
+  <g stroke="#00e5ff" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <circle class="market-eye" cx="256" cy="256" r="28"></circle>
+    <circle cx="256" cy="256" r="10" stroke="#00b8d4"></circle>
+  </g>
+
+  <!-- Cardinal ticks - base gold -->
+  <g stroke="#c9a55a" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M256 56 V84"></path>
+    <path d="M456 256 H428"></path>
+    <path d="M256 456 V428"></path>
+    <path d="M56 256 H84"></path>
+  </g>
+
+  <!-- Data nodes - ACCENT: cyan glow (animated) -->
+  <g stroke="#00e5ff" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <circle class="data-node" cx="160" cy="320" r="6"></circle>
+    <circle class="data-node data-node-2" cx="220" cy="350" r="6"></circle>
+    <circle class="data-node data-node-3" cx="280" cy="260" r="6"></circle>
+    <circle class="data-node data-node-4" cx="340" cy="290" r="6"></circle>
+  </g>
+
+  <!-- Corner marks - muted base -->
+  <g stroke="#a6884a" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="142" cy="148" r="5" opacity="0.50"></circle>
+    <circle cx="370" cy="148" r="5" opacity="0.50"></circle>
+    <circle cx="370" cy="364" r="5" opacity="0.50"></circle>
+    <circle cx="142" cy="364" r="5" opacity="0.50"></circle>
+  </g>
+</svg>

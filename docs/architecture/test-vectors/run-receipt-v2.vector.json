@@ -12,16 +12,26 @@
   "artifacts": {
     "manifest_hash": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "proof_hash": "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-    "bundle_uri": "ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi"
+    "primary_asset_hash": "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "bundle_uri": "ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi",
+    "bundle_hash": "0xdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "bundle_size_bytes": 123456,
+    "bundle_sig": "ed25519:deadbeef",
+    "ipfs_cid": "bafybeihashcidexample",
+    "ledger_root": "0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
   },
   "verdict": {
     "passed": true,
+    "risk_classification": "low",
     "scores": {
       "overall": 0.9,
-      "details": {
-        "checks": ["pytest", "ruff"],
-        "nested": { "a": 1, "b": [true, false, null] }
-      }
+      "details": 0.1
     }
+  },
+  "provenance": {
+    "kernel_version": "0.0.0",
+    "provider": "local",
+    "policy_hash": "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "violations": []
   }
 }

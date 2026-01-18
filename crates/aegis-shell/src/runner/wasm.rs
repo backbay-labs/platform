@@ -339,6 +339,7 @@ mod tests {
             workdir: std::env::current_dir().unwrap(),
             policy: Policy::default(),
             env: std::env::vars().collect(),
+            proxy_config: None,
         };
 
         let runner = WasmRunner::new(config).unwrap();
@@ -360,6 +361,7 @@ mod tests {
             workdir: std::env::current_dir().unwrap(),
             policy: Policy::default(),
             env: Default::default(),
+            proxy_config: None,
         };
         let runner = WasmRunner::new(config).unwrap();
 
@@ -378,6 +380,7 @@ mod tests {
             workdir: std::env::current_dir().unwrap(),
             policy: Policy::default(),
             env: Default::default(),
+            proxy_config: None,
         };
         let runner = WasmRunner::new(config).unwrap();
 
@@ -396,6 +399,7 @@ mod tests {
             workdir: std::env::current_dir().unwrap(),
             policy: Policy::default(),
             env: std::env::vars().collect(),
+            proxy_config: None,
         };
 
         let runner = WasmRunner::new(config).unwrap();

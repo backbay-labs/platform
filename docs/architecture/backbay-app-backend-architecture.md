@@ -1,7 +1,7 @@
-# Backbay App Backend Architecture (Proposal)
+# Backbay App Backend Architecture
 
-**Status:** Proposal
-**Version:** 0.2.0
+**Status:** In progress — Phase 0–3 scaffolded in repo
+**Version:** 0.3.0
 **Last updated:** 2026-01-16
 **Audience:** Backbay app implementers (web + desktop), backend engineers, security reviewers
 
@@ -17,6 +17,21 @@ This is **application-plane** architecture: it complements the control/execution
 - `docs/architecture/backbay-platform-architecture.md`
 - `docs/specs/backbay/marketplace.md`
 - `docs/specs/openapi/aegis-marketplace.yaml`
+
+---
+
+## Current scaffold (Phase 0–3)
+
+The repo now contains a working “app-plane” scaffold you can run locally:
+
+- **BFF service:** `apps/backbay/services/bff/` (Bun + Elysia)
+- **Contract types:** `packages/backbay-contract/`
+- **Typed client:** `packages/backbay-api-client/`
+- **API surfaces:**
+  - `/api/v1/*` returns `{ data: ... }` (system/me/live/nodes/ops/verify)
+  - `/api/market/*` returns raw objects (marketplace/OpenAPI-aligned)
+- **DB optional:** without `DATABASE_URL`, `/api/v1/*` routes return stub data; marketplace is DB-first (list queries return empty without DB)
+- **Ingest security:** write/ingest routes require `INGEST_TOKEN` via `x-backbay-ingest-token` (disabled in production if token is unset)
 
 ---
 
@@ -94,32 +109,32 @@ If Backbay grows a desktop surface, `apps/origin/client/desktop/` shows:
 
 ---
 
-## 3. Backbay BFF: proposed repo layout
+## 3. Backbay BFF: repo layout (scaffolded)
 
-Create a new service under `apps/backbay/services/` (currently empty):
+The scaffold lives at `apps/backbay/services/bff/`:
 
 ```txt
 apps/backbay/services/bff/
 ├── prisma/
 │   ├── schema.prisma
-│   └── migrations/
+│   ├── prisma.config.ts
+│   └── seed.ts
 ├── src/
 │   ├── app/              # createApp(), plugins, routes aggregator
-│   ├── core/             # db, auth, identity, errors, logger
+│   ├── core/             # auth, identity, ingest guard, errors, logger, db
 │   ├── modules/
-│   │   ├── auth/         # login + wallet link/unlink + sessions
-│   │   ├── nodes/        # node registry + offers + health
-│   │   ├── exchange/     # listings, leases, venues
-│   │   ├── ops/          # jobs, steps, logs, streams
-│   │   ├── verify/       # receipts, disputes, gate summaries, attestation status cache
-│   │   ├── live/         # event feed + subscriptions
-│   │   ├── vault/        # credits, collateral, tier, withdrawals
-│   │   └── portfolio/    # positions, PnL, exposure (derived)
+│   │   ├── system/       # /api/v1/system/*
+│   │   ├── me/           # /api/v1/me
+│   │   ├── live/         # /api/v1/live/*
+│   │   ├── nodes/        # /api/v1/nodes/*
+│   │   ├── ops/          # /api/v1/ops/*
+│   │   ├── verify/       # /api/v1/verify/*
+│   │   └── marketplace/  # /api/market/*
 │   └── server.ts
 └── package.json
 ```
 
-This should mirror patterns in `apps/medica/services/bff/src/` so code can be copied with minimal refactors.
+Planned-but-not-yet-scaffolded modules: `auth/` (wallet link/unlink UX), `exchange/`, `vault/`, `portfolio/`.
 
 ---
 
@@ -225,7 +240,9 @@ Deliver to clients via:
 - Supabase Realtime on `live_events`, or
 - BFF SSE/WS (`/api/v1/live/stream`) for deterministic ordering + filtering.
 
-### 5.7 Reference Prisma schema
+### 5.7 Prisma schema (reference)
+
+The current scaffold schema lives at `apps/backbay/services/bff/prisma/schema.prisma`. The reference sketch below is intentionally aspirational and may diverge from the scaffold until identity/RLS decisions are finalized.
 
 ```prisma
 // apps/backbay/services/bff/prisma/schema.prisma
@@ -732,21 +749,22 @@ Each phase includes deliverables, success criteria, dependencies, and estimated 
 ### Phase 0 — Scaffold (Complexity: M)
 
 **Deliverables**
-- `apps/backbay/services/bff/` scaffolded from Medica BFF skeleton
-- Supabase JWT verification, Prisma connection, health/docs endpoints
-- `packages/backbay-contract/` and `packages/backbay-api-client/` created
-- CI/CD pipeline for the BFF
+- Backbay BFF scaffolded at `apps/backbay/services/bff/` (Bun + Elysia)
+- Core infrastructure: auth (Supabase JWT via JWKS + Membrane wallet sessions), identity (guest cookie), ingest guard, error handler, logging, metrics
+- System endpoints: `/health`, `/ready`, `/docs`, `/api/v1/system/*`
+- Contract + client: `packages/backbay-contract/`, `packages/backbay-api-client/`
 
-**Success criteria**
-- [ ] `GET /health` returns 200 on deployed staging instance
-- [ ] `GET /api/v1/me` returns 401 without token, user object with valid JWT
-- [ ] Prisma migrations run successfully against Supabase Postgres
-- [ ] TypeScript client can call endpoints with full type safety
+**Success criteria (repo scaffold)**
+- [x] `GET /health`, `GET /ready`, `GET /docs` respond in stub mode (no DB)
+- [x] `GET /api/v1/me` returns a guest identity without auth; returns a user identity with valid JWT/wallet token
+- [x] `/api/v1/*` responses are wrapped as `{ data: ... }`
+- [x] `/api/market/*` responses are raw objects (OpenAPI-friendly)
+- [ ] CI/CD pipeline + deployed staging instance
 
 **Dependencies**
-- Supabase project created (staging + production)
-- Membrane dev instance running
-- GitHub Actions access to deploy targets
+- None for stub-mode local dev
+- For DB-backed mode: Supabase project or Postgres + Prisma
+- For wallet sessions: Membrane service reachable at `MEMBRANE_URL`
 
 **Risks & mitigations**
 | Risk | Mitigation |
@@ -759,18 +777,18 @@ Each phase includes deliverables, success criteria, dependencies, and estimated 
 ### Phase 1 — Read-models for UI (Complexity: M)
 
 **Deliverables**
-- Identity tables and auth flows (Supabase + wallet)
-- LIVE events feed with SSE streaming
-- Nodes module with listings and stats
-- Verify module (read-only receipts listing)
-- Backbay web integration for LIVE and NODES apps
+- Identity context middleware (guest cookie + optional Supabase JWT + wallet tokens)
+- LIVE feed with list + SSE stream (`/api/v1/live/events`, `/api/v1/live/stream`)
+- Nodes module with list/get + ingest upsert (`/api/v1/nodes`)
+- Verify module with receipts list/get + disputes list/create + receipt ingest (`/api/v1/verify/*`)
+- Ingest-only security for write paths (`x-backbay-ingest-token`)
 
-**Success criteria**
-- [ ] User can login via Supabase Auth and see their profile
-- [ ] User can link a wallet address via Membrane flow
-- [ ] LIVE app shows real-time events via SSE (< 500ms latency)
-- [ ] NODES app displays node listings with working filters
-- [ ] VERIFY app lists receipts with anchor status
+**Success criteria (repo scaffold)**
+- [x] LIVE event list and SSE stream work (DB-backed or stub fallback)
+- [x] NODES list/get work (DB-backed or stub fallback)
+- [x] VERIFY receipts + disputes work (DB-backed or stub fallback)
+- [x] Ingest endpoints are protected by `INGEST_TOKEN` (disabled in production if unset)
+- [ ] Supabase “login/profile” UX and wallet link/unlink endpoints (planned)
 
 **Dependencies**
 - Phase 0 complete
@@ -787,17 +805,18 @@ Each phase includes deliverables, success criteria, dependencies, and estimated 
 ### Phase 2 — Marketplace substrate (Complexity: L)
 
 **Deliverables**
-- Marketplace tables aligned with `aegis-marketplace.yaml`
-- Exchange module (listings, leases, venues)
-- Market module (Aegis Marketplace API endpoints)
-- Derived views for UI convenience
-- EXCHANGE app integration
+- Marketplace tables aligned with `aegis-marketplace.yaml` (Prisma: `market_*`)
+- Market module (Aegis Marketplace API endpoints) mounted at `/api/market/*`
+- Verifier attestation flow + quorum transition to `verified`
+- Incidents + verification + decrypt-grant flows
+- LIVE event emission on marketplace actions
 
-**Success criteria**
-- [ ] Node operators can create, update, pause offers
-- [ ] Users can browse marketplace listings with search/filter
-- [ ] Market API passes contract tests against OpenAPI spec
-- [ ] EXCHANGE app fully functional (no stubs)
+**Success criteria (repo scaffold)**
+- [x] `/api/market/offers` + `/api/market/tasks` endpoints are implemented
+- [x] `/api/market/verifier/tasks/:task_id/attest` updates task status to `verified` when quorum is met
+- [x] `/api/market/incidents/*` endpoints are implemented (report/get/verify/decrypt-grant)
+- [ ] OpenAPI conformance/contract tests (planned)
+- [ ] Exchange-derived views and `/api/v1/exchange/*` endpoints (planned)
 
 **Dependencies**
 - Phase 1 complete
@@ -814,18 +833,17 @@ Each phase includes deliverables, success criteria, dependencies, and estimated 
 ### Phase 3 — Ops orchestration (Complexity: L)
 
 **Deliverables**
-- OPS jobs tables and state machine
-- Job dispatch to Cyntra Kernel
-- Real-time job streaming (logs + state)
-- Receipt ingest from Kernel
-- OPS app integration
+- OPS jobs tables + service (`ops_jobs`, `ops_job_steps`, `ops_job_logs`)
+- Job create/list/get endpoints (`/api/v1/ops/jobs*`)
+- Real-time job streaming (`/api/v1/ops/jobs/:id/stream` SSE)
+- Ingest-only endpoints for job updates + log append (Kernel → BFF)
+- LIVE event emission on job creation and status transitions
 
-**Success criteria**
-- [ ] User can submit a job and see it queued
-- [ ] Job progress updates stream in real-time (< 1s latency)
-- [ ] Job completion creates a receipt record
-- [ ] Failed jobs show error details and allow retry
-- [ ] OPS app shows job history with drill-down
+**Success criteria (repo scaffold)**
+- [x] User can create/list/get jobs (DB-backed or stub fallback)
+- [x] Job SSE stream emits `job` + `log` events (polling-based)
+- [x] Ingest-only endpoints exist for job updates and log append
+- [ ] Kernel dispatch adapter + webhook/callback integration (planned)
 
 **Dependencies**
 - Phase 2 complete
@@ -977,17 +995,14 @@ Each phase includes deliverables, success criteria, dependencies, and estimated 
 
 ### 11.1 Logging
 
-**Structured logging** (JSON format for aggregation):
+**Structured logging**
+- HTTP request logs: `@bogeychan/elysia-logger` configured in `apps/backbay/services/bff/src/app/plugins.ts`
+- App logs: `apps/backbay/services/bff/src/core/logger.ts` (JSON in production, human-readable in dev)
 ```typescript
-// src/core/logger.ts
-import { pino } from 'pino';
+// apps/backbay/services/bff/src/core/logger.ts (usage)
+import { logger } from "./logger";
 
-export const logger = pino({
-  level: process.env.LOG_LEVEL || 'info',
-  formatters: {
-    level: (label) => ({ level: label }),
-  },
-});
+logger.info("JOB CREATED", { jobId: "JOB-1234" });
 ```
 
 **Log levels by context:**
@@ -1218,8 +1233,10 @@ jobs:
 
 ### 14.4 Database migrations
 
-- Prisma migrations stored in `apps/backbay/services/bff/prisma/migrations/`
-- Run migrations before deploy: `bunx prisma migrate deploy`
+- Prisma migrations are configured at `apps/backbay/services/bff/prisma/migrations/` (may be empty in scaffold mode)
+- Recommended:
+  - Prototype quickly with `bun run db:push` (no migration history)
+  - Cut real migrations with `bun run db:migrate` and deploy with `bun run db:deploy`
 - Rollback strategy: write reverse migrations, never `migrate reset` in production
 
 ---
@@ -1229,20 +1246,18 @@ jobs:
 ### 15.1 Local development setup
 
 ```bash
-# 1. Start Supabase local stack
 cd apps/backbay/services/bff
-supabase start
 
-# 2. Apply migrations
-bunx prisma migrate dev
+# 1. Install deps
+bun install
 
-# 3. Seed test data (optional)
-bunx prisma db seed
+# 2. Configure env
+cp .env.example .env
 
-# 4. Start BFF in dev mode
+# 3. Start BFF in dev mode (stub mode works without DATABASE_URL)
 bun run dev
 
-# 5. Start Backbay web (separate terminal)
+# 4. Start Backbay web (separate terminal)
 cd apps/backbay/client/web
 bun run dev
 ```
@@ -1250,25 +1265,34 @@ bun run dev
 ### 15.2 Environment variables
 
 ```bash
-# apps/backbay/services/bff/.env.local
-DATABASE_URL="postgresql://postgres:postgres@localhost:54322/postgres"
-SUPABASE_URL="http://localhost:54321"
-SUPABASE_ANON_KEY="<from supabase start output>"
-SUPABASE_SERVICE_ROLE_KEY="<from supabase start output>"
-MEMBRANE_URL="http://localhost:3001"
-KERNEL_URL="http://localhost:8080"
-LOG_LEVEL="debug"
+# apps/backbay/services/bff/.env
+PORT=8081
+NODE_ENV=development
+CORS_ORIGIN=http://localhost:3000
+
+# Optional: DB-backed mode (Supabase Postgres)
+# DATABASE_URL=postgresql://...
+# DIRECT_URL=postgresql://...
+
+# Optional: Supabase JWT verification (JWKS)
+# SUPABASE_URL=https://your-project.supabase.co
+# SUPABASE_ANON_KEY=...
+# SUPABASE_JWKS_URL=https://your-project.supabase.co/auth/v1/jwks
+
+MEMBRANE_URL=http://localhost:7331
+GUEST_COOKIE_SECRET=dev-guest-cookie-secret
+
+# Optional: protect ingest/write endpoints (Kernel/agents → BFF)
+# INGEST_TOKEN=super-secret
+
+PROMETHEUS_METRICS_ENABLED=true
 ```
 
 ### 15.3 Code generation
 
 ```bash
 # Generate Prisma client after schema changes
-bunx prisma generate
-
-# Generate Eden Treaty client for web app
-cd packages/backbay-api-client
-bun run generate  # Exports types from BFF app
+bun run db:generate
 ```
 
 ### 15.4 Useful scripts
@@ -1277,15 +1301,15 @@ bun run generate  # Exports types from BFF app
 // apps/backbay/services/bff/package.json
 {
   "scripts": {
-    "dev": "bun --watch src/server.ts",
-    "build": "bun build src/server.ts --outdir dist",
-    "start": "bun dist/server.js",
+    "dev": "bun --hot src/server.ts",
+    "typecheck": "bunx tsc --noEmit",
     "test": "bun test",
-    "typecheck": "tsc --noEmit",
-    "lint": "eslint src/",
-    "db:migrate": "prisma migrate dev",
-    "db:seed": "prisma db seed",
-    "db:studio": "prisma studio"
+    "db:generate": "bunx prisma generate --config prisma/prisma.config.ts",
+    "db:push": "DATABASE_URL=$DIRECT_URL bunx prisma db push --config prisma/prisma.config.ts",
+    "db:migrate": "DATABASE_URL=$DIRECT_URL bunx prisma migrate dev --config prisma/prisma.config.ts",
+    "db:deploy": "DATABASE_URL=$DIRECT_URL bunx prisma migrate deploy --config prisma/prisma.config.ts",
+    "db:studio": "DATABASE_URL=$DIRECT_URL bunx prisma studio --config prisma/prisma.config.ts",
+    "db:seed": "DATABASE_URL=$DIRECT_URL bunx prisma db seed --config prisma/prisma.config.ts"
   }
 }
 ```
@@ -1300,187 +1324,74 @@ This section provides a comprehensive checklist organized by delivery phase (see
 
 ### Phase 0 — Scaffold
 
-**Infrastructure setup**
-- [ ] Create Supabase project for `backbay-staging` and `backbay-production`
-- [ ] Configure connection pooling (PgBouncer mode)
-- [ ] Set up Supabase Storage buckets: `receipts`, `bundles`, `avatars`
-- [ ] Document RLS strategy decision in `apps/backbay/services/bff/README.md`
-- [ ] Stand up Membrane dev instance and configure `MEMBRANE_URL`
-- [ ] Set up CI/CD pipeline (GitHub Actions)
+**Implemented (this repo)**
+- [x] `apps/backbay/services/bff/` scaffolded (Bun + Elysia)
+- [x] Core middleware: Supabase JWT (JWKS) + Membrane wallet sessions + guest identity cookies
+- [x] Ingest guard (`x-backbay-ingest-token` + `INGEST_TOKEN`)
+- [x] Optional Prisma DB client (BFF boots without `DATABASE_URL`)
+- [x] System endpoints: `/health`, `/ready`, `/docs`, `/api/v1/system/*`, `/api/v1/me`
+- [x] Read-model modules scaffolded: LIVE, NODES, OPS, VERIFY
+- [x] Marketplace module scaffolded at `/api/market/*`
+- [x] `packages/backbay-contract/` and `packages/backbay-api-client/` created
+- [x] Supabase storage helper SQL: `apps/backbay/services/bff/supabase/storage-buckets.sql`
 
-**Repo scaffolding**
-- [ ] Create `apps/backbay/services/bff/` by copying `apps/medica/services/bff/`
-- [ ] Remove Medica-specific modules (agent_ui, etc.)
-- [ ] Update package.json with backbay-specific metadata
-- [ ] Create initial Prisma schema with `users` and `user_identities` tables
-- [ ] Create `packages/backbay-contract/` (shared types)
-- [ ] Create `packages/backbay-api-client/` (Eden Treaty client)
-
-**Core infrastructure code**
-- [ ] Port `src/core/auth.ts` (Supabase JWT + wallet session verification)
-- [ ] Port `src/core/db.ts` (Prisma client singleton)
-- [ ] Port `src/core/identity.ts` (guest identity cookies)
-- [ ] Create `src/core/errors.ts` (AppError class, error taxonomy)
-- [ ] Create `src/core/logger.ts` (structured logging with pino)
-- [ ] Set up request ID middleware for correlation
-
-**Basic endpoints**
-- [ ] `GET /health` — liveness check
-- [ ] `GET /ready` — readiness check (DB connection, Membrane reachable)
-- [ ] `GET /docs` — OpenAPI/Swagger UI
-- [ ] `GET /api/v1/me` — current user profile
-
-**Testing foundation**
-- [ ] Set up Vitest for unit tests
-- [ ] Set up Supertest for integration tests
-- [ ] Create test utilities (mock auth, test DB setup)
-- [ ] Add pre-commit hooks (lint, typecheck)
+**Remaining (to fully close Phase 0)**
+- [ ] Supabase project provisioning (staging/production) + secrets management
+- [ ] CI/CD pipeline (GitHub Actions / Fly.io / Render / Railway)
+- [ ] Commit and validate Prisma migrations end-to-end against Supabase
+- [ ] Add basic integration tests (health/auth) + lint/typecheck gates
 
 ---
 
 ### Phase 1 — Read-models for UI
 
-**Database: Identity tables**
-- [ ] `users` table (id, supabase_id, username, avatar_url, tier, created_at)
-- [ ] `user_identities` table (user_id, chain, address, verified_at, proof)
-- [ ] Indexes on frequently queried columns
+**Implemented (this repo)**
+- [x] LIVE: `GET /api/v1/live/events`, `GET /api/v1/live/stream` (SSE), `POST /api/v1/live/events` (ingest)
+- [x] NODES: `GET /api/v1/nodes`, `GET /api/v1/nodes/:id`, `POST /api/v1/nodes` (ingest upsert)
+- [x] VERIFY: `GET /api/v1/verify/receipts`, `GET /api/v1/verify/receipts/:id`, `GET /api/v1/verify/disputes`, `POST /api/v1/verify/disputes`, `POST /api/v1/verify/receipts/ingest` (ingest)
+- [x] Stub fallback: `/api/v1/*` surfaces return stub data when DB is not configured
 
-**Database: LIVE events**
-- [ ] `live_events` table (see §5.6)
-- [ ] Index on (timestamp DESC, category)
-- [ ] Retention policy: archive events older than 30 days
-
-**Database: Nodes**
-- [ ] `nodes` table (see §5.2)
-- [ ] `node_offers` table
-- [ ] `node_heartbeats` table (for uptime calculation)
-
-**Database: Receipts (read-only)**
-- [ ] `receipts` table (see §5.5)
-- [ ] `receipt_anchors` table
-- [ ] `proof_bundles` table (metadata only, not content)
-
-**Auth module**
-- [ ] `POST /api/v1/auth/wallet/connect` — initiate Membrane controller flow
-- [ ] `POST /api/v1/auth/wallet/verify` — verify wallet session
-- [ ] `POST /api/v1/auth/wallet/link` — link wallet to existing user
-- [ ] `POST /api/v1/auth/wallet/unlink` — unlink wallet from user
-- [ ] Unit tests for all auth flows
-
-**LIVE module**
-- [ ] `GET /api/v1/live/events` — paginated event list with filters
-- [ ] `GET /api/v1/live/stream` — SSE endpoint for real-time events
-- [ ] Event publishing utility for internal use
-- [ ] Integration tests for event streaming
-
-**Nodes module**
-- [ ] `GET /api/v1/nodes` — list nodes with filtering (type, status, tier)
-- [ ] `GET /api/v1/nodes/:id` — single node details
-- [ ] `GET /api/v1/nodes/:id/offers` — node's active offers
-- [ ] `GET /api/v1/nodes/:id/stats` — uptime and performance stats
-- [ ] Integration tests for node queries
-
-**Verify module (read-only)**
-- [ ] `GET /api/v1/verify/receipts` — list receipts with filters
-- [ ] `GET /api/v1/verify/receipts/:id` — single receipt with anchors
-- [ ] `GET /api/v1/verify/receipts/:id/bundle` — redirect to bundle storage
-- [ ] Integration tests for receipt queries
-
-**Backbay web integration**
-- [ ] Create API client wrapper in `apps/backbay/client/web/src/lib/api.ts`
-- [ ] Replace `eventStore` mock data with API-backed queries
-- [ ] Replace nodes mock data in relevant components
-- [ ] Add loading states and error handling
-- [ ] Add optimistic updates where appropriate
+**Remaining (to fully close Phase 1)**
+- [ ] Persist user profile + linked identities (`user_identities`) and decide RLS strategy
+- [ ] Wallet connect/link/unlink endpoints (Membrane controller UX)
+- [ ] Replace polling SSE with cursor-based streaming or Supabase Realtime where needed
+- [ ] Wire Backbay web LIVE/NODES/VERIFY apps to the API client (remove stubs)
 
 ---
 
 ### Phase 2 — Marketplace substrate
 
-**Database: Marketplace tables**
-- [ ] `market_offers` table (aligned with aegis-marketplace.yaml)
-- [ ] `market_tasks` table
-- [ ] `market_attestations` table
-- [ ] `market_incidents` table
-- [ ] Foreign key relationships and constraints
-- [ ] Indexes for common query patterns
+**Implemented (this repo)**
+- [x] Marketplace tables in Prisma (`market_*`)
+- [x] Aegis Market API under `/api/market/*`:
+  - [x] Offers: `GET /offers`, `POST /offers`, `GET /offers/:offer_id`
+  - [x] Tasks: `POST /tasks`, `GET /tasks/:task_id`, `POST /tasks/:task_id/claim`, `POST /tasks/:task_id/complete`
+  - [x] Verifier: `GET /verifier/tasks`, `POST /verifier/tasks/:task_id/attest` (quorum → `verified`)
+  - [x] Incidents: `POST /incidents`, `GET /incidents/:incident_id`, `POST /incidents/:incident_id/verify`, `POST /incidents/:incident_id/decrypt-grant`
+- [x] LIVE event emission on key marketplace transitions
 
-**Database: Exchange views (derived)**
-- [ ] `exchange_listings` materialized view
-- [ ] `exchange_leases` materialized view
-- [ ] `exchange_venues` materialized view
-- [ ] Refresh strategy (trigger-based or scheduled)
-
-**Exchange module**
-- [ ] `GET /api/v1/exchange/listings` — browse listings
-- [ ] `GET /api/v1/exchange/listings/:id` — listing details
-- [ ] `POST /api/v1/exchange/listings` — create listing (node operators)
-- [ ] `PATCH /api/v1/exchange/listings/:id` — update listing
-- [ ] `DELETE /api/v1/exchange/listings/:id` — remove listing
-
-**Market module (Aegis Marketplace API)**
-- [ ] Implement `/api/market/offers` endpoints per `aegis-marketplace.yaml`
-- [ ] Implement `/api/market/tasks` endpoints
-- [ ] Implement `/api/market/attestations` endpoints
-- [ ] Implement `/api/market/incidents` endpoints
-- [ ] OpenAPI validation middleware
-- [ ] Contract tests against `aegis-marketplace.yaml`
-
-**Nodes module extensions**
-- [ ] `POST /api/v1/nodes/:id/offers` — create offer
-- [ ] `PATCH /api/v1/nodes/:id/offers/:offerId` — update offer
-- [ ] `DELETE /api/v1/nodes/:id/offers/:offerId` — remove offer
-
-**Event integration**
-- [ ] Publish LIVE events on offer created/updated/removed
-- [ ] Publish LIVE events on task state transitions
-- [ ] Publish LIVE events on listing changes
-
-**Backbay web integration**
-- [ ] Wire EXCHANGE app to `/api/v1/exchange/*` endpoints
-- [ ] Implement listing creation flow for node operators
-- [ ] Add search and filtering UI
+**Remaining (to fully close Phase 2)**
+- [ ] Contract/OpenAPI tests against `docs/specs/openapi/aegis-marketplace.yaml`
+- [ ] Exchange-derived views and/or `/api/v1/exchange/*` endpoints for the Backbay EXCHANGE app
+- [ ] Authorization model for marketplace writes (who can post offers/tasks/incidents)
 
 ---
 
 ### Phase 3 — Ops orchestration
 
-**Database: OPS tables**
-- [ ] `ops_jobs` table (see §5.4)
-- [ ] `ops_job_steps` table
-- [ ] `ops_job_logs` table (with partitioning for scale)
-- [ ] Indexes on (user_id, status), (node_id, status)
+**Implemented (this repo)**
+- [x] OPS tables in Prisma (`ops_jobs`, `ops_job_steps`, `ops_job_logs`)
+- [x] OPS endpoints:
+  - [x] `GET /api/v1/ops/jobs`, `POST /api/v1/ops/jobs`, `GET /api/v1/ops/jobs/:id`
+  - [x] `GET /api/v1/ops/jobs/:id/stream` (SSE; emits `job` + `log`)
+  - [x] `GET /api/v1/ops/stats`
+  - [x] Ingest-only: `PATCH /api/v1/ops/jobs/:id`, `POST /api/v1/ops/jobs/:id/logs`
+- [x] LIVE event emission on job create + status transitions
 
-**OPS module**
-- [ ] `GET /api/v1/ops/jobs` — list user's jobs with filters
-- [ ] `POST /api/v1/ops/jobs` — enqueue new job
-- [ ] `GET /api/v1/ops/jobs/:id` — job details with steps
-- [ ] `GET /api/v1/ops/jobs/:id/logs` — paginated logs
-- [ ] `GET /api/v1/ops/jobs/:id/stream` — SSE for real-time logs/state
-- [ ] `POST /api/v1/ops/jobs/:id/cancel` — cancel running job
-
-**Kernel integration**
-- [ ] Adapter to dispatch jobs to Cyntra Kernel
-- [ ] Webhook endpoint for Kernel callbacks (state updates)
-- [ ] Receipt ingest endpoint (copy from Medica BFF)
-- [ ] Retry logic for transient Kernel failures
-
-**Job orchestration**
-- [ ] Job state machine (queued → assigned → running → completed/failed)
-- [ ] Job timeout handling
-- [ ] Cost estimation before dispatch
-- [ ] Priority queue implementation
-
-**Event integration**
-- [ ] Publish LIVE events on job state transitions
-- [ ] Publish LIVE events on step completions
-- [ ] Publish LIVE events on job failures
-
-**Backbay web integration**
-- [ ] Wire OPS app to `/api/v1/ops/*` endpoints
-- [ ] Real-time job progress with SSE
-- [ ] Log streaming UI
-- [ ] Job cancellation UI
+**Remaining (to fully close Phase 3)**
+- [ ] Kernel dispatch adapter (BFF → Cyntra Kernel) and callback/webhook ingestion
+- [ ] Log pagination endpoint and retention policy for `ops_job_logs`
+- [ ] Cancel/retry endpoints + job timeout watchdog
 
 ---
 

@@ -1,7 +1,9 @@
 'use client';
 
+import { useCallback, memo } from 'react';
 import styled from 'styled-components';
-import { useWindowStore, type WindowId } from '@/state/windowStore';
+import { useShallow } from 'zustand/shallow';
+import { useWindowStore, type WindowId, type TilePosition } from '@/state/windowStore';
 
 const TitlebarContainer = styled.div<{ $focused: boolean }>`
   display: flex;
@@ -67,41 +69,84 @@ interface WindowTitlebarProps {
   id: WindowId;
   title: string;
   isMaximized: boolean;
+  isTiled?: TilePosition;
   isFocused: boolean;
+  groupId?: string;  // If window is part of a group
 }
 
-export function WindowTitlebar({
+// =============================================================================
+// WINDOW TITLEBAR WITH OPTIMIZED SELECTORS
+// =============================================================================
+// PERFORMANCE OPTIMIZATIONS:
+// - useShallow for actions: Stable reference to action functions
+// - useCallback for all handlers: Prevents recreation on every render
+// - memo wrapper: Prevents re-renders when props unchanged
+
+function WindowTitlebarInner({
   id,
   title,
   isMaximized,
+  isTiled,
   isFocused,
+  groupId,
 }: WindowTitlebarProps) {
-  const closeWindow = useWindowStore((state) => state.closeWindow);
-  const minimizeWindow = useWindowStore((state) => state.minimizeWindow);
-  const maximizeWindow = useWindowStore((state) => state.maximizeWindow);
-  const restoreWindow = useWindowStore((state) => state.restoreWindow);
+  // OPTIMIZATION: Get all actions with a single shallow selector
+  // Actions never change, so this selector will never cause re-renders
+  const {
+    closeWindow,
+    minimizeWindow,
+    maximizeWindow,
+    restoreWindow,
+    untileWindow,
+  } = useWindowStore(
+    useShallow((state) => ({
+      closeWindow: state.closeWindow,
+      minimizeWindow: state.minimizeWindow,
+      maximizeWindow: state.maximizeWindow,
+      restoreWindow: state.restoreWindow,
+      untileWindow: state.untileWindow,
+    }))
+  );
 
-  const handleClose = (e: React.MouseEvent) => {
+  // OPTIMIZATION: Memoize handlers to prevent recreation on each render
+  const handleClose = useCallback((e: React.MouseEvent) => {
     e.stopPropagation();
     closeWindow(id);
-  };
+  }, [id, closeWindow]);
 
-  const handleMinimize = (e: React.MouseEvent) => {
+  const handleMinimize = useCallback((e: React.MouseEvent) => {
     e.stopPropagation();
     minimizeWindow(id);
-  };
+  }, [id, minimizeWindow]);
 
-  const handleMaximize = (e: React.MouseEvent) => {
+  const handleMaximize = useCallback((e: React.MouseEvent) => {
     e.stopPropagation();
     if (isMaximized) {
       restoreWindow(id);
+    } else if (isTiled) {
+      untileWindow(id);
     } else {
       maximizeWindow(id);
     }
-  };
+  }, [id, isMaximized, isTiled, restoreWindow, untileWindow, maximizeWindow]);
+
+  // Double-click titlebar to maximize/restore/untile (standard UX pattern)
+  const handleDoubleClick = useCallback(() => {
+    if (isMaximized) {
+      restoreWindow(id);
+    } else if (isTiled) {
+      untileWindow(id);
+    } else {
+      maximizeWindow(id);
+    }
+  }, [id, isMaximized, isTiled, restoreWindow, untileWindow, maximizeWindow]);
 
   return (
-    <TitlebarContainer $focused={isFocused} className="window-drag-handle">
+    <TitlebarContainer
+      $focused={isFocused}
+      className="window-drag-handle"
+      onDoubleClick={handleDoubleClick}
+    >
       <TitleText $focused={isFocused}>{title}</TitleText>
       <Controls>
         <ControlButton onClick={handleMinimize} title="Minimize">
@@ -109,9 +154,12 @@ export function WindowTitlebar({
             <line x1="2" y1="5" x2="8" y2="5" strokeWidth="1.5" />
           </svg>
         </ControlButton>
-        <ControlButton onClick={handleMaximize} title={isMaximized ? 'Restore' : 'Maximize'}>
+        <ControlButton
+          onClick={handleMaximize}
+          title={isMaximized || isTiled ? 'Restore' : 'Maximize'}
+        >
           <svg viewBox="0 0 10 10" fill="none" stroke="currentColor">
-            {isMaximized ? (
+            {isMaximized || isTiled ? (
               <>
                 <rect x="1" y="3" width="5" height="5" strokeWidth="1" />
                 <path d="M3 3V1h6v6h-2" strokeWidth="1" />
@@ -131,3 +179,6 @@ export function WindowTitlebar({
     </TitlebarContainer>
   );
 }
+
+// OPTIMIZATION: Wrap in React.memo to prevent re-renders when props unchanged
+export const WindowTitlebar = memo(WindowTitlebarInner);

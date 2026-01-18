@@ -212,6 +212,22 @@ describe('EAS verification (offline)', () => {
       expect(mockFetch).toHaveBeenCalledTimes(2);
     });
 
+    it('rejects attestations that do not bind to the requested receiptHash', async () => {
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        json: async () =>
+          buildAttestationResponse({
+            receiptHash:
+              '0x0000000000000000000000000000000000000000000000000000000000000000',
+          }),
+      });
+
+      const { fetchFromEAS } = await import('../fetchers/eas');
+      const result = await fetchFromEAS(TEST_RECEIPT_HASH, CHAIN_IDS.BASE);
+
+      expect(result).toBeNull();
+    });
+
     it('handles network errors gracefully', async () => {
       mockFetch.mockRejectedValueOnce(new Error('Network error'));
 
@@ -231,6 +247,27 @@ describe('EAS verification (offline)', () => {
       const result = await fetchFromEAS(TEST_RECEIPT_HASH, CHAIN_IDS.BASE);
 
       expect(result).toBeNull();
+    });
+  });
+
+  describe('fetchAndVerifyChain (EAS-only)', () => {
+    it('requires schemaId match when provided', async () => {
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        json: async () => BASE_ATTESTATION_FIXTURE,
+      });
+
+      const { fetchAndVerifyChain } = await import('../index');
+      const chain = await fetchAndVerifyChain(TEST_RECEIPT_HASH, {
+        eas: {
+          chainId: CHAIN_IDS.BASE,
+          schemaId: '0xdeadbeef',
+        },
+      });
+
+      expect(chain.eas?.verified).toBe(false);
+      expect(chain.eas?.schemaId).toBe(TEST_SCHEMA_ID);
+      expect(chain.eas?.receiptHash).toBe(TEST_RECEIPT_HASH);
     });
   });
 

@@ -1,6 +1,6 @@
 /* Backbay Industries - Global Styles */
 
-@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700;900&family=Rajdhani:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700;900&family=Cinzel+Decorative:wght@400;700;900&family=Rajdhani:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
 
 :root {
   /* Base */
@@ -25,8 +25,14 @@
 
   /* Typography */
   --font-display: 'Cinzel', serif;
+  --font-display-ornate: 'Cinzel Decorative', 'Cinzel', serif;
   --font-body: 'Rajdhani', sans-serif;
   --font-mono: 'JetBrains Mono', monospace;
+
+  /* Crimson accent */
+  --crimson: #dc143c;
+  --crimson-dim: #a01030;
+  --crimson-glow: #dc143c33;
 
   /* Spacing */
   --taskbar-height: 48px;

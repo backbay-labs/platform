@@ -93,6 +93,8 @@ export interface SigilGenerationParams {
   complexity: number;
   palette: SigilPalette;
   seed?: string;          // Override seed (for daily/intercept seeds)
+  userSketch?: import('./drawing/types').UserSketchGeometry;
+  hybridMode?: 'pure' | 'enhance' | 'blend';
 }
 
 export const RARITY_CONFIG: Record<RarityTier, {

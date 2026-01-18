@@ -65,7 +65,7 @@ fn test_status_command() {
 #[test]
 fn test_run_echo_command() {
     aegis_shell()
-        .args(["--", "echo", "hello world"])
+        .args(["--no-proxy", "--", "echo", "hello world"])
         .assert()
         .success()
         .stdout(predicate::str::contains("PASSED"))
@@ -75,7 +75,7 @@ fn test_run_echo_command() {
 #[test]
 fn test_run_with_mode_local() {
     aegis_shell()
-        .args(["--mode", "local", "--", "echo", "local mode"])
+        .args(["--mode", "local", "--no-proxy", "--", "echo", "local mode"])
         .assert()
         .success()
         .stdout(predicate::str::contains("Local (dev mode)"))
@@ -85,7 +85,7 @@ fn test_run_with_mode_local() {
 #[test]
 fn test_run_with_mode_wasm() {
     aegis_shell()
-        .args(["--mode", "wasm", "--", "echo", "wasm mode"])
+        .args(["--mode", "wasm", "--no-proxy", "--", "echo", "wasm mode"])
         .assert()
         .success()
         .stdout(predicate::str::contains("Wasm sandbox"))
@@ -95,7 +95,7 @@ fn test_run_with_mode_wasm() {
 #[test]
 fn test_run_json_output() {
     aegis_shell()
-        .args(["--json", "--", "echo", "json test"])
+        .args(["--json", "--no-proxy", "--", "echo", "json test"])
         .assert()
         .success()
         .stdout(predicate::str::contains("\"verdict\": \"passed\""))
@@ -105,7 +105,7 @@ fn test_run_json_output() {
 #[test]
 fn test_run_with_custom_run_id() {
     aegis_shell()
-        .args(["--run-id", "test-run-123", "--", "echo", "custom id"])
+        .args(["--run-id", "test-run-123", "--no-proxy", "--", "echo", "custom id"])
         .assert()
         .success()
         .stdout(predicate::str::contains("test-run-123"));
@@ -114,7 +114,7 @@ fn test_run_with_custom_run_id() {
 #[test]
 fn test_run_failing_command() {
     aegis_shell()
-        .args(["--", "false"])
+        .args(["--no-proxy", "--", "false"])
         .assert()
         .code(1);  // Should exit with the command's exit code
 }
@@ -232,6 +232,7 @@ limits:
     aegis_shell()
         .args([
             "--policy", policy_path.to_str().unwrap(),
+            "--no-proxy",
             "--", "echo", "with custom policy"
         ])
         .assert()
@@ -248,7 +249,7 @@ fn test_command_with_nonzero_exit() {
     // Test that we properly report commands that fail with non-zero exit
     // Note: "rm -rf /" fails with permission denied on most systems
     aegis_shell()
-        .args(["--mode", "local", "--", "ls", "/nonexistent-path-12345"])
+        .args(["--mode", "local", "--no-proxy", "--", "ls", "/nonexistent-path-12345"])
         .assert()
         .code(predicate::ne(0));  // Command fails, CLI exits with same code
 }
@@ -264,6 +265,7 @@ fn test_run_with_workdir() {
     aegis_shell()
         .args([
             "--workdir", temp.path().to_str().unwrap(),
+            "--no-proxy",
             "--", "pwd"
         ])
         .assert()
@@ -287,7 +289,7 @@ fn test_missing_command_shows_error() {
 #[test]
 fn test_invalid_policy_path() {
     aegis_shell()
-        .args(["--policy", "/nonexistent/policy.yaml", "--", "echo", "test"])
+        .args(["--policy", "/nonexistent/policy.yaml", "--no-proxy", "--", "echo", "test"])
         .assert()
         .failure();
 }
@@ -297,7 +299,7 @@ fn test_invalid_policy_path() {
 fn test_microvm_mode_without_feature() {
     // MicroVM mode should fail gracefully if feature is not enabled
     aegis_shell()
-        .args(["--mode", "microvm", "--", "echo", "test"])
+        .args(["--mode", "microvm", "--no-proxy", "--", "echo", "test"])
         .assert()
         .failure();  // Should fail with "not enabled" or similar
 }
@@ -309,7 +311,7 @@ fn test_microvm_mode_without_feature() {
 #[test]
 fn test_verbose_output() {
     aegis_shell()
-        .args(["-v", "--", "echo", "verbose"])
+        .args(["-v", "--no-proxy", "--", "echo", "verbose"])
         .assert()
         .success();
 }
@@ -317,7 +319,21 @@ fn test_verbose_output() {
 #[test]
 fn test_very_verbose_output() {
     aegis_shell()
-        .args(["-vv", "--", "echo", "very verbose"])
+        .args(["-vv", "--no-proxy", "--", "echo", "very verbose"])
         .assert()
         .success();
+}
+
+// ============================================================================
+// Proxy Tests
+// ============================================================================
+
+#[test]
+fn test_no_proxy_flag() {
+    aegis_shell()
+        .args(["--no-proxy", "--", "echo", "no proxy"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("disabled (none)"))
+        .stdout(predicate::str::contains("PASSED"));
 }

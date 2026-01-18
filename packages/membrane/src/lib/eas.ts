@@ -195,6 +195,7 @@ export async function verifyAttestation(uid: string): Promise<{
   attester?: string;
   error?: string;
 }> {
+  const config = getConfig();
   const { eas } = await getEAS();
 
   try {
@@ -202,6 +203,14 @@ export async function verifyAttestation(uid: string): Promise<{
 
     if (!attestation) {
       return { valid: false, error: "Attestation not found" };
+    }
+
+    if (
+      config.schemaUid &&
+      attestation.schema &&
+      attestation.schema.toLowerCase() !== config.schemaUid.toLowerCase()
+    ) {
+      return { valid: false, error: "Attestation schema mismatch" };
     }
 
     if (attestation.revocationTime > 0n) {

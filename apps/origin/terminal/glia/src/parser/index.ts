@@ -8,7 +8,7 @@
 import { CLIArgs } from "../types"
 import type { CLIArgs as CLIArgsType, Command } from "../types"
 
-const COMMANDS = ["diff", "fix", "where", "session", "context", "help"] as const
+const COMMANDS = ["diff", "fix", "where", "session", "context", "bridge", "daemon", "market", "tui", "help"] as const
 
 /**
  * Parse command-line arguments into CLIArgs structure.
@@ -18,6 +18,7 @@ export function parseArgs(args: string[] = Bun.argv.slice(2)): CLIArgsType {
     files: [],
     verbose: false,
     json: false,
+    background: false,
     help: false,
     version: false,
   }
@@ -47,6 +48,18 @@ export function parseArgs(args: string[] = Bun.argv.slice(2)): CLIArgsType {
 
     if (arg === "--json") {
       result.json = true
+      i++
+      continue
+    }
+
+    if (arg === "--socket") {
+      result.socket = args[++i]
+      i++
+      continue
+    }
+
+    if (arg === "--background" || arg === "-b") {
+      result.background = true
       i++
       continue
     }
@@ -90,7 +103,7 @@ export function parseArgs(args: string[] = Bun.argv.slice(2)): CLIArgsType {
  */
 export function getUsage(): string {
   return `
-Usage: gg [command] [options] [query] [files...]
+Usage: glia|gg [command] [options] [query] [args...]
 
 Commands:
   diff      Show what would change to fix an issue
@@ -98,6 +111,10 @@ Commands:
   where     Find code locations matching a query
   session   Manage sessions
   context   Manage context files
+  bridge    Manage neural bridges (via daemon)
+  daemon    Run/control the local Glia daemon
+  market    Talk to the market (offers/tasks)
+  tui       Launch the Glia terminal UI
   help      Show this help message
 
 Options:
@@ -105,16 +122,26 @@ Options:
   -V, --version   Show version
   -v, --verbose   Verbose output
   --json          Output as JSON
+  --socket        Unix socket path (daemon/TUI)
+  -b, --background  Start daemon in background (daemon start)
   -m, --model     Model to use (default: llama3.2)
   -s, --session   Session ID to resume
 
 Examples:
-  gg "explain this function"           # Ask about code
-  gg where "handleError"               # Find code locations
-  gg fix "type error on line 42"       # Get suggested fixes
-  gg diff src/main.ts                  # Show suggested changes
+  gg                                # Launch Glia TUI
+  gg tui                            # Launch Glia TUI
+  gg daemon                         # Run daemon in foreground
+  gg daemon start --background      # Start daemon in background
+  gg daemon status                  # Check daemon health
+  gg bridge list                    # List bridges
+  gg bridge add local aegisnet /tmp/aegisnet.sock
+  gg bridge add market market.http http://127.0.0.1:8080
+  CYNTRA_API_KEY=... gg market offers
+  gg market request <offerId> <manifestHash> <policyHash>
+  gg market accept <taskId> ./receipt.json [./bundle.bin]
+  gg "where is verify_receipt implemented?"  # Quick 'where' search
 
-Note: Glia is read-only. It will suggest commands but never execute them.
+Note: Glia's code-assistant mode is read-only. It suggests diffs/commands but never applies them.
 `.trim()
 }
 

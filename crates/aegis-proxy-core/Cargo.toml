@@ -1,0 +1,28 @@
+[package]
+name = "aegis-proxy-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Aegis Proxy Core - Shared proxy utilities for DNS, SNI, and policy matching"
+
+[dependencies]
+# Async runtime
+tokio = { workspace = true, features = ["net", "io-util", "sync"] }
+
+# Logging
+tracing = { workspace = true }
+
+# Error handling
+thiserror = { workspace = true }
+
+# Serialization
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+# Time
+chrono = { workspace = true }
+
+[dev-dependencies]
+tokio-test = "0.4"

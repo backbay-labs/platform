@@ -41,6 +41,7 @@ pub mod adapter;
 pub mod config;
 pub mod error;
 pub mod irm;
+pub mod proxy;
 pub mod report;
 pub mod runner;
 pub mod workspace;

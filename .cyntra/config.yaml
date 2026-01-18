@@ -26,6 +26,8 @@ toolchain_priority:
   - opencode
   - crush
   - fab-world
+  - generative-art
+  - comfyui
 
 toolchains:
   # High-complexity / deep-reasoning specialist
@@ -105,6 +107,24 @@ toolchains:
       # Auto-stop pod after idle period (saves money)
       idle_timeout_minutes: 30
 
+  # Generative Art Pipeline - FLUX 2D + Hunyuan3D mesh
+  # Supports: sigils, portraits, icons, textures, banners, cards, environments
+  generative-art:
+    enabled: true
+    timeout_minutes: 15
+    config:
+      # FLUX.2-klein-9B for 2D generation
+      flux_endpoint: "http://localhost:18089"  # Local forward to RunPod
+      flux_timeout: 120
+      # Hunyuan3D-2 for 3D mesh generation
+      hunyuan_endpoint: "http://localhost:18088"  # Local forward to RunPod
+      hunyuan_timeout: 300
+      # Output defaults
+      default_width: 1024
+      default_height: 1024
+      default_steps: 4
+      generate_3d: true  # Can be overridden per-task
+
 # ============================================
 # GPU POOL
 # ============================================
@@ -170,6 +190,10 @@ routing:
     # Image/texture generation via ComfyUI
     - match: { tags_any: ["asset:image", "asset:texture", "comfyui"] }
       use: [comfyui]
+
+    # Generative Art Pipeline - sigils, portraits, icons, textures, etc.
+    - match: { tags_any: ["asset:sigil", "asset:portrait", "asset:icon", "asset:texture", "asset:banner", "asset:card", "generative-art"] }
+      use: [generative-art]
 
     # High-risk work: speculate across best+workhorse (and optionally a cheap 3rd)
     - match: { dk_risk: ["critical"] }

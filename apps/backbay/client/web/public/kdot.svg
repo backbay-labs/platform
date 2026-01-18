@@ -1,0 +1,132 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none" aria-label="KDoT node sigil">
+  <defs>
+    <style>
+      @keyframes outerPulse {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.75; }
+      }
+      @keyframes dashFlow {
+        from { stroke-dashoffset: 0; }
+        to { stroke-dashoffset: -80; }
+      }
+      @keyframes neuralPulse {
+        from { stroke-dashoffset: 0; }
+        to { stroke-dashoffset: -40; }
+      }
+      @keyframes corePulse {
+        0%, 100% { opacity: 0.9; r: 40; }
+        50% { opacity: 1; r: 42; }
+      }
+      @keyframes dotPulse {
+        0%, 100% { opacity: 0.85; r: 14; }
+        50% { opacity: 1; r: 16; }
+      }
+      @keyframes thoughtRay {
+        0%, 100% { opacity: 0.85; }
+        50% { opacity: 0.5; }
+      }
+      @keyframes arcFlow {
+        0%, 100% { opacity: 0.30; }
+        50% { opacity: 0.50; }
+      }
+      @keyframes nodeGlow {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.6; }
+      }
+      .outer-seal { animation: outerPulse 3s ease-in-out infinite; }
+      .dash-ring { stroke-dasharray: 24 16; animation: dashFlow 4s linear infinite; }
+      .neural-ring { stroke-dasharray: 12 8; animation: neuralPulse 3s linear infinite; }
+      .kernel-core { animation: corePulse 2s ease-in-out infinite; }
+      .dot-emphasis { animation: dotPulse 1.5s ease-in-out infinite; }
+      .thought-ray { animation: thoughtRay 2s ease-in-out infinite; }
+      .thought-ray-2 { animation-delay: -0.5s; }
+      .thought-ray-3 { animation-delay: -1s; }
+      .thought-ray-4 { animation-delay: -1.5s; }
+      .arc { animation: arcFlow 3s ease-in-out infinite; }
+      .arc-2 { animation-delay: -0.75s; }
+      .arc-3 { animation-delay: -1.5s; }
+      .arc-4 { animation-delay: -2.25s; }
+      .outer-node { animation: nodeGlow 2s ease-in-out infinite; }
+      .outer-node-2 { animation-delay: -0.5s; }
+      .outer-node-3 { animation-delay: -1s; }
+      .outer-node-4 { animation-delay: -1.5s; }
+    </style>
+  </defs>
+
+  <!-- Outer seal - unified base gold -->
+  <g stroke="#c9a55a" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <circle class="outer-seal" cx="256" cy="256" r="220"></circle>
+    <circle class="dash-ring" cx="256" cy="256" r="168" opacity="0.35" stroke="#a6884a"></circle>
+  </g>
+
+  <!-- Kernel core - ACCENT: fire orange (animated) -->
+  <g stroke="#fb923c" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <circle class="kernel-core" cx="256" cy="256" r="40" opacity="0.90"></circle>
+    <circle cx="256" cy="256" r="16" stroke="#f97316"></circle>
+  </g>
+
+  <!-- Thought rays - ACCENT: warm amber (animated) -->
+  <g stroke="#fbbf24" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <path class="thought-ray" d="M256 200 V140" opacity="0.85"></path>
+    <path class="thought-ray thought-ray-2" d="M256 312 V372" opacity="0.85"></path>
+    <path class="thought-ray thought-ray-3" d="M200 256 H140" opacity="0.85"></path>
+    <path class="thought-ray thought-ray-4" d="M312 256 H372" opacity="0.85"></path>
+  </g>
+
+  <!-- Diagonal thought vectors - muted base -->
+  <g stroke="#a6884a" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M216 216 L164 164" opacity="0.45"></path>
+    <path d="M296 216 L348 164" opacity="0.45"></path>
+    <path d="M296 296 L348 348" opacity="0.45"></path>
+    <path d="M216 296 L164 348" opacity="0.45"></path>
+  </g>
+
+  <!-- Neural ring - base gold -->
+  <g stroke="#c9a55a" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <circle class="neural-ring" cx="256" cy="256" r="100" opacity="0.40"></circle>
+  </g>
+
+  <!-- K letterform (stylized) - base gold -->
+  <g stroke="#c9a55a" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M220 180 V332" opacity="0.60"></path>
+    <path d="M220 256 L280 180" opacity="0.60"></path>
+    <path d="M220 256 L280 332" opacity="0.60"></path>
+  </g>
+
+  <!-- Dot emphasis (the "DoT") - ACCENT: hot orange fire (animated) -->
+  <g stroke="#f97316" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <circle class="dot-emphasis" cx="340" cy="256" r="14" opacity="0.85"></circle>
+  </g>
+
+  <!-- Outer thought nodes - ACCENT: amber glow (animated) -->
+  <g stroke="#fbbf24" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <circle class="outer-node" cx="256" cy="120" r="10"></circle>
+    <circle class="outer-node outer-node-2" cx="256" cy="392" r="10"></circle>
+    <circle class="outer-node outer-node-3" cx="120" cy="256" r="10"></circle>
+    <circle class="outer-node outer-node-4" cx="392" cy="256" r="10"></circle>
+  </g>
+
+  <!-- Corner nodes - muted base -->
+  <g stroke="#a6884a" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="148" cy="148" r="7" opacity="0.55"></circle>
+    <circle cx="364" cy="148" r="7" opacity="0.55"></circle>
+    <circle cx="364" cy="364" r="7" opacity="0.55"></circle>
+    <circle cx="148" cy="364" r="7" opacity="0.55"></circle>
+  </g>
+
+  <!-- Connection arcs - base gold -->
+  <g stroke="#c9a55a" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <path class="arc" d="M256 120 A80 80 0 0 1 364 148"></path>
+    <path class="arc arc-2" d="M392 256 A80 80 0 0 1 364 364"></path>
+    <path class="arc arc-3" d="M256 392 A80 80 0 0 1 148 364"></path>
+    <path class="arc arc-4" d="M120 256 A80 80 0 0 1 148 148"></path>
+  </g>
+
+  <!-- Cardinal ticks - base gold -->
+  <g stroke="#c9a55a" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M256 56 V80"></path>
+    <path d="M456 256 H432"></path>
+    <path d="M256 456 V432"></path>
+    <path d="M56 256 H80"></path>
+  </g>
+</svg>

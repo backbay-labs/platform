@@ -33,6 +33,7 @@ futures = { workspace = true }
 
 # Aegis/Cyntra crates
 aegis-daemon = { path = "../aegis-daemon" }
+aegis-proxy-core = { path = "../aegis-proxy-core" }
 cyntra-trust = { path = "../cyntra-trust" }
 
 # Process management (tokio has built-in process support)
@@ -51,6 +52,9 @@ indicatif = "0.17"
 
 # Config file watching
 notify = { workspace = true }
+
+# HTTP client (for proxy communication)
+reqwest = { workspace = true }
 
 # Crypto
 sha2 = "0.10"

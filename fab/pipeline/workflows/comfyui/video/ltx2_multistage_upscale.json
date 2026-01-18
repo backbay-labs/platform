@@ -1,0 +1,195 @@
+{
+  "_comment": "LTX-2 Multi-Stage Pipeline: Generate 384p → Spatial 2x → Temporal 2x → Distilled LoRA refinement",
+
+  "1": {
+    "class_type": "CheckpointLoaderSimple",
+    "inputs": {
+      "ckpt_name": "ltx-2-19b-dev-fp8.safetensors"
+    },
+    "_meta": {
+      "title": "Load LTX-2 Base Model"
+    }
+  },
+  "2": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "text": "A cinematic establishing shot of a futuristic city at dawn, flying vehicles moving between towers, volumetric fog, high quality",
+      "clip": ["1", 1]
+    },
+    "_meta": {
+      "title": "Positive Prompt"
+    }
+  },
+  "3": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "text": "blurry, low quality, distorted, watermark, text, static, jittery, artifacts",
+      "clip": ["1", 1]
+    },
+    "_meta": {
+      "title": "Negative Prompt"
+    }
+  },
+  "4": {
+    "class_type": "EmptyLTXVLatentVideo",
+    "inputs": {
+      "width": 384,
+      "height": 256,
+      "length": 49,
+      "batch_size": 1
+    },
+    "_meta": {
+      "title": "Empty Latent (384p base)"
+    }
+  },
+  "5": {
+    "class_type": "KSampler",
+    "inputs": {
+      "seed": 42,
+      "steps": 20,
+      "cfg": 3.0,
+      "sampler_name": "euler",
+      "scheduler": "normal",
+      "denoise": 1.0,
+      "model": ["1", 0],
+      "positive": ["2", 0],
+      "negative": ["3", 0],
+      "latent_image": ["4", 0]
+    },
+    "_meta": {
+      "title": "Stage 1: Base Generation (384p)"
+    }
+  },
+  "10": {
+    "class_type": "LatentUpscaleModelLoader",
+    "inputs": {
+      "model_name": "ltx-2-spatial-upscaler-x2-1.0.safetensors"
+    },
+    "_meta": {
+      "title": "Load Spatial Upscaler"
+    }
+  },
+  "11": {
+    "class_type": "LTXVLatentUpscale",
+    "inputs": {
+      "samples": ["5", 0],
+      "upscale_model": ["10", 0],
+      "scale": 2.0
+    },
+    "_meta": {
+      "title": "Stage 2: Spatial Upscale 2x (768p)"
+    }
+  },
+  "12": {
+    "class_type": "KSampler",
+    "inputs": {
+      "seed": 42,
+      "steps": 10,
+      "cfg": 2.5,
+      "sampler_name": "euler",
+      "scheduler": "normal",
+      "denoise": 0.4,
+      "model": ["1", 0],
+      "positive": ["2", 0],
+      "negative": ["3", 0],
+      "latent_image": ["11", 0]
+    },
+    "_meta": {
+      "title": "Stage 2: Refine after spatial upscale"
+    }
+  },
+  "20": {
+    "class_type": "LatentUpscaleModelLoader",
+    "inputs": {
+      "model_name": "ltx-2-temporal-upscaler-x2-1.0.safetensors"
+    },
+    "_meta": {
+      "title": "Load Temporal Upscaler"
+    }
+  },
+  "21": {
+    "class_type": "LTXVLatentTemporalUpscale",
+    "inputs": {
+      "samples": ["12", 0],
+      "upscale_model": ["20", 0],
+      "scale": 2.0
+    },
+    "_meta": {
+      "title": "Stage 3: Temporal Upscale 2x (48fps)"
+    }
+  },
+  "22": {
+    "class_type": "KSampler",
+    "inputs": {
+      "seed": 42,
+      "steps": 8,
+      "cfg": 2.0,
+      "sampler_name": "euler",
+      "scheduler": "normal",
+      "denoise": 0.3,
+      "model": ["1", 0],
+      "positive": ["2", 0],
+      "negative": ["3", 0],
+      "latent_image": ["21", 0]
+    },
+    "_meta": {
+      "title": "Stage 3: Refine after temporal upscale"
+    }
+  },
+  "30": {
+    "class_type": "LoraLoader",
+    "inputs": {
+      "lora_name": "ltx-2-19b-distilled-lora-384.safetensors",
+      "strength_model": 0.8,
+      "strength_clip": 0.8,
+      "model": ["1", 0],
+      "clip": ["1", 1]
+    },
+    "_meta": {
+      "title": "Load Distilled LoRA"
+    }
+  },
+  "31": {
+    "class_type": "KSampler",
+    "inputs": {
+      "seed": 42,
+      "steps": 8,
+      "cfg": 1.0,
+      "sampler_name": "euler",
+      "scheduler": "normal",
+      "denoise": 0.25,
+      "model": ["30", 0],
+      "positive": ["2", 0],
+      "negative": ["3", 0],
+      "latent_image": ["22", 0]
+    },
+    "_meta": {
+      "title": "Stage 4: Distilled LoRA Polish"
+    }
+  },
+  "40": {
+    "class_type": "VAEDecode",
+    "inputs": {
+      "samples": ["31", 0],
+      "vae": ["1", 2]
+    },
+    "_meta": {
+      "title": "VAE Decode Final"
+    }
+  },
+  "41": {
+    "class_type": "VHS_VideoCombine",
+    "inputs": {
+      "images": ["40", 0],
+      "frame_rate": 48,
+      "loop_count": 0,
+      "filename_prefix": "ltx2_hq_output",
+      "format": "video/h264-mp4",
+      "pingpong": false,
+      "save_output": true
+    },
+    "_meta": {
+      "title": "Save High-Quality Video"
+    }
+  }
+}

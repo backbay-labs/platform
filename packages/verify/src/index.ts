@@ -301,22 +301,29 @@ export async function fetchAndVerifyChain(
           receiptHash,
           {
             chainId: options.eas!.chainId,
+            schemaId: options.eas!.schemaId,
             graphqlUrl: options.eas!.graphqlUrl,
             rpcUrl: options.eas!.rpcUrl,
           },
           runId,
         );
         if (result) {
+          const expectedSchema = options.eas!.schemaId?.toLowerCase();
+          const schemaOk = !expectedSchema || result.schemaId.toLowerCase() === expectedSchema;
+
+          const attestedHash = result.receiptHash?.toLowerCase();
+          const receiptHashOk = !!attestedHash && attestedHash === receiptHash.toLowerCase();
+
+          const revoked = (result.revocationTime ?? 0) > 0;
           chain.eas = {
             uid: result.uid,
             attester: result.attester,
-            verified: verifySignature(
-              result.attesterPubkey,
-              encodeUtf8(result.data),
-              result.signature,
-            ),
+            verified: schemaOk && receiptHashOk && !revoked,
             chainId: options.eas!.chainId,
             blockNumber: result.blockNumber,
+            schemaId: result.schemaId,
+            revoked,
+            receiptHash: result.receiptHash,
           };
         }
       })(),

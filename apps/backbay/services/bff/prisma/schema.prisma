@@ -1,0 +1,865 @@
+// Prisma schema for Backbay BFF
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Enums
+// ─────────────────────────────────────────────────────────────────────────────
+
+enum TrustTier {
+  bronze
+  silver
+  gold
+}
+
+enum NodeStatus {
+  online
+  offline
+  degraded
+}
+
+enum NodeType {
+  operator
+  fab
+  verifier
+  relay
+}
+
+enum EventCategory {
+  MARKET
+  OPS
+  VERIFY
+  SECURITY
+  PLAY
+}
+
+enum EventSeverity {
+  info
+  warn
+  critical
+}
+
+enum JobStatus {
+  queued
+  running
+  completed
+  blocked
+  quarantine
+}
+
+enum JobType {
+  render
+  verify
+  anchor
+  export
+  generate
+}
+
+enum JobPriority {
+  low
+  normal
+  high
+}
+
+enum StepStatus {
+  pending
+  running
+  completed
+  failed
+}
+
+enum GateStatus {
+  pass
+  fail
+  pending
+}
+
+enum ReceiptStatus {
+  pending
+  passed
+  failed
+}
+
+enum DisputeStatus {
+  pending
+  resolved
+  rejected
+}
+
+// Marketplace enums
+enum OfferType {
+  builder
+  verifier
+  responder
+}
+
+enum PriceModel {
+  fixed
+  per_minute
+  per_artifact
+}
+
+enum OfferStatus {
+  active
+  paused
+  retired
+}
+
+enum TaskStatus {
+  open
+  claimed
+  running
+  completed
+  verified
+  settled
+}
+
+enum AttestationVerdict {
+  approve
+  reject
+}
+
+// Providence enums
+enum ProvidenceListingType {
+  sentinel
+  ward
+  responder
+  verifier
+  bounty
+}
+
+enum ProvidenceListingStatus {
+  draft
+  pending_review
+  active
+  sold
+  delisted
+}
+
+enum ProvidenceNodeTrustTier {
+  unverified
+  verified
+  staked
+  audited
+}
+
+enum ProvidenceAttestationVerdict {
+  approve
+  reject
+}
+
+enum IncidentSeverity {
+  low
+  medium
+  high
+  critical
+}
+
+enum IncidentCategory {
+  data_exfil
+  policy_violation
+  malicious_patch
+  supply_chain_compromise
+  jailbreak_attempt
+}
+
+enum IncidentStatus {
+  reported
+  triaged
+  verified
+  resolved
+  paid
+}
+
+enum IncidentVerdict {
+  confirm
+  reject
+}
+
+// Creator Suite enums
+enum AppType {
+  baia
+  musicae
+  canon
+  forge
+}
+
+enum CollaboratorRole {
+  owner
+  editor
+  reviewer
+  viewer
+}
+
+enum ArtifactType {
+  // BAIA
+  image
+  texture
+  sprite_sheet
+  // MUSICAE
+  audio
+  stem
+  loop
+  track
+  // CANON
+  document
+  script
+  outline
+  // FORGE
+  component
+  module
+  design_token
+}
+
+enum CreatorType {
+  human
+  agent
+}
+
+enum CreatorRunStatus {
+  queued
+  running
+  completed
+  failed
+  cancelled
+}
+
+enum ListingType {
+  asset
+  blueprint
+  service
+  bundle
+}
+
+enum LicenseType {
+  personal
+  commercial
+  commercial_resale
+  exclusive
+  custom
+}
+
+enum ListingStatus {
+  draft
+  pending_review
+  active
+  sold
+  delisted
+}
+
+enum VerificationTier {
+  L0
+  L1
+  L2
+  L3
+}
+
+enum SafetyCheckStatus {
+  passed
+  warning
+  failed
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Models
+// ─────────────────────────────────────────────────────────────────────────────
+
+model User {
+  id        String   @id @db.Text
+  email     String?  @db.Text
+  createdAt DateTime @default(now()) @db.Timestamp
+  updatedAt DateTime @updatedAt @db.Timestamp
+
+  @@map("users")
+}
+
+model Node {
+  id            String     @id @db.Text
+  type          NodeType
+  trustTier     TrustTier
+  status        NodeStatus
+  uptimePercent Float
+  joinedAt      DateTime   @db.Timestamp
+  runsCompleted Int
+  capabilities  String[]
+  policies      String[]
+  createdAt     DateTime   @default(now()) @db.Timestamp
+  updatedAt     DateTime   @updatedAt @db.Timestamp
+
+  offers NodeOffer[]
+
+  @@map("nodes")
+}
+
+model NodeOffer {
+  id           String   @id @db.Text
+  nodeId       String   @db.Text
+  resourceType String   @db.Text
+  rate         Float
+  rateUnit     String   @db.Text
+  minTerm      String   @db.Text
+  maxTerm      String   @db.Text
+  createdAt    DateTime @default(now()) @db.Timestamp
+  updatedAt    DateTime @updatedAt @db.Timestamp
+
+  node Node @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+
+  @@index([nodeId])
+  @@map("node_offers")
+}
+
+model LiveEvent {
+  eventId       String        @id @db.Text
+  category      EventCategory
+  title         String        @db.Text
+  severity      EventSeverity
+  timestamp     DateTime      @db.Timestamp
+  refApp        String        @db.Text
+  refEntityType String        @db.Text
+  refEntityId   String        @db.Text
+  metadata      Json?
+  createdAt     DateTime      @default(now()) @db.Timestamp
+
+  @@index([timestamp])
+  @@index([category])
+  @@map("live_events")
+}
+
+model Receipt {
+  id          String        @id @db.Text
+  jobId       String        @db.Text
+  nodeId      String        @db.Text
+  status      ReceiptStatus
+  createdAt   DateTime      @db.Timestamp
+  hashes      Json
+  policies    Json
+  gates       Json
+  anchors     Json
+  receiptHash String?       @db.Text
+  bundleUri   String?       @db.Text
+  ipfsCid     String?       @db.Text
+  easUid      String?       @db.Text
+  canonical   Json?
+  updatedAt   DateTime      @updatedAt @db.Timestamp
+
+  disputes Dispute[]
+
+  @@index([jobId])
+  @@index([nodeId])
+  @@index([createdAt])
+  @@map("receipts")
+}
+
+model Dispute {
+  id        String        @id @db.Text
+  receiptId String        @db.Text
+  status    DisputeStatus
+  openedAt  DateTime      @db.Timestamp
+  reason    String        @db.Text
+  createdAt DateTime      @default(now()) @db.Timestamp
+  updatedAt DateTime      @updatedAt @db.Timestamp
+
+  receipt Receipt @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+
+  @@index([receiptId])
+  @@map("disputes")
+}
+
+model OpsJob {
+  id              String      @id @db.Text
+  type            JobType
+  status          JobStatus
+  progress        Int
+  nodeId          String?     @db.Text
+  costEstimate    Float
+  priority        JobPriority
+  gateStatus      GateStatus?
+  receiptId       String?     @db.Text
+  kernelIssueId   String?     @map("kernel_issue_id") @db.Text
+  kernelRunId     String?     @map("kernel_run_id") @db.Text
+  kernelStreamUrl String?     @map("kernel_stream_url") @db.Text
+  kernelWsUrl     String?     @map("kernel_ws_url") @db.Text
+  createdAt       DateTime    @default(now()) @db.Timestamp
+  updatedAt       DateTime    @updatedAt @db.Timestamp
+
+  steps OpsJobStep[]
+  logs  OpsJobLog[]
+
+  @@index([createdAt])
+  @@index([status])
+  @@map("ops_jobs")
+}
+
+model OpsJobStep {
+  jobId      String     @db.Text
+  index      Int
+  name       String     @db.Text
+  status     StepStatus
+  durationMs Int?
+  createdAt  DateTime   @default(now()) @db.Timestamp
+  updatedAt  DateTime   @updatedAt @db.Timestamp
+
+  job OpsJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@id([jobId, index])
+  @@map("ops_job_steps")
+}
+
+model OpsJobLog {
+  id        String   @id @default(cuid()) @db.Text
+  jobId     String   @db.Text
+  timestamp DateTime @db.Timestamp
+  line      String   @db.Text
+  stream    String?  @db.Text
+  createdAt DateTime @default(now()) @db.Timestamp
+
+  job OpsJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@index([jobId, timestamp])
+  @@map("ops_job_logs")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Marketplace
+// ─────────────────────────────────────────────────────────────────────────────
+
+model MarketOffer {
+  offerId             String      @id @db.Text
+  owner               String      @db.Text
+  offerType           OfferType
+  capabilitiesHash    String?     @db.Text
+  priceModel          PriceModel
+  price               BigInt
+  minStake            BigInt      @default(0)
+  slaLatencySeconds   Int
+  maxRuntimeSeconds   Int         @default(3600)
+  policyHashesAllowed String[]
+  status              OfferStatus @default(active)
+  createdAt           DateTime    @default(now()) @db.Timestamp
+  updatedAt           DateTime    @updatedAt @db.Timestamp
+
+  tasks MarketTask[]
+
+  @@index([offerType])
+  @@index([status])
+  @@map("market_offers")
+}
+
+model MarketTask {
+  taskId                 String     @id @db.Text
+  offerId                String     @db.Text
+  requester              String     @db.Text
+  manifestHash           String     @db.Text
+  policyHash             String     @db.Text
+  bundleRequirementsHash String?    @db.Text
+  deadlineTs             BigInt
+  escrowAmount           BigInt
+  verifierQuorum         Int        @default(2)
+  status                 TaskStatus @default(open)
+  receiptHash            String?    @db.Text
+  bundleUri              String?    @db.Text
+  claimer                String?    @db.Text
+  createdAt              DateTime   @default(now()) @db.Timestamp
+  updatedAt              DateTime   @updatedAt @db.Timestamp
+
+  offer        MarketOffer         @relation(fields: [offerId], references: [offerId], onDelete: Cascade)
+  attestations MarketAttestation[]
+
+  @@index([offerId])
+  @@index([status])
+  @@map("market_tasks")
+}
+
+model MarketAttestation {
+  id           String             @id @default(cuid()) @db.Text
+  taskId       String             @db.Text
+  receiptHash  String             @db.Text
+  verifier     String             @db.Text
+  verdict      AttestationVerdict
+  proofPointer String?            @db.Text
+  timestamp    DateTime           @db.Timestamp
+  createdAt    DateTime           @default(now()) @db.Timestamp
+
+  task MarketTask @relation(fields: [taskId], references: [taskId], onDelete: Cascade)
+
+  @@index([taskId])
+  @@index([receiptHash])
+  @@map("market_attestations")
+}
+
+model MarketIncident {
+  incidentId String           @id @db.Text
+  reporter   String           @db.Text
+  severity   IncidentSeverity
+  category   IncidentCategory
+  policyHash String?          @db.Text
+  bundleHash String           @db.Text
+  bundleUri  String           @db.Text
+  bounty     BigInt           @default(0)
+  status     IncidentStatus   @default(reported)
+  envelope   Json?
+  createdAt  DateTime         @default(now()) @db.Timestamp
+  updatedAt  DateTime         @updatedAt @db.Timestamp
+
+  verifications MarketIncidentVerification[]
+  decryptGrants MarketDecryptGrant[]
+
+  @@index([status])
+  @@index([category])
+  @@map("market_incidents")
+}
+
+model MarketIncidentVerification {
+  id         String          @id @default(cuid()) @db.Text
+  incidentId String          @db.Text
+  verifier   String?         @db.Text
+  verdict    IncidentVerdict
+  notes      String?         @db.Text
+  createdAt  DateTime        @default(now()) @db.Timestamp
+
+  incident MarketIncident @relation(fields: [incidentId], references: [incidentId], onDelete: Cascade)
+
+  @@index([incidentId])
+  @@map("market_incident_verifications")
+}
+
+model MarketDecryptGrant {
+  id         String   @id @default(cuid()) @db.Text
+  incidentId String   @db.Text
+  recipient  String   @db.Text
+  expiresAt  BigInt
+  createdAt  DateTime @default(now()) @db.Timestamp
+
+  incident MarketIncident @relation(fields: [incidentId], references: [incidentId], onDelete: Cascade)
+
+  @@index([incidentId])
+  @@map("market_decrypt_grants")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Creator Suite
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Workspace {
+  id              String   @id @default(cuid()) @db.Text
+  name            String   @db.Text
+  ownerId         String   @db.Text
+  universeId      String   @db.Text // Maps to RunReceipt.universe.id
+  spendCapUsd     Float?
+  spendCurrentUsd Float    @default(0)
+  createdAt       DateTime @default(now()) @db.Timestamp
+  updatedAt       DateTime @updatedAt @db.Timestamp
+
+  collaborators Collaborator[]
+  projects      Project[]
+
+  @@index([ownerId])
+  @@map("workspaces")
+}
+
+model Collaborator {
+  id              String           @id @default(cuid()) @db.Text
+  workspaceId     String           @db.Text
+  userId          String           @db.Text
+  role            CollaboratorRole
+  royaltySplitBps Int              @default(0) // Basis points (e.g., 1000 = 10%)
+  createdAt       DateTime         @default(now()) @db.Timestamp
+  updatedAt       DateTime         @updatedAt @db.Timestamp
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, userId])
+  @@index([workspaceId])
+  @@index([userId])
+  @@map("collaborators")
+}
+
+model Project {
+  id           String   @id @default(cuid()) @db.Text
+  workspaceId  String   @db.Text
+  app          AppType
+  name         String   @db.Text
+  worldId      String   @db.Text // Maps to RunReceipt.world.id
+  worldVersion String   @default("1.0.0") @db.Text
+  metadata     Json? // App-specific data (CanonGraph, DesignSystem, etc.)
+  createdAt    DateTime @default(now()) @db.Timestamp
+  updatedAt    DateTime @updatedAt @db.Timestamp
+
+  workspace Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  artifacts Artifact[]
+  runs      CreatorRun[]
+
+  @@index([workspaceId])
+  @@index([app])
+  @@map("projects")
+}
+
+model Artifact {
+  id              String       @id @default(cuid()) @db.Text
+  projectId       String       @db.Text
+  name            String       @db.Text
+  type            ArtifactType
+  mimeType        String       @db.Text
+  storageUri      String       @db.Text // file://, backbay://, ipfs://
+  sizeBytes       BigInt
+  sha256          String       @db.Text // 0x-prefixed
+  version         Int          @default(1)
+  parentId        String?      @db.Text // Previous version
+  creatorType     CreatorType
+  creatorId       String       @db.Text // User ID or agent/model ID
+  creatorName     String       @db.Text
+  runId           String?      @db.Text // Links to CreatorRun if agent-created
+  mintable        Boolean      @default(true)
+  mintedListingId String?      @db.Text
+  metadata        Json? // App-specific metadata
+  createdAt       DateTime     @default(now()) @db.Timestamp
+  updatedAt       DateTime     @updatedAt @db.Timestamp
+
+  project  Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  run      CreatorRun?       @relation(fields: [runId], references: [id], onDelete: SetNull)
+  parent   Artifact?         @relation("ArtifactVersions", fields: [parentId], references: [id], onDelete: SetNull)
+  children Artifact[]        @relation("ArtifactVersions")
+  listings ListingArtifact[]
+
+  @@index([projectId])
+  @@index([runId])
+  @@index([sha256])
+  @@map("artifacts")
+}
+
+model CreatorRun {
+  id          String           @id @default(cuid()) @db.Text
+  projectId   String           @db.Text
+  toolchain   String           @db.Text // baia-generate, canon-draft, forge-scaffold, etc.
+  status      CreatorRunStatus
+  agentId     String           @db.Text // Agent listing ID
+  agentName   String           @db.Text
+  prompt      String?          @db.Text // User prompt/instruction
+  parameters  Json? // Generation parameters
+  accessScope String           @default("project") @db.Text // artifact, project, workspace
+  costUsd     Float            @default(0)
+  receiptHash String?          @db.Text // Links to proof bundle
+  bundleUri   String?          @db.Text // .cyntra/runs/<run_id>/
+  verdict     Json? // Quality gate results
+  createdAt   DateTime         @default(now()) @db.Timestamp
+  updatedAt   DateTime         @updatedAt @db.Timestamp
+
+  project        Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  artifacts      Artifact[]
+  inputArtifacts CreatorRunInput[]
+
+  @@index([projectId])
+  @@index([status])
+  @@index([createdAt])
+  @@map("creator_runs")
+}
+
+model CreatorRunInput {
+  id         String @id @default(cuid()) @db.Text
+  runId      String @db.Text
+  artifactId String @db.Text
+
+  run CreatorRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@unique([runId, artifactId])
+  @@index([runId])
+  @@map("creator_run_inputs")
+}
+
+model Listing {
+  id            String      @id @default(cuid()) @db.Text
+  sellerId      String      @db.Text
+  title         String      @db.Text
+  description   String      @db.Text
+  previewUris   String[]
+  listingType   ListingType
+  licenseType   LicenseType
+  licenseTerms  Json? // Custom license terms
+  priceAmount   BigInt // In smallest currency unit (cents, lamports)
+  priceCurrency String      @db.Text // USD, SOL, etc.
+
+  // Royalties
+  creatorSplits    Json // Array of { userId, bps }
+  agentProviderBps Int  @default(0)
+  platformBps      Int  @default(250) // 2.5% platform fee
+  resaleRoyaltyBps Int  @default(0)
+
+  // Provenance
+  provenanceSummary String?          @db.Text
+  provenanceFullUri String?          @db.Text // IPFS link to full trace
+  receiptHash       String?          @db.Text
+  attestationUid    String?          @db.Text // EAS UID
+  solanaPda         String?          @db.Text // Solana receipt PDA
+  verificationTier  VerificationTier @default(L0)
+
+  // Trust card
+  createdBy       String   @db.Text // human, ai_assisted, ai_generated
+  modelsUsed      String[]
+  reproducibility String?  @db.Text // exact, partial, none
+  safetyChecks    Json? // Array of { check, status, details }
+
+  // Status
+  status    ListingStatus @default(draft)
+  createdAt DateTime      @default(now()) @db.Timestamp
+  updatedAt DateTime      @updatedAt @db.Timestamp
+
+  artifacts ListingArtifact[]
+
+  @@index([sellerId])
+  @@index([status])
+  @@index([listingType])
+  @@map("listings")
+}
+
+model ListingArtifact {
+  id         String @id @default(cuid()) @db.Text
+  listingId  String @db.Text
+  artifactId String @db.Text
+
+  listing  Listing  @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  artifact Artifact @relation(fields: [artifactId], references: [id], onDelete: Cascade)
+
+  @@unique([listingId, artifactId])
+  @@index([listingId])
+  @@index([artifactId])
+  @@map("listing_artifacts")
+}
+
+model AgentRegistry {
+  id                 String    @id @db.Text
+  name               String    @db.Text
+  provider           String    @db.Text // openai, anthropic, stability, replicate
+  domains            AppType[]
+  tasks              String[]
+  priceModel         String    @db.Text // per_run, per_token, per_minute, per_artifact
+  priceUsd           Float
+  verificationStatus String    @default("community") @db.Text // verified, community, experimental
+  reputationScore    Int       @default(50) // 0-100
+  reproducibility    String    @default("non_deterministic") @db.Text // exact, partial, non_deterministic
+  safetyTier         String    @default("safe") @db.Text // safe, moderate, unrestricted
+  description        String    @db.Text
+  exampleOutputs     String[]
+  documentationUrl   String?   @db.Text
+  active             Boolean   @default(true)
+  createdAt          DateTime  @default(now()) @db.Timestamp
+  updatedAt          DateTime  @updatedAt @db.Timestamp
+
+  @@index([provider])
+  @@index([active])
+  @@map("agent_registry")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Providence (Security Marketplace)
+// ─────────────────────────────────────────────────────────────────────────────
+
+model ProvidenceListing {
+  id               String                  @id @default(cuid()) @db.Text
+  type             ProvidenceListingType
+  name             String                  @db.Text
+  description      String                  @db.Text
+  sellerId         String                  @db.Text // Backbay user ID
+  priceAmount      Decimal                 @db.Decimal(18, 8)
+  priceCurrency    String                  @db.Text
+  artifactUri      String                  @db.Text
+  artifactHash     String                  @db.Text // 0x-prefixed SHA256
+  metadata         Json?
+  status           ProvidenceListingStatus @default(draft)
+  receiptHash      String?                 @db.Text
+  easAttestationId String?                 @db.Text // EAS UID on Base
+  createdAt        DateTime                @default(now()) @db.Timestamp
+  updatedAt        DateTime                @updatedAt @db.Timestamp
+
+  receipts ProvidenceReceipt[]
+
+  @@index([sellerId])
+  @@index([type])
+  @@index([status])
+  @@index([createdAt])
+  @@map("providence_listings")
+}
+
+model ProvidenceReceipt {
+  id             String   @id @default(cuid()) @db.Text
+  receiptHash    String   @unique @db.Text // 0x-prefixed keccak256
+  listingId      String   @db.Text
+  signerNodeId   String   @db.Text
+  artifactHash   String   @db.Text
+  metadataHash   String   @db.Text
+  signature      String   @db.Text // ECDSA signature
+  signedAt       DateTime @db.Timestamp
+  merkleSequence Int      @unique // Global sequence for Merkle tree
+  merkleRoot     String?  @db.Text // Root after this receipt included
+  createdAt      DateTime @default(now()) @db.Timestamp
+
+  listing      ProvidenceListing       @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  signerNode   ProvidenceNode          @relation(fields: [signerNodeId], references: [id])
+  attestations ProvidenceAttestation[]
+
+  @@index([listingId])
+  @@index([signerNodeId])
+  @@index([signedAt])
+  @@map("providence_receipts")
+}
+
+model ProvidenceNode {
+  id           String                  @id @db.Text // Same as node_id
+  ownerId      String                  @db.Text
+  publicKey    String                  @unique @db.Text // 0x-prefixed ECDSA public key
+  trustTier    ProvidenceNodeTrustTier @default(unverified)
+  stakeAmount  Decimal?                @db.Decimal(18, 8)
+  capabilities String[] // e.g., ["sign", "verify", "attest"]
+  revokedAt    DateTime?               @db.Timestamp
+  createdAt    DateTime                @default(now()) @db.Timestamp
+  updatedAt    DateTime                @updatedAt @db.Timestamp
+
+  signedReceipts ProvidenceReceipt[]
+  attestations   ProvidenceAttestation[]
+
+  @@index([ownerId])
+  @@index([trustTier])
+  @@map("providence_nodes")
+}
+
+model ProvidenceAttestation {
+  id             String                       @id @default(cuid()) @db.Text
+  receiptHash    String                       @db.Text
+  attesterNodeId String                       @db.Text
+  verdict        ProvidenceAttestationVerdict
+  evidenceHash   String?                      @db.Text // Optional proof bundle hash
+  signature      String                       @db.Text // Attester's signature
+  createdAt      DateTime                     @default(now()) @db.Timestamp
+
+  receipt      ProvidenceReceipt @relation(fields: [receiptHash], references: [receiptHash], onDelete: Cascade)
+  attesterNode ProvidenceNode    @relation(fields: [attesterNodeId], references: [id])
+
+  @@index([receiptHash])
+  @@index([attesterNodeId])
+  @@index([verdict])
+  @@map("providence_attestations")
+}
+
+model ProvidenceArtifact {
+  id          String    @id @db.Text
+  uploaderId  String    @db.Text
+  filename    String    @db.Text
+  contentType String    @db.Text
+  sizeBytes   Int
+  status      String    @default("pending") @db.Text // pending, uploaded, confirmed, expired
+  sha256      String?   @db.Text
+  expiresAt   DateTime? @db.Timestamp
+  uploadedAt  DateTime? @db.Timestamp
+  confirmedAt DateTime? @db.Timestamp
+  createdAt   DateTime  @default(now()) @db.Timestamp
+  updatedAt   DateTime  @updatedAt @db.Timestamp
+
+  @@index([uploaderId])
+  @@index([status])
+  @@map("providence_artifacts")
+}
