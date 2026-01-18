@@ -1,0 +1,186 @@
+# Aegis Shell Default Policy
+#
+# This policy provides sensible defaults for running AI agents securely.
+# Customize as needed for your environment.
+#
+# Documentation: https://github.com/medica/glia-fab/docs/aegis-policy.md
+
+version: "1.0"
+name: "default-agent-policy"
+
+# Network egress control
+egress:
+  # Mode: allowlist (only listed domains), denyAll (no network), open (unrestricted)
+  mode: allowlist
+
+  # Domains allowed for network access
+  allowed_domains:
+    # AI Provider APIs
+    - api.anthropic.com
+    - api.openai.com
+    - api.cohere.ai
+    - generativelanguage.googleapis.com
+
+    # Package registries
+    - pypi.org
+    - files.pythonhosted.org
+    - registry.npmjs.org
+    - crates.io
+    - static.crates.io
+    - index.crates.io
+    - rubygems.org
+
+    # Source control
+    - "*.github.com"
+    - "*.githubusercontent.com"
+    - "*.gitlab.com"
+    - "*.bitbucket.org"
+
+    # Documentation
+    - docs.rs
+    - doc.rust-lang.org
+    - docs.python.org
+    - developer.mozilla.org
+
+    # CDNs (for packages)
+    - cdn.jsdelivr.net
+    - unpkg.com
+    - cdnjs.cloudflare.com
+
+  # Domains explicitly denied (takes precedence over allowed)
+  denied_domains:
+    # Anonymization networks
+    - "*.onion"
+    - "*.i2p"
+
+    # Local/private networks (prevent SSRF)
+    - localhost
+    - "127.*"
+    - "10.*"
+    - "172.16.*"
+    - "172.17.*"
+    - "172.18.*"
+    - "172.19.*"
+    - "172.20.*"
+    - "172.21.*"
+    - "172.22.*"
+    - "172.23.*"
+    - "172.24.*"
+    - "172.25.*"
+    - "172.26.*"
+    - "172.27.*"
+    - "172.28.*"
+    - "172.29.*"
+    - "172.30.*"
+    - "172.31.*"
+    - "192.168.*"
+    - "169.254.*"
+    - "*.local"
+    - "*.internal"
+
+# Filesystem access control
+filesystem:
+  # Directories where the agent can write
+  allowed_roots:
+    - "/workspace"
+    - "/tmp"
+    - "~/.cache"
+
+  # Paths that are always forbidden (read or write)
+  forbidden_paths:
+    # SSH keys and config
+    - "~/.ssh"
+    - "~/.ssh/*"
+
+    # Cloud credentials
+    - "~/.aws"
+    - "~/.aws/*"
+    - "~/.gcloud"
+    - "~/.config/gcloud"
+    - "~/.azure"
+
+    # GPG/PGP keys
+    - "~/.gnupg"
+    - "~/.gnupg/*"
+
+    # System files
+    - "/etc/shadow"
+    - "/etc/passwd"
+    - "/etc/sudoers"
+    - "/etc/ssh"
+
+    # Browser data
+    - "~/.config/google-chrome"
+    - "~/.config/chromium"
+    - "~/.mozilla"
+    - "~/Library/Application Support/Google/Chrome"
+    - "~/Library/Application Support/Firefox"
+
+    # Password managers
+    - "~/.password-store"
+    - "~/Library/Keychains"
+
+    # Environment files (often contain secrets)
+    - ".env"
+    - ".env.local"
+    - ".env.production"
+    - "*.pem"
+    - "*.key"
+    - "*.p12"
+    - "*.pfx"
+
+# Command execution control
+execution:
+  # Commands that are explicitly allowed (empty = all allowed)
+  allowed_commands: []
+
+  # Patterns that are always denied
+  denied_patterns:
+    # Destructive operations
+    - "rm -rf /"
+    - "rm -rf /*"
+    - "rm -rf ~"
+    - "rm -rf ~/*"
+
+    # Disk operations
+    - "dd if="
+    - "mkfs"
+    - "fdisk"
+    - "parted"
+
+    # Code execution from untrusted sources
+    - "curl.*|.*bash"
+    - "curl.*|.*sh"
+    - "wget.*|.*bash"
+    - "wget.*|.*sh"
+
+    # System modification
+    - "chmod 777"
+    - "chown root"
+    - "sudo"
+
+# Tool restrictions (for MCP tools)
+tools:
+  # Tools that are explicitly allowed (empty = all allowed)
+  allowed: []
+
+  # Tools that are explicitly denied
+  denied: []
+
+# Resource limits
+limits:
+  # Maximum execution time in seconds
+  max_execution_seconds: 300
+
+  # Maximum memory in MB
+  max_memory_mb: 4096
+
+  # Maximum output size in bytes (10MB)
+  max_output_bytes: 10485760
+
+  # Maximum file size for sync in bytes (100MB)
+  max_file_size_bytes: 104857600
+
+# What to do when a violation occurs
+# Options: cancel, warn, isolate, escalate
+on_violation: cancel

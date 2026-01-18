@@ -21,6 +21,8 @@ members = [
     "cyntra-trust-py",
     # Aegis security daemon
     "aegis-daemon",
+    # Aegis shell (secure agent wrapper)
+    "aegis-shell",
     # Aegis kernel loader (privileged service)
     "aegis-kernel-loader",
     # Aegis guest agent (microVM)

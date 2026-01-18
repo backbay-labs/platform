@@ -1,0 +1,73 @@
+[package]
+name = "aegis-shell"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Aegis Shell - Secure CLI wrapper for AI agents with provable sandboxing"
+
+[[bin]]
+name = "aegis-shell"
+path = "src/main.rs"
+
+[lib]
+name = "aegis_shell"
+path = "src/lib.rs"
+
+[dependencies]
+# Workspace dependencies
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+serde_yaml = { workspace = true }
+clap = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+anyhow = { workspace = true }
+thiserror = { workspace = true }
+chrono = { workspace = true }
+uuid = { workspace = true }
+async-trait = { workspace = true }
+futures = { workspace = true }
+
+# Aegis/Cyntra crates
+aegis-daemon = { path = "../aegis-daemon" }
+cyntra-trust = { path = "../cyntra-trust" }
+
+# Process management (tokio has built-in process support)
+nix = { version = "0.29", features = ["signal", "process"] }
+
+# Filesystem
+tempfile = "3"
+walkdir = "2"
+
+# Path handling
+directories = { workspace = true }
+
+# Console output
+console = "0.15"
+indicatif = "0.17"
+
+# Config file watching
+notify = { workspace = true }
+
+# Crypto
+sha2 = "0.10"
+hex = "0.4"
+
+# Wasm runtime (Phase 2 - requires Wasm Component Model)
+# wasmtime = { version = "30", optional = true }
+# wasmtime-wasi = { version = "30", optional = true }
+
+[dev-dependencies]
+tempfile = "3"
+tokio-test = "0.4"
+assert_cmd = "2"
+predicates = "3"
+
+[features]
+default = []
+# Wasm Component Model support (Phase 2)
+# wasm = ["dep:wasmtime", "dep:wasmtime-wasi"]
+microvm = ["aegis-daemon/firecracker"]
