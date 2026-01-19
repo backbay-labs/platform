@@ -80,6 +80,7 @@ export const ModelName = {
   ProvidenceNode: 'ProvidenceNode',
   ProvidenceAttestation: 'ProvidenceAttestation',
   ProvidenceArtifact: 'ProvidenceArtifact',
+  SearchEmbedding: 'SearchEmbedding',
   VaultRealm: 'VaultRealm',
   VaultEntry: 'VaultEntry',
   VaultCouncilProposal: 'VaultCouncilProposal',
@@ -582,6 +583,19 @@ export const ProvidenceArtifactScalarFieldEnum = {
 } as const
 
 export type ProvidenceArtifactScalarFieldEnum = (typeof ProvidenceArtifactScalarFieldEnum)[keyof typeof ProvidenceArtifactScalarFieldEnum]
+
+
+export const SearchEmbeddingScalarFieldEnum = {
+  id: 'id',
+  entityType: 'entityType',
+  entityId: 'entityId',
+  model: 'model',
+  metadata: 'metadata',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type SearchEmbeddingScalarFieldEnum = (typeof SearchEmbeddingScalarFieldEnum)[keyof typeof SearchEmbeddingScalarFieldEnum]
 
 
 export const VaultRealmScalarFieldEnum = {

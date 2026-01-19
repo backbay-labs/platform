@@ -2,7 +2,7 @@
    Deep Space Observatory Design System */
 
 /* Import shared base styles */
-@import "@oos/ag-ui-ext/styles";
+@import "@backbay/bb-ui/styles";
 
 /* Import Mission Control design system */
 @import "./styles/tokens.css";

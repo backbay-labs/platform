@@ -1,5 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
+import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import fs from "node:fs/promises";
+import { createWriteStream } from "node:fs";
 import path from "node:path";
 import { env } from "./env";
 
@@ -52,10 +54,48 @@ export interface DoomRuntimeContext {
   scenarioId?: string;
 }
 
+export interface DoomStreamConfig {
+  ingress_url?: string;
+  ingress_key?: string;
+  room_id?: string;
+}
+
+export interface DoomSessionStart {
+  session_id: string;
+  run_id: string;
+  scenario_id?: string;
+  title_id?: string;
+  engine?: string;
+  mode?: string;
+  stream?: DoomStreamConfig;
+}
+
+export interface DoomRuntimeStateFile {
+  ready?: boolean;
+  session_id?: string;
+  run_id?: string;
+  scenario_id?: string;
+  tick?: number;
+  last_command_line?: number;
+  last_command_id?: string;
+  pending_move_ticks?: number;
+  timestamp?: string;
+}
+
 export interface ActResult {
   ok: boolean;
   tick: number;
   message?: string;
+}
+
+interface DoomSessionRecord {
+  sessionId: string;
+  runId: string;
+  scenarioId?: string;
+  mode?: string;
+  runtimeDir: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 const DEFAULT_SCENARIO = "aegis_drill";
@@ -79,22 +119,63 @@ const DEFAULT_OBJECTIVES: DoomObjective[] = [
 
 export class DoomRuntimeManager {
   private sessions = new Map<string, DoomRuntimeSession>();
+  private cleanupTimer = setInterval(() => void this.cleanupExpired(), 60_000);
+
+  async startSession(input: DoomSessionStart): Promise<DoomRuntimeSession> {
+    const existing = this.sessions.get(input.session_id);
+    if (existing) {
+      existing.touch();
+      return existing;
+    }
+
+    const record: DoomSessionRecord = {
+      sessionId: input.session_id,
+      runId: input.run_id,
+      scenarioId: input.scenario_id,
+      mode: input.mode,
+      runtimeDir: path.join(env.RUNTIME_ROOT, input.session_id),
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+
+    const session = new DoomRuntimeSession(record, input.stream);
+    await session.start();
+    this.sessions.set(input.session_id, session);
+    return session;
+  }
 
   async getSession(context: DoomRuntimeContext) {
-    const key = context.sessionId;
-    const existing = this.sessions.get(key);
-    if (existing) return existing;
-    const session = new DoomRuntimeSession(context);
-    await session.initialize();
-    this.sessions.set(key, session);
-    return session;
+    const existing = this.sessions.get(context.sessionId);
+    if (existing) {
+      existing.touch();
+      return existing;
+    }
+
+    return this.startSession({
+      session_id: context.sessionId,
+      run_id: context.runId,
+      scenario_id: context.scenarioId,
+    });
   }
 
   async endSession(sessionId: string) {
     const session = this.sessions.get(sessionId);
     if (session) {
-      await session.flush();
+      await session.stop();
       this.sessions.delete(sessionId);
+    }
+  }
+
+  private async cleanupExpired() {
+    if (env.SESSION_TTL_SECONDS <= 0) return;
+    const now = Date.now();
+    const ttlMs = env.SESSION_TTL_SECONDS * 1000;
+    for (const session of this.sessions.values()) {
+      const updated = Date.parse(session.info.updatedAt);
+      if (!Number.isFinite(updated)) continue;
+      if (now - updated > ttlMs) {
+        await this.endSession(session.info.sessionId);
+      }
     }
   }
 }
@@ -105,22 +186,42 @@ export class DoomRuntimeSession {
   private observationPath: string;
   private eventsPath: string;
   private receiptsPath: string;
+  private statePath: string;
+  private sessionPath: string;
+  private streamPath: string;
   private state: DoomObservation;
   private events: DoomEvent[] = [];
+  private liveState?: DoomRuntimeStateFile;
+  private process?: ChildProcessWithoutNullStreams;
 
-  constructor(private context: DoomRuntimeContext) {
-    this.runtimeDir = path.join(env.RUNTIME_ROOT, context.sessionId);
+  constructor(private record: DoomSessionRecord, private stream?: DoomStreamConfig) {
+    this.runtimeDir = record.runtimeDir;
     this.commandsPath = path.join(this.runtimeDir, "commands.jsonl");
     this.observationPath = path.join(this.runtimeDir, "observations.json");
     this.eventsPath = path.join(this.runtimeDir, "events.json");
-    this.receiptsPath = path.join(env.RECEIPTS_ROOT, context.sessionId, `${context.runId}.jsonl`);
+    this.receiptsPath = path.join(env.RECEIPTS_ROOT, record.sessionId, `${record.runId}.jsonl`);
+    this.statePath = path.join(this.runtimeDir, "state.json");
+    this.sessionPath = path.join(this.runtimeDir, "session.json");
+    this.streamPath = path.join(this.runtimeDir, "stream.json");
 
-    this.state = buildInitialObservation(context.scenarioId);
+    this.state = buildInitialObservation(record.scenarioId);
   }
 
-  async initialize() {
+  get info() {
+    return this.record;
+  }
+
+  touch() {
+    this.record.updatedAt = new Date().toISOString();
+  }
+
+  async start() {
     await fs.mkdir(this.runtimeDir, { recursive: true });
     await fs.mkdir(path.dirname(this.receiptsPath), { recursive: true });
+    const logsDir = path.join(this.runtimeDir, "logs");
+    await fs.mkdir(logsDir, { recursive: true });
+
+    await touchFile(this.commandsPath);
 
     const existingObservation = await readJsonFile<DoomObservation>(this.observationPath);
     if (existingObservation) {
@@ -135,9 +236,36 @@ export class DoomRuntimeSession {
     } else if (env.MODE === "mock") {
       await this.writeEvents();
     }
+
+    if (env.MODE !== "mock") {
+      await this.startGzdoom(logsDir);
+      this.liveState = await waitForReadyState(this.statePath, {
+        timeoutMs: env.READY_TIMEOUT_MS,
+        sessionId: this.record.sessionId,
+      });
+    } else {
+      await this.writeState({
+        ready: true,
+        session_id: this.record.sessionId,
+        run_id: this.record.runId,
+        scenario_id: this.record.scenarioId ?? DEFAULT_SCENARIO,
+        tick: this.state.tick,
+        last_command_line: 0,
+        last_command_id: "",
+        pending_move_ticks: 0,
+      });
+    }
+
+    if (this.stream?.ingress_url) {
+      await this.writeStreamMetadata();
+    }
+
+    await this.writeSessionMetadata();
   }
 
-  async flush() {
+  async stop() {
+    await stopProcess(this.process);
+    this.process = undefined;
     if (env.MODE === "mock") {
       await this.writeObservation();
       await this.writeEvents();
@@ -186,6 +314,71 @@ export class DoomRuntimeSession {
     return { ok: true, tick: postState.player.tick, message: "command queued" };
   }
 
+  private async startGzdoom(logsDir: string) {
+    if (!env.GZDOOM_BIN) {
+      throw new Error("GZDOOM_BIN is required for live mode");
+    }
+    if (!env.FREEDOOM_IWAD) {
+      throw new Error("FREEDOOM_IWAD is required for live mode");
+    }
+    await fs.access(env.FREEDOOM_IWAD).catch(() => {
+      throw new Error(`FREEDOOM_IWAD not found: ${env.FREEDOOM_IWAD}`);
+    });
+    await fs.access(env.BB_DOOM_MOD).catch(() => {
+      throw new Error(`BBDOOM_MOD not found: ${env.BB_DOOM_MOD}`);
+    });
+
+    const args = buildGzdoomArgs({
+      iwad: env.FREEDOOM_IWAD,
+      mod: env.BB_DOOM_MOD,
+      sessionId: this.record.sessionId,
+      scenarioId: this.record.scenarioId,
+      runtimeRoot: env.RUNTIME_ROOT,
+      extraArgs: env.GZDOOM_ARGS,
+    });
+
+    const logPath = path.join(logsDir, "gzdoom.log");
+    const gzdoom = spawn(env.GZDOOM_BIN, args, {
+      stdio: ["ignore", "pipe", "pipe"],
+      env: {
+        ...process.env,
+      },
+    });
+    gzdoom.stdout.pipe(createWriteStream(logPath, { flags: "a" }));
+    gzdoom.stderr.pipe(createWriteStream(logPath, { flags: "a" }));
+    this.process = gzdoom;
+  }
+
+  private async writeStreamMetadata() {
+    if (!this.stream?.ingress_url) return;
+    const payload = {
+      room_id: this.stream.room_id ?? null,
+      ingress_url: this.stream.ingress_url,
+      ingress_key: this.stream.ingress_key ?? null,
+      created_at: new Date().toISOString(),
+    };
+    await fs.writeFile(this.streamPath, JSON.stringify(payload, null, 2), "utf8");
+  }
+
+  private async writeSessionMetadata() {
+    const payload = {
+      session_id: this.record.sessionId,
+      run_id: this.record.runId,
+      scenario_id: this.record.scenarioId ?? null,
+      mode: this.record.mode ?? env.MODE,
+      runtime_dir: this.runtimeDir,
+      commands_path: this.commandsPath,
+      observation_path: this.observationPath,
+      events_path: this.eventsPath,
+      state_path: this.statePath,
+      receipts_path: this.receiptsPath,
+      stream: this.stream ?? null,
+      gzdoom_pid: this.process?.pid ?? null,
+      created_at: this.record.createdAt,
+    };
+    await fs.writeFile(this.sessionPath, JSON.stringify(payload, null, 2), "utf8");
+  }
+
   private async snapshotState() {
     const observation = await this.readObservation();
     return cloneState({
@@ -200,6 +393,7 @@ export class DoomRuntimeSession {
       if (observation) {
         this.state = observation;
       }
+      this.liveState = await this.readState();
     }
     return this.state;
   }
@@ -210,8 +404,18 @@ export class DoomRuntimeSession {
       if (payload?.events) {
         this.events = payload.events;
       }
+      this.liveState = await this.readState();
     }
     return this.events;
+  }
+
+  private async readState() {
+    if (env.MODE === "mock") return this.liveState;
+    const state = await readJsonFile<DoomRuntimeStateFile>(this.statePath);
+    if (state) {
+      this.liveState = state;
+    }
+    return this.liveState;
   }
 
   private applyAction(method: string, params: Record<string, unknown>) {
@@ -368,8 +572,8 @@ export class DoomRuntimeSession {
   private async appendCommand(command: { method: string; params: Record<string, unknown> }) {
     const record = {
       id: randomUUID(),
-      session_id: this.context.sessionId,
-      run_id: this.context.runId,
+      session_id: this.record.sessionId,
+      run_id: this.record.runId,
       timestamp: new Date().toISOString(),
       ...command,
     };
@@ -386,8 +590,8 @@ export class DoomRuntimeSession {
     const postHash = hashState(postState);
     const record = {
       id: randomUUID(),
-      session_id: this.context.sessionId,
-      run_id: this.context.runId,
+      session_id: this.record.sessionId,
+      run_id: this.record.runId,
       timestamp: new Date().toISOString(),
       method,
       params,
@@ -421,6 +625,14 @@ export class DoomRuntimeSession {
   private async writeEvents() {
     const payload = { events: this.events };
     await fs.writeFile(this.eventsPath, JSON.stringify(payload, null, 2), "utf8");
+  }
+
+  private async writeState(state: DoomRuntimeStateFile) {
+    const payload = {
+      ...state,
+      timestamp: new Date().toISOString(),
+    };
+    await fs.writeFile(this.statePath, JSON.stringify(payload, null, 2), "utf8");
   }
 }
 
@@ -494,6 +706,86 @@ async function readJsonFile<T>(filePath: string): Promise<T | null> {
   } catch {
     return null;
   }
+}
+
+async function waitForReadyState(
+  statePath: string,
+  options: { timeoutMs: number; sessionId?: string }
+): Promise<DoomRuntimeStateFile> {
+  const startedAt = Date.now();
+  while (Date.now() - startedAt < options.timeoutMs) {
+    const state = await readJsonFile<DoomRuntimeStateFile>(statePath);
+    if (state?.ready) {
+      if (options.sessionId && state.session_id && state.session_id !== options.sessionId) {
+        await delay(300);
+        continue;
+      }
+      return state;
+    }
+    await delay(300);
+  }
+  throw new Error("BB DOOM runtime did not report ready state in time");
+}
+
+async function stopProcess(process?: ChildProcessWithoutNullStreams) {
+  if (!process) return;
+  return new Promise<void>((resolve) => {
+    process.once("exit", () => resolve());
+    process.kill("SIGTERM");
+    setTimeout(() => {
+      if (!process.killed) {
+        process.kill("SIGKILL");
+      }
+      resolve();
+    }, 1500);
+  });
+}
+
+async function touchFile(filePath: string) {
+  try {
+    await fs.access(filePath);
+  } catch {
+    await fs.writeFile(filePath, "", "utf8");
+  }
+}
+
+function buildGzdoomArgs(options: {
+  iwad: string;
+  mod: string;
+  sessionId: string;
+  scenarioId?: string;
+  runtimeRoot: string;
+  extraArgs?: string;
+}) {
+  const scenario = options.scenarioId ?? DEFAULT_SCENARIO;
+  const args = [
+    "-iwad",
+    options.iwad,
+    "-file",
+    options.mod,
+    "+set",
+    "bb_session_id",
+    options.sessionId,
+    "+set",
+    "bb_runtime_root",
+    options.runtimeRoot,
+    "+set",
+    "bb_scenario_id",
+    scenario,
+    "+set",
+    "bb_use_live_state",
+    "1",
+    "-nosound",
+    "+map",
+    "MAP01",
+  ];
+
+  if (options.extraArgs) {
+    const extras = options.extraArgs.split(/\s+/).filter(Boolean);
+    args.push(...extras);
+  }
+
+  return args;
 }
 
 function delay(ms: number) {

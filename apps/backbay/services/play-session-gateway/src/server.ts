@@ -2,9 +2,10 @@ import { Elysia, t } from "elysia";
 import { env } from "./lib/env";
 import { createPlaySession, completePlaySession, recordRpcEvent } from "./lib/playSessionService";
 import { decodeCapabilityToken, encodeCapabilityToken, isTokenActive, verifyCapabilityToken } from "./lib/capabilities";
-import { getSession, updateSession } from "./lib/sessionStore";
+import { cleanupSessions, getSession, updateSession } from "./lib/sessionStore";
 import { validateRpcRequest } from "./lib/rpcSchema";
 import { mintLiveKitToken } from "./lib/livekit";
+import { getAssetPack, importAssetPackFromPath, uploadAssetPackFromZip } from "./lib/assetStore";
 
 const app = new Elysia({ name: "play-session-gateway" })
   .get("/", () => ({
@@ -13,7 +14,17 @@ const app = new Elysia({ name: "play-session-gateway" })
   }))
   .post(
     "/play-sessions",
-    async ({ body }) => {
+    async ({ body, set }) => {
+      if (body.asset_pack_hash) {
+        const pack = getAssetPack(body.asset_pack_hash);
+        if (pack && !pack.valid) {
+          set.status = 400;
+          return {
+            error: "Asset pack validation failed",
+            details: pack.validation_errors,
+          };
+        }
+      }
       const session = await createPlaySession(body);
 
       return {
@@ -58,6 +69,66 @@ const app = new Elysia({ name: "play-session-gateway" })
     }
   )
   .post(
+    "/play-assets/rct2/import",
+    async ({ body, set }) => {
+      try {
+        const record = await importAssetPackFromPath({
+          sourcePath: body.source_path,
+          label: body.label,
+        });
+        return record;
+      } catch (error) {
+        set.status = 400;
+        return { error: error instanceof Error ? error.message : "Asset import failed" };
+      }
+    },
+    {
+      body: t.Object({
+        source_path: t.String(),
+        label: t.Optional(t.String()),
+      }),
+    }
+  )
+  .post("/play-assets/rct2/upload", async ({ request, set }) => {
+    const form = await request.formData();
+    const file = form.get("file");
+    const label = form.get("label");
+
+    if (!file || !(file instanceof File)) {
+      set.status = 400;
+      return { error: "file is required" };
+    }
+
+    const buffer = Buffer.from(await file.arrayBuffer());
+    try {
+      const record = await uploadAssetPackFromZip({
+        filename: file.name,
+        buffer,
+        label: typeof label === "string" ? label : undefined,
+      });
+      return record;
+    } catch (error) {
+      set.status = 400;
+      return { error: error instanceof Error ? error.message : "Asset upload failed" };
+    }
+  })
+  .get(
+    "/play-assets/rct2/:hash",
+    ({ params, set }) => {
+      const record = getAssetPack(params.hash);
+      if (!record) {
+        set.status = 404;
+        return { error: "Asset pack not found" };
+      }
+      return record;
+    },
+    {
+      params: t.Object({
+        hash: t.String(),
+      }),
+    }
+  )
+  .post(
     "/play-sessions/:id/rpc",
     async ({ params, request, body, set }) => {
       const session = getSession(params.id);
@@ -80,6 +151,16 @@ const app = new Elysia({ name: "play-session-gateway" })
       if (!validation.valid) {
         set.status = 400;
         return { error: "Invalid RPC payload", details: validation.errors };
+      }
+
+      const constraintCheck = validateCapabilityConstraints(
+        token.token!,
+        normalizedBody.method,
+        normalizedBody.params as Record<string, unknown>
+      );
+      if (!constraintCheck.ok) {
+        set.status = 403;
+        return { error: constraintCheck.message };
       }
 
       await recordRpcEvent({
@@ -208,6 +289,10 @@ app.listen(env.PORT);
 
 console.log(`play-session-gateway listening on http://localhost:${env.PORT}`);
 
+setInterval(() => {
+  cleanupSessions(env.PLAY_SESSION_TTL_SECONDS * 1000);
+}, 60_000);
+
 async function requireCapability(
   request: Request,
   sessionId: string,
@@ -271,4 +356,28 @@ async function maybePublishReceipt(receipt: Record<string, unknown>, cid: string
 
   const data = await response.json();
   return { status: "published", attestation: data };
+}
+
+function validateCapabilityConstraints(
+  token: ReturnType<typeof decodeCapabilityToken>,
+  method: string,
+  params: Record<string, unknown>
+) {
+  if (method === "observe.map_window" && token.constraints.tile_window) {
+    const [maxWidth, maxHeight] = token.constraints.tile_window;
+    const width = typeof params.width === "number" ? params.width : 0;
+    const height = typeof params.height === "number" ? params.height : 0;
+    if (width > maxWidth || height > maxHeight) {
+      return { ok: false, message: "map window exceeds capability limits" };
+    }
+  }
+
+  if (method.startsWith("act.path_") && Array.isArray((params as { tiles?: unknown }).tiles)) {
+    const tiles = (params as { tiles: unknown[] }).tiles;
+    if (token.constraints.max_path_len && tiles.length > token.constraints.max_path_len) {
+      return { ok: false, message: "path action exceeds capability limits" };
+    }
+  }
+
+  return { ok: true as const };
 }

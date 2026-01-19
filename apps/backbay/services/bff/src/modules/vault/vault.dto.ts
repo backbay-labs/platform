@@ -9,6 +9,12 @@ export const EntryParamsSchema = t.Object({
   entryId: t.String(),
 });
 
+export const VaultSearchQuerySchema = t.Object({
+  query: t.Optional(t.String()),
+  ancestor_id: t.Optional(t.String()),
+  limit: t.Optional(t.Numeric({ minimum: 1, maximum: 200 })),
+});
+
 export const CreateEntrySchema = t.Object({
   name: t.String(),
   kind: t.Union([
@@ -98,6 +104,10 @@ export const CreateProposalSchema = t.Object({
 
 export const ProposalIdParamSchema = t.Object({
   id: t.String(),
+});
+
+export const ProposalVotesQuerySchema = t.Object({
+  limit: t.Optional(t.Numeric({ minimum: 1, maximum: 200 })),
 });
 
 export const CastVoteSchema = t.Object({

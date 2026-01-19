@@ -185,6 +185,11 @@ export type ProvidenceAttestation = Prisma.ProvidenceAttestationModel
  */
 export type ProvidenceArtifact = Prisma.ProvidenceArtifactModel
 /**
+ * Model SearchEmbedding
+ * 
+ */
+export type SearchEmbedding = Prisma.SearchEmbeddingModel
+/**
  * Model VaultRealm
  * 
  */

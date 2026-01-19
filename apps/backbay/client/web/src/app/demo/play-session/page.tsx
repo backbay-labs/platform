@@ -320,19 +320,19 @@ export default function PlaySessionDemoPage() {
                 OBSERVE META
               </button>
               <button
-                onClick={() => callRpc({ jsonrpc: '2.0', id: Date.now(), method: 'observe.finance', params: {} })}
+                onClick={() => callRpc({ jsonrpc: '2.0', id: Date.now(), method: 'observe.park', params: {} })}
                 style={secondaryButtonStyle}
                 disabled={!session || busy}
               >
-                OBSERVE FINANCE
+                OBSERVE PARK
               </button>
               <button
                 onClick={() =>
                   callRpc({
                     jsonrpc: '2.0',
                     id: Date.now(),
-                    method: 'observe.map.window',
-                    params: { window: { x: 32, y: 32, width: 8, height: 8 } },
+                    method: 'observe.map_window',
+                    params: { x: 32, y: 32, width: 8, height: 8 },
                   })
                 }
                 style={secondaryButtonStyle}

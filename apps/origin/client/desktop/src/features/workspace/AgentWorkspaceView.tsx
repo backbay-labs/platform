@@ -17,7 +17,7 @@ import {
   WorkspaceRenderer,
   validateWorkspace,
   initializeComponentBindings,
-} from "@oos/ag-ui-ext";
+} from "@backbay/bb-ui";
 import {
   useAgUiStream,
   type StreamStatus,

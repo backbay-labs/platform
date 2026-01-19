@@ -16,6 +16,7 @@ interface WritingSurfaceProps {
   onDismissGhost: () => void;
   intensity: IntensityLevel;
   breathing: number;
+  onSelectionChange?: (anchor: { start: number; end: number; text: string } | null) => void;
 }
 
 // Ghost text fade in
@@ -250,6 +251,7 @@ export function WritingSurface({
   onDismissGhost,
   intensity,
   breathing,
+  onSelectionChange,
 }: WritingSurfaceProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const lineNumbersRef = useRef<HTMLDivElement>(null);
@@ -273,11 +275,17 @@ export function WritingSurface({
   const handleSelect = useCallback(() => {
     if (textareaRef.current) {
       const cursorPos = textareaRef.current.selectionStart;
+      const selectionEnd = textareaRef.current.selectionEnd;
       const textBeforeCursor = content.slice(0, cursorPos);
       const lineNum = textBeforeCursor.split('\n').length;
       setCursorLine(lineNum);
+
+      if (onSelectionChange && selectionEnd > cursorPos) {
+        const text = content.slice(cursorPos, selectionEnd);
+        onSelectionChange({ start: cursorPos, end: selectionEnd, text });
+      }
     }
-  }, [content]);
+  }, [content, onSelectionChange]);
 
   // Handle keyboard shortcuts
   const handleKeyDown = useCallback((e: React.KeyboardEvent) => {

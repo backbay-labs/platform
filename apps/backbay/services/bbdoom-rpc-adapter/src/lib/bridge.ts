@@ -1,6 +1,6 @@
 import path from "node:path";
 import { env } from "./env";
-import { DoomRuntimeManager, type DoomRuntimeContext } from "./runtime";
+import { DoomRuntimeManager, type DoomRuntimeContext, type DoomStreamConfig } from "./runtime";
 
 export interface BridgeResult {
   ok: boolean;
@@ -18,6 +18,7 @@ export interface BBDoomBridge {
     title_id?: string;
     engine?: string;
     mode?: string;
+    stream?: DoomStreamConfig;
   }): Promise<BridgeResult>;
   endSession(sessionId: string): Promise<BridgeResult>;
   mode: string;
@@ -31,11 +32,13 @@ class FileBackedBridge implements BBDoomBridge {
     session_id: string;
     run_id: string;
     scenario_id?: string;
+    stream?: DoomStreamConfig;
   }): Promise<BridgeResult> {
-    await this.manager.getSession({
-      sessionId: info.session_id,
-      runId: info.run_id,
-      scenarioId: info.scenario_id,
+    await this.manager.startSession({
+      session_id: info.session_id,
+      run_id: info.run_id,
+      scenario_id: info.scenario_id,
+      stream: info.stream,
     });
 
     return {

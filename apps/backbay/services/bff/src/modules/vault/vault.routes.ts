@@ -14,7 +14,9 @@ import {
   UpdateMemberSchema,
   AuditQuerySchema,
   ProposalIdParamSchema,
+  ProposalVotesQuerySchema,
   RealmIdParamSchema,
+  VaultSearchQuerySchema,
 } from "./vault.dto";
 import { vaultService } from "./vault.service";
 
@@ -151,6 +153,38 @@ export const vaultRoutes = new Elysia({ name: "vault-routes", prefix: "/vault" }
       detail: { tags: ["vault"], summary: "Create upload session" },
     }
   )
+  .get(
+    "/realms/:id/entries/search",
+    async ({ params, query }) =>
+      success(
+        await vaultService.searchEntries({
+          realmId: params.id,
+          query: query.query,
+          ancestorId: query.ancestor_id ?? null,
+          limit: query.limit,
+        })
+      ),
+    {
+      params: RealmIdParamSchema,
+      query: VaultSearchQuerySchema,
+      detail: { tags: ["vault"], summary: "Search realm entries" },
+    }
+  )
+  .get(
+    "/realms/:realmId/entries/:entryId/download",
+    async ({ params, identity }) => {
+      const download = await vaultService.createDownloadUrl(
+        params.realmId,
+        params.entryId,
+        identity.userId
+      );
+      return success(download);
+    },
+    {
+      params: EntryParamsSchema,
+      detail: { tags: ["vault"], summary: "Create entry download URL" },
+    }
+  )
   .patch(
     "/realms/:realmId/entries/:entryId",
     async ({ params, body, identity }) => {
@@ -189,6 +223,16 @@ export const vaultRoutes = new Elysia({ name: "vault-routes", prefix: "/vault" }
     async () => success(await vaultService.listProposals()),
     { detail: { tags: ["vault"], summary: "List council proposals" } }
   )
+  .get(
+    "/council/proposals/:id/votes",
+    async ({ params, query }) =>
+      success(await vaultService.listProposalVotes(params.id, query.limit)),
+    {
+      params: ProposalIdParamSchema,
+      query: ProposalVotesQuerySchema,
+      detail: { tags: ["vault"], summary: "List proposal votes" },
+    }
+  )
   .post(
     "/council/proposals",
     async ({ body, identity }) => {
@@ -207,6 +251,15 @@ export const vaultRoutes = new Elysia({ name: "vault-routes", prefix: "/vault" }
       return success(proposal);
     },
     { body: CreateProposalSchema, detail: { tags: ["vault"], summary: "Create council proposal" } }
+  )
+  .post(
+    "/council/proposals/:id/execute",
+    async ({ params, identity }) =>
+      success(await vaultService.executeProposal(params.id, identity.userId)),
+    {
+      params: ProposalIdParamSchema,
+      detail: { tags: ["vault"], summary: "Execute council proposal" },
+    }
   )
   .post(
     "/council/proposals/:id/votes",

@@ -1,4 +1,4 @@
-declare module "@oos/ag-ui-ext" {
+declare module "@backbay/bb-ui" {
   import * as React from "react";
 
   export type OosUiVariant = string;

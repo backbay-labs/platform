@@ -1,9 +1,11 @@
 // BB DOOM Aegis Drill command bridge.
 // Reads runtime/<sessionId>/commands.jsonl and emits observations/events JSON.
 
-version "4.10";
+version "4.10"
 
-class BBCommandHandler : EventHandler
+#include "BBNative.zs"
+
+class BBCommandHandler : StaticEventHandler
 {
   string SessionId;
   string RuntimeRoot;
@@ -12,12 +14,18 @@ class BBCommandHandler : EventHandler
   string CommandsPath;
   string ObservationsPath;
   string EventsPath;
+  string StatePath;
 
+  string RunId;
+  string LastCommandId;
   int LastCommandLine;
   int NextEventId;
   int EventCount;
   bool EventsDirty;
   bool ObservationDirty;
+  bool StateDirty;
+  int MaxCommandsPerTick;
+  int MaxPendingTicks;
   int PendingMoveTicks;
   Vector3 PendingMoveStep;
 
@@ -38,21 +46,29 @@ class BBCommandHandler : EventHandler
   int Objective1;
   int Objective2;
 
-  override void WorldLoaded()
+  override void WorldLoaded(WorldEvent e)
   {
     SessionId = ReadCVarString("bb_session_id", "default");
     RuntimeRoot = ReadCVarString("bb_runtime_root", "runtime");
     ScenarioId = ReadCVarString("bb_scenario_id", "aegis_drill");
 
+    Log(s:"BBCommandHandler WorldLoaded session=" + SessionId + " runtime=" + RuntimeRoot);
+
     CommandsPath = RuntimeRoot + "/" + SessionId + "/commands.jsonl";
     ObservationsPath = RuntimeRoot + "/" + SessionId + "/observations.json";
     EventsPath = RuntimeRoot + "/" + SessionId + "/events.json";
+    StatePath = RuntimeRoot + "/" + SessionId + "/state.json";
 
+    RunId = "";
+    LastCommandId = "";
     LastCommandLine = 0;
     NextEventId = 0;
     EventCount = 0;
     EventsDirty = true;
     ObservationDirty = true;
+    StateDirty = true;
+    MaxCommandsPerTick = 8;
+    MaxPendingTicks = 70;
     PendingMoveTicks = 0;
     PendingMoveStep.x = 0;
     PendingMoveStep.y = 0;
@@ -74,6 +90,7 @@ class BBCommandHandler : EventHandler
     InitializeFromPlayer();
     WriteObservation();
     WriteEvents();
+    WriteState();
   }
 
   override void WorldTick()
@@ -93,6 +110,11 @@ class BBCommandHandler : EventHandler
     if (EventsDirty)
     {
       WriteEvents();
+    }
+
+    if (ShouldWriteState())
+    {
+      WriteState();
     }
   }
 
@@ -129,36 +151,94 @@ class BBCommandHandler : EventHandler
     return (level.time % interval) == 0;
   }
 
-  void ProcessCommands()
+  bool ShouldWriteState()
   {
-    File file = File.Open(CommandsPath, File.Read);
-    if (file == null)
-    {
-      return;
-    }
-
-    string line;
-    int index = 0;
-    while (file.ReadLine(line))
-    {
-      index += 1;
-      if (index <= LastCommandLine) continue;
-      HandleCommandLine(line);
-    }
-
-    LastCommandLine = index;
-    file.Close();
+    int interval = ReadCVarInt("bb_observation_interval", 3);
+    if (interval < 1) interval = 1;
+    if (StateDirty) return true;
+    return (level.time % interval) == 0;
   }
 
-  void HandleCommandLine(string line)
+  void ProcessCommands()
   {
+    string payload = BBFile.ReadText(CommandsPath);
+    if (payload == "") return;
+
+    int len = payload.Len();
+    int start = 0;
+    int lineNo = 0;
+    int processed = 0;
+    int lastProcessedLine = LastCommandLine;
+
+    while (start <= len)
+    {
+      int end = payload.IndexOf("\n", start);
+      if (end < 0) end = len;
+
+      string line = payload.Mid(start, end - start);
+      if (line.Len() > 0 && line.Mid(line.Len() - 1, 1) == "\r")
+      {
+        line = line.Mid(0, line.Len() - 1);
+      }
+
+      lineNo += 1;
+      if (lineNo > LastCommandLine)
+      {
+        if (line == "")
+        {
+          lastProcessedLine = lineNo;
+        }
+        else
+        {
+          if (processed >= MaxCommandsPerTick)
+          {
+            break;
+          }
+          bool didProcess = HandleCommandLine(line);
+          lastProcessedLine = lineNo;
+          if (didProcess)
+          {
+            processed += 1;
+          }
+        }
+      }
+
+      if (end == len) break;
+      start = end + 1;
+    }
+
+    if (lastProcessedLine != LastCommandLine)
+    {
+      LastCommandLine = lastProcessedLine;
+      StateDirty = true;
+    }
+  }
+
+  bool HandleCommandLine(string line)
+  {
+    string commandId = ExtractJsonString(line, "id");
+    string runId = ExtractJsonString(line, "run_id");
+    if (runId != "" && RunId == "") RunId = runId;
+
+    if (commandId != "" && commandId == LastCommandId)
+    {
+      return false;
+    }
+
     string method = ExtractJsonString(line, "method");
-    if (method == "") return;
+    if (method == "") return false;
 
     if (method == "act.move")
     {
-      ApplyMove(line);
-      PushEvent("move", "Movement command", method, line);
+      if (PendingMoveTicks > MaxPendingTicks)
+      {
+        PushEvent("backpressure", "Move skipped (pending backlog)", method, line);
+      }
+      else
+      {
+        ApplyMove(line);
+        PushEvent("move", "Movement command", method, line);
+      }
     }
     else if (method == "act.look")
     {
@@ -185,8 +265,19 @@ class BBCommandHandler : EventHandler
       ApplyToggleAutopilot(line);
       PushEvent("autopilot", "Autopilot toggle", method, line);
     }
+    else
+    {
+      PushEvent("unknown", "Unknown command", method, line);
+    }
+
+    if (commandId != "")
+    {
+      LastCommandId = commandId;
+    }
 
     ObservationDirty = true;
+    StateDirty = true;
+    return true;
   }
 
   void ApplyMove(string line)
@@ -310,6 +401,7 @@ class BBCommandHandler : EventHandler
     TryTeleport(PendingMoveStep);
     PendingMoveTicks -= 1;
     ObservationDirty = true;
+    StateDirty = true;
   }
 
   void QueueMove(Vector3 delta, double durationMs)
@@ -341,6 +433,7 @@ class BBCommandHandler : EventHandler
       PendingMoveStep = step;
       PendingMoveTicks = ticks;
     }
+    StateDirty = true;
   }
 
   void TryLook(double yawDelta, double pitchDelta)
@@ -379,6 +472,30 @@ class BBCommandHandler : EventHandler
     string payload = "{\"events\":[" + EventsBuffer + "]}";
     WriteFile(EventsPath, payload);
     EventsDirty = false;
+  }
+
+  void WriteState()
+  {
+    string runValue = "null";
+    if (RunId != "") runValue = "\"" + RunId + "\"";
+
+    string lastIdValue = "null";
+    if (LastCommandId != "") lastIdValue = "\"" + LastCommandId + "\"";
+
+    string payload = "{";
+    payload += "\"ready\":true,";
+    payload += "\"session_id\":\"" + SessionId + "\",";
+    payload += "\"run_id\":" + runValue + ",";
+    payload += "\"scenario_id\":\"" + ScenarioId + "\",";
+    payload += "\"tick\":" + ToString(level.time) + ",";
+    payload += "\"last_command_line\":" + ToString(LastCommandLine) + ",";
+    payload += "\"last_command_id\":" + lastIdValue + ",";
+    payload += "\"pending_move_ticks\":" + ToString(PendingMoveTicks) + ",";
+    payload += "\"timestamp\":\"" + BuildTimestamp() + "\"";
+    payload += "}";
+
+    WriteFile(StatePath, payload);
+    StateDirty = false;
   }
 
   void WriteObservation()
@@ -478,10 +595,10 @@ class BBCommandHandler : EventHandler
 
   void WriteFile(string path, string payload)
   {
-    File file = File.Open(path, File.Write);
-    if (file == null) return;
-    file.WriteString(payload);
-    file.Close();
+    if (!BBFile.WriteText(path, payload))
+    {
+      Log(s:"BBCommandHandler failed to write " + path);
+    }
   }
 
   bool HasToken(string line, string token)

@@ -11,6 +11,9 @@ import type {
   AgentRun,
 } from './types';
 import { sampleProjects, sampleRuns } from './stubData';
+import { collaborationApi, type CommentThread, type PresenceEntry } from '../../../lib/api/collaboration';
+import { useAuthStore } from '../../../state/authStore';
+import { isNetworkError } from '../../../lib/api/client';
 
 const STORAGE_KEY = 'backbay:forge';
 
@@ -34,9 +37,16 @@ export interface ForgeProjectState {
   runs: AgentRun[];
   activeRunId: string | null;
 
+  // Collaboration
+  comments: CommentThread[];
+  presence: PresenceEntry[];
+  isCommentsLoading: boolean;
+  isPresenceLoading: boolean;
+
   // UI
   showAgentPanel: boolean;
   showCodePreview: boolean;
+  showCollaborationPanel: boolean;
 }
 
 export interface ForgeProjectActions {
@@ -76,16 +86,34 @@ export interface ForgeProjectActions {
   cancelRun: (runId: string) => void;
   acceptGeneratedCode: (runId: string) => void;
 
+  // Collaboration
+  refreshComments: () => void;
+  createComment: (body: string) => void;
+  addCommentReply: (commentId: string, body: string) => void;
+  toggleCommentResolved: (commentId: string, resolved: boolean) => void;
+
   // UI
   toggleAgentPanel: () => void;
   toggleCodePreview: () => void;
+  toggleCollaborationPanel: () => void;
 }
 
 function generateId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
+function upsertPresenceEntry(entries: PresenceEntry[], entry: PresenceEntry): PresenceEntry[] {
+  const index = entries.findIndex((item) => item.user_id === entry.user_id);
+  if (index === -1) {
+    return [...entries, entry];
+  }
+  const next = [...entries];
+  next[index] = entry;
+  return next;
+}
+
 export function useForgeProject(): [ForgeProjectState, ForgeProjectActions] {
+  const { user, identity } = useAuthStore();
   const [projects, setProjects] = useState<ForgeProject[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -100,8 +128,14 @@ export function useForgeProject(): [ForgeProjectState, ForgeProjectActions] {
   const [runs, setRuns] = useState<AgentRun[]>(sampleRuns);
   const [activeRunId, setActiveRunId] = useState<string | null>(null);
 
+  const [comments, setComments] = useState<CommentThread[]>([]);
+  const [presence, setPresence] = useState<PresenceEntry[]>([]);
+  const [isCommentsLoading, setIsCommentsLoading] = useState(false);
+  const [isPresenceLoading, setIsPresenceLoading] = useState(false);
+
   const [showAgentPanel, setShowAgentPanel] = useState(false);
   const [showCodePreview, setShowCodePreview] = useState(false);
+  const [showCollaborationPanel, setShowCollaborationPanel] = useState(false);
 
   // Derived state
   const currentProject = projects.find((p) => p.id === selectedProjectId) ?? null;
@@ -181,6 +215,98 @@ export function useForgeProject(): [ForgeProjectState, ForgeProjectActions] {
     setSelectedProjectId(newProject.id);
     saveToStorage(newProjects, newProject.id);
   }, [projects, saveToStorage]);
+
+  const refreshComments = useCallback(async () => {
+    if (!selectedProjectId) return;
+    setIsCommentsLoading(true);
+    try {
+      const list = await collaborationApi.listComments(selectedProjectId);
+      setComments(list);
+    } catch (error) {
+      if (!isNetworkError(error)) {
+        console.error('Failed to load comments:', error);
+      }
+    } finally {
+      setIsCommentsLoading(false);
+    }
+  }, [selectedProjectId]);
+
+  useEffect(() => {
+    if (!selectedProjectId) {
+      setComments([]);
+      return;
+    }
+    let isActive = true;
+    setIsCommentsLoading(true);
+    collaborationApi
+      .listComments(selectedProjectId)
+      .then((list) => {
+        if (isActive) setComments(list);
+      })
+      .catch((error) => {
+        if (!isNetworkError(error)) {
+          console.error('Failed to load comments:', error);
+        }
+        if (isActive) setComments([]);
+      })
+      .finally(() => {
+        if (isActive) setIsCommentsLoading(false);
+      });
+    return () => {
+      isActive = false;
+    };
+  }, [selectedProjectId]);
+
+  useEffect(() => {
+    if (!selectedProjectId) {
+      setPresence([]);
+      return;
+    }
+    let isActive = true;
+    const projectId = selectedProjectId;
+    const displayName = user?.displayName ?? identity?.userId ?? undefined;
+
+    setIsPresenceLoading(true);
+
+    const markOnline = async () => {
+      try {
+        await collaborationApi.updatePresence(projectId, {
+          status: 'online',
+          display_name: displayName,
+        });
+      } catch (error) {
+        if (!isNetworkError(error)) {
+          console.error('Failed to update presence:', error);
+        }
+      }
+    };
+
+    markOnline();
+
+    const source = collaborationApi.subscribeToPresence(projectId, (event) => {
+      if (!isActive) return;
+      if (event.type === 'snapshot') {
+        setPresence(event.presence);
+        setIsPresenceLoading(false);
+      } else if (event.type === 'update') {
+        setPresence((prev) => upsertPresenceEntry(prev, event.entry));
+      }
+    });
+
+    source.onerror = () => {
+      if (!isActive) return;
+      setIsPresenceLoading(false);
+    };
+
+    return () => {
+      isActive = false;
+      source.close();
+      void collaborationApi.updatePresence(projectId, {
+        status: 'offline',
+        display_name: displayName,
+      });
+    };
+  }, [identity?.userId, selectedProjectId, user?.displayName]);
 
   // Token actions
   const selectTokenCategory = useCallback((category: keyof DesignTokens | null) => {
@@ -511,6 +637,48 @@ export function useForgeProject(): [ForgeProjectState, ForgeProjectActions] {
     setShowCodePreview((prev) => !prev);
   }, []);
 
+  const toggleCollaborationPanel = useCallback(() => {
+    setShowCollaborationPanel((prev) => !prev);
+  }, []);
+
+  const createComment = useCallback(async (body: string) => {
+    if (!selectedProjectId) return;
+    try {
+      const created = await collaborationApi.createComment(selectedProjectId, { body });
+      setComments((prev) => [created, ...prev]);
+    } catch (error) {
+      if (!isNetworkError(error)) {
+        console.error('Failed to create comment:', error);
+      }
+    }
+  }, [selectedProjectId]);
+
+  const addCommentReply = useCallback(async (commentId: string, body: string) => {
+    try {
+      const updated = await collaborationApi.addReply(commentId, { body });
+      setComments((prev) =>
+        prev.map((comment) => (comment.id === commentId ? updated : comment))
+      );
+    } catch (error) {
+      if (!isNetworkError(error)) {
+        console.error('Failed to add comment reply:', error);
+      }
+    }
+  }, []);
+
+  const toggleCommentResolved = useCallback(async (commentId: string, resolved: boolean) => {
+    try {
+      const updated = await collaborationApi.updateComment(commentId, { resolved });
+      setComments((prev) =>
+        prev.map((comment) => (comment.id === commentId ? updated : comment))
+      );
+    } catch (error) {
+      if (!isNetworkError(error)) {
+        console.error('Failed to update comment:', error);
+      }
+    }
+  }, []);
+
   const state: ForgeProjectState = {
     projects,
     selectedProjectId,
@@ -523,8 +691,13 @@ export function useForgeProject(): [ForgeProjectState, ForgeProjectActions] {
     selectedModuleId,
     runs,
     activeRunId,
+    comments,
+    presence,
+    isCommentsLoading,
+    isPresenceLoading,
     showAgentPanel,
     showCodePreview,
+    showCollaborationPanel,
   };
 
   const actions: ForgeProjectActions = {
@@ -550,8 +723,13 @@ export function useForgeProject(): [ForgeProjectState, ForgeProjectActions] {
     startRun,
     cancelRun,
     acceptGeneratedCode,
+    refreshComments,
+    createComment,
+    addCommentReply,
+    toggleCommentResolved,
     toggleAgentPanel,
     toggleCodePreview,
+    toggleCollaborationPanel,
   };
 
   return [state, actions];

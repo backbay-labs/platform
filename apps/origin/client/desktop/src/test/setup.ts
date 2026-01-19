@@ -8,7 +8,7 @@ import * as axeMatchers from "vitest-axe/matchers";
 expect.extend(matchers);
 expect.extend(axeMatchers);
 
-vi.mock("@oos/ag-ui-ext", () => {
+vi.mock("@backbay/bb-ui", () => {
   function Button({ children, variant, ...props }: any) {
     return React.createElement("button", { ...props, "data-variant": variant }, children);
   }

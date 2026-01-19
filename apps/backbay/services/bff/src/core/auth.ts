@@ -239,9 +239,53 @@ async function verifyToken(authHeader: string | undefined): Promise<AuthContext>
   return verifyJwtToken(token);
 }
 
+const SSE_TOKEN_QUERY_PATHS = [
+  /^\/api\/v1\/runs\/[^/]+\/stream$/,
+  /^\/api\/v1\/ops\/jobs\/[^/]+\/stream$/,
+  /^\/api\/v1\/live\/stream$/,
+  /^\/api\/v1\/projects\/[^/]+\/presence\/stream$/,
+];
+
+function isAllowedSseTokenPath(pathname: string): boolean {
+  return SSE_TOKEN_QUERY_PATHS.some((pattern) => pattern.test(pathname));
+}
+
+function readAuthorizationHeader(
+  headers: Record<string, string | undefined>,
+  request?: Request
+): string | undefined {
+  const direct = headers.authorization;
+  if (direct) return direct;
+
+  const accept = headers.accept || "";
+  if (!accept.includes("text/event-stream") || !request) {
+    return undefined;
+  }
+
+  let url: URL;
+  try {
+    url = new URL(request.url, "http://localhost");
+  } catch {
+    return undefined;
+  }
+
+  if (!isAllowedSseTokenPath(url.pathname)) {
+    return undefined;
+  }
+
+  const token = url.searchParams.get("access_token") || url.searchParams.get("auth");
+  if (!token) return undefined;
+
+  return token.startsWith("Bearer ") ? token : `Bearer ${token}`;
+}
+
 export const authMiddleware = new Elysia({ name: "auth-middleware" })
-  .derive(async ({ headers }) => {
-    const authResult = await verifyToken((headers as Record<string, string | undefined>).authorization);
+  .derive(async ({ headers, request }) => {
+    const headerValue = readAuthorizationHeader(
+      headers as Record<string, string | undefined>,
+      request
+    );
+    const authResult = await verifyToken(headerValue);
     return {
       user: authResult.user,
       isAuthenticated: authResult.isAuthenticated,

@@ -36,7 +36,7 @@
   },
   "dependencies": {
     "@_unit/unit": "1.0.81",
-    "@oos/ag-ui-ext": "workspace:*",
+    "@backbay/bb-ui": "workspace:*",
     "@react-three/drei": "10.7.7",
     "@react-three/fiber": "9.4.2",
     "@stripe/react-stripe-js": "^5.4.1",

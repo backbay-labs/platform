@@ -19,6 +19,7 @@ These documents translate the Backbay philosophy (“verified autonomous product
 | `docs/specs/backbay/attestation-chain.md` | Draft | Rekor/EAS/Solana attestation chain semantics and verification rules |
 | `docs/specs/backbay/starknet-crosschain-verification.md` | Draft | Base(EAS) → Starknet(Dojo) verification via Herodotus storage proofs |
 | `docs/specs/backbay/marketplace.md` | Draft | Marketplace semantics for offers/tasks/incidents (ties to OpenAPI) |
+| `docs/specs/backbay/lens-console-primitives.md` | Draft | Lens + console primitives, disclosure model, and MVP flow |
 
 ---
 

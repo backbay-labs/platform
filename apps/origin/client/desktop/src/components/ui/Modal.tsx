@@ -1,5 +1,5 @@
 import React from "react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@oos/ag-ui-ext";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@backbay/bb-ui";
 import { cn } from "@/lib/utils";
 
 interface ModalProps {
@@ -11,7 +11,7 @@ interface ModalProps {
 }
 
 /**
- * Modal wrapper around `@oos/ag-ui-ext` Dialog for backward compatibility
+ * Modal wrapper around `@backbay/bb-ui` Dialog for backward compatibility
  *
  * Maps legacy Modal API (isOpen, onClose) to Dialog API (open, onOpenChange)
  */

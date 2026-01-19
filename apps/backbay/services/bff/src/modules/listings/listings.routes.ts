@@ -21,6 +21,7 @@ export const listingsRoutes = new Elysia({ name: "listings-routes", prefix: "/li
           seller_id: query.seller_id,
           listing_type: query.listing_type,
           status: query.status,
+          query: query.query,
           limit: query.limit,
           offset: query.offset,
         })

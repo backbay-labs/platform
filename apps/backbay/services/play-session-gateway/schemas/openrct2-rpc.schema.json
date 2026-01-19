@@ -17,35 +17,22 @@
       "type": "string",
       "enum": [
         "observe.meta",
-        "observe.finance",
+        "observe.park",
         "observe.rides",
         "observe.staff",
-        "observe.guests",
-        "observe.alerts",
-        "observe.heatmap",
-        "observe.map.window",
-        "observe.placement.candidates",
-        "act.pricing.set_ride",
-        "act.pricing.set_park_entry",
-        "act.marketing.start",
-        "act.marketing.stop",
-        "act.staff.hire",
-        "act.staff.fire",
-        "act.maintenance.set_interval",
-        "act.operations.open_close_ride",
-        "act.finance.loan.set",
-        "act.finance.loan.pay",
-        "act.research.set_budget",
-        "act.build.path.add",
-        "act.build.path.remove",
-        "act.build.place_object",
-        "act.build.repair_path",
-        "act.ride.build",
-        "act.scenery.place",
-        "act.terrain.raise",
-        "act.terrain.lower",
-        "act.water.add",
-        "act.water.remove"
+        "observe.map_window",
+        "observe.path_catalog",
+        "act.set_entrance_fee",
+        "act.set_loan",
+        "act.set_park_open",
+        "act.set_ride_price",
+        "act.set_ride_status",
+        "act.set_ride_inspection",
+        "act.hire_staff",
+        "act.path_place",
+        "act.path_remove",
+        "act.path_addition_place",
+        "act.path_addition_remove"
       ]
     },
     "params": { "type": "object" }
@@ -57,31 +44,33 @@
       "then": { "properties": { "params": { "type": "object", "maxProperties": 0, "additionalProperties": false } } }
     },
     {
-      "if": { "properties": { "method": { "const": "observe.finance" } } },
+      "if": { "properties": { "method": { "const": "observe.park" } } },
       "then": { "properties": { "params": { "type": "object", "maxProperties": 0, "additionalProperties": false } } }
     },
     {
       "if": { "properties": { "method": { "const": "observe.rides" } } },
-      "then": {
-        "properties": {
-          "params": {
-            "type": "object",
-            "properties": {
-              "include_closed": { "type": "boolean" }
-            },
-            "additionalProperties": false
-          }
-        }
-      }
+      "then": { "properties": { "params": { "type": "object", "maxProperties": 0, "additionalProperties": false } } }
     },
     {
       "if": { "properties": { "method": { "const": "observe.staff" } } },
+      "then": { "properties": { "params": { "type": "object", "maxProperties": 0, "additionalProperties": false } } }
+    },
+    {
+      "if": { "properties": { "method": { "const": "observe.path_catalog" } } },
+      "then": { "properties": { "params": { "type": "object", "maxProperties": 0, "additionalProperties": false } } }
+    },
+    {
+      "if": { "properties": { "method": { "const": "observe.map_window" } } },
       "then": {
         "properties": {
           "params": {
             "type": "object",
+            "required": ["x", "y", "width", "height"],
             "properties": {
-              "role": { "type": "string" }
+              "x": { "type": "integer", "minimum": 0 },
+              "y": { "type": "integer", "minimum": 0 },
+              "width": { "type": "integer", "minimum": 1, "maximum": 64 },
+              "height": { "type": "integer", "minimum": 1, "maximum": 64 }
             },
             "additionalProperties": false
           }
@@ -89,13 +78,18 @@
       }
     },
     {
-      "if": { "properties": { "method": { "const": "observe.guests" } } },
+      "if": { "properties": { "method": { "const": "act.set_entrance_fee" } } },
       "then": {
         "properties": {
           "params": {
             "type": "object",
+            "oneOf": [
+              { "required": ["fee"] },
+              { "required": ["fee_raw"] }
+            ],
             "properties": {
-              "segment": { "type": "string" }
+              "fee": { "$ref": "#/$defs/money" },
+              "fee_raw": { "$ref": "#/$defs/money_raw" }
             },
             "additionalProperties": false
           }
@@ -103,13 +97,18 @@
       }
     },
     {
-      "if": { "properties": { "method": { "const": "observe.alerts" } } },
+      "if": { "properties": { "method": { "const": "act.set_loan" } } },
       "then": {
         "properties": {
           "params": {
             "type": "object",
+            "oneOf": [
+              { "required": ["loan"] },
+              { "required": ["loan_raw"] }
+            ],
             "properties": {
-              "limit": { "type": "integer", "minimum": 1, "maximum": 200 }
+              "loan": { "$ref": "#/$defs/money" },
+              "loan_raw": { "$ref": "#/$defs/money_raw" }
             },
             "additionalProperties": false
           }
@@ -117,175 +116,13 @@
       }
     },
     {
-      "if": { "properties": { "method": { "const": "observe.heatmap" } } },
+      "if": { "properties": { "method": { "const": "act.set_park_open" } } },
       "then": {
         "properties": {
           "params": {
             "type": "object",
-            "required": ["kind"],
+            "required": ["open"],
             "properties": {
-              "kind": { "type": "string", "enum": ["traffic", "queue", "profit"] }
-            },
-            "additionalProperties": false
-          }
-        }
-      }
-    },
-    {
-      "if": { "properties": { "method": { "const": "observe.map.window" } } },
-      "then": {
-        "properties": {
-          "params": {
-            "type": "object",
-            "required": ["window"],
-            "properties": {
-              "window": { "$ref": "#/$defs/window" }
-            },
-            "additionalProperties": false
-          }
-        }
-      }
-    },
-    {
-      "if": { "properties": { "method": { "const": "observe.placement.candidates" } } },
-      "then": {
-        "properties": {
-          "params": {
-            "type": "object",
-            "required": ["category"],
-            "properties": {
-              "category": { "type": "string", "enum": ["bench", "light", "stall", "path"] },
-              "limit": { "type": "integer", "minimum": 1, "maximum": 50 },
-              "radius": { "type": "integer", "minimum": 1, "maximum": 16 }
-            },
-            "additionalProperties": false
-          }
-        }
-      }
-    },
-    {
-      "if": { "properties": { "method": { "const": "act.pricing.set_ride" } } },
-      "then": {
-        "properties": {
-          "params": {
-            "type": "object",
-            "required": ["ride_id", "price"],
-            "properties": {
-              "ride_id": { "type": "string" },
-              "price": { "$ref": "#/$defs/money" }
-            },
-            "additionalProperties": false
-          }
-        }
-      }
-    },
-    {
-      "if": { "properties": { "method": { "const": "act.pricing.set_park_entry" } } },
-      "then": {
-        "properties": {
-          "params": {
-            "type": "object",
-            "required": ["price"],
-            "properties": {
-              "price": { "$ref": "#/$defs/money" }
-            },
-            "additionalProperties": false
-          }
-        }
-      }
-    },
-    {
-      "if": { "properties": { "method": { "const": "act.marketing.start" } } },
-      "then": {
-        "properties": {
-          "params": {
-            "type": "object",
-            "required": ["campaign"],
-            "properties": {
-              "campaign": { "type": "string" },
-              "budget": { "$ref": "#/$defs/money" }
-            },
-            "additionalProperties": false
-          }
-        }
-      }
-    },
-    {
-      "if": { "properties": { "method": { "const": "act.marketing.stop" } } },
-      "then": {
-        "properties": {
-          "params": {
-            "type": "object",
-            "required": ["campaign_id"],
-            "properties": {
-              "campaign_id": { "type": "string" }
-            },
-            "additionalProperties": false
-          }
-        }
-      }
-    },
-    {
-      "if": { "properties": { "method": { "const": "act.staff.hire" } } },
-      "then": {
-        "properties": {
-          "params": {
-            "type": "object",
-            "required": ["role", "count"],
-            "properties": {
-              "role": { "type": "string", "enum": ["handyman", "mechanic", "security", "entertainer"] },
-              "count": { "type": "integer", "minimum": 1, "maximum": 20 }
-            },
-            "additionalProperties": false
-          }
-        }
-      }
-    },
-    {
-      "if": { "properties": { "method": { "const": "act.staff.fire" } } },
-      "then": {
-        "properties": {
-          "params": {
-            "type": "object",
-            "required": ["staff_ids"],
-            "properties": {
-              "staff_ids": {
-                "type": "array",
-                "items": { "type": "string" },
-                "minItems": 1,
-                "maxItems": 20
-              }
-            },
-            "additionalProperties": false
-          }
-        }
-      }
-    },
-    {
-      "if": { "properties": { "method": { "const": "act.maintenance.set_interval" } } },
-      "then": {
-        "properties": {
-          "params": {
-            "type": "object",
-            "required": ["ride_id", "minutes"],
-            "properties": {
-              "ride_id": { "type": "string" },
-              "minutes": { "type": "integer", "minimum": 1, "maximum": 120 }
-            },
-            "additionalProperties": false
-          }
-        }
-      }
-    },
-    {
-      "if": { "properties": { "method": { "const": "act.operations.open_close_ride" } } },
-      "then": {
-        "properties": {
-          "params": {
-            "type": "object",
-            "required": ["ride_id", "open"],
-            "properties": {
-              "ride_id": { "type": "string" },
               "open": { "type": "boolean" }
             },
             "additionalProperties": false
@@ -294,14 +131,21 @@
       }
     },
     {
-      "if": { "properties": { "method": { "const": "act.finance.loan.set" } } },
+      "if": { "properties": { "method": { "const": "act.set_ride_price" } } },
       "then": {
         "properties": {
           "params": {
             "type": "object",
-            "required": ["amount"],
+            "required": ["ride_id"],
+            "oneOf": [
+              { "required": ["price"] },
+              { "required": ["price_raw"] }
+            ],
             "properties": {
-              "amount": { "$ref": "#/$defs/money" }
+              "ride_id": { "type": "integer", "minimum": 0 },
+              "price": { "$ref": "#/$defs/money" },
+              "price_raw": { "$ref": "#/$defs/money_raw" },
+              "primary": { "type": "boolean" }
             },
             "additionalProperties": false
           }
@@ -309,14 +153,20 @@
       }
     },
     {
-      "if": { "properties": { "method": { "const": "act.finance.loan.pay" } } },
+      "if": { "properties": { "method": { "const": "act.set_ride_status" } } },
       "then": {
         "properties": {
           "params": {
             "type": "object",
-            "required": ["amount"],
+            "required": ["ride_id", "status"],
             "properties": {
-              "amount": { "$ref": "#/$defs/money" }
+              "ride_id": { "type": "integer", "minimum": 0 },
+              "status": {
+                "oneOf": [
+                  { "type": "string", "enum": ["closed", "open", "testing", "simulating"] },
+                  { "type": "integer", "minimum": 0 }
+                ]
+              }
             },
             "additionalProperties": false
           }
@@ -324,15 +174,20 @@
       }
     },
     {
-      "if": { "properties": { "method": { "const": "act.research.set_budget" } } },
+      "if": { "properties": { "method": { "const": "act.set_ride_inspection" } } },
       "then": {
         "properties": {
           "params": {
             "type": "object",
-            "required": ["category", "amount"],
+            "required": ["ride_id", "interval"],
             "properties": {
-              "category": { "type": "string" },
-              "amount": { "$ref": "#/$defs/money" }
+              "ride_id": { "type": "integer", "minimum": 0 },
+              "interval": {
+                "oneOf": [
+                  { "type": "string", "enum": ["10m", "20m", "30m", "45m", "1h", "2h", "never", "every10", "every20", "every30", "every45", "every10m", "every20m", "every30m", "every45m", "everyhour"] },
+                  { "type": "integer", "minimum": 0 }
+                ]
+              }
             },
             "additionalProperties": false
           }
@@ -340,14 +195,17 @@
       }
     },
     {
-      "if": { "properties": { "method": { "const": "act.build.path.add" } } },
+      "if": { "properties": { "method": { "const": "act.hire_staff" } } },
       "then": {
         "properties": {
           "params": {
             "type": "object",
-            "required": ["tiles"],
+            "required": ["type"],
             "properties": {
-              "tiles": { "$ref": "#/$defs/tile_list_8" }
+              "type": { "type": "string", "enum": ["handyman", "mechanic", "security", "entertainer"] },
+              "auto_position": { "type": "boolean" },
+              "orders": { "type": "integer", "minimum": 0 },
+              "costume_index": { "type": "integer", "minimum": 0 }
             },
             "additionalProperties": false
           }
@@ -355,32 +213,30 @@
       }
     },
     {
-      "if": { "properties": { "method": { "const": "act.build.path.remove" } } },
+      "if": { "properties": { "method": { "const": "act.path_place" } } },
       "then": {
         "properties": {
           "params": {
             "type": "object",
-            "required": ["tiles"],
+            "anyOf": [
+              { "required": ["x", "y"] },
+              { "required": ["tile_x", "tile_y"] }
+            ],
             "properties": {
-              "tiles": { "$ref": "#/$defs/tile_list_8" }
-            },
-            "additionalProperties": false
-          }
-        }
-      }
-    },
-    {
-      "if": { "properties": { "method": { "const": "act.build.place_object" } } },
-      "then": {
-        "properties": {
-          "params": {
-            "type": "object",
-            "required": ["object_type", "x", "y"],
-            "properties": {
-              "object_type": { "type": "string", "enum": ["bench", "light", "stall"] },
               "x": { "type": "integer" },
               "y": { "type": "integer" },
-              "rotation": { "type": "integer", "minimum": 0, "maximum": 3 }
+              "z": { "type": "integer" },
+              "tile_x": { "type": "integer" },
+              "tile_y": { "type": "integer" },
+              "tile_z": { "type": "integer" },
+              "base_z": { "type": "integer" },
+              "surface_index": { "type": "integer", "minimum": 0 },
+              "railings_index": { "type": "integer", "minimum": 0 },
+              "slope_type": { "type": "string", "enum": ["flat", "sloped"] },
+              "slope_direction": { "type": "integer", "minimum": 0, "maximum": 3 },
+              "direction": { "type": "integer", "minimum": 0, "maximum": 3 },
+              "is_queue": { "type": "boolean" },
+              "legacy_path": { "type": "boolean" }
             },
             "additionalProperties": false
           }
@@ -388,49 +244,23 @@
       }
     },
     {
-      "if": { "properties": { "method": { "const": "act.build.repair_path" } } },
+      "if": { "properties": { "method": { "const": "act.path_remove" } } },
       "then": {
         "properties": {
           "params": {
             "type": "object",
-            "required": ["tiles"],
+            "anyOf": [
+              { "required": ["x", "y"] },
+              { "required": ["tile_x", "tile_y"] }
+            ],
             "properties": {
-              "tiles": { "$ref": "#/$defs/tile_list_8" }
-            },
-            "additionalProperties": false
-          }
-        }
-      }
-    },
-    {
-      "if": { "properties": { "method": { "const": "act.ride.build" } } },
-      "then": {
-        "properties": {
-          "params": {
-            "type": "object",
-            "required": ["blueprint_id", "position"],
-            "properties": {
-              "blueprint_id": { "type": "string" },
-              "position": { "$ref": "#/$defs/tile" },
-              "rotation": { "type": "integer", "minimum": 0, "maximum": 3 }
-            },
-            "additionalProperties": false
-          }
-        }
-      }
-    },
-    {
-      "if": { "properties": { "method": { "const": "act.scenery.place" } } },
-      "then": {
-        "properties": {
-          "params": {
-            "type": "object",
-            "required": ["object_id", "x", "y"],
-            "properties": {
-              "object_id": { "type": "string" },
               "x": { "type": "integer" },
               "y": { "type": "integer" },
-              "rotation": { "type": "integer", "minimum": 0, "maximum": 3 }
+              "z": { "type": "integer" },
+              "tile_x": { "type": "integer" },
+              "tile_y": { "type": "integer" },
+              "tile_z": { "type": "integer" },
+              "base_z": { "type": "integer" }
             },
             "additionalProperties": false
           }
@@ -438,15 +268,25 @@
       }
     },
     {
-      "if": { "properties": { "method": { "const": "act.terrain.raise" } } },
+      "if": { "properties": { "method": { "const": "act.path_addition_place" } } },
       "then": {
         "properties": {
           "params": {
             "type": "object",
-            "required": ["tiles"],
+            "required": ["addition_index"],
+            "anyOf": [
+              { "required": ["x", "y"] },
+              { "required": ["tile_x", "tile_y"] }
+            ],
             "properties": {
-              "tiles": { "$ref": "#/$defs/tile_list_8" },
-              "amount": { "type": "integer", "minimum": 1, "maximum": 4 }
+              "addition_index": { "type": "integer", "minimum": 0 },
+              "x": { "type": "integer" },
+              "y": { "type": "integer" },
+              "z": { "type": "integer" },
+              "tile_x": { "type": "integer" },
+              "tile_y": { "type": "integer" },
+              "tile_z": { "type": "integer" },
+              "base_z": { "type": "integer" }
             },
             "additionalProperties": false
           }
@@ -454,47 +294,23 @@
       }
     },
     {
-      "if": { "properties": { "method": { "const": "act.terrain.lower" } } },
+      "if": { "properties": { "method": { "const": "act.path_addition_remove" } } },
       "then": {
         "properties": {
           "params": {
             "type": "object",
-            "required": ["tiles"],
+            "anyOf": [
+              { "required": ["x", "y"] },
+              { "required": ["tile_x", "tile_y"] }
+            ],
             "properties": {
-              "tiles": { "$ref": "#/$defs/tile_list_8" },
-              "amount": { "type": "integer", "minimum": 1, "maximum": 4 }
-            },
-            "additionalProperties": false
-          }
-        }
-      }
-    },
-    {
-      "if": { "properties": { "method": { "const": "act.water.add" } } },
-      "then": {
-        "properties": {
-          "params": {
-            "type": "object",
-            "required": ["tiles"],
-            "properties": {
-              "tiles": { "$ref": "#/$defs/tile_list_8" },
-              "depth": { "type": "integer", "minimum": 1, "maximum": 4 }
-            },
-            "additionalProperties": false
-          }
-        }
-      }
-    },
-    {
-      "if": { "properties": { "method": { "const": "act.water.remove" } } },
-      "then": {
-        "properties": {
-          "params": {
-            "type": "object",
-            "required": ["tiles"],
-            "properties": {
-              "tiles": { "$ref": "#/$defs/tile_list_8" },
-              "depth": { "type": "integer", "minimum": 1, "maximum": 4 }
+              "x": { "type": "integer" },
+              "y": { "type": "integer" },
+              "z": { "type": "integer" },
+              "tile_x": { "type": "integer" },
+              "tile_y": { "type": "integer" },
+              "tile_z": { "type": "integer" },
+              "base_z": { "type": "integer" }
             },
             "additionalProperties": false
           }
@@ -503,34 +319,12 @@
     }
   ],
   "$defs": {
-    "tile": {
-      "type": "object",
-      "required": ["x", "y"],
-      "properties": {
-        "x": { "type": "integer" },
-        "y": { "type": "integer" }
-      },
-      "additionalProperties": false
-    },
-    "tile_list_8": {
-      "type": "array",
-      "items": { "$ref": "#/$defs/tile" },
-      "minItems": 1,
-      "maxItems": 8
-    },
-    "window": {
-      "type": "object",
-      "required": ["x", "y", "width", "height"],
-      "properties": {
-        "x": { "type": "integer" },
-        "y": { "type": "integer" },
-        "width": { "type": "integer", "minimum": 1, "maximum": 128 },
-        "height": { "type": "integer", "minimum": 1, "maximum": 128 }
-      },
-      "additionalProperties": false
-    },
     "money": {
       "type": "number",
+      "minimum": 0
+    },
+    "money_raw": {
+      "type": "integer",
       "minimum": 0
     }
   }

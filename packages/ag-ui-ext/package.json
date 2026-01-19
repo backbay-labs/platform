@@ -1,7 +1,8 @@
 {
   "name": "@oos/ag-ui-ext",
   "version": "0.2.0",
-  "description": "Minimal UI component library for Cyntra desktop app",
+  "description": "DEPRECATED: Use @backbay/bb-ui instead. Minimal UI component library for Cyntra desktop app",
+  "deprecated": "This package has been moved to @backbay/bb-ui. Please update your imports.",
   "private": true,
   "type": "module",
   "main": "./dist/index.js",
@@ -27,6 +28,7 @@
     "typecheck": "bunx tsc --noEmit"
   },
   "dependencies": {
+    "@backbay/contract": "workspace:*",
     "@radix-ui/react-alert-dialog": "^1.1.15",
     "@radix-ui/react-avatar": "^1.1.11",
     "@radix-ui/react-dialog": "^1.1.15",

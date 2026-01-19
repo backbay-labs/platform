@@ -24,6 +24,12 @@ export const runsRoutes = new Elysia({ name: "runs-routes", prefix: "/runs" })
       success(await runsService.getReceipt(params.id, identity.userId)),
     { params: RunIdParamSchema, detail: { tags: ["runs"], summary: "Get run receipt" } }
   )
+  .get(
+    "/:id/output",
+    async ({ params, identity }) =>
+      success(await runsService.getRunOutput(params.id, identity.userId)),
+    { params: RunIdParamSchema, detail: { tags: ["runs"], summary: "Get run output preview" } }
+  )
   .post(
     "/:id/cancel",
     async ({ params, identity }) =>

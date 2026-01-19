@@ -42,7 +42,9 @@
     "build": "bun build src/index.ts src/protocol/index.ts src/hooks/index.ts src/components/index.ts src/workspace/index.ts src/primitives/index.ts src/theme/index.ts --outdir dist --target browser && bunx tsc --emitDeclarationOnly --declaration --outDir dist",
     "test": "vitest run --config vitest.config.mjs",
     "test:watch": "vitest --config vitest.config.mjs",
-    "typecheck": "bunx tsc --noEmit"
+    "typecheck": "bunx tsc --noEmit",
+    "storybook": "storybook dev -p 6006",
+    "build-storybook": "storybook build"
   },
   "dependencies": {
     "zod": "^3.23.0",
@@ -79,15 +81,20 @@
     "@react-three/drei": "10.7.7"
   },
   "devDependencies": {
+    "@storybook/react": "^10.1.11",
+    "@storybook/react-vite": "^10.1.11",
     "@testing-library/react": "^16.0.0",
     "@types/bun": "latest",
     "@types/react": "^19.0.0",
     "@types/three": "^0.170.0",
+    "@vitejs/plugin-react": "^5.1.2",
     "esbuild": "0.24.2",
     "happy-dom": "^15.0.0",
     "react": "^19.1.1",
     "react-dom": "^19.1.1",
+    "storybook": "^10.1.11",
     "typescript": "^5.9.2",
+    "vite": "^7.3.1",
     "vitest": "^2.0.0"
   },
   "keywords": [

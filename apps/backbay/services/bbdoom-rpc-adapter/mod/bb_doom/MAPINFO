@@ -1,4 +1,9 @@
 GameInfo
 {
-  AddEventHandlers = "BBCommandHandler"
+  EventHandlers = "BBCommandHandler"
+}
+
+map MAP01 "Aegis Drill"
+{
+  EventHandlers = "BBCommandHandler"
 }

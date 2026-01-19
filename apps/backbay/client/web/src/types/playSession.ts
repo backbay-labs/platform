@@ -41,6 +41,17 @@ export interface LiveKitTokenResponse {
   room_id: string;
 }
 
+export interface AssetPackRecord {
+  asset_pack_hash: string;
+  asset_pack_id: string;
+  label?: string;
+  source_path?: string;
+  stored_at: string;
+  manifest_path: string;
+  valid: boolean;
+  validation_errors: string[];
+}
+
 export interface JsonRpcRequest {
   jsonrpc: "2.0";
   id: string | number | null;

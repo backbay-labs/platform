@@ -20,6 +20,7 @@ export const env = {
   CAPABILITY_PRIVATE_KEY: process.env.PLAY_CAPABILITY_PRIVATE_KEY || "",
   CAPABILITY_PUBLIC_KEY: process.env.PLAY_CAPABILITY_PUBLIC_KEY || "",
   CAPABILITY_TTL_SECONDS: parseNumber(process.env.PLAY_CAPABILITY_TTL_SECONDS, 900),
+  PLAY_SESSION_TTL_SECONDS: parseNumber(process.env.PLAY_SESSION_TTL_SECONDS, 3600),
   ALLOWED_EGRESS_DOMAINS: (process.env.PLAY_ALLOWED_EGRESS_DOMAINS || "")
     .split(",")
     .map((value) => value.trim())
@@ -27,4 +28,6 @@ export const env = {
   CONTROL_API_HASH: process.env.PLAY_CONTROL_API_HASH || "",
   RECEIPT_PUBLISH_MODE: process.env.PLAY_RECEIPT_PUBLISH_MODE || "manual",
   MEMBRANE_URL: process.env.MEMBRANE_URL || "",
+  PLAY_ASSET_ROOT: process.env.PLAY_ASSET_ROOT || "/tmp/backbay-play-assets",
+  PLAY_RECEIPT_ROOT: process.env.PLAY_RECEIPT_ROOT || "/tmp/backbay-play-receipts",
 };

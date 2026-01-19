@@ -1,6 +1,6 @@
 /**
- * TextInput - re-export from `@oos/ag-ui-ext` as Input
+ * TextInput - re-export from `@backbay/bb-ui` as Input
  */
-import { Input } from "@oos/ag-ui-ext";
+import { Input } from "@backbay/bb-ui";
 
 export { Input as TextInput };

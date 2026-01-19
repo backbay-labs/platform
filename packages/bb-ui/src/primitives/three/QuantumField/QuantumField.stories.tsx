@@ -10,7 +10,7 @@ import type { FieldConfig, FieldStyle, LatticeMode, PaletteMode } from "./types"
 // -----------------------------------------------------------------------------
 
 const meta: Meta = {
-  title: "Three/QuantumField",
+  title: "Gaming/QuantumField",
   parameters: {
     layout: "fullscreen",
     docs: {

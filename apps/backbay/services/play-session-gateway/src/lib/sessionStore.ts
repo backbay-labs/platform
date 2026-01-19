@@ -19,6 +19,7 @@ export interface SessionRecord {
   saveBaseHash?: string;
   saveFinalHash?: string;
   stream?: { provider: string; roomId: string };
+  streamIngress?: { ingressId?: string; url: string; streamKey: string };
   capabilityToken: CapabilityToken;
   universe: { id: string; name: string };
   world: { id: string; name: string; version?: string };
@@ -39,4 +40,15 @@ export function updateSession(sessionId: string, patch: Partial<SessionRecord>) 
   const current = sessions.get(sessionId);
   if (!current) return;
   sessions.set(sessionId, { ...current, ...patch });
+}
+
+export function cleanupSessions(maxAgeMs: number) {
+  const now = Date.now();
+  for (const [id, session] of sessions.entries()) {
+    const created = Date.parse(session.createdAt);
+    if (!Number.isFinite(created)) continue;
+    if (now - created > maxAgeMs) {
+      sessions.delete(id);
+    }
+  }
 }

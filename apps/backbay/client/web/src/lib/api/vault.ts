@@ -2,6 +2,7 @@ import { del, get, patch, post } from './client';
 import type {
   AuditLogEntry,
   CouncilProposal,
+  CouncilVoteRecord,
   ManifestEntry,
   ManifestEntryKind,
   RealmInvite,
@@ -86,8 +87,25 @@ export const vaultApi = {
     return post<{ entry: ManifestEntry; uploadUrl: string | null }>(`/vault/realms/${realmId}/uploads`, input);
   },
 
+  searchEntries(realmId: string, input: { query?: string; ancestorId?: string | null; limit?: number }): Promise<ManifestEntry[]> {
+    const params = new URLSearchParams();
+    if (input.query) params.set('query', input.query);
+    if (input.ancestorId) params.set('ancestor_id', input.ancestorId);
+    if (input.limit) params.set('limit', String(input.limit));
+    const query = params.toString();
+    return get<ManifestEntry[]>(`/vault/realms/${realmId}/entries/search${query ? `?${query}` : ''}`);
+  },
+
+  getDownloadUrl(realmId: string, entryId: string): Promise<{ url: string | null; expiresIn: number }> {
+    return get<{ url: string | null; expiresIn: number }>(`/vault/realms/${realmId}/entries/${entryId}/download`);
+  },
+
   listProposals(): Promise<CouncilProposal[]> {
     return get<CouncilProposal[]>('/vault/council/proposals');
+  },
+
+  listProposalVotes(proposalId: string, limit = 50): Promise<CouncilVoteRecord[]> {
+    return get<CouncilVoteRecord[]>(`/vault/council/proposals/${proposalId}/votes?limit=${limit}`);
   },
 
   createProposal(input: {
@@ -100,6 +118,10 @@ export const vaultApi = {
     targetRole?: VaultRole | null;
   }): Promise<CouncilProposal> {
     return post<CouncilProposal>('/vault/council/proposals', input);
+  },
+
+  executeProposal(proposalId: string): Promise<CouncilProposal | null> {
+    return post<CouncilProposal | null>(`/vault/council/proposals/${proposalId}/execute`);
   },
 
   castVote(input: { proposalId: string; direction: VoteDirection; voterId?: string }): Promise<CouncilProposal | null> {

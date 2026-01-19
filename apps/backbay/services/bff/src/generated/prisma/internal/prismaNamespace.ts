@@ -413,6 +413,7 @@ export const ModelName = {
   ProvidenceNode: 'ProvidenceNode',
   ProvidenceAttestation: 'ProvidenceAttestation',
   ProvidenceArtifact: 'ProvidenceArtifact',
+  SearchEmbedding: 'SearchEmbedding',
   VaultRealm: 'VaultRealm',
   VaultEntry: 'VaultEntry',
   VaultCouncilProposal: 'VaultCouncilProposal',
@@ -435,7 +436,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "user" | "node" | "nodeOffer" | "liveEvent" | "receipt" | "dispute" | "opsJob" | "opsJobStep" | "opsJobLog" | "marketOffer" | "marketTask" | "marketAttestation" | "marketIncident" | "marketIncidentVerification" | "marketDecryptGrant" | "workspace" | "collaborator" | "project" | "artifact" | "creatorRun" | "creatorRunInput" | "listing" | "listingArtifact" | "agentRegistry" | "providenceListing" | "providenceReceipt" | "providenceNode" | "providenceAttestation" | "providenceArtifact" | "vaultRealm" | "vaultEntry" | "vaultCouncilProposal" | "vaultCouncilVote" | "vaultRealmMember" | "vaultRealmInvite" | "vaultAuditLog"
+    modelProps: "user" | "node" | "nodeOffer" | "liveEvent" | "receipt" | "dispute" | "opsJob" | "opsJobStep" | "opsJobLog" | "marketOffer" | "marketTask" | "marketAttestation" | "marketIncident" | "marketIncidentVerification" | "marketDecryptGrant" | "workspace" | "collaborator" | "project" | "artifact" | "creatorRun" | "creatorRunInput" | "listing" | "listingArtifact" | "agentRegistry" | "providenceListing" | "providenceReceipt" | "providenceNode" | "providenceAttestation" | "providenceArtifact" | "searchEmbedding" | "vaultRealm" | "vaultEntry" | "vaultCouncilProposal" | "vaultCouncilVote" | "vaultRealmMember" | "vaultRealmInvite" | "vaultAuditLog"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -2585,6 +2586,64 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    SearchEmbedding: {
+      payload: Prisma.$SearchEmbeddingPayload<ExtArgs>
+      fields: Prisma.SearchEmbeddingFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.SearchEmbeddingFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SearchEmbeddingPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.SearchEmbeddingFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SearchEmbeddingPayload>
+        }
+        findFirst: {
+          args: Prisma.SearchEmbeddingFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SearchEmbeddingPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.SearchEmbeddingFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SearchEmbeddingPayload>
+        }
+        findMany: {
+          args: Prisma.SearchEmbeddingFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SearchEmbeddingPayload>[]
+        }
+        delete: {
+          args: Prisma.SearchEmbeddingDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SearchEmbeddingPayload>
+        }
+        update: {
+          args: Prisma.SearchEmbeddingUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SearchEmbeddingPayload>
+        }
+        deleteMany: {
+          args: Prisma.SearchEmbeddingDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.SearchEmbeddingUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.SearchEmbeddingUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SearchEmbeddingPayload>[]
+        }
+        aggregate: {
+          args: Prisma.SearchEmbeddingAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateSearchEmbedding>
+        }
+        groupBy: {
+          args: Prisma.SearchEmbeddingGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.SearchEmbeddingGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.SearchEmbeddingCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.SearchEmbeddingCountAggregateOutputType> | number
+        }
+      }
+    }
     VaultRealm: {
       payload: Prisma.$VaultRealmPayload<ExtArgs>
       fields: Prisma.VaultRealmFieldRefs
@@ -3621,6 +3680,19 @@ export const ProvidenceArtifactScalarFieldEnum = {
 export type ProvidenceArtifactScalarFieldEnum = (typeof ProvidenceArtifactScalarFieldEnum)[keyof typeof ProvidenceArtifactScalarFieldEnum]
 
 
+export const SearchEmbeddingScalarFieldEnum = {
+  id: 'id',
+  entityType: 'entityType',
+  entityId: 'entityId',
+  model: 'model',
+  metadata: 'metadata',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type SearchEmbeddingScalarFieldEnum = (typeof SearchEmbeddingScalarFieldEnum)[keyof typeof SearchEmbeddingScalarFieldEnum]
+
+
 export const VaultRealmScalarFieldEnum = {
   id: 'id',
   name: 'name',
@@ -4601,6 +4673,7 @@ export type GlobalOmitConfig = {
   providenceNode?: Prisma.ProvidenceNodeOmit
   providenceAttestation?: Prisma.ProvidenceAttestationOmit
   providenceArtifact?: Prisma.ProvidenceArtifactOmit
+  searchEmbedding?: Prisma.SearchEmbeddingOmit
   vaultRealm?: Prisma.VaultRealmOmit
   vaultEntry?: Prisma.VaultEntryOmit
   vaultCouncilProposal?: Prisma.VaultCouncilProposalOmit

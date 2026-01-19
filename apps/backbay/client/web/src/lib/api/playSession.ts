@@ -4,6 +4,7 @@ import type {
   JsonRpcRequest,
   JsonRpcResponse,
   LiveKitTokenResponse,
+  AssetPackRecord,
 } from "@/types/playSession";
 
 const PLAY_GATEWAY_BASE =
@@ -61,6 +62,35 @@ export const playSessionApi = {
       method: "POST",
       body: JSON.stringify(input),
     });
+  },
+
+  importAssetPack(input: { source_path: string; label?: string }): Promise<AssetPackRecord> {
+    return fetchGateway("/play-assets/rct2/import", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  },
+
+  async uploadAssetPack(file: File, label?: string): Promise<AssetPackRecord> {
+    const formData = new FormData();
+    formData.append("file", file);
+    if (label) formData.append("label", label);
+
+    const response = await fetch(`${PLAY_GATEWAY_BASE}/play-assets/rct2/upload`, {
+      method: "POST",
+      body: formData,
+    });
+
+    if (!response.ok) {
+      const errorBody = await response.json().catch(() => null);
+      const message =
+        (errorBody && (errorBody.error as string | undefined)) ||
+        response.statusText ||
+        "Request failed";
+      throw new PlayGatewayError(message, response.status, errorBody);
+    }
+
+    return response.json() as Promise<AssetPackRecord>;
   },
 
   callRpc<T = unknown>(

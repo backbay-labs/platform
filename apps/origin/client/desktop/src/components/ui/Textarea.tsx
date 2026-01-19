@@ -1,6 +1,6 @@
 /**
- * Textarea - re-export from `@oos/ag-ui-ext`
+ * Textarea - re-export from `@backbay/bb-ui`
  */
-import { Textarea } from "@oos/ag-ui-ext";
+import { Textarea } from "@backbay/bb-ui";
 
 export { Textarea };

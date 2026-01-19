@@ -52,6 +52,7 @@ export const ListListingsQuerySchema = t.Object({
   seller_id: t.Optional(t.String()),
   listing_type: t.Optional(ListingTypeSchema),
   status: t.Optional(ListingStatusSchema),
+  query: t.Optional(t.String()),
   limit: t.Optional(t.Numeric({ minimum: 1, maximum: 100 })),
   offset: t.Optional(t.Numeric({ minimum: 0 })),
 });

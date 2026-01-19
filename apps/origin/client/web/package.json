@@ -31,7 +31,7 @@
     "@react-three/fiber": "^9.3.0",
     "@react-three/postprocessing": "^3.0.4",
     "@rivetkit/next-js": "^2.0.24",
-    "@oos/ag-ui-ext": "workspace:*",
+    "@backbay/bb-ui": "workspace:*",
     "@supabase/ssr": "^0.5.1",
     "@supabase/supabase-js": "^2.49.1",
     "@tanstack/react-table": "^8.21.3",

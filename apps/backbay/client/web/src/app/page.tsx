@@ -9,6 +9,7 @@ import { ShellController } from '@/components/shell/ShellController';
 import { SigilCubeLayer } from '@/components/desktop/SigilCubeLayer';
 import { MobileLanding } from '@/components/mobile/MobileLanding';
 import { BootScreen } from '@/components/BootScreen';
+import { BackbayCanvas } from '@/components/three/field';
 import { useIsMobile } from '@/hooks/useMediaQuery';
 import { useKeyboardShortcuts } from '@/hooks/useKeyboard';
 
@@ -16,14 +17,25 @@ function DesktopExperience() {
   useKeyboardShortcuts();
 
   return (
-    <ShellController>
-      <Desktop>
-        <IconGrid />
-        <WindowContainer />
-        <Taskbar />
-      </Desktop>
-      <SigilCubeLayer />
-    </ShellController>
+    <>
+      {/* Ambient 3D field - background layer */}
+      <BackbayCanvas
+        zIndex={-1}
+        theme="cathedral"
+        performanceLevel="medium"
+        trackHover={true}
+        trackClick={true}
+      />
+
+      <ShellController>
+        <Desktop>
+          <IconGrid />
+          <WindowContainer />
+          <Taskbar />
+        </Desktop>
+        <SigilCubeLayer />
+      </ShellController>
+    </>
   );
 }
 

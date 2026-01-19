@@ -38,6 +38,27 @@ export const gameCategories: GameCategory[] = [
 
 export const stubGames: Game[] = [
   {
+    id: 'openrct2-parkops',
+    title: 'OpenRCT2 ParkOps',
+    developer: 'OpenRCT2',
+    publisher: 'Backbay Play',
+    genre: ['Simulation', 'Strategy'],
+    tags: ['Theme Park', 'Management', 'Agent Ops', 'Classic'],
+    price: 0,
+    releaseDate: '2026-02-01',
+    rating: 92,
+    reviewCount: 4120,
+    description: 'Agent-enabled RollerCoaster Tycoon operations layer. Tune pricing, staffing, and park flow with explicit control APIs.',
+    shortDescription: 'Agent-enabled park operations for a classic sim',
+    coverImage: 'linear-gradient(135deg, #0b2b26 0%, #16524a 50%, #2b8a7b 100%)',
+    installed: true,
+    owned: true,
+    hoursPlayed: 12,
+    lastPlayed: '2026-01-18T03:30:00Z',
+    achievements: { unlocked: 3, total: 24 },
+    size: '1.6 GB',
+  },
+  {
     id: 'backbay-imperium',
     title: 'Backbay Imperium',
     developer: 'Backbay Industries',
@@ -161,7 +182,7 @@ export const stubGames: Game[] = [
   },
 ];
 
-export const featuredGame = stubGames[0];
+export const featuredGame = stubGames.find((game) => game.id === 'aegis-protocol') ?? stubGames[0];
 export const saleGames = stubGames.filter(g => g.discountPercent);
 export const ownedGames = stubGames.filter(g => g.owned);
 export const installedGames = stubGames.filter(g => g.installed);

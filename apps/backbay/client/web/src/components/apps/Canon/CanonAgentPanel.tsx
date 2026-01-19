@@ -1,15 +1,16 @@
 'use client';
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect, useMemo } from 'react';
 import styled, { keyframes } from 'styled-components';
-import type { AgentRun } from './types';
-import { canonAgents } from './stubData';
+import type { AgentRun, CanonAgentProfile } from './types';
 
 interface CanonAgentPanelProps {
+  agents: CanonAgentProfile[];
   runs: AgentRun[];
   activeRunId: string | null;
   onStartRun: (agentId: string, prompt: string) => void;
   onCancelRun: (runId: string) => void;
+  onApplyRunResult: (runId: string, mode?: 'replace' | 'append') => void;
   onClose: () => void;
 }
 
@@ -218,7 +219,7 @@ const pulse = keyframes`
   50% { opacity: 0.5; }
 `;
 
-const RunItem = styled.div<{ $status: string }>`
+const RunItem = styled.div<{ $status: string; $active?: boolean }>`
   padding: 10px 12px;
   background: ${({ theme }) => theme.colors.bgVoid};
   border-left: 3px solid ${({ theme, $status }) =>
@@ -227,6 +228,9 @@ const RunItem = styled.div<{ $status: string }>`
     $status === 'failed' ? theme.colors.crimson :
     theme.colors.borderMid};
   border-radius: ${({ theme }) => theme.spacing.borderRadius};
+  ${({ $active, theme }) => $active && `
+    box-shadow: 0 0 0 1px ${theme.colors.gold}55;
+  `}
 `;
 
 const RunHeader = styled.div`
@@ -234,6 +238,7 @@ const RunHeader = styled.div`
   align-items: center;
   justify-content: space-between;
   margin-bottom: 4px;
+  gap: 8px;
 `;
 
 const RunAgent = styled.div`
@@ -260,6 +265,12 @@ const RunStatus = styled.div<{ $status: string }>`
   `}
 `;
 
+const RunStatusGroup = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 6px;
+`;
+
 const RunPrompt = styled.div`
   font-family: ${({ theme }) => theme.fonts.body};
   font-size: ${({ theme }) => theme.fontSizes.xs};
@@ -269,11 +280,27 @@ const RunPrompt = styled.div`
   white-space: nowrap;
 `;
 
-const RunCost = styled.div`
+const RunMeta = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
   font-family: ${({ theme }) => theme.fonts.mono};
   font-size: 9px;
   color: ${({ theme }) => theme.colors.textMuted};
-  margin-top: 4px;
+`;
+
+const RunOutput = styled.div`
+  margin-top: 6px;
+  padding: 6px 8px;
+  background: ${({ theme }) => theme.colors.bgBase};
+  border-radius: ${({ theme }) => theme.spacing.borderRadius};
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: 9px;
+  color: ${({ theme }) => theme.colors.textDim};
+  max-height: 64px;
+  overflow: hidden;
+  white-space: pre-wrap;
 `;
 
 const CancelButton = styled.button`
@@ -288,6 +315,30 @@ const CancelButton = styled.button`
 
   &:hover {
     background: ${({ theme }) => theme.colors.crimson}22;
+  }
+`;
+
+const RunActions = styled.div`
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+`;
+
+const ApplyButton = styled.button`
+  flex: 1;
+  padding: 4px 8px;
+  border-radius: ${({ theme }) => theme.spacing.borderRadius};
+  border: 1px solid ${({ theme }) => theme.colors.borderSubtle};
+  background: ${({ theme }) => theme.colors.bgBase};
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: 9px;
+  color: ${({ theme }) => theme.colors.textDim};
+  cursor: pointer;
+  transition: all 0.15s ease;
+
+  &:hover {
+    border-color: ${({ theme }) => theme.colors.gold};
+    color: ${({ theme }) => theme.colors.textBase};
   }
 `;
 
@@ -332,29 +383,48 @@ const QUICK_PROMPTS = [
 ];
 
 export function CanonAgentPanel({
+  agents,
   runs,
   activeRunId,
   onStartRun,
   onCancelRun,
+  onApplyRunResult,
   onClose,
 }: CanonAgentPanelProps) {
   const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
   const [prompt, setPrompt] = useState('');
 
-  const selectedAgent = canonAgents.find((a) => a.id === selectedAgentId);
+  const selectedAgent = useMemo(
+    () => agents.find((a) => a.id === selectedAgentId) ?? null,
+    [agents, selectedAgentId]
+  );
 
   const handleHire = useCallback(() => {
-    if (!selectedAgentId || !prompt.trim()) return;
-    onStartRun(selectedAgentId, prompt.trim());
+    if (!selectedAgent || !prompt.trim()) return;
+    onStartRun(selectedAgent.id, prompt.trim());
     setPrompt('');
-  }, [selectedAgentId, prompt, onStartRun]);
+  }, [selectedAgent, prompt, onStartRun]);
 
   const handleQuickPrompt = useCallback((text: string) => {
     setPrompt(text);
   }, []);
 
-  const isRunning = runs.some((r) => r.status === 'running');
-  const canHire = selectedAgentId && prompt.trim() && !isRunning;
+  useEffect(() => {
+    if (selectedAgentId && !agents.some((agent) => agent.id === selectedAgentId)) {
+      setSelectedAgentId(null);
+    }
+  }, [agents, selectedAgentId]);
+
+  const isRunning = runs.some((r) => r.status === 'running' || r.status === 'queued');
+  const canHire = Boolean(selectedAgentId && prompt.trim() && !isRunning);
+
+  const formatLatency = (latency?: number) => {
+    if (!latency) return null;
+    if (latency >= 1000) {
+      return `${(latency / 1000).toFixed(1)}s`;
+    }
+    return `${latency}ms`;
+  };
 
   return (
     <Panel>
@@ -370,7 +440,10 @@ export function CanonAgentPanel({
         <Section>
           <SectionTitle>Available Agents</SectionTitle>
           <AgentList>
-            {canonAgents.map((agent) => (
+            {agents.length === 0 && (
+              <EmptyRuns>No agents available yet.</EmptyRuns>
+            )}
+            {agents.map((agent) => (
               <AgentCard
                 key={agent.id}
                 $selected={selectedAgentId === agent.id}
@@ -425,25 +498,47 @@ export function CanonAgentPanel({
           {runs.length > 0 ? (
             <RunHistory>
               {runs.slice(0, 10).map((run) => (
-                <RunItem key={run.id} $status={run.status}>
+                <RunItem key={run.id} $status={run.status} $active={run.id === activeRunId}>
                   <RunHeader>
                     <RunAgent>{run.agent_name.replace(' Agent', '')}</RunAgent>
-                    <RunStatus $status={run.status}>
-                      {run.status === 'running' && '⏳'}
-                      {run.status === 'completed' && '✓'}
-                      {run.status === 'failed' && '✗'}
-                      {run.status === 'cancelled' && '○'}
-                      {run.status}
-                      {run.status === 'running' && (
+                    <RunStatusGroup>
+                      <RunStatus $status={run.status}>
+                        {run.status === 'queued' && '…'}
+                        {run.status === 'running' && '⏳'}
+                        {run.status === 'completed' && '✓'}
+                        {run.status === 'failed' && '✗'}
+                        {run.status === 'cancelled' && '○'}
+                        {run.status}
+                      </RunStatus>
+                      {(run.status === 'running' || run.status === 'queued') && (
                         <CancelButton onClick={() => onCancelRun(run.id)}>
                           Cancel
                         </CancelButton>
                       )}
-                    </RunStatus>
+                    </RunStatusGroup>
                   </RunHeader>
                   <RunPrompt>{run.prompt}</RunPrompt>
+                  <RunMeta>
+                    <span>${run.cost_usd.toFixed(2)}</span>
+                    {run.latency_ms !== undefined && (
+                      <span>Latency {formatLatency(run.latency_ms)}</span>
+                    )}
+                    {run.token_count !== undefined && (
+                      <span>{run.token_count} tokens</span>
+                    )}
+                  </RunMeta>
+                  {run.output_preview && (
+                    <RunOutput>{run.output_preview}</RunOutput>
+                  )}
                   {run.status === 'completed' && (
-                    <RunCost>${run.cost_usd.toFixed(2)}</RunCost>
+                    <RunActions>
+                      <ApplyButton onClick={() => onApplyRunResult(run.id, 'append')}>
+                        Insert
+                      </ApplyButton>
+                      <ApplyButton onClick={() => onApplyRunResult(run.id, 'replace')}>
+                        Replace
+                      </ApplyButton>
+                    </RunActions>
                   )}
                 </RunItem>
               ))}

@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { playSessionApi } from "@/lib/api/playSession";
 import type {
   PlaySessionCreateRequest,
@@ -14,6 +14,7 @@ export function usePlaySession() {
   const [livekit, setLivekit] = useState<LiveKitTokenResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const sessionRef = useRef<PlaySessionCreateResponse | null>(null);
 
   const createSession = useCallback(async (input: PlaySessionCreateRequest) => {
     setBusy(true);
@@ -21,6 +22,7 @@ export function usePlaySession() {
     try {
       const created = await playSessionApi.createSession(input);
       setSession(created);
+      sessionRef.current = created;
       return created;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create session");
@@ -41,9 +43,13 @@ export function usePlaySession() {
       setBusy(true);
       setError(null);
       try {
+        const current = sessionRef.current ?? session;
+        if (!current) {
+          throw new Error("Session not created");
+        }
         const response = await playSessionApi.callRpc<T>(
-          session.session_id,
-          session.capability_token,
+          current.session_id,
+          current.capability_token,
           request
         );
         setRpcResponse(response);
@@ -69,9 +75,13 @@ export function usePlaySession() {
       setBusy(true);
       setError(null);
       try {
+        const current = sessionRef.current ?? session;
+        if (!current) {
+          throw new Error("Session not created");
+        }
         const token = await playSessionApi.mintLiveKitToken(
-          session.session_id,
-          session.capability_token,
+          current.session_id,
+          current.capability_token,
           input
         );
         setLivekit(token);
@@ -97,9 +107,13 @@ export function usePlaySession() {
       setBusy(true);
       setError(null);
       try {
+        const current = sessionRef.current ?? session;
+        if (!current) {
+          throw new Error("Session not created");
+        }
         return await playSessionApi.endSession(
-          session.session_id,
-          session.capability_token,
+          current.session_id,
+          current.capability_token,
           input
         );
       } catch (err) {
@@ -114,6 +128,7 @@ export function usePlaySession() {
 
   const reset = useCallback(() => {
     setSession(null);
+    sessionRef.current = null;
     setRpcResponse(null);
     setLivekit(null);
     setError(null);

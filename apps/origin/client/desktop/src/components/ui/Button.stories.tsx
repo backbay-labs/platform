@@ -4,7 +4,7 @@ import { Button } from "./Button";
 /**
  * Button component from the Cyntra Mission Control design system.
  *
- * Wraps the base `@oos/ag-ui-ext` Button with our variant mapping:
+ * Wraps the base `@backbay/bb-ui` Button with our variant mapping:
  * - `primary` → filled gold accent
  * - `default` → outlined
  * - `ghost` → minimal hover state

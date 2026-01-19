@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import fs from "node:fs/promises";
+import path from "node:path";
 import { AegisClient, type AegisExecutionEvent, type AegisSecurityPolicy } from "./aegisClient";
 import {
   buildModeConstraints,
@@ -12,6 +14,7 @@ import { env } from "./env";
 import { buildRunReceipt, hashObject, normalizeHexHash, resolveControlApiHash, type PlayReceiptSession } from "./receipt";
 import { storeSession, type SessionRecord } from "./sessionStore";
 import { resolveTitleKind } from "./title";
+import { createLiveKitIngress } from "./livekit";
 
 const aegis = new AegisClient();
 
@@ -49,6 +52,16 @@ export async function createPlaySession(input: {
 
   const titleKind = resolveTitleKind(input.title_id, input.engine);
   const rpcUrl = resolveRpcUrl(titleKind);
+  let ingress = null;
+  try {
+    ingress = await createLiveKitIngress({
+      room: sessionId,
+      name: `play-${sessionId}`,
+      identity: `ingress-${sessionId}`,
+    });
+  } catch (error) {
+    console.warn("LiveKit ingress creation failed", error);
+  }
 
   const session: SessionRecord = {
     sessionId,
@@ -69,6 +82,9 @@ export async function createPlaySession(input: {
     saveBaseHash: input.save_base_hash,
     capabilityToken: token,
     stream: { provider: "livekit", roomId: sessionId },
+    streamIngress: ingress
+      ? { ingressId: ingress.ingress_id, url: ingress.url, streamKey: ingress.stream_key }
+      : undefined,
     universe: input.universe ?? { id: "backbay-play", name: "Backbay Play" },
     world: input.world ?? resolveDefaultWorld(titleKind),
     policyHash,
@@ -132,6 +148,7 @@ export async function completePlaySession(session: SessionRecord) {
     world: session.world,
   });
 
+  await persistReceipt(session.sessionId, receipt, ledger);
   await maybeEndGameSession(session);
   return { receipt, ledger };
 }
@@ -184,7 +201,8 @@ function resolveDefaultWorld(titleKind: ReturnType<typeof resolveTitleKind>) {
 }
 
 async function maybeStartGameSession(session: SessionRecord) {
-  if (resolveTitleKind(session.titleId, session.engine) !== "bbdoom") {
+  const kind = resolveTitleKind(session.titleId, session.engine);
+  if (kind !== "bbdoom" && kind !== "openrct2") {
     return;
   }
 
@@ -199,17 +217,27 @@ async function maybeStartGameSession(session: SessionRecord) {
       scenario_id: session.scenarioId,
       engine: session.engine,
       mode: session.mode,
+      asset_pack_hash: session.assetPackHash,
+      stream: session.streamIngress
+        ? {
+            ingress_url: session.streamIngress.url,
+            ingress_key: session.streamIngress.streamKey,
+            room_id: session.stream?.roomId,
+          }
+        : undefined,
     }),
   });
 
   if (!response.ok) {
     const text = await response.text();
-    throw new Error(`BB DOOM adapter session start failed: ${text}`);
+    const label = kind === "bbdoom" ? "BB DOOM" : "OpenRCT2";
+    throw new Error(`${label} adapter session start failed: ${text}`);
   }
 }
 
 async function maybeEndGameSession(session: SessionRecord) {
-  if (resolveTitleKind(session.titleId, session.engine) !== "bbdoom") {
+  const kind = resolveTitleKind(session.titleId, session.engine);
+  if (kind !== "bbdoom" && kind !== "openrct2") {
     return;
   }
 
@@ -221,7 +249,8 @@ async function maybeEndGameSession(session: SessionRecord) {
       body: JSON.stringify({ run_id: session.runId }),
     });
   } catch (error) {
-    console.warn("BB DOOM adapter session end failed", error);
+    const label = kind === "bbdoom" ? "BB DOOM" : "OpenRCT2";
+    console.warn(`${label} adapter session end failed`, error);
   }
 }
 
@@ -229,4 +258,11 @@ function resolveAdapterBaseUrl(rpcUrl: string) {
   const url = new URL(rpcUrl);
   url.pathname = url.pathname.replace(/\/rpc\/?$/, "");
   return url.toString().replace(/\/$/, "");
+}
+
+async function persistReceipt(sessionId: string, receipt: Record<string, unknown>, ledger: Record<string, unknown>) {
+  const dir = path.join(env.PLAY_RECEIPT_ROOT, sessionId);
+  await fs.mkdir(dir, { recursive: true });
+  await fs.writeFile(path.join(dir, "receipt.json"), JSON.stringify(receipt, null, 2));
+  await fs.writeFile(path.join(dir, "ledger.json"), JSON.stringify(ledger, null, 2));
 }

@@ -1,5 +1,5 @@
 import React from "react";
-import { Button as BaseButton } from "@oos/ag-ui-ext";
+import { Button as BaseButton } from "@backbay/bb-ui";
 import { cn } from "@/lib/utils";
 
 type BaseButtonVariant = React.ComponentProps<typeof BaseButton>["variant"];
@@ -10,15 +10,15 @@ interface ButtonProps extends React.ComponentProps<typeof BaseButton> {
 }
 
 /**
- * Desktop app Button - wraps `@oos/ag-ui-ext` Button with legacy variant mapping
+ * Desktop app Button - wraps `@backbay/bb-ui` Button with legacy variant mapping
  *
  * Legacy mapping:
- * - 'primary' → `@oos/ag-ui-ext` 'default' (filled primary color)
- * - 'default' → `@oos/ag-ui-ext` 'outline' (outlined)
+ * - 'primary' → `@backbay/bb-ui` 'default' (filled primary color)
+ * - 'default' → `@backbay/bb-ui` 'outline' (outlined)
  */
 export function Button({ variant = "default", className, ...props }: ButtonProps) {
-  // Map legacy 'primary' to `@oos/ag-ui-ext` 'default' (filled primary color)
-  // Map legacy 'default' to `@oos/ag-ui-ext` 'outline' (outlined)
+  // Map legacy 'primary' to `@backbay/bb-ui` 'default' (filled primary color)
+  // Map legacy 'default' to `@backbay/bb-ui` 'outline' (outlined)
   const mappedVariant: BaseButtonVariant =
     variant === "primary" ? "default" : variant === "default" ? "outline" : variant;
 

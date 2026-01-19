@@ -4,6 +4,8 @@ import { useState, useEffect, useCallback } from 'react';
 import styled, { keyframes } from 'styled-components';
 import { motion, AnimatePresence } from 'motion/react';
 import { navigateToDeepLink, deepLinks } from '@/lib/deepLink';
+import { listingsApi } from '@/lib/api/listings';
+import type { MarketplaceListing } from '@/types/listings';
 
 // ============================================================================
 // Animations

@@ -55,6 +55,7 @@ export const listingsService = {
     seller_id?: string;
     listing_type?: ListingType;
     status?: ListingStatus;
+    query?: string;
     limit?: number;
     offset?: number;
   }): Promise<Listing[]> {
@@ -62,12 +63,19 @@ export const listingsService = {
       seller_id: params.seller_id,
       listing_type: params.listing_type,
       status: params.status,
+      query: params.query,
       limit: params.limit ?? 50,
       offset: params.offset ?? 0,
     });
 
     // Return stub data if empty and no filters
-    if (listings.length === 0 && !params.seller_id) {
+    if (
+      listings.length === 0 &&
+      !params.seller_id &&
+      !params.listing_type &&
+      !params.status &&
+      !params.query
+    ) {
       return stubListings;
     }
 

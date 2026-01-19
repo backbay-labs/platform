@@ -12,6 +12,8 @@
 - Mock runtime that simulates player/objective telemetry for the Aegis Drill scenario.
 - Receipts written to `receipts/<sessionId>/<runId>.jsonl` with pre/post state hashes.
 - Minimal mod stub packaged as `mod/bb_doom.pk3` describing the command queue format.
+- Live runtime launcher for GZDoom (per-session process) with a `state.json` handshake.
+- Stream metadata passthrough (`stream.json`) for LiveKit ingress parity.
 
 ## How to run locally
 
@@ -47,21 +49,43 @@ cd apps/backbay/services/bbdoom-rpc-adapter
 PLAY_GATEWAY_URL=http://localhost:7345 bun run smoke
 ```
 
+### Live Smoke Test
+
+```bash
+cd apps/backbay/services/bbdoom-rpc-adapter
+export BBDOOM_MODE=live
+export GZDOOM_BIN=/path/to/gzdoom
+export FREEDOOM_IWAD=/path/to/freedoom2.wad
+export BBDOOM_MOD=/path/to/bb_doom.pk3
+PLAY_GATEWAY_URL=http://localhost:7345 bun run smoke:live
+```
+
 ### Runtime Layout
 
 ```
 runtime/<sessionId>/commands.jsonl
 runtime/<sessionId>/observations.json
 runtime/<sessionId>/events.json
+runtime/<sessionId>/state.json
+runtime/<sessionId>/stream.json
 receipts/<sessionId>/<runId>.jsonl
 ```
 
-### GZDoom Wiring (Optional)
+### GZDoom Wiring (Live)
 
-Set `BBDOOM_MODE=file` plus `GZDOOM_BIN`, `FREEDOOM_IWAD`, and `BBDOOM_MOD` to
-launch a real runtime. The adapter already emits command queues and reads
-observation files, so a custom EventHandler in `bb_doom.pk3` can bridge to the
-engine without changing the RPC surface.
+Live mode requires a patched GZDoom build that exposes `BBFile` to ZScript
+for file-backed command queues. See `services/bbdoom-rpc-adapter/native/README.md`
+for the build script and patch.
+
+Set `BBDOOM_MODE=live` plus `GZDOOM_BIN`, `FREEDOOM_IWAD`, and `BBDOOM_MOD` to
+launch a real runtime. The adapter starts/stops the GZDoom process per session
+and waits for `runtime/<sessionId>/state.json` to report `ready: true`.
+
+Optional live controls:
+
+- `BBDOOM_READY_TIMEOUT_MS` (default 15000)
+- `BBDOOM_GZDOOM_ARGS` (extra CLI args appended to GZDoom)
+- `BBDOOM_SESSION_TTL_SECONDS` (default 3600)
 
 Suggested GZDoom flags:
 

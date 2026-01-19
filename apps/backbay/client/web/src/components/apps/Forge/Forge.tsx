@@ -3,6 +3,7 @@
 import { useState, useCallback, useMemo } from 'react';
 import styled, { css } from 'styled-components';
 import { useForgeProject } from './useForgeProject';
+import { ForgeCollaborationPanel } from './ForgeCollaborationPanel';
 import { MintModal, type MintableArtifact } from '@/components/mint';
 import type { ForgeView, DesignTokens, TypographyToken } from './types';
 import { TOKEN_CATEGORIES, COMPONENT_CATEGORIES, SPEC_STATUS_CONFIG, MODULE_TYPE_CONFIG } from './types';
@@ -1063,6 +1064,14 @@ export function Forge({ id }: ForgeProps) {
           </ViewToggle>
 
           <IconButton
+            $active={state.showCollaborationPanel}
+            onClick={actions.toggleCollaborationPanel}
+            title="Collaboration"
+          >
+            💬
+          </IconButton>
+
+          <IconButton
             $active={state.showAgentPanel}
             onClick={actions.toggleAgentPanel}
             title="Agents"
@@ -1114,6 +1123,21 @@ export function Forge({ id }: ForgeProps) {
             {state.view === 'code' && renderCodeView()}
           </ContentPane>
         </WorkArea>
+
+        {state.showCollaborationPanel && (
+          <ForgeCollaborationPanel
+            projectName={state.currentProject?.name ?? null}
+            comments={state.comments}
+            presence={state.presence}
+            isLoadingComments={state.isCommentsLoading}
+            isLoadingPresence={state.isPresenceLoading}
+            onCreateComment={actions.createComment}
+            onAddReply={actions.addCommentReply}
+            onToggleResolved={actions.toggleCommentResolved}
+            onRefreshComments={actions.refreshComments}
+            onClose={actions.toggleCollaborationPanel}
+          />
+        )}
 
         {state.showAgentPanel && (
           <AgentPanel>

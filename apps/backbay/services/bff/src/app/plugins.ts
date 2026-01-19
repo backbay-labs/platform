@@ -1,13 +1,14 @@
 /**
  * Global plugins for the Backbay BFF.
  */
-import { logger as elysiaLogger } from "@bogeychan/elysia-logger";
+import { logger as elysiaLogger, serializers as defaultSerializers } from "@bogeychan/elysia-logger";
 import { cors } from "@elysiajs/cors";
 import { swagger } from "@elysiajs/swagger";
 import { Elysia } from "elysia";
 import metrics from "elysia-prometheus-metrics";
 import { rateLimit } from "elysia-rate-limit";
 import { env } from "../lib/env";
+import { scrubUrl } from "../core/logging";
 
 function parseCorsOrigin(): NonNullable<Parameters<typeof cors>[0]>["origin"] {
   const raw = (env.CORS_ORIGIN || "*").trim();
@@ -46,6 +47,14 @@ export const plugins = new Elysia({ name: "global-plugins" })
   .use(
     elysiaLogger({
       level: env.NODE_ENV === "production" ? "info" : "debug",
+      serializers: {
+        ...defaultSerializers,
+        request: (request: Request) => ({
+          method: request.method,
+          url: scrubUrl(request.url),
+          referrer: scrubUrl(request.referrer),
+        }),
+      },
     })
   )
   .use(env.PROMETHEUS_METRICS_ENABLED ? metrics() : new Elysia())

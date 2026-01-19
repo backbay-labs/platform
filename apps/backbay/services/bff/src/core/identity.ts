@@ -61,7 +61,12 @@ function parseCookies(cookieHeader?: string): Record<string, string> {
   return cookieHeader.split(";").reduce<Record<string, string>>((acc, part) => {
     const [rawKey, ...rawVal] = part.trim().split("=");
     if (!rawKey) return acc;
-    acc[rawKey] = decodeURIComponent(rawVal.join("=") || "");
+    const value = rawVal.join("=") || "";
+    try {
+      acc[rawKey] = decodeURIComponent(value);
+    } catch {
+      acc[rawKey] = value;
+    }
     return acc;
   }, {});
 }

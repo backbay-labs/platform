@@ -22,6 +22,10 @@ interface SkeletonCanvasProps {
   initialContent?: string;
   projectId?: string | null;
   documentId?: string | null;
+  onOpenWriterPanel?: () => void;
+  onOpenAgentPanel?: () => void;
+  onOpenCollaborationPanel?: () => void;
+  onSelectionChange?: (anchor: { start: number; end: number; text: string } | null) => void;
 }
 
 // Subtle background noise texture
@@ -310,6 +314,24 @@ const HeaderActions = styled.div`
   gap: 12px;
 `;
 
+const HeaderButton = styled.button`
+  padding: 6px 12px;
+  border-radius: 4px;
+  border: 1px solid ${({ theme }) => theme.colors.gold}33;
+  background: transparent;
+  font-family: ${({ theme }) => theme.fonts.display};
+  font-size: ${({ theme }) => theme.fontSizes.xs};
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: ${({ theme }) => theme.colors.textDim};
+  transition: all 0.2s ease;
+
+  &:hover {
+    border-color: ${({ theme }) => theme.colors.gold};
+    color: ${({ theme }) => theme.colors.gold};
+  }
+`;
+
 const ConsecrateButton = styled.button`
   padding: 6px 12px;
   border-radius: 4px;
@@ -410,6 +432,10 @@ export function SkeletonCanvas({
   initialContent = '',
   projectId,
   documentId,
+  onOpenWriterPanel,
+  onOpenAgentPanel,
+  onOpenCollaborationPanel,
+  onSelectionChange,
 }: SkeletonCanvasProps) {
   const [content, setContent] = useState(initialContent);
   const [mode, setMode] = useState<'write' | 'structure' | 'research'>('write');
@@ -516,6 +542,21 @@ export function SkeletonCanvas({
 
         <HeaderActions>
           <IntensityIndicator level={level} breathing={breathing} momentum={momentum} />
+          {onOpenWriterPanel && (
+            <HeaderButton type="button" onClick={onOpenWriterPanel}>
+              Tools
+            </HeaderButton>
+          )}
+          {onOpenAgentPanel && (
+            <HeaderButton type="button" onClick={onOpenAgentPanel}>
+              Agents
+            </HeaderButton>
+          )}
+          {onOpenCollaborationPanel && (
+            <HeaderButton type="button" onClick={onOpenCollaborationPanel}>
+              Collab
+            </HeaderButton>
+          )}
           <ConsecrateButton type="button" onClick={() => setIsConsecrateOpen(true)}>
             Consecrate
           </ConsecrateButton>
@@ -544,6 +585,7 @@ export function SkeletonCanvas({
           onDismissGhost={() => setGhostCompletion(null)}
           intensity={level}
           breathing={breathing}
+          onSelectionChange={onSelectionChange}
         />
 
         <AmbientMargin

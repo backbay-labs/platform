@@ -1,5 +1,5 @@
 import React from "react";
-import { Badge as BaseBadge } from "@oos/ag-ui-ext";
+import { Badge as BaseBadge } from "@backbay/bb-ui";
 import { cn } from "@/lib/utils";
 
 type BaseBadgeVariant = React.ComponentProps<typeof BaseBadge>["variant"];
@@ -10,7 +10,7 @@ interface BadgeProps extends React.ComponentProps<typeof BaseBadge> {
 }
 
 /**
- * Desktop app Badge - wraps `@oos/ag-ui-ext` Badge with status-to-variant mapping
+ * Desktop app Badge - wraps `@backbay/bb-ui` Badge with status-to-variant mapping
  *
  * Status mapping:
  * - ready/done/success → 'default' variant (green)
@@ -18,7 +18,7 @@ interface BadgeProps extends React.ComponentProps<typeof BaseBadge> {
  * - running → 'secondary' variant (accent color)
  */
 export function Badge({ status, className, children, variant, ...props }: BadgeProps) {
-  // Map status to `@oos/ag-ui-ext` variants
+  // Map status to `@backbay/bb-ui` variants
   const statusVariant: BaseBadgeVariant =
     status === "ready" || status === "done" || status === "success"
       ? "default"

@@ -1,14 +1,14 @@
 import React, { useMemo, useState, useCallback, useRef } from "react";
 import { Canvas } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
-import { Graph3D } from "@oos/ag-ui-ext";
+import { Graph3D } from "@backbay/bb-ui";
 import type {
   GraphSnapshot,
   GraphNode,
   GraphEdge,
   LayoutMode,
   Graph3DHandle,
-} from "@oos/ag-ui-ext";
+} from "@backbay/bb-ui";
 import type { ObjectiveConfig, ObjectiveStatus, ObjectiveType } from "@/types";
 
 interface ObjectivesTabProps {

@@ -90,3 +90,8 @@ export interface AuditLogEntry {
   metadata?: Record<string, unknown> | null;
   createdAt: string;
 }
+
+export interface EntryDownload {
+  url: string | null;
+  expiresIn: number;
+}

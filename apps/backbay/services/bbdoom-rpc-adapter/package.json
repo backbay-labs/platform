@@ -9,7 +9,8 @@
     "build": "bunx tsc -p tsconfig.json || true",
     "start": "bun run dist/server.js",
     "typecheck": "bunx tsc --noEmit",
-    "smoke": "bun run scripts/smoke-test.ts"
+    "smoke": "bun run scripts/smoke-test.ts",
+    "smoke:live": "bun run scripts/live-smoke-test.ts"
   },
   "dependencies": {
     "dotenv": "^17.2.3",

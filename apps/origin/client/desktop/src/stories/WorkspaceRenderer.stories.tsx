@@ -11,7 +11,7 @@ import {
   WorkspaceRenderer,
   initializeComponentBindings,
   type WorkspaceSpec,
-} from "@oos/ag-ui-ext";
+} from "@backbay/bb-ui";
 
 // Initialize component bindings on module load
 initializeComponentBindings();

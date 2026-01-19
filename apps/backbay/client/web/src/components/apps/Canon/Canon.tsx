@@ -9,7 +9,12 @@ import styled from 'styled-components';
 import { SkeletonCanvas } from './v2/SkeletonCanvas';
 import { SyncIndicator } from './SyncIndicator';
 import { useCanonProject } from './useCanonProject';
+import { CanonWriterPanel } from './CanonWriterPanel';
+import { CanonAgentPanel } from './CanonAgentPanel';
+import { CanonCollaborationPanel } from './CanonCollaborationPanel';
+import { CANON_TEMPLATES } from './templates';
 import type { Seed } from './v2/types';
+import type { Document } from './types';
 
 interface CanonProps {
   id: string;
@@ -98,6 +103,47 @@ const ConflictButton = styled.button<{ $primary?: boolean }>`
   }
 `;
 
+const PanelDock = styled.div`
+  position: absolute;
+  top: 0;
+  right: 0;
+  height: 100%;
+  display: flex;
+  gap: 0;
+  pointer-events: none;
+  z-index: 150;
+`;
+
+const PanelSlot = styled.div`
+  height: 100%;
+  pointer-events: auto;
+`;
+
+function sanitizeFilename(name: string): string {
+  const trimmed = name.trim().toLowerCase();
+  const cleaned = trimmed.replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+  return cleaned || 'canon-document';
+}
+
+function downloadTextFile(filename: string, content: string, mimeType: string): void {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.click();
+  URL.revokeObjectURL(url);
+}
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 export function Canon({ id }: CanonProps) {
   const [state, actions] = useCanonProject();
   const [seed, setSeed] = useState<Seed | null>(null);
@@ -134,6 +180,38 @@ export function Canon({ id }: CanonProps) {
       setIsResolving(false);
     }
   }, [actions]);
+
+  const handleExportMarkdown = useCallback((document: Document) => {
+    if (typeof window === 'undefined') return;
+    const filename = `${sanitizeFilename(document.name)}.md`;
+    downloadTextFile(filename, document.content, 'text/markdown;charset=utf-8');
+  }, []);
+
+  const handleExportPdf = useCallback((document: Document) => {
+    if (typeof window === 'undefined') return;
+    const preview = window.open('', '_blank', 'noopener,noreferrer,width=900,height=700');
+    if (!preview) return;
+    const title = escapeHtml(document.name || 'Canon Export');
+    const content = escapeHtml(document.content);
+    preview.document.write(`<!DOCTYPE html>
+      <html>
+        <head>
+          <title>${title}</title>
+          <style>
+            body { font-family: "Georgia", serif; padding: 32px; color: #0f1012; }
+            h1 { font-size: 22px; margin-bottom: 16px; }
+            pre { white-space: pre-wrap; font-family: "Georgia", serif; font-size: 14px; line-height: 1.6; }
+          </style>
+        </head>
+        <body>
+          <h1>${title}</h1>
+          <pre>${content}</pre>
+        </body>
+      </html>`);
+    preview.document.close();
+    preview.focus();
+    preview.print();
+  }, []);
 
   // Auto-select first document if none selected and project has documents
   useEffect(() => {
@@ -186,7 +264,66 @@ export function Canon({ id }: CanonProps) {
         initialContent={initialContent}
         projectId={state.currentProject?.id ?? null}
         documentId={currentDocumentId}
+        onOpenWriterPanel={actions.toggleWriterPanel}
+        onOpenAgentPanel={actions.toggleAgentPanel}
+        onOpenCollaborationPanel={actions.toggleCollaborationPanel}
+        onSelectionChange={actions.setCommentAnchor}
       />
+
+      <PanelDock>
+        {state.showWriterPanel && (
+          <PanelSlot>
+            <CanonWriterPanel
+              project={state.currentProject}
+              document={currentDocument}
+              templates={CANON_TEMPLATES}
+              onCreateFromTemplate={actions.createDocumentFromTemplate}
+              onApplyTemplate={actions.applyTemplateToDocument}
+              onAddOutlineItem={actions.addOutlineItem}
+              onUpdateOutlineItem={actions.updateOutlineItem}
+              onDeleteOutlineItem={actions.deleteOutlineItem}
+              onExpandOutline={actions.expandOutlineToDraft}
+              onRestoreRevision={actions.restoreRevision}
+              onExportMarkdown={handleExportMarkdown}
+              onExportPdf={handleExportPdf}
+              onClose={actions.toggleWriterPanel}
+            />
+          </PanelSlot>
+        )}
+        {state.showCollaborationPanel && (
+          <PanelSlot>
+            <CanonCollaborationPanel
+              project={state.currentProject}
+              document={currentDocument}
+              comments={state.comments}
+              presence={state.presence}
+              isLoadingComments={state.isCommentsLoading}
+              isLoadingPresence={state.isPresenceLoading}
+              anchor={state.commentAnchor}
+              anchorDocumentId={state.commentAnchorDocumentId}
+              onCreateComment={actions.createComment}
+              onAddReply={actions.addCommentReply}
+              onToggleResolved={actions.toggleCommentResolved}
+              onRefreshComments={actions.refreshComments}
+              onClearAnchor={() => actions.setCommentAnchor(null)}
+              onClose={actions.toggleCollaborationPanel}
+            />
+          </PanelSlot>
+        )}
+        {state.showAgentPanel && (
+          <PanelSlot>
+            <CanonAgentPanel
+              agents={state.agents}
+              runs={state.runs}
+              activeRunId={state.activeRunId}
+              onStartRun={actions.startRun}
+              onCancelRun={actions.cancelRun}
+              onApplyRunResult={actions.applyRunResult}
+              onClose={actions.toggleAgentPanel}
+            />
+          </PanelSlot>
+        )}
+      </PanelDock>
     </Container>
   );
 }

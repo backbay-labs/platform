@@ -8,7 +8,10 @@ import { CouncilGlyph, FileGlyph, FolderGlyph, LedgerGlyph, VaultGlyph } from '@
 import { stubVaultState, stubTierUpgradeRequirements } from './stubData';
 import { useVaultStore } from '@/state/vaultStore';
 import { useAuthStore } from '@/state/authStore';
-import type { ManifestEntry, VaultProposalType, VaultRole } from '@/types/vault';
+import { useVaultRealtime } from '@/hooks/useVaultRealtime';
+import { useVirtualRows } from '@/hooks/useVirtualRows';
+import { vaultApi } from '@/lib/api/vault';
+import type { CouncilVoteRecord, ManifestEntry, VaultProposalType, VaultRole } from '@/types/vault';
 
 // ============================================================================
 // Animations
@@ -18,6 +21,8 @@ const shimmer = keyframes`
   0% { background-position: -200% 0; }
   100% { background-position: 200% 0; }
 `;
+
+const MANIFEST_ROW_HEIGHT = 52;
 
 // ============================================================================
 // Styled Components
@@ -639,6 +644,14 @@ const SearchInput = styled.input`
   }
 `;
 
+const SearchStatus = styled.span<{ $error?: boolean }>`
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: ${({ $error, theme }) => ($error ? theme.colors.ruby : theme.colors.textMuted)};
+`;
+
 const Breadcrumbs = styled.div`
   display: flex;
   flex-wrap: wrap;
@@ -786,6 +799,15 @@ const EntryDetails = styled.div`
   color: ${({ theme }) => theme.colors.textDim};
 `;
 
+const EntryNotice = styled.div<{ $error?: boolean }>`
+  margin-top: 6px;
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: ${({ $error, theme }) => ($error ? theme.colors.ruby : theme.colors.textMuted)};
+`;
+
 const VersionList = styled.div`
   display: flex;
   flex-direction: column;
@@ -795,10 +817,51 @@ const VersionList = styled.div`
 const VersionRow = styled.div`
   display: flex;
   justify-content: space-between;
+  align-items: center;
+  gap: 8px;
   font-family: ${({ theme }) => theme.fonts.mono};
   font-size: 9px;
   letter-spacing: 0.06em;
   color: ${({ theme }) => theme.colors.textMuted};
+`;
+
+const VersionMeta = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+`;
+
+const VersionTag = styled.span`
+  padding: 2px 6px;
+  border: 1px solid ${({ theme }) => theme.colors.borderMid};
+  border-radius: 2px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: ${({ theme }) => theme.colors.textDim};
+`;
+
+const VersionActions = styled.div`
+  display: flex;
+  gap: 6px;
+`;
+
+const VersionButton = styled.button`
+  padding: 4px 8px;
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: ${({ theme }) => theme.colors.textDim};
+  background: transparent;
+  border: 1px solid ${({ theme }) => theme.colors.borderSubtle};
+  border-radius: 2px;
+  cursor: pointer;
+
+  &:hover {
+    border-color: ${({ theme }) => theme.colors.goldDim};
+    color: ${({ theme }) => theme.colors.textBright};
+  }
 `;
 
 const ActionButton = styled.button`
@@ -838,17 +901,33 @@ const InlineSelect = styled.select`
   border-radius: 2px;
 `;
 
-const ManifestTable = styled.div`
-  display: grid;
-  gap: 8px;
+const ManifestTableHeader = styled.div`
+  margin-bottom: 8px;
 `;
 
-const ManifestRow = styled.div<{ $header?: boolean; $selected?: boolean }>`
+const ManifestTableViewport = styled.div`
+  max-height: clamp(260px, 42vh, 520px);
+  overflow-y: auto;
+  padding-right: 6px;
+  scrollbar-gutter: stable;
+`;
+
+const ManifestTable = styled.div`
+  position: relative;
+  width: 100%;
+`;
+
+const ManifestRow = styled.div<{ $header?: boolean; $selected?: boolean; $virtual?: boolean }>`
   display: grid;
   grid-template-columns: 1.6fr 0.6fr 0.6fr 0.6fr 0.6fr;
   gap: 10px;
   align-items: center;
   padding: ${({ $header }) => ($header ? '6px 10px' : '10px')};
+  min-height: ${({ $header }) => ($header ? 'auto' : `${MANIFEST_ROW_HEIGHT}px`)};
+  ${({ $virtual }) =>
+    $virtual
+      ? `\n        position: absolute;\n        left: 0;\n        right: 0;\n        height: ${MANIFEST_ROW_HEIGHT}px;\n      `
+      : ''};
   border: 1px solid ${({ $selected, theme }) =>
     $selected ? theme.colors.goldDim : theme.colors.borderSubtle};
   background: ${({ $header, $selected, theme }) =>
@@ -862,6 +941,8 @@ const ManifestRow = styled.div<{ $header?: boolean; $selected?: boolean }>`
   color: ${({ $header, theme }) =>
     $header ? theme.colors.textMuted : theme.colors.textBase};
   cursor: ${({ $header }) => ($header ? 'default' : 'pointer')};
+  box-sizing: border-box;
+  overflow: hidden;
 
   &:hover {
     background: ${({ $header, theme }) =>
@@ -873,8 +954,28 @@ const ManifestNameCell = styled.div`
   display: flex;
   align-items: center;
   gap: 8px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  min-width: 0;
   color: ${({ theme }) => theme.colors.textBright};
+`;
+
+const ManifestNameText = styled.span`
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+`;
+
+const ManifestEmpty = styled.div`
+  padding: 24px;
+  text-align: center;
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: ${({ theme }) => theme.colors.textMuted};
+  border: 1px dashed ${({ theme }) => theme.colors.borderSubtle};
+  background: ${({ theme }) => theme.colors.bgVoid};
 `;
 
 const EntryKind = styled.span`
@@ -1022,6 +1123,31 @@ const CouncilLine = styled.div`
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: ${({ theme }) => theme.colors.textMuted};
+`;
+
+const CouncilActions = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+`;
+
+const VoteHistory = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid ${({ theme }) => theme.colors.borderSubtle};
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: ${({ theme }) => theme.colors.textMuted};
+`;
+
+const VoteHistoryRow = styled.div`
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
 `;
 
 const CouncilStatus = styled.span<{ $status: string }>`
@@ -1177,12 +1303,92 @@ interface VaultProps {
   id: string;
 }
 
+interface ManifestRowsProps {
+  entries: ManifestEntry[];
+  selectedEntryId: string | null;
+  emptyLabel?: string;
+  onSelect: (entryId: string) => void;
+  onOpenFolder: (entryId: string) => void;
+  onDragStart: (event: DragEvent<HTMLDivElement>, entryId: string) => void;
+  onFolderDrop: (event: DragEvent<HTMLElement>, folderId: string | null) => void;
+}
+
+function ManifestRows({
+  entries,
+  selectedEntryId,
+  emptyLabel,
+  onSelect,
+  onOpenFolder,
+  onDragStart,
+  onFolderDrop,
+}: ManifestRowsProps) {
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const { start, end, totalHeight } = useVirtualRows({
+    containerRef: viewportRef,
+    itemCount: entries.length,
+    rowHeight: MANIFEST_ROW_HEIGHT,
+    overscan: 6,
+  });
+
+  const slice = entries.slice(start, end);
+
+  if (entries.length === 0) {
+    return <ManifestEmpty>{emptyLabel ?? 'No entries found'}</ManifestEmpty>;
+  }
+
+  return (
+    <ManifestTableViewport ref={viewportRef}>
+      <ManifestTable style={{ height: totalHeight }}>
+        {slice.map((entry, index) => {
+          const absoluteIndex = start + index;
+          const top = absoluteIndex * MANIFEST_ROW_HEIGHT;
+          return (
+            <ManifestRow
+              key={entry.id}
+              $selected={entry.id === selectedEntryId}
+              $virtual
+              style={{ top }}
+              onClick={() => onSelect(entry.id)}
+              onDoubleClick={() => entry.kind === 'folder' && onOpenFolder(entry.id)}
+              draggable={!entry.sealed}
+              onDragStart={(event) => onDragStart(event, entry.id)}
+              onDragOver={(event) => entry.kind === 'folder' && event.preventDefault()}
+              onDrop={(event) => entry.kind === 'folder' && onFolderDrop(event, entry.id)}
+            >
+              <ManifestNameCell>
+                {entry.kind === 'folder' ? (
+                  <FolderGlyph size={14} />
+                ) : (
+                  <FileGlyph size={14} />
+                )}
+                <ManifestNameText title={entry.name}>{entry.name}</ManifestNameText>
+                <VersionBadge>v{entry.version}</VersionBadge>
+                {entry.sealed && <SealBadge>Sealed</SealBadge>}
+              </ManifestNameCell>
+              <EntryKind>{entry.kind}</EntryKind>
+              <span>{entry.size}</span>
+              <span>{entry.updatedAt}</span>
+              <AccessBadge $access={entry.access}>
+                {entry.access}
+              </AccessBadge>
+            </ManifestRow>
+          );
+        })}
+      </ManifestTable>
+    </ManifestTableViewport>
+  );
+}
+
 export function Vault({ id }: VaultProps) {
   const [activeTab, setActiveTab] = useState<PrimaryTab>('manifest');
   const [activeLedgerTab, setActiveLedgerTab] = useState<LedgerTab>('collateral');
   const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null);
   const [currentFolderId, setCurrentFolderId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState<ManifestEntry[] | null>(null);
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
   const [moveTargetId, setMoveTargetId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -1196,6 +1402,9 @@ export function Vault({ id }: VaultProps) {
   const [proposalTargetRole, setProposalTargetRole] = useState<VaultRole>('viewer');
   const [invitee, setInvitee] = useState('');
   const [inviteRole, setInviteRole] = useState<VaultRole>('viewer');
+  const [proposalVoteHistory, setProposalVoteHistory] = useState<Record<string, CouncilVoteRecord[]>>({});
+  const [votesLoadingId, setVotesLoadingId] = useState<string | null>(null);
+  const [executeLoadingId, setExecuteLoadingId] = useState<string | null>(null);
   const {
     realms,
     activeRealmId,
@@ -1209,6 +1418,8 @@ export function Vault({ id }: VaultProps) {
     createUploadSession,
     proposals,
     createProposal,
+    refreshProposals,
+    upsertProposal,
     castVote,
     voteRegistry,
     hydrate,
@@ -1222,6 +1433,8 @@ export function Vault({ id }: VaultProps) {
     realms.find((realm) => realm.id === activeRealmId) ?? realms[0];
   const voterId = user?.walletAddress ?? user?.id ?? '';
 
+  useVaultRealtime({ realmId: activeRealmId || null, enabled: isAuthenticated });
+
   useEffect(() => {
     if (!proposalRealmId && activeRealmId) {
       setProposalRealmId(activeRealmId);
@@ -1232,6 +1445,9 @@ export function Vault({ id }: VaultProps) {
     setSelectedEntryId(null);
     setCurrentFolderId(null);
     setSearchQuery('');
+    setSearchResults(null);
+    setSearchError(null);
+    setDownloadError(null);
     if (activeRealmId) {
       void loadRealmDetails(activeRealmId);
     }
@@ -1246,6 +1462,45 @@ export function Vault({ id }: VaultProps) {
     setRenameDraft('');
     setMoveTargetId(null);
   }, [currentFolderId]);
+
+  useEffect(() => {
+    if (!activeRealmId) return;
+    const trimmed = searchQuery.trim();
+    if (trimmed.length < 2) {
+      setSearchResults(null);
+      setSearchLoading(false);
+      setSearchError(null);
+      return;
+    }
+
+    const timeout = window.setTimeout(async () => {
+      setSearchLoading(true);
+      setSearchError(null);
+      try {
+        const results = await vaultApi.searchEntries(activeRealmId, {
+          query: trimmed,
+          ancestorId: currentFolderId ?? null,
+          limit: 200,
+        });
+        setSearchResults(results);
+      } catch (error) {
+        setSearchResults(null);
+        setSearchError(error instanceof Error ? error.message : 'Search failed');
+      } finally {
+        setSearchLoading(false);
+      }
+    }, 250);
+
+    return () => window.clearTimeout(timeout);
+  }, [activeRealmId, currentFolderId, searchQuery]);
+
+  useEffect(() => {
+    if (activeTab !== 'council') return undefined;
+    const interval = window.setInterval(() => {
+      void refreshProposals();
+    }, 30000);
+    return () => window.clearInterval(interval);
+  }, [activeTab, refreshProposals]);
 
   const cooldownProgress = useMemo(() => {
     if (vault.pending_withdrawals.length === 0) return 0;
@@ -1454,7 +1709,7 @@ export function Vault({ id }: VaultProps) {
       });
 
     const normalizedSearch = searchQuery.trim().toLowerCase();
-    const visibleEntries = normalizedSearch
+    const localEntries = normalizedSearch
       ? sortEntries(
           entries.filter(
             (entry) =>
@@ -1463,6 +1718,10 @@ export function Vault({ id }: VaultProps) {
           )
         )
       : sortEntries(childrenMap.get(currentFolderId ?? null) ?? []);
+    const isRemoteSearch = normalizedSearch.length >= 2;
+    const visibleEntries = isRemoteSearch
+      ? sortEntries(searchResults ?? [])
+      : localEntries;
 
     const breadcrumbs: ManifestEntry[] = [];
     let cursorId = currentFolderId;
@@ -1479,6 +1738,7 @@ export function Vault({ id }: VaultProps) {
           entries.filter((entry) => entry.versionGroupId === selectedEntry.versionGroupId)
         ).sort((a, b) => b.version - a.version)
       : [];
+    const latestVersionId = selectedVersions[0]?.id ?? null;
 
     const realmMembers = members.filter((member) => member.realmId === activeRealm.id);
     const realmInvites = invites.filter((invite) => invite.realmId === activeRealm.id);
@@ -1487,6 +1747,13 @@ export function Vault({ id }: VaultProps) {
     const memberRole = realmMembers.find(
       (member) => member.userId === voterId
     )?.role;
+    const manifestEmptyLabel = searchLoading
+      ? 'Searching...'
+      : searchError
+      ? 'Search failed'
+      : normalizedSearch.length >= 2
+      ? 'No matches found'
+      : 'No entries found';
 
     const hashFile = async (file: File): Promise<string | null> => {
       if (!globalThis.crypto?.subtle) return null;
@@ -1532,6 +1799,24 @@ export function Vault({ id }: VaultProps) {
       }
       if (fileInputRef.current) fileInputRef.current.value = '';
       setUploadVersionGroupId(null);
+    };
+
+    const handleDownloadEntry = async (entry: ManifestEntry) => {
+      if (!entry.storagePath) {
+        setDownloadError('No storage path available.');
+        return;
+      }
+      setDownloadError(null);
+      try {
+        const result = await vaultApi.getDownloadUrl(activeRealm.id, entry.id);
+        if (result.url) {
+          window.open(result.url, '_blank', 'noopener,noreferrer');
+        } else {
+          setDownloadError('Download unavailable.');
+        }
+      } catch (error) {
+        setDownloadError(error instanceof Error ? error.message : 'Download failed.');
+      }
     };
 
     const handleRename = () => {
@@ -1662,6 +1947,11 @@ export function Vault({ id }: VaultProps) {
               value={searchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
             />
+            {searchLoading && <SearchStatus>Searching...</SearchStatus>}
+            {!searchLoading && searchError && <SearchStatus $error>{searchError}</SearchStatus>}
+            {!searchLoading && !searchError && normalizedSearch.length >= 2 && (
+              <SearchStatus>{visibleEntries.length} results</SearchStatus>
+            )}
             <ManifestActions>
               <ActionButton onClick={handleCreateFolder}>New Folder</ActionButton>
               <ActionButton onClick={() => handleUploadClick(null)}>Upload</ActionButton>
@@ -1720,7 +2010,7 @@ export function Vault({ id }: VaultProps) {
             onChange={(event) => void handleUploadFiles(event.target.files)}
           />
 
-          <ManifestTable>
+          <ManifestTableHeader>
             <ManifestRow $header>
               <span>Name</span>
               <span>Kind</span>
@@ -1728,36 +2018,16 @@ export function Vault({ id }: VaultProps) {
               <span>Updated</span>
               <span>Access</span>
             </ManifestRow>
-            {visibleEntries.map((entry) => (
-              <ManifestRow
-                key={entry.id}
-                $selected={entry.id === selectedEntryId}
-                onClick={() => setSelectedEntryId(entry.id)}
-                onDoubleClick={() => entry.kind === 'folder' && setCurrentFolderId(entry.id)}
-                draggable={!entry.sealed}
-                onDragStart={(event) => handleEntryDragStart(event, entry.id)}
-                onDragOver={(event) => entry.kind === 'folder' && event.preventDefault()}
-                onDrop={(event) => entry.kind === 'folder' && handleFolderDrop(event, entry.id)}
-              >
-                <ManifestNameCell>
-                  {entry.kind === 'folder' ? (
-                    <FolderGlyph size={14} />
-                  ) : (
-                    <FileGlyph size={14} />
-                  )}
-                  {entry.name}
-                  <VersionBadge>v{entry.version}</VersionBadge>
-                  {entry.sealed && <SealBadge>Sealed</SealBadge>}
-                </ManifestNameCell>
-                <EntryKind>{entry.kind}</EntryKind>
-                <span>{entry.size}</span>
-                <span>{entry.updatedAt}</span>
-                <AccessBadge $access={entry.access}>
-                  {entry.access}
-                </AccessBadge>
-              </ManifestRow>
-            ))}
-          </ManifestTable>
+          </ManifestTableHeader>
+          <ManifestRows
+            entries={visibleEntries}
+            selectedEntryId={selectedEntryId}
+            emptyLabel={manifestEmptyLabel}
+            onSelect={setSelectedEntryId}
+            onOpenFolder={setCurrentFolderId}
+            onDragStart={handleEntryDragStart}
+            onFolderDrop={handleFolderDrop}
+          />
         </ManifestPanel>
 
         <Panel>
@@ -1798,19 +2068,37 @@ export function Vault({ id }: VaultProps) {
               </EntryDetails>
               {selectedEntry.kind === 'file' && (
                 <ButtonsRow>
+                  <SecondaryButton
+                    onClick={() => void handleDownloadEntry(selectedEntry)}
+                    disabled={!selectedEntry.storagePath}
+                  >
+                    Download
+                  </SecondaryButton>
                   <SecondaryButton onClick={() => handleUploadClick(selectedEntry.versionGroupId ?? null)}>
                     Upload Version
                   </SecondaryButton>
                 </ButtonsRow>
               )}
+              {downloadError && <EntryNotice $error>{downloadError}</EntryNotice>}
               {selectedVersions.length > 1 && (
                 <>
                   <SectionTitle>Versions</SectionTitle>
                   <VersionList>
                     {selectedVersions.map((version) => (
                       <VersionRow key={version.id}>
-                        <span>v{version.version}</span>
-                        <span>{version.updatedAt}</span>
+                        <VersionMeta>
+                          <span>v{version.version}</span>
+                          {latestVersionId === version.id && <VersionTag>Current</VersionTag>}
+                          {version.sealed && <VersionTag>Sealed</VersionTag>}
+                          <span>{version.updatedAt}</span>
+                        </VersionMeta>
+                        <VersionActions>
+                          {version.storagePath && (
+                            <VersionButton onClick={() => void handleDownloadEntry(version)}>
+                              Download
+                            </VersionButton>
+                          )}
+                        </VersionActions>
                       </VersionRow>
                     ))}
                   </VersionList>
@@ -1903,6 +2191,32 @@ export function Vault({ id }: VaultProps) {
           : null,
       });
       setProposalTitle('');
+    };
+
+    const handleLoadVotes = async (proposalId: string) => {
+      setVotesLoadingId(proposalId);
+      try {
+        const votes = await vaultApi.listProposalVotes(proposalId, 200);
+        setProposalVoteHistory((state) => ({ ...state, [proposalId]: votes }));
+      } catch {
+        setProposalVoteHistory((state) => ({ ...state, [proposalId]: [] }));
+      } finally {
+        setVotesLoadingId(null);
+      }
+    };
+
+    const handleExecuteProposal = async (proposalId: string) => {
+      setExecuteLoadingId(proposalId);
+      try {
+        const proposal = await vaultApi.executeProposal(proposalId);
+        if (proposal) {
+          upsertProposal(proposal);
+        } else {
+          await refreshProposals();
+        }
+      } finally {
+        setExecuteLoadingId(null);
+      }
     };
 
     const selectedRealm = realms.find((realm) => realm.id === proposalRealmId) ?? activeRealm;
@@ -2045,8 +2359,8 @@ export function Vault({ id }: VaultProps) {
             const quorumProgress = proposal.quorum > 0
               ? Math.min(100, (totalVotes / proposal.quorum) * 100)
               : 0;
-            const proposalVotes = voteRegistry[proposal.id] ?? {};
-            const voteRecord = voterId ? proposalVotes[voterId] : undefined;
+            const proposalVoteRegistry = voteRegistry[proposal.id] ?? {};
+            const voteRecord = voterId ? proposalVoteRegistry[voterId] : undefined;
             const hasVoted = Boolean(voteRecord);
             const isExpired = proposal.status === 'open' && proposal.closesAt <= Date.now();
             const status = isExpired ? 'expired' : proposal.status;
@@ -2054,6 +2368,8 @@ export function Vault({ id }: VaultProps) {
               status === 'open' &&
               Boolean(user?.walletAddress) &&
               !hasVoted;
+            const canExecute = status === 'passed' && !proposal.executedAt;
+            const history = proposalVoteHistory[proposal.id];
             const targetEntry = proposal.targetEntryId
               ? realm?.entries.find((entry) => entry.id === proposal.targetEntryId)
               : null;
@@ -2089,34 +2405,48 @@ export function Vault({ id }: VaultProps) {
                 </CouncilLine>
                 <CouncilLine>CLOSES: {formatCountdown(proposal.closesAt)}</CouncilLine>
                 {status === 'passed' && <CouncilLine>{executionLabel}</CouncilLine>}
-                <VoteRow>
-                  <VoteButton
-                    $intent="for"
-                    disabled={!canVote}
-                    onClick={() =>
-                      void castVote({
-                        proposalId: proposal.id,
-                        voterId,
-                        direction: 'for',
-                      })
-                    }
+                <CouncilActions>
+                  <VoteRow>
+                    <VoteButton
+                      $intent="for"
+                      disabled={!canVote}
+                      onClick={() =>
+                        void castVote({
+                          proposalId: proposal.id,
+                          voterId,
+                          direction: 'for',
+                        })
+                      }
+                    >
+                      Affirm
+                    </VoteButton>
+                    <VoteButton
+                      $intent="against"
+                      disabled={!canVote}
+                      onClick={() =>
+                        void castVote({
+                          proposalId: proposal.id,
+                          voterId,
+                          direction: 'against',
+                        })
+                      }
+                    >
+                      Deny
+                    </VoteButton>
+                  </VoteRow>
+                  <ActionButton
+                    disabled={votesLoadingId === proposal.id}
+                    onClick={() => void handleLoadVotes(proposal.id)}
                   >
-                    Affirm
-                  </VoteButton>
-                  <VoteButton
-                    $intent="against"
-                    disabled={!canVote}
-                    onClick={() =>
-                      void castVote({
-                        proposalId: proposal.id,
-                        voterId,
-                        direction: 'against',
-                      })
-                    }
+                    {votesLoadingId === proposal.id ? 'Loading' : 'Votes'}
+                  </ActionButton>
+                  <ActionButton
+                    disabled={!canExecute || executeLoadingId === proposal.id}
+                    onClick={() => void handleExecuteProposal(proposal.id)}
                   >
-                    Deny
-                  </VoteButton>
-                </VoteRow>
+                    {executeLoadingId === proposal.id ? 'Executing' : 'Execute'}
+                  </ActionButton>
+                </CouncilActions>
                 <CouncilLine>
                   {voteRecord
                     ? `Voted ${voteRecord.toUpperCase()}`
@@ -2130,6 +2460,16 @@ export function Vault({ id }: VaultProps) {
                   <CouncilLine>
                     Recent: {proposal.recentVotes.map((vote) => vote.direction.toUpperCase()).join(' · ')}
                   </CouncilLine>
+                )}
+                {history && history.length > 0 && (
+                  <VoteHistory>
+                    {history.slice(0, 12).map((vote) => (
+                      <VoteHistoryRow key={`${proposal.id}-${vote.voterId}`}>
+                        <span>{vote.voterId.slice(0, 6)}...{vote.voterId.slice(-4)}</span>
+                        <span>{vote.direction.toUpperCase()}</span>
+                      </VoteHistoryRow>
+                    ))}
+                  </VoteHistory>
                 )}
               </CouncilCard>
             );

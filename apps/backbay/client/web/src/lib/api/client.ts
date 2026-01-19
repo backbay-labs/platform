@@ -26,6 +26,10 @@ export class ApiRequestError extends Error {
   }
 }
 
+export function isNetworkError(error: unknown): error is ApiRequestError {
+  return error instanceof ApiRequestError && error.code === 'NETWORK';
+}
+
 let authToken: string | null = null;
 
 /**
@@ -85,11 +89,21 @@ export async function fetchApi<T>(
     (headers as Record<string, string>)['Authorization'] = `Bearer ${authToken}`;
   }
 
-  const response = await fetch(url, {
-    ...options,
-    headers,
-    credentials: 'include', // sends bb_guest_id cookie
-  });
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      ...options,
+      headers,
+      credentials: 'include', // sends bb_guest_id cookie
+    });
+  } catch (error) {
+    throw new ApiRequestError(
+      'Network error',
+      'NETWORK',
+      0,
+      error instanceof Error ? { message: error.message } : undefined
+    );
+  }
 
   if (!response.ok) {
     const error: ApiError = await response.json().catch(() => ({

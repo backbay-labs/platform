@@ -20,6 +20,9 @@ import { canonAgents, sampleProjects, sampleRuns } from './stubData';
 import { formatOutlineToDraft } from './utils/outline';
 import { agentsApi } from '../../../lib/api/agents';
 import { runsApi, type RunEventPayload } from '../../../lib/api/runs';
+import { collaborationApi, type CommentAnchor, type CommentThread, type PresenceEntry } from '../../../lib/api/collaboration';
+import { useAuthStore } from '../../../state/authStore';
+import { isNetworkError } from '../../../lib/api/client';
 
 export interface CanonProjectState {
   // Project
@@ -48,10 +51,19 @@ export interface CanonProjectState {
   activeRunId: string | null;
   agents: CanonAgentProfile[];
 
+  // Collaboration
+  comments: CommentThread[];
+  presence: PresenceEntry[];
+  isCommentsLoading: boolean;
+  isPresenceLoading: boolean;
+  commentAnchor: CommentAnchor | null;
+  commentAnchorDocumentId: string | null;
+
   // UI
   showAgentPanel: boolean;
   showEntityPanel: boolean;
   showWriterPanel: boolean;
+  showCollaborationPanel: boolean;
 
   // Sync state
   syncState: SyncState;
@@ -98,10 +110,18 @@ export interface CanonProjectActions {
   cancelRun: (runId: string) => void;
   applyRunResult: (runId: string, mode?: 'replace' | 'append') => void;
 
+  // Collaboration
+  refreshComments: () => void;
+  createComment: (body: string, anchor?: CommentAnchor | null) => void;
+  addCommentReply: (commentId: string, body: string) => void;
+  toggleCommentResolved: (commentId: string, resolved: boolean) => void;
+  setCommentAnchor: (anchor: CommentAnchor | null) => void;
+
   // UI
   toggleAgentPanel: () => void;
   toggleEntityPanel: () => void;
   toggleWriterPanel: () => void;
+  toggleCollaborationPanel: () => void;
 
   // Sync
   resolveConflict: (resolution: ConflictResolution) => Promise<void>;
@@ -179,6 +199,16 @@ function normalizeOutline(outline: OutlineItem[]): OutlineItem[] {
     .map((item, index) => ({ ...item, order: index + 1 }));
 }
 
+function upsertPresenceEntry(entries: PresenceEntry[], entry: PresenceEntry): PresenceEntry[] {
+  const index = entries.findIndex((item) => item.user_id === entry.user_id);
+  if (index === -1) {
+    return [...entries, entry];
+  }
+  const next = [...entries];
+  next[index] = entry;
+  return next;
+}
+
 function updateOutlineInProject(
   project: CanonProject,
   documentId: string,
@@ -207,6 +237,7 @@ function updateOutlineInProject(
 }
 
 export function useCanonProject(): [CanonProjectState, CanonProjectActions] {
+  const { user, identity } = useAuthStore();
   // Sync layer
   const {
     syncState,
@@ -238,9 +269,17 @@ export function useCanonProject(): [CanonProjectState, CanonProjectActions] {
   const [activeRunId, setActiveRunId] = useState<string | null>(null);
   const [agents, setAgents] = useState<CanonAgentProfile[]>(canonAgents);
 
+  const [comments, setComments] = useState<CommentThread[]>([]);
+  const [presence, setPresence] = useState<PresenceEntry[]>([]);
+  const [isCommentsLoading, setIsCommentsLoading] = useState(false);
+  const [isPresenceLoading, setIsPresenceLoading] = useState(false);
+  const [commentAnchor, setCommentAnchorState] = useState<CommentAnchor | null>(null);
+  const [commentAnchorDocumentId, setCommentAnchorDocumentId] = useState<string | null>(null);
+
   const [showAgentPanel, setShowAgentPanel] = useState(false);
   const [showEntityPanel, setShowEntityPanel] = useState(false);
   const [showWriterPanel, setShowWriterPanel] = useState(false);
+  const [showCollaborationPanel, setShowCollaborationPanel] = useState(false);
 
   const lastDocumentIdRef = useRef<string | null>(null);
   const contentSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -253,6 +292,7 @@ export function useCanonProject(): [CanonProjectState, CanonProjectActions] {
   const runStreamsRef = useRef<Record<string, EventSource>>({});
   const agentsRef = useRef<CanonAgentProfile[]>([]);
   const runPollersRef = useRef<Record<string, ReturnType<typeof setInterval>>>({});
+  const runOutputRequestsRef = useRef<Record<string, boolean>>({});
 
   // Derived state
   const currentProject = projects.find((p) => p.id === selectedProjectId) ?? null;
@@ -306,7 +346,9 @@ export function useCanonProject(): [CanonProjectState, CanonProjectActions] {
         if (!isActive) return;
         setAgents(list.length > 0 ? list : canonAgents);
       } catch (error) {
-        console.error('Failed to load agents:', error);
+        if (!isNetworkError(error)) {
+          console.error('Failed to load agents:', error);
+        }
         if (isActive) {
           setAgents(canonAgents);
         }
@@ -318,6 +360,40 @@ export function useCanonProject(): [CanonProjectState, CanonProjectActions] {
     };
   }, []);
 
+  const buildRunPreview = useCallback((run: AgentRun) => {
+    const project = currentProjectRef.current;
+    const document = project?.documents.find((entry) => entry.id === selectedDocumentIdRef.current);
+    const title = document?.name ?? 'Agent Draft';
+    return `# ${title}\n\nPrompt: ${run.prompt}\n\n[Agent output will appear here once available.]`;
+  }, []);
+
+  const loadRunOutputPreview = useCallback(async (run: AgentRun) => {
+    if (run.status !== 'completed' || run.output_preview) return;
+    if (runOutputRequestsRef.current[run.id]) return;
+    runOutputRequestsRef.current[run.id] = true;
+
+    try {
+      const output = await runsApi.getRunOutput(run.id);
+      const preview = output.preview?.trim();
+      if (preview) {
+        setRuns((prev) =>
+          prev.map((entry) => (entry.id === run.id ? { ...entry, output_preview: preview } : entry))
+        );
+        return;
+      }
+      } catch (error) {
+        if (!isNetworkError(error)) {
+          console.error('Failed to load run output preview:', error);
+        }
+      }
+
+    setRuns((prev) =>
+      prev.map((entry) =>
+        entry.id === run.id ? { ...entry, output_preview: buildRunPreview(entry) } : entry
+      )
+    );
+  }, [buildRunPreview]);
+
   useEffect(() => {
     if (!selectedProjectId) return;
     let isActive = true;
@@ -326,9 +402,16 @@ export function useCanonProject(): [CanonProjectState, CanonProjectActions] {
         const list = await runsApi.listRuns(selectedProjectId);
         if (isActive) {
           setRuns(list);
+          list
+            .filter((run) => run.status === 'completed' && !run.output_preview)
+            .forEach((run) => {
+              void loadRunOutputPreview(run);
+            });
         }
       } catch (error) {
-        console.error('Failed to load runs:', error);
+        if (!isNetworkError(error)) {
+          console.error('Failed to load runs:', error);
+        }
         if (isActive && runsRef.current.length === 0) {
           setRuns(sampleRuns);
         }
@@ -338,7 +421,101 @@ export function useCanonProject(): [CanonProjectState, CanonProjectActions] {
     return () => {
       isActive = false;
     };
-  }, [selectedProjectId]);
+  }, [loadRunOutputPreview, selectedProjectId]);
+
+  const refreshComments = useCallback(async () => {
+    if (!selectedProjectId) return;
+    setIsCommentsLoading(true);
+    try {
+      const list = await collaborationApi.listComments(selectedProjectId, {
+        document_id: selectedDocumentId ?? undefined,
+      });
+      setComments(list);
+    } catch (error) {
+      if (!isNetworkError(error)) {
+        console.error('Failed to load comments:', error);
+      }
+    } finally {
+      setIsCommentsLoading(false);
+    }
+  }, [selectedDocumentId, selectedProjectId]);
+
+  useEffect(() => {
+    if (!selectedProjectId) {
+      setComments([]);
+      return;
+    }
+    let isActive = true;
+    setIsCommentsLoading(true);
+    collaborationApi
+      .listComments(selectedProjectId, { document_id: selectedDocumentId ?? undefined })
+      .then((list) => {
+        if (isActive) setComments(list);
+      })
+      .catch((error) => {
+        if (!isNetworkError(error)) {
+          console.error('Failed to load comments:', error);
+        }
+        if (isActive) setComments([]);
+      })
+      .finally(() => {
+        if (isActive) setIsCommentsLoading(false);
+      });
+    return () => {
+      isActive = false;
+    };
+  }, [selectedDocumentId, selectedProjectId]);
+
+  useEffect(() => {
+    if (!selectedProjectId) {
+      setPresence([]);
+      return;
+    }
+    let isActive = true;
+    const projectId = selectedProjectId;
+    const displayName = user?.displayName ?? identity?.userId ?? undefined;
+
+    setIsPresenceLoading(true);
+
+    const markOnline = async () => {
+      try {
+        await collaborationApi.updatePresence(projectId, {
+          status: 'online',
+          display_name: displayName,
+        });
+      } catch (error) {
+        if (!isNetworkError(error)) {
+          console.error('Failed to update presence:', error);
+        }
+      }
+    };
+
+    markOnline();
+
+    const source = collaborationApi.subscribeToPresence(projectId, (event) => {
+      if (!isActive) return;
+      if (event.type === 'snapshot') {
+        setPresence(event.presence);
+        setIsPresenceLoading(false);
+      } else if (event.type === 'update') {
+        setPresence((prev) => upsertPresenceEntry(prev, event.entry));
+      }
+    });
+
+    source.onerror = () => {
+      if (!isActive) return;
+      setIsPresenceLoading(false);
+    };
+
+    return () => {
+      isActive = false;
+      source.close();
+      void collaborationApi.updatePresence(projectId, {
+        status: 'offline',
+        display_name: displayName,
+      });
+    };
+  }, [identity?.userId, selectedProjectId, user?.displayName]);
 
   useEffect(() => {
     return () => {
@@ -351,6 +528,7 @@ export function useCanonProject(): [CanonProjectState, CanonProjectActions] {
       runPollersRef.current = {};
       Object.values(runStreamsRef.current).forEach((stream) => stream.close());
       runStreamsRef.current = {};
+      runOutputRequestsRef.current = {};
     };
   }, []);
 
@@ -375,6 +553,13 @@ export function useCanonProject(): [CanonProjectState, CanonProjectActions] {
     setIsDirty(false);
     lastDocumentIdRef.current = null;
   }, [currentDocument?.id, currentDocument?.content, documentContent, isDirty]);
+
+  useEffect(() => {
+    if (commentAnchorDocumentId && selectedDocumentId !== commentAnchorDocumentId) {
+      setCommentAnchorState(null);
+      setCommentAnchorDocumentId(null);
+    }
+  }, [commentAnchorDocumentId, selectedDocumentId]);
 
   const loadProjects = useCallback(async () => {
     setIsLoading(true);
@@ -910,13 +1095,6 @@ export function useCanonProject(): [CanonProjectState, CanonProjectActions] {
     dismissSyncConflict();
   }, [dismissSyncConflict]);
 
-  const buildRunPreview = useCallback((run: AgentRun) => {
-    const project = currentProjectRef.current;
-    const document = project?.documents.find((entry) => entry.id === selectedDocumentIdRef.current);
-    const title = document?.name ?? 'Agent Draft';
-    return `# ${title}\n\nPrompt: ${run.prompt}\n\n[Agent output will appear here once available.]`;
-  }, []);
-
   const stopRunTracking = useCallback((runId: string) => {
     const timeoutId = runTimeoutsRef.current[runId];
     if (timeoutId) {
@@ -955,16 +1133,13 @@ export function useCanonProject(): [CanonProjectState, CanonProjectActions] {
     });
   }, []);
 
-  const hydrateRunPreview = useCallback((run: AgentRun): AgentRun => {
-    if (run.status !== 'completed' || run.output_preview) return run;
-    return { ...run, output_preview: buildRunPreview(run) };
-  }, [buildRunPreview]);
 
   const handleRunEvent = useCallback(
     (runId: string, event: RunEventPayload) => {
       if (event.type === 'completed' && event.run) {
-        const completed = hydrateRunPreview(runsApi.toAgentRun(event.run));
+        const completed = runsApi.toAgentRun(event.run);
         upsertRun(completed);
+        void loadRunOutputPreview(completed);
         stopRunTracking(runId);
         if (activeRunId === runId) {
           setActiveRunId(null);
@@ -997,7 +1172,7 @@ export function useCanonProject(): [CanonProjectState, CanonProjectActions] {
         }
       }
     },
-    [activeRunId, hydrateRunPreview, stopRunTracking, upsertRun]
+    [activeRunId, loadRunOutputPreview, stopRunTracking, upsertRun]
   );
 
   const subscribeToRunEvents = useCallback((runId: string) => {
@@ -1010,8 +1185,11 @@ export function useCanonProject(): [CanonProjectState, CanonProjectActions] {
     if (runPollersRef.current[runId]) return;
     const intervalId = setInterval(async () => {
       try {
-        const updated = hydrateRunPreview(await runsApi.getRun(runId));
+        const updated = await runsApi.getRun(runId);
         upsertRun(updated);
+        if (updated.status === 'completed' && !updated.output_preview) {
+          void loadRunOutputPreview(updated);
+        }
         if (updated.status !== 'queued' && updated.status !== 'running') {
           stopRunTracking(runId);
           if (activeRunId === runId) {
@@ -1023,14 +1201,14 @@ export function useCanonProject(): [CanonProjectState, CanonProjectActions] {
       }
     }, 4000);
     runPollersRef.current[runId] = intervalId;
-  }, [activeRunId, hydrateRunPreview, stopRunTracking, upsertRun]);
+  }, [activeRunId, loadRunOutputPreview, stopRunTracking, upsertRun]);
 
   const startRun = useCallback(async (agentId: string, prompt: string) => {
     const project = currentProjectRef.current;
     if (!project) return;
 
     const agent = agentsRef.current.find((entry) => entry.id === agentId);
-    const toolchain = agent?.toolchain ?? agentId.replace(/-v\\d+$/, '');
+    const toolchain = agent?.toolchain ?? agentId.replace(/-v\d+$/, '');
     const parameters = {
       document_id: selectedDocumentIdRef.current,
       document_name: project.documents.find((entry) => entry.id === selectedDocumentIdRef.current)?.name,
@@ -1068,19 +1246,20 @@ export function useCanonProject(): [CanonProjectState, CanonProjectActions] {
 
       const timeoutId = setTimeout(() => {
         const completedAt = new Date().toISOString();
-        const completedRun: AgentRun = hydrateRunPreview({
+        const completedRun: AgentRun = {
           ...newRun,
           status: 'completed',
           completed_at: completedAt,
           latency_ms: new Date(completedAt).getTime() - new Date(now).getTime(),
-        });
+          output_preview: buildRunPreview(newRun),
+        };
         upsertRun(completedRun);
         setActiveRunId(null);
         delete runTimeoutsRef.current[newRun.id];
       }, 3000 + Math.random() * 2000);
       runTimeoutsRef.current[newRun.id] = timeoutId;
     }
-  }, [hydrateRunPreview, startRunPolling, subscribeToRunEvents, upsertRun]);
+  }, [buildRunPreview, startRunPolling, subscribeToRunEvents, upsertRun]);
 
   const cancelRun = useCallback(async (runId: string) => {
     stopRunTracking(runId);
@@ -1103,16 +1282,18 @@ export function useCanonProject(): [CanonProjectState, CanonProjectActions] {
 
   const applyRunResult = useCallback((runId: string, mode: 'replace' | 'append' = 'append') => {
     const run = runsRef.current.find((entry) => entry.id === runId);
-    if (!run || !run.output_preview) return;
+    if (!run) return;
     const project = currentProjectRef.current;
     const documentId = selectedDocumentIdRef.current;
     if (!project || !documentId) return;
     const doc = project.documents.find((entry) => entry.id === documentId);
     if (!doc) return;
 
+    const output = run.output_preview ?? buildRunPreview(run);
+    if (!output) return;
     const nextContent = mode === 'replace'
-      ? run.output_preview
-      : `${doc.content}\n\n${run.output_preview}`;
+      ? output
+      : `${doc.content}\n\n${output}`;
     const updatedProject = updateDocumentInProject(project, documentId, nextContent, {
       bumpVersion: true,
       touchUpdatedAt: true,
@@ -1137,6 +1318,70 @@ export function useCanonProject(): [CanonProjectState, CanonProjectActions] {
     setShowWriterPanel((prev) => !prev);
   }, []);
 
+  const toggleCollaborationPanel = useCallback(() => {
+    setShowCollaborationPanel((prev) => !prev);
+  }, []);
+
+  const setCommentAnchor = useCallback((anchor: CommentAnchor | null) => {
+    if (!anchor) {
+      setCommentAnchorState(null);
+      setCommentAnchorDocumentId(null);
+      return;
+    }
+    const documentId = selectedDocumentIdRef.current;
+    if (!documentId) return;
+    setCommentAnchorState(anchor);
+    setCommentAnchorDocumentId(documentId);
+  }, []);
+
+  const createComment = useCallback(async (body: string, anchor?: CommentAnchor | null) => {
+    const projectId = selectedProjectIdRef.current;
+    const documentId = selectedDocumentIdRef.current;
+    if (!projectId) return;
+    try {
+      const created = await collaborationApi.createComment(projectId, {
+        body,
+        document_id: documentId ?? undefined,
+        anchor: anchor && documentId ? anchor : undefined,
+      });
+      setComments((prev) => [created, ...prev]);
+      if (anchor) {
+        setCommentAnchorState(null);
+        setCommentAnchorDocumentId(null);
+      }
+    } catch (error) {
+      if (!isNetworkError(error)) {
+        console.error('Failed to create comment:', error);
+      }
+    }
+  }, []);
+
+  const addCommentReply = useCallback(async (commentId: string, body: string) => {
+    try {
+      const updated = await collaborationApi.addReply(commentId, { body });
+      setComments((prev) =>
+        prev.map((comment) => (comment.id === commentId ? updated : comment))
+      );
+    } catch (error) {
+      if (!isNetworkError(error)) {
+        console.error('Failed to add comment reply:', error);
+      }
+    }
+  }, []);
+
+  const toggleCommentResolved = useCallback(async (commentId: string, resolved: boolean) => {
+    try {
+      const updated = await collaborationApi.updateComment(commentId, { resolved });
+      setComments((prev) =>
+        prev.map((comment) => (comment.id === commentId ? updated : comment))
+      );
+    } catch (error) {
+      if (!isNetworkError(error)) {
+        console.error('Failed to update comment:', error);
+      }
+    }
+  }, []);
+
   const state: CanonProjectState = {
     projects,
     selectedProjectId,
@@ -1154,9 +1399,16 @@ export function useCanonProject(): [CanonProjectState, CanonProjectActions] {
     runs,
     activeRunId,
     agents,
+    comments,
+    presence,
+    isCommentsLoading,
+    isPresenceLoading,
+    commentAnchor,
+    commentAnchorDocumentId,
     showAgentPanel,
     showEntityPanel,
     showWriterPanel,
+    showCollaborationPanel,
     syncState,
   };
 
@@ -1191,9 +1443,15 @@ export function useCanonProject(): [CanonProjectState, CanonProjectActions] {
     startRun,
     cancelRun,
     applyRunResult,
+    refreshComments,
+    createComment,
+    addCommentReply,
+    toggleCommentResolved,
+    setCommentAnchor,
     toggleAgentPanel,
     toggleEntityPanel,
     toggleWriterPanel,
+    toggleCollaborationPanel,
     resolveConflict,
     dismissConflict,
   };

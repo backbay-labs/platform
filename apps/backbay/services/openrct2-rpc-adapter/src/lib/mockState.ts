@@ -1,54 +1,71 @@
-type RideStatus = "open" | "closed";
+type RideStatus = "open" | "closed" | "testing" | "simulating";
+
+type InspectionInterval = "10m" | "20m" | "30m" | "45m" | "1h" | "2h" | "never";
 
 interface RideState {
-  id: string;
+  id: number;
   name: string;
   status: RideStatus;
   queue: number;
   price: number;
   profit_last_month: number;
-  maintenance_interval?: number;
+  inspection_interval: InspectionInterval;
+}
+
+interface ParkState {
+  name: string;
+  open: boolean;
+  rating: number;
+  guests: number;
+  entrance_fee: number;
+  cash: number;
+  loan: number;
+  max_loan: number;
+  value: number;
+  company_value: number;
+  current_profit: number;
+  total_admissions: number;
 }
 
 interface MockState {
   tick: number;
   meta: {
+    scenario_name: string;
+    scenario_file: string;
     park_name: string;
-    scenario_id: string;
-    date: string;
-    guests: number;
-    rating: number;
+    map_width: number;
+    map_height: number;
+    date: { year: number; month: number; day: number };
   };
-  finance: {
-    cash: number;
-    loan: number;
-    entry_fee: number;
-    income_last_month: number;
-    expenditure_last_month: number;
-  };
+  park: ParkState;
   staff: Record<string, number>;
   rides: RideState[];
-  alerts: Array<{ id: string; type: string; message: string; severity: "low" | "medium" | "high" }>;
-  marketing: Array<{ id: string; campaign: string; budget?: number }>;
-  research: Record<string, number>;
   mapEdits: Array<{ tick: number; action: string; params: Record<string, unknown> }>;
 }
 
 const state: MockState = {
   tick: 0,
   meta: {
+    scenario_name: "Forest Frontiers",
+    scenario_file: "Forest Frontiers.SC6",
     park_name: "Evergreen Gardens",
-    scenario_id: "forest_frontiers",
-    date: "1 Mar, Year 1",
-    guests: 142,
-    rating: 612,
+    map_width: 128,
+    map_height: 128,
+    date: { year: 1, month: 3, day: 1 },
   },
-  finance: {
+  park: {
+    name: "Evergreen Gardens",
+    open: true,
+    rating: 612,
+    guests: 142,
+    entrance_fee: 10,
     cash: 87500,
     loan: 5000,
-    entry_fee: 10,
-    income_last_month: 1400,
-    expenditure_last_month: 900,
+    max_loan: 20000,
+    value: 150000,
+    company_value: 168000,
+    current_profit: 1400,
+    total_admissions: 420,
   },
   staff: {
     handyman: 6,
@@ -58,38 +75,43 @@ const state: MockState = {
   },
   rides: [
     {
-      id: "ride-wooden-1",
+      id: 1,
       name: "Pinewood Run",
       status: "open",
       queue: 18,
       price: 4.0,
       profit_last_month: 320,
-      maintenance_interval: 30,
+      inspection_interval: "30m",
     },
     {
-      id: "ride-carousel-2",
+      id: 2,
       name: "Gilded Carousel",
       status: "open",
       queue: 6,
       price: 2.5,
       profit_last_month: 110,
-      maintenance_interval: 45,
+      inspection_interval: "45m",
     },
   ],
-  alerts: [
-    {
-      id: "alert-1",
-      type: "maintenance",
-      message: "Pinewood Run is due for inspection.",
-      severity: "medium",
-    },
-  ],
-  marketing: [],
-  research: {},
   mapEdits: [],
 };
 
 const TILE_TYPES = ["grass", "path", "water", "ride", "scenery"];
+
+const PATH_SURFACES = [
+  { index: 0, id: "path.surface.paved", name: "Paved" },
+  { index: 1, id: "path.surface.dirt", name: "Dirt" },
+];
+
+const PATH_RAILINGS = [
+  { index: 0, id: "path.railings.wood", name: "Wood" },
+  { index: 1, id: "path.railings.bronze", name: "Bronze" },
+];
+
+const PATH_ADDITIONS = [
+  { index: 0, id: "path.addition.bench", name: "Bench" },
+  { index: 1, id: "path.addition.lamp", name: "Lamp" },
+];
 
 function bumpTick() {
   state.tick += 1;
@@ -97,86 +119,111 @@ function bumpTick() {
 }
 
 function buildMapWindow(window: { x: number; y: number; width: number; height: number }) {
-  const tiles: Array<{ x: number; y: number; type: string; height: number }> = [];
+  const tiles: Array<{ x: number; y: number; elements: Array<Record<string, unknown>> }> = [];
   for (let y = window.y; y < window.y + window.height; y += 1) {
     for (let x = window.x; x < window.x + window.width; x += 1) {
       const index = Math.abs((x * 31 + y * 17) % TILE_TYPES.length);
-      tiles.push({ x, y, type: TILE_TYPES[index], height: (x + y) % 3 });
+      tiles.push({
+        x,
+        y,
+        elements: [
+          {
+            type: TILE_TYPES[index],
+            base_z: 0,
+            clearance_z: 16,
+            direction: 0,
+            owner: 0,
+            is_ghost: false,
+            is_invisible: false,
+          },
+        ],
+      });
     }
   }
-  return { window, tiles };
+  return {
+    origin: { x: window.x, y: window.y },
+    size: { width: window.width, height: window.height },
+    tiles,
+  };
 }
 
-function buildHeatmap(kind: string) {
-  const size = 8;
-  const grid: number[][] = [];
-  for (let y = 0; y < size; y += 1) {
-    const row: number[] = [];
-    for (let x = 0; x < size; x += 1) {
-      const base = (x * 7 + y * 5) % 10;
-      row.push(kind === "profit" ? base * 3 : kind === "queue" ? base * 2 : base);
-    }
-    grid.push(row);
-  }
-  return { kind, size, grid };
+function toMoney(value: number) {
+  return { raw: Math.round(value * 10), value };
 }
 
-function buildPlacementCandidates(params: { category: string; limit?: number; radius?: number }) {
-  const limit = params.limit ?? 6;
-  const radius = params.radius ?? 6;
-  const origin = { x: 64, y: 64 };
-  const candidates = [];
-  for (let i = 0; i < limit; i += 1) {
-    candidates.push({
-      x: origin.x + ((i % 3) - 1) * radius,
-      y: origin.y + (Math.floor(i / 3) - 1) * radius,
-      score: 0.72 - i * 0.05,
-      category: params.category,
-    });
+function parseMoney(params: Record<string, unknown>, key: string, rawKey: string) {
+  if (typeof params[rawKey] === "number") {
+    return Number(params[rawKey]) / 10;
   }
-  return { candidates };
+  if (typeof params[key] === "number") {
+    return Number(params[key]);
+  }
+  return undefined;
 }
 
 export function observe(method: string, params: Record<string, unknown>) {
   switch (method) {
     case "observe.meta":
-      return { ...state.meta, tick: state.tick };
-    case "observe.finance":
-      return { ...state.finance, tick: state.tick };
-    case "observe.rides": {
-      const includeClosed = Boolean(params.include_closed);
-      const rides = includeClosed ? state.rides : state.rides.filter((ride) => ride.status === "open");
-      return { rides };
-    }
+      return {
+        service: { name: "openrct2-mock", rpc_version: 1 },
+        runtime: { headless: false, no_graphics: false },
+        version: { tag: "mock", full: "mock", platform: "local", arch: "x64" },
+        map: { width: state.meta.map_width, height: state.meta.map_height },
+        scenario: { name: state.meta.scenario_name, file: state.meta.scenario_file },
+        park: { name: state.meta.park_name },
+        ticks: state.tick,
+        date: state.meta.date,
+        capabilities: { mode: "mock", act: [] },
+      };
+    case "observe.park":
+      return {
+        name: state.park.name,
+        open: state.park.open,
+        rating: state.park.rating,
+        guests: state.park.guests,
+        entrance_fee: toMoney(state.park.entrance_fee),
+        cash: toMoney(state.park.cash),
+        loan: toMoney(state.park.loan),
+        max_loan: toMoney(state.park.max_loan),
+        value: toMoney(state.park.value),
+        company_value: toMoney(state.park.company_value),
+        current_profit: toMoney(state.park.current_profit),
+        total_admissions: state.park.total_admissions,
+        pricing: { entrance_fee_unlocked: true, ride_prices_unlocked: true },
+        research: {
+          funding_level: 1,
+          priorities: ["transport", "thrill"],
+          progress: 42,
+          expected_month: 5,
+          expected_day: 12,
+        },
+      };
+    case "observe.rides":
+      return {
+        rides: state.rides.map((ride) => ({
+          id: ride.id,
+          name: ride.name,
+          status: ride.status,
+          queue_length: ride.queue,
+          price: toMoney(ride.price),
+          profit_last_month: toMoney(ride.profit_last_month),
+          inspection_interval: ride.inspection_interval,
+        })),
+      };
     case "observe.staff":
-      if (typeof params.role === "string") {
-        return { role: params.role, count: state.staff[params.role] ?? 0 };
-      }
-      return { counts: state.staff };
-    case "observe.guests":
-      if (typeof params.segment === "string") {
-        return { segment: params.segment, count: Math.max(0, state.meta.guests - 24) };
-      }
-      return { total: state.meta.guests, satisfaction: 0.73 };
-    case "observe.alerts": {
-      const limit = typeof params.limit === "number" ? params.limit : 20;
-      return { alerts: state.alerts.slice(0, limit) };
+      return {
+        counts: state.staff,
+        staff: [],
+      };
+    case "observe.map_window": {
+      const x = typeof params.x === "number" ? params.x : 0;
+      const y = typeof params.y === "number" ? params.y : 0;
+      const width = typeof params.width === "number" ? params.width : 8;
+      const height = typeof params.height === "number" ? params.height : 8;
+      return buildMapWindow({ x, y, width, height });
     }
-    case "observe.heatmap":
-      return buildHeatmap(String(params.kind ?? "traffic"));
-    case "observe.map.window": {
-      const window = params.window;
-      if (!window || typeof window !== "object") {
-        return { error: "missing window" };
-      }
-      return buildMapWindow(window as { x: number; y: number; width: number; height: number });
-    }
-    case "observe.placement.candidates":
-      return buildPlacementCandidates({
-        category: String(params.category ?? "bench"),
-        limit: typeof params.limit === "number" ? params.limit : undefined,
-        radius: typeof params.radius === "number" ? params.radius : undefined,
-      });
+    case "observe.path_catalog":
+      return { surfaces: PATH_SURFACES, railings: PATH_RAILINGS, additions: PATH_ADDITIONS };
     default:
       return { warning: "no mock data", method };
   }
@@ -189,103 +236,73 @@ export function act(method: string, params: Record<string, unknown>) {
   };
 
   switch (method) {
-    case "act.pricing.set_ride": {
-      const ride = state.rides.find((entry) => entry.id === params.ride_id);
-      if (!ride) {
-        return { ok: false, error: "Ride not found" };
+    case "act.set_entrance_fee": {
+      const fee = parseMoney(params, "fee", "fee_raw");
+      if (fee == null) {
+        return { ok: false, error: "fee required" };
       }
-      ride.price = Number(params.price ?? ride.price);
-      return { ok: true, ride_id: ride.id, price: ride.price, tick };
+      state.park.entrance_fee = fee;
+      return { ok: true, tick, entrance_fee: toMoney(fee) };
     }
-    case "act.pricing.set_park_entry":
-      state.finance.entry_fee = Number(params.price ?? state.finance.entry_fee);
-      return { ok: true, entry_fee: state.finance.entry_fee, tick };
-    case "act.marketing.start": {
-      const id = `campaign-${tick}`;
-      state.marketing.push({
-        id,
-        campaign: String(params.campaign ?? "unknown"),
-        budget: typeof params.budget === "number" ? params.budget : undefined,
-      });
-      return { ok: true, campaign_id: id, tick };
-    }
-    case "act.marketing.stop": {
-      const id = String(params.campaign_id ?? "");
-      state.marketing = state.marketing.filter((entry) => entry.id !== id);
-      return { ok: true, campaign_id: id, tick };
-    }
-    case "act.staff.hire": {
-      const role = String(params.role ?? "handyman");
-      const count = Number(params.count ?? 1);
-      state.staff[role] = (state.staff[role] ?? 0) + count;
-      return { ok: true, role, count, total: state.staff[role], tick };
-    }
-    case "act.staff.fire": {
-      const count = Array.isArray(params.staff_ids) ? params.staff_ids.length : 0;
-      return { ok: true, fired: count, tick };
-    }
-    case "act.maintenance.set_interval": {
-      const ride = state.rides.find((entry) => entry.id === params.ride_id);
-      if (!ride) {
-        return { ok: false, error: "Ride not found" };
+    case "act.set_loan": {
+      const loan = parseMoney(params, "loan", "loan_raw");
+      if (loan == null) {
+        return { ok: false, error: "loan required" };
       }
-      ride.maintenance_interval = Number(params.minutes ?? ride.maintenance_interval);
-      return { ok: true, ride_id: ride.id, minutes: ride.maintenance_interval, tick };
+      state.park.loan = loan;
+      return { ok: true, tick, loan: toMoney(loan) };
     }
-    case "act.operations.open_close_ride": {
-      const ride = state.rides.find((entry) => entry.id === params.ride_id);
+    case "act.set_park_open": {
+      const open = Boolean(params.open);
+      state.park.open = open;
+      return { ok: true, tick, open };
+    }
+    case "act.set_ride_price": {
+      const rideId = Number(params.ride_id ?? 0);
+      const ride = state.rides.find((entry) => entry.id === rideId);
       if (!ride) {
-        return { ok: false, error: "Ride not found" };
+        return { ok: false, error: "ride_id not found" };
       }
-      ride.status = params.open ? "open" : "closed";
-      return { ok: true, ride_id: ride.id, status: ride.status, tick };
+      const price = parseMoney(params, "price", "price_raw");
+      if (price == null) {
+        return { ok: false, error: "price required" };
+      }
+      ride.price = price;
+      return { ok: true, tick, ride_id: ride.id, price: toMoney(price) };
     }
-    case "act.finance.loan.set":
-      state.finance.loan = Number(params.amount ?? state.finance.loan);
-      return { ok: true, loan: state.finance.loan, tick };
-    case "act.finance.loan.pay": {
-      const payment = Number(params.amount ?? 0);
-      state.finance.loan = Math.max(0, state.finance.loan - payment);
-      state.finance.cash = Math.max(0, state.finance.cash - payment);
-      return { ok: true, loan: state.finance.loan, cash: state.finance.cash, tick };
+    case "act.set_ride_status": {
+      const rideId = Number(params.ride_id ?? 0);
+      const ride = state.rides.find((entry) => entry.id === rideId);
+      if (!ride) {
+        return { ok: false, error: "ride_id not found" };
+      }
+      const status = String(params.status ?? "closed") as RideStatus;
+      ride.status = status;
+      return { ok: true, tick, ride_id: ride.id, status };
     }
-    case "act.research.set_budget": {
-      const category = String(params.category ?? "general");
-      const amount = Number(params.amount ?? 0);
-      state.research[category] = amount;
-      return { ok: true, category, amount, tick };
+    case "act.set_ride_inspection": {
+      const rideId = Number(params.ride_id ?? 0);
+      const ride = state.rides.find((entry) => entry.id === rideId);
+      if (!ride) {
+        return { ok: false, error: "ride_id not found" };
+      }
+      const interval = String(params.interval ?? "30m") as InspectionInterval;
+      ride.inspection_interval = interval;
+      return { ok: true, tick, ride_id: ride.id, interval };
     }
-    case "act.build.path.add":
-      record("path.add", params);
-      return { ok: true, tick };
-    case "act.build.path.remove":
-      record("path.remove", params);
-      return { ok: true, tick };
-    case "act.build.place_object":
-      record("place.object", params);
-      return { ok: true, tick };
-    case "act.build.repair_path":
-      record("repair.path", params);
-      return { ok: true, tick };
-    case "act.ride.build":
-      record("ride.build", params);
-      return { ok: true, tick };
-    case "act.scenery.place":
-      record("scenery.place", params);
-      return { ok: true, tick };
-    case "act.terrain.raise":
-      record("terrain.raise", params);
-      return { ok: true, tick };
-    case "act.terrain.lower":
-      record("terrain.lower", params);
-      return { ok: true, tick };
-    case "act.water.add":
-      record("water.add", params);
-      return { ok: true, tick };
-    case "act.water.remove":
-      record("water.remove", params);
-      return { ok: true, tick };
+    case "act.hire_staff": {
+      const type = String(params.type ?? "handyman");
+      state.staff[type] = (state.staff[type] ?? 0) + 1;
+      return { ok: true, tick, type, count: state.staff[type] };
+    }
+    case "act.path_place":
+    case "act.path_remove":
+    case "act.path_addition_place":
+    case "act.path_addition_remove": {
+      record(method, params);
+      return { ok: true, tick, action: method };
+    }
     default:
-      return { ok: false, error: "Unsupported action" };
+      return { ok: false, error: "unsupported action" };
   }
 }

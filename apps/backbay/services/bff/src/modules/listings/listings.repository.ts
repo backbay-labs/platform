@@ -117,24 +117,42 @@ export const listingsRepository = {
     seller_id?: string;
     listing_type?: ListingType;
     status?: ListingStatus;
+    query?: string;
     limit: number;
     offset: number;
   }): Promise<Listing[]> {
+    const normalizedQuery = params.query?.trim().toLowerCase();
+
     if (!db) {
       return Array.from(memoryListings.values())
         .filter((l) => (params.seller_id ? l.seller_id === params.seller_id : true))
         .filter((l) => (params.listing_type ? l.listing_type === params.listing_type : true))
         .filter((l) => (params.status ? l.status === params.status : true))
+        .filter((l) =>
+          normalizedQuery
+            ? l.title.toLowerCase().includes(normalizedQuery) ||
+              l.description.toLowerCase().includes(normalizedQuery)
+            : true
+        )
         .sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime())
         .slice(params.offset, params.offset + params.limit);
     }
 
+    const where: Prisma.ListingWhereInput = {
+      ...(params.seller_id ? { sellerId: params.seller_id } : {}),
+      ...(params.listing_type ? { listingType: params.listing_type } : {}),
+      ...(params.status ? { status: params.status } : {}),
+    };
+
+    if (normalizedQuery) {
+      where.OR = [
+        { title: { contains: normalizedQuery, mode: "insensitive" } },
+        { description: { contains: normalizedQuery, mode: "insensitive" } },
+      ];
+    }
+
     const rows = await db.listing.findMany({
-      where: {
-        ...(params.seller_id ? { sellerId: params.seller_id } : {}),
-        ...(params.listing_type ? { listingType: params.listing_type } : {}),
-        ...(params.status ? { status: params.status } : {}),
-      },
+      where,
       include: {
         artifacts: { select: { artifactId: true } },
       },

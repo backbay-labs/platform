@@ -28,6 +28,13 @@ const app = new Elysia({ name: "bbdoom-rpc-adapter" })
         title_id: t.Optional(t.String()),
         engine: t.Optional(t.String()),
         mode: t.Optional(t.String()),
+        stream: t.Optional(
+          t.Object({
+            ingress_url: t.Optional(t.String()),
+            ingress_key: t.Optional(t.String()),
+            room_id: t.Optional(t.String()),
+          })
+        ),
       }),
     }
   )

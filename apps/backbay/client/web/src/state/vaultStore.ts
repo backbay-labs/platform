@@ -35,9 +35,13 @@ interface VaultStore {
   hasHydrated: boolean;
   error: string | null;
   hydrate: () => Promise<void>;
+  refreshProposals: () => Promise<void>;
   loadRealmDetails: (realmId: string) => Promise<void>;
   setActiveRealmId: (id: string) => void;
+  upsertRealm: (realm: RealmManifest) => void;
   addEntry: (realmId: string, entry: ManifestEntry) => void;
+  upsertEntry: (realmId: string, entry: ManifestEntry) => void;
+  removeEntry: (realmId: string, entryId: string) => void;
   createEntry: (realmId: string, input: {
     name: string;
     kind: ManifestEntryKind;
@@ -68,7 +72,14 @@ interface VaultStore {
     targetUserId?: string | null;
     targetRole?: VaultRole | null;
   }) => Promise<CouncilProposal | null>;
+  upsertProposal: (proposal: CouncilProposal) => void;
+  removeProposal: (proposalId: string) => void;
   castVote: (input: { proposalId: string; voterId: string; direction: VoteDirection }) => Promise<void>;
+  upsertMember: (member: RealmMember) => void;
+  removeMember: (realmId: string, userId: string) => void;
+  upsertInvite: (invite: RealmInvite) => void;
+  removeInvite: (inviteId: string) => void;
+  appendAudit: (entry: AuditLogEntry) => void;
 }
 
 const CLOSE_HOURS = 24;
@@ -99,6 +110,16 @@ const formatEntrySize = (kind: ManifestEntryKind, sizeBytes?: number | null) => 
   if (kind === 'relic') return '6mb';
   if (kind === 'index') return '3mb';
   return '12mb';
+};
+
+const upsertById = <T extends { id: string }>(items: T[], item: T): T[] => {
+  const index = items.findIndex((existing) => existing.id === item.id);
+  if (index === -1) {
+    return [item, ...items];
+  }
+  const next = [...items];
+  next[index] = item;
+  return next;
 };
 
 export const useVaultStore = create<VaultStore>((set, get) => ({
@@ -144,6 +165,18 @@ export const useVaultStore = create<VaultStore>((set, get) => ({
       }));
     }
   },
+  refreshProposals: async () => {
+    try {
+      const proposals = await vaultApi.listProposals();
+      set({
+        proposals: proposals.map((proposal) => evaluateStatus(proposal)),
+      });
+    } catch (error) {
+      set({
+        error: error instanceof Error ? error.message : 'Failed to refresh proposals',
+      });
+    }
+  },
   loadRealmDetails: async (realmId) => {
     try {
       const [members, invites, auditLog] = await Promise.all([
@@ -162,11 +195,43 @@ export const useVaultStore = create<VaultStore>((set, get) => ({
     }
   },
   setActiveRealmId: (id) => set({ activeRealmId: id }),
+  upsertRealm: (realm) =>
+    set((state) => {
+      const index = state.realms.findIndex((item) => item.id === realm.id);
+      if (index === -1) {
+        return { realms: [realm, ...state.realms] };
+      }
+      const existing = state.realms[index];
+      const merged: RealmManifest = {
+        ...existing,
+        ...realm,
+        entries: realm.entries?.length ? realm.entries : existing.entries,
+      };
+      const next = [...state.realms];
+      next[index] = merged;
+      return { realms: next };
+    }),
   addEntry: (realmId, entry) =>
     set((state) => ({
       realms: state.realms.map((realm) =>
         realm.id === realmId
           ? { ...realm, entries: [entry, ...realm.entries] }
+          : realm
+      ),
+    })),
+  upsertEntry: (realmId, entry) =>
+    set((state) => ({
+      realms: state.realms.map((realm) =>
+        realm.id === realmId
+          ? { ...realm, entries: upsertById(realm.entries, entry) }
+          : realm
+      ),
+    })),
+  removeEntry: (realmId, entryId) =>
+    set((state) => ({
+      realms: state.realms.map((realm) =>
+        realm.id === realmId
+          ? { ...realm, entries: realm.entries.filter((entry) => entry.id !== entryId) }
           : realm
       ),
     })),
@@ -262,6 +327,49 @@ export const useVaultStore = create<VaultStore>((set, get) => ({
       set({ error: error instanceof Error ? error.message : 'Failed to accept invite' });
     }
   },
+  upsertMember: (member) =>
+    set((state) => {
+      if (member.realmId !== state.activeRealmId) return state;
+      const index = state.members.findIndex(
+        (item) => item.realmId === member.realmId && item.userId === member.userId
+      );
+      if (index === -1) {
+        return { members: [member, ...state.members] };
+      }
+      const next = [...state.members];
+      next[index] = member;
+      return { members: next };
+    }),
+  removeMember: (realmId, userId) =>
+    set((state) => {
+      if (realmId !== state.activeRealmId) return state;
+      return {
+        members: state.members.filter(
+          (member) => !(member.realmId === realmId && member.userId === userId)
+        ),
+      };
+    }),
+  upsertInvite: (invite) =>
+    set((state) => {
+      if (invite.realmId !== state.activeRealmId) return state;
+      const index = state.invites.findIndex((item) => item.id === invite.id);
+      if (index === -1) {
+        return { invites: [invite, ...state.invites] };
+      }
+      const next = [...state.invites];
+      next[index] = invite;
+      return { invites: next };
+    }),
+  removeInvite: (inviteId) =>
+    set((state) => ({
+      invites: state.invites.filter((invite) => invite.id !== inviteId),
+    })),
+  appendAudit: (entry) =>
+    set((state) => {
+      if (entry.realmId !== state.activeRealmId) return state;
+      const next = [entry, ...state.auditLog.filter((item) => item.id !== entry.id)];
+      return { auditLog: next.slice(0, 120) };
+    }),
   createProposal: async ({ title, realmId, quorum, proposalType, targetEntryId, targetUserId, targetRole }) => {
     try {
       const proposal = await vaultApi.createProposal({
@@ -304,6 +412,14 @@ export const useVaultStore = create<VaultStore>((set, get) => ({
 
     return fallback;
   },
+  upsertProposal: (proposal) =>
+    set((state) => ({
+      proposals: upsertById(state.proposals, evaluateStatus(proposal)),
+    })),
+  removeProposal: (proposalId) =>
+    set((state) => ({
+      proposals: state.proposals.filter((proposal) => proposal.id !== proposalId),
+    })),
   castVote: async ({ proposalId, voterId, direction }) => {
     const existingVotes = get().voteRegistry[proposalId] ?? {};
     if (existingVotes[voterId]) {

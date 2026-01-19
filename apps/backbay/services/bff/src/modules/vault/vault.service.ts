@@ -1,6 +1,8 @@
 import {
   type AuditLogEntry,
   type CouncilProposal,
+  type CouncilVoteRecord,
+  type EntryDownload,
   type ManifestEntry,
   type ManifestEntryKind,
   type RealmInvite,
@@ -103,8 +105,32 @@ export const vaultService = {
     return vaultRepository.createUploadSession(realmId, input, actorId);
   },
 
+  async searchEntries(params: {
+    realmId: string;
+    query?: string | null;
+    ancestorId?: string | null;
+    limit?: number;
+  }): Promise<ManifestEntry[]> {
+    return vaultRepository.searchEntries(params);
+  },
+
+  async createDownloadUrl(
+    realmId: string,
+    entryId: string,
+    actorId: string
+  ): Promise<EntryDownload> {
+    return vaultRepository.createDownloadUrl(realmId, entryId, actorId);
+  },
+
   async listProposals(): Promise<CouncilProposal[]> {
     return vaultRepository.listProposals();
+  },
+
+  async listProposalVotes(
+    proposalId: string,
+    limit?: number
+  ): Promise<CouncilVoteRecord[]> {
+    return vaultRepository.listProposalVotes(proposalId, limit);
   },
 
   async createProposal(
@@ -120,6 +146,13 @@ export const vaultService = {
     actorId: string
   ): Promise<CouncilProposal> {
     return vaultRepository.createProposal(input, actorId);
+  },
+
+  async executeProposal(
+    proposalId: string,
+    actorId: string
+  ): Promise<CouncilProposal | null> {
+    return vaultRepository.executeProposal(proposalId, actorId);
   },
 
   async castVote(input: {

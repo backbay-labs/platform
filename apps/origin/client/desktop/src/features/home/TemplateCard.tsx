@@ -4,7 +4,7 @@
  * Glass card that shows template preview. Click prefills console.
  */
 
-import { PixelCanvas } from "@oos/ag-ui-ext";
+import { PixelCanvas } from "@backbay/bb-ui";
 import type { WorldTemplate } from "@/types";
 
 const TEMPLATE_PIXEL_COLORS = [

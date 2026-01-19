@@ -6,9 +6,16 @@ This mod reads a file-backed command queue and writes observation buffers:
 - runtime/<sessionId>/commands.jsonl
 - runtime/<sessionId>/observations.json
 - runtime/<sessionId>/events.json
+- runtime/<sessionId>/state.json
 
-A future GZDoom EventHandler should poll commands.jsonl, execute actions, and
-write observations.json/events.json with player + objective telemetry.
+This EventHandler expects the BB DOOM native shim (BBFile) to be present in
+the GZDoom build so it can read/write files from ZScript.
+
+STATE
+  state.json includes a ready flag plus command acknowledgements:
+  - last_command_line
+  - last_command_id
+  - pending_move_ticks
 
 CVARS
   bb_session_id      Session id directory under runtime/

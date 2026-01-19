@@ -1,8 +1,12 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import styled, { keyframes, css } from 'styled-components';
 import { stubGames, gameCategories, installedGames, ownedGames, saleGames, type Game } from './stubData';
+import { usePlaySession } from '@/hooks/usePlaySession';
+import { useLiveKitRoom } from '@/hooks/useLiveKitRoom';
+import { playSessionApi } from '@/lib/api/playSession';
+import type { PlaySessionMode } from '@/types/playSession';
 
 interface PlayProps {
   id: string;
@@ -718,15 +722,281 @@ const CloseButton = styled.button`
   }
 `;
 
+const AgentOverlay = styled(DetailOverlay)`
+  align-items: stretch;
+  padding: 24px;
+`;
+
+const AgentModal = styled.div`
+  width: 100%;
+  max-width: 1200px;
+  margin: auto;
+  background: ${({ theme }) => theme.colors.bgBase};
+  border: 1px solid ${({ theme }) => theme.colors.borderMid};
+  border-radius: 10px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+`;
+
+const AgentHeader = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 20px;
+  border-bottom: 1px solid ${({ theme }) => theme.colors.borderSubtle};
+  background: ${({ theme }) => theme.colors.bgVoid};
+`;
+
+const AgentTitle = styled.div`
+  font-family: ${({ theme }) => theme.fonts.display};
+  font-size: 18px;
+  color: ${({ theme }) => theme.colors.textBright};
+`;
+
+const AgentStatus = styled.div`
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: 10px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: ${({ theme }) => theme.colors.bgRaised};
+  color: ${({ theme }) => theme.colors.textMuted};
+`;
+
+const AgentBody = styled.div`
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: 16px;
+  padding: 16px;
+  background: ${({ theme }) => theme.colors.bgBase};
+  overflow: hidden;
+`;
+
+const AgentVideoPanel = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow: hidden;
+`;
+
+const AgentVideoFrame = styled.div`
+  flex: 1;
+  position: relative;
+  border-radius: 12px;
+  border: 1px solid ${({ theme }) => theme.colors.borderMid};
+  background: radial-gradient(circle at top, rgba(212, 168, 75, 0.08), transparent 65%),
+    ${({ theme }) => theme.colors.bgVoid};
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+`;
+
+const AgentVideo = styled.video`
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+`;
+
+const AgentPlaceholder = styled.div`
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: ${({ theme }) => theme.colors.textMuted};
+`;
+
+const AgentSidePanel = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+  padding-right: 4px;
+
+  &::-webkit-scrollbar {
+    width: 6px;
+  }
+  &::-webkit-scrollbar-thumb {
+    background: ${({ theme }) => theme.colors.borderMid};
+    border-radius: 999px;
+  }
+`;
+
+const AgentPanel = styled.div`
+  background: ${({ theme }) => theme.colors.bgVoid};
+  border: 1px solid ${({ theme }) => theme.colors.borderSubtle};
+  border-radius: 10px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+`;
+
+const AgentPanelTitle = styled.div`
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: ${({ theme }) => theme.colors.textMuted};
+`;
+
+const AgentField = styled.label`
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: 10px;
+  color: ${({ theme }) => theme.colors.textDim};
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+`;
+
+const AgentInput = styled.input`
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid ${({ theme }) => theme.colors.borderMid};
+  background: ${({ theme }) => theme.colors.bgBase};
+  color: ${({ theme }) => theme.colors.textBright};
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: 12px;
+`;
+
+const AgentSelect = styled.select`
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid ${({ theme }) => theme.colors.borderMid};
+  background: ${({ theme }) => theme.colors.bgBase};
+  color: ${({ theme }) => theme.colors.textBright};
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: 12px;
+`;
+
+const AgentTextarea = styled.textarea`
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid ${({ theme }) => theme.colors.borderMid};
+  background: ${({ theme }) => theme.colors.bgBase};
+  color: ${({ theme }) => theme.colors.textBright};
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: 11px;
+  min-height: 80px;
+  resize: vertical;
+`;
+
+const AgentButtonRow = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+`;
+
+const AgentReceipt = styled.pre`
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: 10px;
+  color: ${({ theme }) => theme.colors.textBase};
+  background: ${({ theme }) => theme.colors.bgBase};
+  border: 1px solid ${({ theme }) => theme.colors.borderSubtle};
+  border-radius: 8px;
+  padding: 8px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 180px;
+  overflow: auto;
+`;
+
 type ViewType = 'store' | 'library' | 'category';
+const RPC_METHODS = [
+  'observe.meta',
+  'observe.park',
+  'observe.rides',
+  'observe.staff',
+  'observe.map_window',
+  'observe.path_catalog',
+  'act.set_entrance_fee',
+  'act.set_loan',
+  'act.set_park_open',
+  'act.set_ride_price',
+  'act.set_ride_status',
+  'act.set_ride_inspection',
+  'act.hire_staff',
+  'act.path_place',
+  'act.path_remove',
+  'act.path_addition_place',
+  'act.path_addition_remove',
+];
 
 export function Play({ id }: PlayProps) {
   const [view, setView] = useState<ViewType>('store');
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [selectedGame, setSelectedGame] = useState<Game | null>(null);
   const [remixExpanded, setRemixExpanded] = useState(false);
+  const [agentOpen, setAgentOpen] = useState(false);
+  const [agentMode, setAgentMode] = useState<PlaySessionMode>('builder');
+  const [agentSubject, setAgentSubject] = useState('user:web');
+  const [agentIdentity, setAgentIdentity] = useState('viewer:web');
+  const [agentScenario, setAgentScenario] = useState('forest_frontiers');
+  const [agentTitleId, setAgentTitleId] = useState('openrct2-parkops');
+  const [agentParkName, setAgentParkName] = useState('Backbay Commons');
+  const [agentEngine, setAgentEngine] = useState('openrct2');
+  const [assetSourcePath, setAssetSourcePath] = useState('');
+  const [assetHash, setAssetHash] = useState<string | null>(null);
+  const [assetStatus, setAssetStatus] = useState<string | null>(null);
+  const [assetErrors, setAssetErrors] = useState<string[]>([]);
+  const [rpcMethod, setRpcMethod] = useState('observe.meta');
+  const [rpcParams, setRpcParams] = useState('{}');
+  const [rpcError, setRpcError] = useState<string | null>(null);
+  const [health, setHealth] = useState<Record<string, unknown> | null>(null);
+  const [healthError, setHealthError] = useState<string | null>(null);
+  const [receiptPayload, setReceiptPayload] = useState<Record<string, unknown> | null>(null);
 
-  const featuredGame = stubGames[5]; // Aegis Protocol
+  const featuredGame = stubGames.find((game) => game.id === 'aegis-protocol') ?? stubGames[0];
+
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  const {
+    session,
+    rpcResponse,
+    livekit,
+    error,
+    busy,
+    createSession,
+    callRpc,
+    mintLiveKitToken,
+    endSession,
+    reset,
+  } = usePlaySession();
+
+  const { status: streamStatus, videoTrack, audioTrack, connect, disconnect } = useLiveKitRoom();
+
+  useEffect(() => {
+    if (videoTrack && videoRef.current) {
+      const element = videoTrack.attach(videoRef.current);
+      return () => {
+        videoTrack.detach(element);
+      };
+    }
+    return undefined;
+  }, [videoTrack]);
+
+  useEffect(() => {
+    if (audioTrack && audioRef.current) {
+      const element = audioTrack.attach(audioRef.current);
+      return () => {
+        audioTrack.detach(element);
+      };
+    }
+    return undefined;
+  }, [audioTrack]);
+
+  useEffect(() => {
+    if (rpcMethod === 'observe.map_window') {
+      setRpcParams(JSON.stringify({ x: 32, y: 32, width: 8, height: 8 }, null, 2));
+    }
+    if (rpcMethod === 'observe.path_catalog') {
+      setRpcParams('{}');
+    }
+  }, [rpcMethod]);
 
   const handleRemixLaunch = (platform: 'chatgpt' | 'claude' | 'cod3x') => {
     const urls = {
@@ -735,6 +1005,99 @@ export function Play({ id }: PlayProps) {
       cod3x: 'https://cod3x.dev',
     };
     window.open(urls[platform], '_blank');
+  };
+
+  const openAgentPanel = (game: Game) => {
+    setAgentOpen(true);
+    setAgentTitleId(game.id);
+    setAgentParkName(game.title);
+    setAgentEngine(game.id.startsWith('bbdoom') ? 'gzdoom' : 'openrct2');
+    setReceiptPayload(null);
+  };
+
+  const handleImportAssets = async () => {
+    if (!assetSourcePath) return;
+    setAssetStatus('importing...');
+    setAssetErrors([]);
+    try {
+      const record = await playSessionApi.importAssetPack({
+        source_path: assetSourcePath,
+        label: agentParkName,
+      });
+      setAssetHash(record.asset_pack_hash);
+      setAssetErrors(record.validation_errors ?? []);
+      setAssetStatus(record.valid ? `imported ${record.asset_pack_hash}` : 'asset validation failed');
+    } catch (err) {
+      setAssetStatus(err instanceof Error ? err.message : 'asset import failed');
+    }
+  };
+
+  const handleStartSession = async () => {
+    setReceiptPayload(null);
+    setHealth(null);
+    setHealthError(null);
+    const created = await createSession({
+      mode: agentMode,
+      subject: agentSubject,
+      title_id: agentTitleId,
+      scenario_id: agentScenario,
+      park_name: agentParkName,
+      engine: agentEngine,
+      asset_pack_hash: assetHash ?? undefined,
+    });
+    if (created && agentIdentity) {
+      const token = await mintLiveKitToken({ identity: agentIdentity });
+      await connect({ url: token.url, token: token.token });
+    }
+    await handleHealthCheck();
+  };
+
+  const handleHealthCheck = async () => {
+    try {
+      setHealthError(null);
+      const response = await callRpc({
+        jsonrpc: '2.0',
+        id: Date.now(),
+        method: 'observe.meta',
+        params: {},
+      });
+      if (response.result && typeof response.result === 'object') {
+        setHealth(response.result as Record<string, unknown>);
+      } else if (response.error) {
+        setHealthError(response.error.message);
+      }
+    } catch (err) {
+      setHealthError(err instanceof Error ? err.message : 'health check failed');
+    }
+  };
+  const handleSendRpc = async () => {
+    try {
+      setRpcError(null);
+      let parsed: Record<string, unknown> = {};
+      if (rpcParams.trim()) {
+        parsed = JSON.parse(rpcParams);
+      }
+      await callRpc({
+        jsonrpc: '2.0',
+        id: Date.now(),
+        method: rpcMethod,
+        params: parsed,
+      });
+    } catch (err) {
+      setRpcError(err instanceof Error ? err.message : 'rpc failed');
+    }
+  };
+
+  const handleEndSession = async () => {
+    const payload = await endSession({ publish: false });
+    setReceiptPayload(payload);
+    disconnect();
+  };
+
+  const handleCloseAgent = () => {
+    disconnect();
+    reset();
+    setAgentOpen(false);
   };
 
   const displayedGames = useMemo(() => {
@@ -996,6 +1359,11 @@ export function Play({ id }: PlayProps) {
                     {selectedGame.price === 0 ? 'Get Free' : `Buy $${selectedGame.price.toFixed(2)}`}
                   </PlayButton>
                 )}
+                {selectedGame.id === 'openrct2-parkops' && (
+                  <PlayButton style={{ flex: 1 }} onClick={() => openAgentPanel(selectedGame)}>
+                    Run with Agent
+                  </PlayButton>
+                )}
                 <SecondaryButton>Add to Wishlist</SecondaryButton>
               </DetailActions>
               <RemixSection $expanded={remixExpanded}>
@@ -1015,6 +1383,141 @@ export function Play({ id }: PlayProps) {
             </DetailContent>
           </DetailModal>
         </DetailOverlay>
+      )}
+
+      {agentOpen && (
+        <AgentOverlay>
+          <AgentModal>
+            <AgentHeader>
+              <AgentTitle>Agent Session · {agentParkName}</AgentTitle>
+              <AgentStatus>{session ? `session ${session.session_id}` : 'no session'}</AgentStatus>
+              <AgentStatus>stream {streamStatus}</AgentStatus>
+              <div style={{ marginLeft: 'auto', display: 'flex', gap: '8px' }}>
+                {livekit && streamStatus !== 'connected' && (
+                  <SecondaryButton onClick={() => connect({ url: livekit.url, token: livekit.token })}>
+                    Join Stream
+                  </SecondaryButton>
+                )}
+                {streamStatus === 'connected' && (
+                  <SecondaryButton onClick={disconnect}>Disconnect</SecondaryButton>
+                )}
+                <SecondaryButton onClick={handleCloseAgent}>Close</SecondaryButton>
+              </div>
+            </AgentHeader>
+            <AgentBody>
+              <AgentVideoPanel>
+                <AgentVideoFrame>
+                  {videoTrack ? (
+                    <AgentVideo ref={videoRef} autoPlay playsInline />
+                  ) : (
+                    <AgentPlaceholder>Awaiting LiveKit feed</AgentPlaceholder>
+                  )}
+                  <audio ref={audioRef} autoPlay />
+                </AgentVideoFrame>
+              </AgentVideoPanel>
+              <AgentSidePanel>
+                <AgentPanel>
+                  <AgentPanelTitle>Session</AgentPanelTitle>
+                  <AgentField>
+                    Mode
+                    <AgentSelect value={agentMode} onChange={(event) => setAgentMode(event.target.value as PlaySessionMode)}>
+                      <option value="cfo">cfo</option>
+                      <option value="builder">builder</option>
+                      <option value="full">full</option>
+                    </AgentSelect>
+                  </AgentField>
+                  <AgentField>
+                    Subject
+                    <AgentInput value={agentSubject} onChange={(event) => setAgentSubject(event.target.value)} />
+                  </AgentField>
+                  <AgentField>
+                    LiveKit Identity
+                    <AgentInput value={agentIdentity} onChange={(event) => setAgentIdentity(event.target.value)} />
+                  </AgentField>
+                  <AgentField>
+                    Scenario ID
+                    <AgentInput value={agentScenario} onChange={(event) => setAgentScenario(event.target.value)} />
+                  </AgentField>
+                  <AgentField>
+                    Asset Pack Path
+                    <AgentInput
+                      value={assetSourcePath}
+                      onChange={(event) => setAssetSourcePath(event.target.value)}
+                      placeholder="/path/to/rct2"
+                    />
+                  </AgentField>
+                  <AgentButtonRow>
+                    <SecondaryButton onClick={handleImportAssets} disabled={!assetSourcePath}>
+                      Import Assets
+                    </SecondaryButton>
+                    <PlayButton onClick={handleStartSession} disabled={busy || !agentScenario}>
+                      Start Session
+                    </PlayButton>
+                    {session && (
+                      <SecondaryButton onClick={handleEndSession} disabled={busy}>
+                        End Session
+                      </SecondaryButton>
+                    )}
+                    {session && (
+                      <SecondaryButton onClick={handleHealthCheck} disabled={busy}>
+                        Health Check
+                      </SecondaryButton>
+                    )}
+                  </AgentButtonRow>
+                  {assetStatus && <AgentStatus>{assetStatus}</AgentStatus>}
+                  {assetHash && <AgentStatus>asset {assetHash}</AgentStatus>}
+                  {assetErrors.length > 0 && (
+                    <AgentReceipt>{assetErrors.join('\n')}</AgentReceipt>
+                  )}
+                  {error && <AgentStatus>{error}</AgentStatus>}
+                  {healthError && <AgentStatus>{healthError}</AgentStatus>}
+                </AgentPanel>
+                <AgentPanel>
+                  <AgentPanelTitle>Session Health</AgentPanelTitle>
+                  {health ? (
+                    <AgentReceipt>{JSON.stringify(health, null, 2)}</AgentReceipt>
+                  ) : (
+                    <AgentPlaceholder>No health data</AgentPlaceholder>
+                  )}
+                </AgentPanel>
+                <AgentPanel>
+                  <AgentPanelTitle>Agent Console</AgentPanelTitle>
+                  <AgentField>
+                    Method
+                    <AgentSelect value={rpcMethod} onChange={(event) => setRpcMethod(event.target.value)}>
+                      {RPC_METHODS.map((method) => (
+                        <option key={method} value={method}>
+                          {method}
+                        </option>
+                      ))}
+                    </AgentSelect>
+                  </AgentField>
+                  <AgentField>
+                    Params (JSON)
+                    <AgentTextarea value={rpcParams} onChange={(event) => setRpcParams(event.target.value)} />
+                  </AgentField>
+                  <AgentButtonRow>
+                    <PlayButton onClick={handleSendRpc} disabled={!session || busy}>
+                      Send RPC
+                    </PlayButton>
+                  </AgentButtonRow>
+                  {rpcError && <AgentStatus>{rpcError}</AgentStatus>}
+                  {rpcResponse && (
+                    <AgentReceipt>{JSON.stringify(rpcResponse, null, 2)}</AgentReceipt>
+                  )}
+                </AgentPanel>
+                <AgentPanel>
+                  <AgentPanelTitle>Run Receipt</AgentPanelTitle>
+                  {receiptPayload ? (
+                    <AgentReceipt>{JSON.stringify(receiptPayload, null, 2)}</AgentReceipt>
+                  ) : (
+                    <AgentPlaceholder>No receipt yet</AgentPlaceholder>
+                  )}
+                </AgentPanel>
+              </AgentSidePanel>
+            </AgentBody>
+          </AgentModal>
+        </AgentOverlay>
       )}
     </Container>
   );

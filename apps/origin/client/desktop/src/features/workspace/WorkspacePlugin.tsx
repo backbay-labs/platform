@@ -10,7 +10,7 @@ import {
   WorkspaceRenderer,
   validateWorkspace,
   type WorkspaceSpec,
-} from "@oos/ag-ui-ext";
+} from "@backbay/bb-ui";
 
 interface WorkspacePluginProps {
   /** Initial workspace spec (optional) */

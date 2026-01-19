@@ -8,6 +8,8 @@ import { GraphNode } from './GraphNode';
 import type { Graph3DHandle, GraphNodeId, GraphSnapshot, LayoutMode, LayoutOptions } from './types';
 import { layoutCustom, layoutFibonacci, layoutForce, layoutRing } from './utils';
 
+const DEFAULT_LAYOUT_OPTIONS: LayoutOptions = {};
+
 export interface Graph3DProps {
   graph: GraphSnapshot;
   selectedNodeId?: GraphNodeId | null;
@@ -40,7 +42,7 @@ export const Graph3D = forwardRef<Graph3DHandle, Graph3DProps>(
       highlightedNodeIds = [],
       dimUnhighlighted,
       layout = 'fibonacci',
-      layoutOptions = {},
+      layoutOptions = DEFAULT_LAYOUT_OPTIONS,
       agentActivity = { mode: 'idle' },
       onNodeClick,
       onNodeDoubleClick,

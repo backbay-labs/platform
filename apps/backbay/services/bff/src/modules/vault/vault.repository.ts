@@ -9,11 +9,13 @@ import type {
   VaultRealmInvite,
   VaultRealmMember,
 } from "../../generated/prisma/client";
+import { Prisma } from "../../generated/prisma/client";
 import {
   type AuditLogEntry,
   type CouncilProposal,
   type CouncilProposalStatus,
   type CouncilVoteRecord,
+  type EntryDownload,
   type ManifestEntry,
   type ManifestEntryKind,
   type RealmInvite,
@@ -59,6 +61,7 @@ for (const audit of seedAuditLog) {
 }
 
 const CLOSE_HOURS = 24;
+const DOWNLOAD_URL_TTL_SECONDS = 300;
 let seedPromise: Promise<void> | null = null;
 
 function evaluateProposal(proposal: CouncilProposal, now = Date.now()): CouncilProposal {
@@ -92,6 +95,11 @@ function formatEntrySize(kind: ManifestEntryKind, sizeBytes?: number | null): st
 function buildPath(name: string, parentPath?: string | null): string {
   if (!parentPath || parentPath === "/") return `/${name}`;
   return `${parentPath}/${name}`;
+}
+
+function normalizeSearchQuery(query?: string | null): string | null {
+  const trimmed = query?.trim();
+  return trimmed ? trimmed.toLowerCase() : null;
 }
 
 function applyProposalActionMemory(proposal: CouncilProposal): CouncilProposal {
@@ -952,6 +960,129 @@ export const vaultRepository = {
     return { entry, uploadUrl };
   },
 
+  async searchEntries(params: {
+    realmId: string;
+    query?: string | null;
+    ancestorId?: string | null;
+    limit?: number;
+  }): Promise<ManifestEntry[]> {
+    const limit = params.limit ?? 200;
+    const query = normalizeSearchQuery(params.query);
+
+    if (!db) {
+      const realm = memoryRealms.get(params.realmId);
+      if (!realm) return [];
+
+      const ancestor = params.ancestorId
+        ? realm.entries.find((entry) => entry.id === params.ancestorId)
+        : null;
+      const scopedEntries = ancestor
+        ? realm.entries.filter(
+            (entry) =>
+              entry.id === ancestor.id ||
+              entry.path.startsWith(`${ancestor.path}/`)
+          )
+        : realm.entries;
+
+      const filtered = query
+        ? scopedEntries.filter(
+            (entry) =>
+              entry.name.toLowerCase().includes(query) ||
+              entry.path.toLowerCase().includes(query)
+          )
+        : scopedEntries;
+
+      return filtered.slice(0, limit);
+    }
+
+    await ensureSeeded();
+    const ancestor = params.ancestorId
+      ? await db.vaultEntry.findUnique({
+          where: { id: params.ancestorId },
+          select: { path: true, pathLtree: true },
+        })
+      : null;
+
+    if (params.ancestorId && !ancestor) return [];
+
+    const searchValue = params.query?.trim()
+      ? `%${params.query.trim()}%`
+      : null;
+
+    const useLtree = ancestor?.pathLtree;
+    if (useLtree) {
+      const ltreeValue = String(useLtree);
+      const rows = await db.$queryRaw<VaultEntry[]>(Prisma.sql`
+        SELECT *
+        FROM vault_entries
+        WHERE "realmId" = ${params.realmId}
+          AND path_ltree <@ text2ltree(${ltreeValue})
+          ${searchValue ? Prisma.sql`AND (name ILIKE ${searchValue} OR path ILIKE ${searchValue})` : Prisma.sql``}
+        ORDER BY name ASC
+        LIMIT ${limit}
+      `);
+      return rows.map(toManifestEntry);
+    }
+
+    const where: Prisma.VaultEntryWhereInput = {
+      realmId: params.realmId,
+      ...(ancestor?.path ? { path: { startsWith: ancestor.path } } : {}),
+      ...(searchValue
+        ? {
+            OR: [
+              { name: { contains: params.query?.trim() ?? "", mode: "insensitive" } },
+              { path: { contains: params.query?.trim() ?? "", mode: "insensitive" } },
+            ],
+          }
+        : {}),
+    };
+
+    const rows = await db.vaultEntry.findMany({
+      where,
+      orderBy: { name: "asc" },
+      take: limit,
+    });
+    return rows.map(toManifestEntry);
+  },
+
+  async createDownloadUrl(
+    realmId: string,
+    entryId: string,
+    actorId: string
+  ): Promise<EntryDownload> {
+    if (!db) {
+      const realm = memoryRealms.get(realmId);
+      const entry = realm?.entries.find((item) => item.id === entryId);
+      await logAudit(realmId, actorId, "entry.download.request", { entryId });
+      return { url: null, expiresIn: DOWNLOAD_URL_TTL_SECONDS };
+    }
+
+    await ensureSeeded();
+    const entry = await db.vaultEntry.findUnique({ where: { id: entryId } });
+    if (!entry || entry.realmId !== realmId) {
+      return { url: null, expiresIn: DOWNLOAD_URL_TTL_SECONDS };
+    }
+
+    const bucket = entry.storageBucket;
+    const path = entry.storagePath;
+    if (!bucket || !path || !supabaseAdmin) {
+      return { url: null, expiresIn: DOWNLOAD_URL_TTL_SECONDS };
+    }
+
+    const { data, error } = await supabaseAdmin
+      .storage
+      .from(bucket)
+      .createSignedUrl(path, DOWNLOAD_URL_TTL_SECONDS);
+
+    await logAudit(realmId, actorId, "entry.download.request", { entryId, storagePath: path });
+
+    if (error || !data?.signedUrl) {
+      return { url: null, expiresIn: DOWNLOAD_URL_TTL_SECONDS };
+    }
+
+    return { url: data.signedUrl, expiresIn: DOWNLOAD_URL_TTL_SECONDS };
+  },
+
   async listProposals(): Promise<CouncilProposal[]> {
     if (!db) {
       memoryProposals = memoryProposals.map((proposal) => {
@@ -991,6 +1122,28 @@ export const vaultRepository = {
     });
 
     return evaluated;
+  },
+
+  async listProposalVotes(proposalId: string, limit = 50): Promise<CouncilVoteRecord[]> {
+    if (!db) {
+      const votes = memoryVoteRegistry.get(proposalId);
+      if (!votes) return [];
+      return Array.from(votes.entries())
+        .slice(0, limit)
+        .map(([voterId, direction]) => ({
+          voterId,
+          direction,
+          createdAt: Date.now(),
+        }));
+    }
+
+    await ensureSeeded();
+    const rows = await db.vaultCouncilVote.findMany({
+      where: { proposalId },
+      orderBy: { createdAt: "desc" },
+      take: limit,
+    });
+    return toCouncilVotes(rows);
   },
 
   async createProposal(
@@ -1060,6 +1213,55 @@ export const vaultRepository = {
       targetRole: input.targetRole ?? null,
     });
     return toCouncilProposal(proposal);
+  },
+
+  async executeProposal(proposalId: string, actorId: string): Promise<CouncilProposal | null> {
+    if (!db) {
+      const proposal = memoryProposals.find((item) => item.id === proposalId);
+      if (!proposal) return null;
+
+      const evaluated = evaluateProposal(proposal);
+      const executed = applyProposalActionMemory(evaluated);
+      memoryProposals = memoryProposals.map((item) => (item.id === proposalId ? executed : item));
+      await logAudit(executed.realmId, actorId, "proposal.execute.manual", { proposalId });
+      return executed;
+    }
+
+    await ensureSeeded();
+    return db.$transaction(async (tx) => {
+      const row = await tx.vaultCouncilProposal.findUnique({
+        where: { id: proposalId },
+      });
+      if (!row) return null;
+
+      let proposal = evaluateProposal(toCouncilProposal(row));
+      if (proposal.status !== row.status) {
+        const updatedRow = await tx.vaultCouncilProposal.update({
+          where: { id: row.id },
+          data: { status: proposal.status },
+        });
+        proposal = toCouncilProposal(updatedRow);
+      }
+
+      if (proposal.status !== "passed") {
+        return proposal;
+      }
+
+      if (row.executedAt) {
+        return toCouncilProposal(row);
+      }
+
+      const executed = await applyProposalAction(tx, row);
+      await tx.vaultAuditLog.create({
+        data: {
+          realmId: row.realmId,
+          actorId,
+          action: "proposal.execute.manual",
+          metadata: { proposalId },
+        },
+      });
+      return toCouncilProposal(executed);
+    });
   },
 
   async castVote(input: {

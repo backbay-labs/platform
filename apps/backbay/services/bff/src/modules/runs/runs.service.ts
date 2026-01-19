@@ -4,6 +4,8 @@ import { liveService } from "../live/live.service";
 import { projectsRepository } from "../projects/projects.repository";
 import { workspacesRepository } from "../workspaces/workspaces.repository";
 import { env } from "../../lib/env";
+import { artifactsRepository, type Artifact } from "../artifacts/artifacts.repository";
+import { artifactsService } from "../artifacts/artifacts.service";
 import {
   runsRepository,
   type CreatorRun,
@@ -56,6 +58,45 @@ const stubRuns: CreatorRun[] = [
 
 // In-memory event emitters for SSE streaming
 const runEventEmitters = new Map<string, Set<(event: unknown) => void>>();
+
+export interface RunOutput {
+  run_id: string;
+  artifacts: Artifact[];
+  preview: string | null;
+}
+
+const PREVIEW_METADATA_KEYS = ["preview", "excerpt", "summary", "text", "content"];
+
+function pickArtifactPreview(metadata: Record<string, unknown> | null): string | null {
+  if (!metadata) return null;
+  for (const key of PREVIEW_METADATA_KEYS) {
+    const value = metadata[key];
+    if (typeof value === "string" && value.trim().length > 0) {
+      return value;
+    }
+  }
+  return null;
+}
+
+function truncatePreview(value: string, maxLength = 2000): string {
+  if (value.length <= maxLength) return value;
+  return `${value.slice(0, maxLength).trimEnd()}...`;
+}
+
+function buildRunOutputPreview(artifacts: Artifact[]): string | null {
+  if (artifacts.length === 0) return null;
+
+  for (const artifact of artifacts) {
+    const preview = pickArtifactPreview(artifact.metadata);
+    if (preview) {
+      return `# ${artifact.name}\n\n${truncatePreview(preview)}`;
+    }
+  }
+
+  const summaries = artifacts.map((artifact) => `${artifact.name} (${artifact.type})`);
+  const label = artifacts.length === 1 ? "artifact" : "artifacts";
+  return `Generated ${artifacts.length} ${label}: ${summaries.join(", ")}`;
+}
 
 export const runsService = {
   async listRuns(params: {
@@ -354,6 +395,20 @@ export const runsService = {
     };
 
     return receipt;
+  },
+
+  async getRunOutput(id: string, userId: string): Promise<RunOutput> {
+    const run = await this.getRun(id, userId);
+
+    let artifacts = await artifactsRepository.listArtifactsByRun(run.id);
+    if (artifacts.length === 0 && run.output_artifact_ids.length > 0) {
+      artifacts = await Promise.all(
+        run.output_artifact_ids.map((artifactId) => artifactsService.getArtifact(artifactId, userId))
+      );
+    }
+
+    const preview = buildRunOutputPreview(artifacts);
+    return { run_id: run.id, artifacts, preview };
   },
 
   // SSE event streaming

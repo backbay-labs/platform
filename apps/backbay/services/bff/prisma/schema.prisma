@@ -325,7 +325,7 @@ enum VaultProposalType {
 
 model User {
   id        String   @id @db.Text
-  email     String?  @db.Text
+  email     String?  @db.Citext
   createdAt DateTime @default(now()) @db.Timestamp
   updatedAt DateTime @updatedAt @db.Timestamp
 
@@ -484,7 +484,7 @@ model OpsJobLog {
 
 model MarketOffer {
   offerId             String      @id @db.Text
-  owner               String      @db.Text
+  owner               String      @db.Citext
   offerType           OfferType
   capabilitiesHash    String?     @db.Text
   priceModel          PriceModel
@@ -507,7 +507,7 @@ model MarketOffer {
 model MarketTask {
   taskId                 String     @id @db.Text
   offerId                String     @db.Text
-  requester              String     @db.Text
+  requester              String     @db.Citext
   manifestHash           String     @db.Text
   policyHash             String     @db.Text
   bundleRequirementsHash String?    @db.Text
@@ -517,7 +517,7 @@ model MarketTask {
   status                 TaskStatus @default(open)
   receiptHash            String?    @db.Text
   bundleUri              String?    @db.Text
-  claimer                String?    @db.Text
+  claimer                String?    @db.Citext
   createdAt              DateTime   @default(now()) @db.Timestamp
   updatedAt              DateTime   @updatedAt @db.Timestamp
 
@@ -533,7 +533,7 @@ model MarketAttestation {
   id           String             @id @default(cuid()) @db.Text
   taskId       String             @db.Text
   receiptHash  String             @db.Text
-  verifier     String             @db.Text
+  verifier     String             @db.Citext
   verdict      AttestationVerdict
   proofPointer String?            @db.Text
   timestamp    DateTime           @db.Timestamp
@@ -548,7 +548,7 @@ model MarketAttestation {
 
 model MarketIncident {
   incidentId String           @id @db.Text
-  reporter   String           @db.Text
+  reporter   String           @db.Citext
   severity   IncidentSeverity
   category   IncidentCategory
   policyHash String?          @db.Text
@@ -571,7 +571,7 @@ model MarketIncident {
 model MarketIncidentVerification {
   id         String          @id @default(cuid()) @db.Text
   incidentId String          @db.Text
-  verifier   String?         @db.Text
+  verifier   String?         @db.Citext
   verdict    IncidentVerdict
   notes      String?         @db.Text
   createdAt  DateTime        @default(now()) @db.Timestamp
@@ -585,7 +585,7 @@ model MarketIncidentVerification {
 model MarketDecryptGrant {
   id         String   @id @default(cuid()) @db.Text
   incidentId String   @db.Text
-  recipient  String   @db.Text
+  recipient  String   @db.Citext
   expiresAt  BigInt
   createdAt  DateTime @default(now()) @db.Timestamp
 
@@ -602,7 +602,7 @@ model MarketDecryptGrant {
 model Workspace {
   id              String   @id @default(cuid()) @db.Text
   name            String   @db.Text
-  ownerId         String   @db.Text
+  ownerId         String   @db.Citext
   universeId      String   @db.Text // Maps to RunReceipt.universe.id
   spendCapUsd     Float?
   spendCurrentUsd Float    @default(0)
@@ -619,7 +619,7 @@ model Workspace {
 model Collaborator {
   id              String           @id @default(cuid()) @db.Text
   workspaceId     String           @db.Text
-  userId          String           @db.Text
+  userId          String           @db.Citext
   role            CollaboratorRole
   royaltySplitBps Int              @default(0) // Basis points (e.g., 1000 = 10%)
   createdAt       DateTime         @default(now()) @db.Timestamp
@@ -727,7 +727,7 @@ model CreatorRunInput {
 
 model Listing {
   id            String      @id @default(cuid()) @db.Text
-  sellerId      String      @db.Text
+  sellerId      String      @db.Citext
   title         String      @db.Text
   description   String      @db.Text
   previewUris   String[]
@@ -817,7 +817,7 @@ model ProvidenceListing {
   type             ProvidenceListingType
   name             String                  @db.Text
   description      String                  @db.Text
-  sellerId         String                  @db.Text // Backbay user ID
+  sellerId         String                  @db.Citext // Backbay user ID
   priceAmount      Decimal                 @db.Decimal(18, 8)
   priceCurrency    String                  @db.Text
   artifactUri      String                  @db.Text
@@ -863,7 +863,7 @@ model ProvidenceReceipt {
 
 model ProvidenceNode {
   id           String                  @id @db.Text // Same as node_id
-  ownerId      String                  @db.Text
+  ownerId      String                  @db.Citext
   publicKey    String                  @unique @db.Text // 0x-prefixed ECDSA public key
   trustTier    ProvidenceNodeTrustTier @default(unverified)
   stakeAmount  Decimal?                @db.Decimal(18, 8)
@@ -918,6 +918,25 @@ model ProvidenceArtifact {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Search (Vector Embeddings)
+// ─────────────────────────────────────────────────────────────────────────────
+
+model SearchEmbedding {
+  id         String   @id @default(cuid()) @db.Text
+  entityType String   @db.Text
+  entityId   String   @db.Text
+  model      String   @db.Text
+  embedding  Unsupported("vector(1536)")
+  metadata   Json?
+  createdAt  DateTime @default(now()) @db.Timestamp
+  updatedAt  DateTime @updatedAt @db.Timestamp
+
+  @@unique([entityType, entityId, model])
+  @@index([entityType, entityId])
+  @@map("search_embeddings")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Vault (Realms + Council)
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -925,7 +944,7 @@ model VaultRealm {
   id           String       @id @db.Text
   name         String       @db.Text
   status       RealmStatus
-  steward      String       @db.Text
+  steward      String       @db.Citext
   storageUsed  Int
   storageTotal Int
   vaultId      String       @db.Text
@@ -955,6 +974,7 @@ model VaultEntry {
   access       ManifestAccess
   sealed       Boolean            @default(false)
   path         String             @db.Text
+  pathLtree    Unsupported("ltree")? @map("path_ltree")
   storageBucket String?           @db.Text
   storagePath  String?            @db.Text
   sizeBytes    BigInt?
@@ -981,7 +1001,7 @@ model VaultCouncilProposal {
   realmId      String                @db.Text
   proposalType VaultProposalType
   targetEntryId String?              @db.Text
-  targetUserId String?               @db.Text
+  targetUserId String?               @db.Citext
   targetRole  VaultRole?
   status       CouncilProposalStatus
   votesFor     Int
@@ -1003,7 +1023,7 @@ model VaultCouncilProposal {
 
 model VaultCouncilVote {
   proposalId String        @db.Text
-  voterId    String        @db.Text
+  voterId    String        @db.Citext
   direction  VoteDirection
   createdAt  DateTime      @default(now()) @db.Timestamp
 
@@ -1016,7 +1036,7 @@ model VaultCouncilVote {
 
 model VaultRealmMember {
   realmId  String    @db.Text
-  userId   String    @db.Text
+  userId   String    @db.Citext
   role     VaultRole
   joinedAt DateTime  @default(now()) @db.Timestamp
 
@@ -1030,10 +1050,10 @@ model VaultRealmMember {
 model VaultRealmInvite {
   id         String           @id @default(cuid()) @db.Text
   realmId    String           @db.Text
-  invitee    String           @db.Text
+  invitee    String           @db.Citext
   role       VaultRole
   status     VaultInviteStatus
-  inviterId  String           @db.Text
+  inviterId  String           @db.Citext
   createdAt  DateTime         @default(now()) @db.Timestamp
   acceptedAt DateTime?        @db.Timestamp
 
@@ -1047,7 +1067,7 @@ model VaultRealmInvite {
 model VaultAuditLog {
   id        String   @id @default(cuid()) @db.Text
   realmId   String   @db.Text
-  actorId   String   @db.Text
+  actorId   String   @db.Citext
   action    String   @db.Text
   metadata  Json?
   createdAt DateTime @default(now()) @db.Timestamp

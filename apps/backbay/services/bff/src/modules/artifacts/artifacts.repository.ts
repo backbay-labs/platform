@@ -161,6 +161,41 @@ export const artifactsRepository = {
     }));
   },
 
+  async listArtifactsByRun(run_id: string): Promise<Artifact[]> {
+    if (!db) {
+      return Array.from(memoryArtifacts.values())
+        .filter((a) => a.run_id === run_id)
+        .sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime());
+    }
+
+    const rows = await db.artifact.findMany({
+      where: { runId: run_id },
+      orderBy: { updatedAt: "desc" },
+    });
+
+    return rows.map((row) => ({
+      id: row.id,
+      project_id: row.projectId,
+      name: row.name,
+      type: row.type,
+      mime_type: row.mimeType,
+      storage_uri: row.storageUri,
+      size_bytes: Number(row.sizeBytes),
+      sha256: row.sha256,
+      version: row.version,
+      parent_id: row.parentId,
+      creator_type: row.creatorType,
+      creator_id: row.creatorId,
+      creator_name: row.creatorName,
+      run_id: row.runId,
+      mintable: row.mintable,
+      minted_listing_id: row.mintedListingId,
+      metadata: row.metadata as Record<string, unknown> | null,
+      created_at: toIso(row.createdAt),
+      updated_at: toIso(row.updatedAt),
+    }));
+  },
+
   async getArtifact(id: string): Promise<Artifact | null> {
     if (!db) {
       return memoryArtifacts.get(id) ?? null;
