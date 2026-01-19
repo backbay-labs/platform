@@ -73,6 +73,40 @@ export {
   type EntitySchemaInput,
 } from './schema.js';
 
+// Branded types
+export type {
+  AgentId,
+  RunId,
+  WorkspaceId,
+  SessionId,
+  DocumentId,
+  CapabilityId,
+  EntityTypeId,
+  ComponentId,
+} from './branded.js';
+
+export {
+  // Type constructors
+  toAgentId,
+  toRunId,
+  toWorkspaceId,
+  toSessionId,
+  toDocumentId,
+  toCapabilityId,
+  toEntityTypeId,
+  toComponentId,
+
+  // ID generators
+  generateRunId,
+  generateSessionId,
+  generateDocumentId,
+  generateWorkspaceId,
+
+  // Validation
+  isValidId,
+  assertValidId,
+} from './branded.js';
+
 // DOM utilities
 export {
   // Element queries

@@ -1,9 +1,14 @@
 /**
  * bb-ui - Agent-native web UI standard and component library
  *
- * Two pillars:
+ * Three pillars:
  * - bb-protocol: Discovery and execution layer for agent-native websites
  * - bb-components: React primitives for building agentic UIs
+ * - bb-workspace: Agent-composable UI specification runtime
+ *
+ * Plus:
+ * - primitives: UI components (atoms, molecules, organisms)
+ * - theme: Design system with multiple themes
  */
 
 // =============================================================================
@@ -23,3 +28,27 @@ export * from './components/index.js';
 // =============================================================================
 
 export * from './hooks/index.js';
+
+// =============================================================================
+// Workspace (Agent-composable UI)
+// =============================================================================
+
+export * from './workspace/index.js';
+
+// =============================================================================
+// Primitives (UI Components)
+// =============================================================================
+
+export * from './primitives/index.js';
+
+// =============================================================================
+// Theme
+// =============================================================================
+
+export * from './theme/index.js';
+
+// =============================================================================
+// Utilities
+// =============================================================================
+
+export * from './lib/utils.js';
