@@ -45,6 +45,13 @@ export function EnvironmentLayer({
 
   const config = ENVIRONMENT_PRESETS[preset];
 
+  if (!config) {
+    console.warn(
+      `EnvironmentLayer: Unknown preset "${preset}". Available presets: ${Object.keys(ENVIRONMENT_PRESETS).join(", ")}`
+    );
+    return null;
+  }
+
   return (
     <div
       className={cn("pointer-events-none absolute inset-0 overflow-hidden", className)}
@@ -53,6 +60,7 @@ export function EnvironmentLayer({
     >
       {config.sky && (
         <AuroraLayer
+          enabled={enabled}
           {...config.sky}
           intensity={(config.sky.intensity ?? 1) * intensity}
           {...skyOverride}
@@ -60,6 +68,7 @@ export function EnvironmentLayer({
       )}
       {config.fog && (
         <FogLayer
+          enabled={enabled}
           {...config.fog}
           intensity={(config.fog.intensity ?? 1) * intensity}
           {...fogOverride}
@@ -67,6 +76,7 @@ export function EnvironmentLayer({
       )}
       {config.light && (
         <VolumetricLight
+          enabled={enabled}
           {...config.light}
           intensity={(config.light.intensity ?? 1) * intensity}
           {...lightOverride}
@@ -74,6 +84,7 @@ export function EnvironmentLayer({
       )}
       {config.weather && (
         <WeatherLayer
+          enabled={enabled}
           {...config.weather}
           intensity={(config.weather.intensity ?? 1) * intensity}
           {...weatherOverride}
@@ -82,3 +93,5 @@ export function EnvironmentLayer({
     </div>
   );
 }
+
+EnvironmentLayer.displayName = "EnvironmentLayer";
