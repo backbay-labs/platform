@@ -1,6 +1,7 @@
 // packages/bb-ui/src/emotion/mapping.ts
 
-import type { AVO, VisualState } from './types';
+import type { AVO, LegacyGlyphState, VisualState } from './types';
+import { ANCHOR_STATES, LEGACY_STATE_MAP } from './constants';
 
 /**
  * Linear interpolation
@@ -91,4 +92,46 @@ export function blendAVO(from: AVO, to: AVO, t: number): AVO {
     valence: lerp(from.valence, to.valence, t),
     openness: lerp(from.openness, to.openness, t),
   };
+}
+
+/**
+ * Calculate animation weights for all legacy states based on distance to current AVO.
+ * Uses inverse distance weighting with falloff - states closer in AVO space get higher weights.
+ * Weights are normalized to sum to 1.0 (or all zero if no state is close enough).
+ */
+export function getAnimationWeights(
+  currentAVO: AVO
+): Record<LegacyGlyphState, number> {
+  const weights: Record<LegacyGlyphState, number> = {
+    idle: 0,
+    listening: 0,
+    thinking: 0,
+    responding: 0,
+    success: 0,
+    error: 0,
+    sleep: 0,
+  };
+
+  // Calculate distance to each legacy state's AVO coordinates
+  for (const [state, anchor] of Object.entries(LEGACY_STATE_MAP)) {
+    const targetAVO = ANCHOR_STATES[anchor as keyof typeof ANCHOR_STATES];
+    const distance = avoDistance(currentAVO, targetAVO);
+    // Inverse distance weighting with falloff
+    // Distance of 0 -> weight 1, distance >= 0.5 -> weight 0
+    weights[state as LegacyGlyphState] = Math.max(0, 1 - distance * 2);
+  }
+
+  // Normalize weights to sum to 1.0
+  const total = Object.values(weights).reduce((a, b) => a + b, 0);
+  if (total > 0) {
+    for (const key of Object.keys(weights)) {
+      weights[key as LegacyGlyphState] /= total;
+    }
+  } else {
+    // Fallback: if all weights are zero (current AVO is far from all states),
+    // default to idle with full weight
+    weights.idle = 1;
+  }
+
+  return weights;
 }

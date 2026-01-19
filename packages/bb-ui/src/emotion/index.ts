@@ -33,6 +33,7 @@ export {
   computeVisualState,
   avoDistance,
   blendAVO,
+  getAnimationWeights,
 } from './mapping';
 
 // Transitions
