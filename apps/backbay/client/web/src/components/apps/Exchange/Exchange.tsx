@@ -205,6 +205,49 @@ const SectionTitle = styled.h2`
   margin: 0;
 `;
 
+const ListingsToolbar = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+`;
+
+const ListingsSearch = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 220px;
+`;
+
+const ListingsSearchInput = styled.input`
+  flex: 1;
+  padding: 8px 10px;
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: ${({ theme }) => theme.colors.textBright};
+  background: ${({ theme }) => theme.colors.bgVoid};
+  border: 1px solid ${({ theme }) => theme.colors.borderMid};
+  border-radius: 2px;
+  outline: none;
+
+  &::placeholder {
+    color: ${({ theme }) => theme.colors.textMuted};
+  }
+`;
+
+const ListingsStatus = styled.span<{ $error?: boolean }>`
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: ${({ $error, theme }) => ($error ? theme.colors.crimson : theme.colors.textMuted)};
+`;
+
 const PrimaryButton = styled.button`
   display: flex;
   align-items: center;
@@ -612,14 +655,6 @@ const tabs: Tab[] = [
   { id: 'vault', label: 'Vault' },
 ];
 
-// Stub data - matches spec layout
-const stubListings = [
-  { id: 'LST-001', asset: 'Citadel Wall', price: 240, type: 'FIXED', status: 'ACTIVE' },
-  { id: 'LST-002', asset: 'Forge Hammer', price: 180, type: 'AUCTION', status: 'BIDDING' },
-  { id: 'LST-003', asset: 'Vessel Hull', price: 500, type: 'NEGOT.', status: 'PENDING' },
-  { id: 'LST-004', asset: 'Guard Armor Set', price: 320, type: 'FIXED', status: 'ACTIVE' },
-];
-
 const stubLeases = [
   { id: 'LEA-001', resource: 'GPU Capacity', rate: '12/hr', term: '1-24h', status: 'AVAILABLE' },
   { id: 'LEA-002', resource: 'Verifier Node', rate: '50/day', term: '7-30d', status: 'LEASED' },
@@ -652,6 +687,31 @@ const stubVaultSummary = {
   runway: 188,
 };
 
+const listingMinorUnits: Record<string, number> = {
+  USD: 2,
+  EUR: 2,
+  GBP: 2,
+  SOL: 9,
+};
+
+const formatListingLabel = (value: string) => value.replace(/_/g, ' ').toUpperCase();
+
+const formatListingPrice = (amount: number, currency: string) => {
+  const decimals = listingMinorUnits[currency] ?? 0;
+  const normalized = amount / Math.pow(10, decimals);
+  if (currency === 'USD' || currency === 'EUR' || currency === 'GBP') {
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency,
+      maximumFractionDigits: decimals,
+    }).format(normalized);
+  }
+  const fractionDigits = Math.min(decimals, 6);
+  return `${normalized.toLocaleString('en-US', {
+    maximumFractionDigits: fractionDigits,
+  })} ${currency}`;
+};
+
 interface ExchangeProps {
   id: string;
 }
@@ -659,6 +719,10 @@ interface ExchangeProps {
 export function Exchange({ id }: ExchangeProps) {
   const [activeTab, setActiveTab] = useState<TabId>('listings');
   const [showOnboarding, setShowOnboarding] = useState(false);
+  const [listings, setListings] = useState<MarketplaceListing[]>([]);
+  const [listingQuery, setListingQuery] = useState('');
+  const [listingsLoading, setListingsLoading] = useState(false);
+  const [listingsError, setListingsError] = useState<string | null>(null);
 
   // Check if first run
   useEffect(() => {
@@ -673,41 +737,122 @@ export function Exchange({ id }: ExchangeProps) {
     setShowOnboarding(false);
   }, []);
 
+  useEffect(() => {
+    if (activeTab !== 'listings') return;
+    const trimmed = listingQuery.trim();
+    const query = trimmed.length >= 2 ? trimmed : undefined;
+    let cancelled = false;
+    setListingsLoading(true);
+    setListingsError(null);
+    const handle = setTimeout(() => {
+      listingsApi
+        .list({ status: 'active', query, limit: 50 })
+        .then((data) => {
+          if (cancelled) return;
+          setListings(data);
+        })
+        .catch((error) => {
+          if (cancelled) return;
+          setListingsError(error instanceof Error ? error.message : 'Failed to load listings');
+        })
+        .finally(() => {
+          if (cancelled) return;
+          setListingsLoading(false);
+        });
+    }, 250);
+    return () => {
+      cancelled = true;
+      clearTimeout(handle);
+      setListingsLoading(false);
+    };
+  }, [activeTab, listingQuery]);
+
   const renderTabContent = () => {
     switch (activeTab) {
-      case 'listings':
+      case 'listings': {
+        const normalizedQuery = listingQuery.trim();
+        const showSearchResults = normalizedQuery.length >= 2;
+        const listingEmptyTitle = listingsLoading
+          ? 'Loading Listings'
+          : listingsError
+            ? 'Listings Unavailable'
+            : showSearchResults
+              ? 'No Matches Found'
+              : 'No Active Listings';
+        const listingEmptyText = listingsLoading
+          ? 'Syncing the latest marketplace inventory.'
+          : listingsError
+            ? 'We could not fetch marketplace listings. Try again in a moment.'
+            : showSearchResults
+              ? 'Adjust your search or try a broader query.'
+              : 'Publish your first listing or check back for new arrivals.';
+
         return (
           <>
             <SectionHeader>
-              <SectionTitle>Your Listings</SectionTitle>
+              <SectionTitle>Marketplace Listings</SectionTitle>
               <PrimaryButton>+ Create Listing</PrimaryButton>
             </SectionHeader>
-            <Table>
-              <TableHeader>
-                <TableHeaderCell>Listing ID</TableHeaderCell>
-                <TableHeaderCell>Asset</TableHeaderCell>
-                <TableHeaderCell>Price</TableHeaderCell>
-                <TableHeaderCell>Type</TableHeaderCell>
-                <TableHeaderCell>Status</TableHeaderCell>
-              </TableHeader>
-              {stubListings.map((listing) => (
-                <TableRow key={listing.id}>
-                  <TableCell style={{ fontFamily: 'var(--font-mono, monospace)', fontSize: '11px' }}>{listing.id}</TableCell>
-                  <TableCell>{listing.asset}</TableCell>
-                  <TableCell>◈ {listing.price}</TableCell>
-                  <TableCell>
-                    <TrustBadge $tier={listing.type === 'FIXED' ? 'gold' : listing.type === 'AUCTION' ? 'silver' : 'bronze'}>
-                      {listing.type}
-                    </TrustBadge>
-                  </TableCell>
-                  <TableCell>
-                    <VerifiedBadge>{listing.status}</VerifiedBadge>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </Table>
+            <ListingsToolbar>
+              <ListingsSearch>
+                <ListingsSearchInput
+                  value={listingQuery}
+                  onChange={(event) => setListingQuery(event.target.value)}
+                  placeholder="Search titles, descriptions"
+                />
+                {listingsLoading && <ListingsStatus>Loading...</ListingsStatus>}
+                {!listingsLoading && listingsError && <ListingsStatus $error>{listingsError}</ListingsStatus>}
+                {!listingsLoading && !listingsError && showSearchResults && (
+                  <ListingsStatus>{listings.length} matches</ListingsStatus>
+                )}
+              </ListingsSearch>
+            </ListingsToolbar>
+            {listings.length === 0 ? (
+              <EmptyState>
+                <EmptyIcon>+</EmptyIcon>
+                <EmptyTitle>{listingEmptyTitle}</EmptyTitle>
+                <EmptyText>{listingEmptyText}</EmptyText>
+                <PrimaryButton>+ Create Listing</PrimaryButton>
+              </EmptyState>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableHeaderCell>Listing ID</TableHeaderCell>
+                  <TableHeaderCell>Title</TableHeaderCell>
+                  <TableHeaderCell>Price</TableHeaderCell>
+                  <TableHeaderCell>Type</TableHeaderCell>
+                  <TableHeaderCell>Status</TableHeaderCell>
+                </TableHeader>
+                {listings.map((listing) => (
+                  <TableRow key={listing.id}>
+                    <TableCell style={{ fontFamily: 'var(--font-mono, monospace)', fontSize: '11px' }}>
+                      {listing.id}
+                    </TableCell>
+                    <TableCell>{listing.title}</TableCell>
+                    <TableCell>{formatListingPrice(listing.price_amount, listing.price_currency)}</TableCell>
+                    <TableCell>
+                      <TrustBadge
+                        $tier={
+                          listing.listing_type === 'asset'
+                            ? 'gold'
+                            : listing.listing_type === 'service'
+                              ? 'silver'
+                              : 'bronze'
+                        }
+                      >
+                        {formatListingLabel(listing.listing_type)}
+                      </TrustBadge>
+                    </TableCell>
+                    <TableCell>
+                      <VerifiedBadge>{formatListingLabel(listing.status)}</VerifiedBadge>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </Table>
+            )}
           </>
         );
+      }
 
       case 'lease':
         return (

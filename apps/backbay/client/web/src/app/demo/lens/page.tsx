@@ -9,76 +9,18 @@
 
 import { useState, useCallback, useMemo } from 'react';
 import styled from 'styled-components';
+import { AnimatePresence } from 'motion/react';
 
 import { SignalLens } from '@/components/three/graph-lens/SignalLens';
 import type { GraphSnapshot } from '@/components/three/graph/types';
 import type { SignalMap, NodeStatus, ActionType, DisclosureLayer } from '@/types/primitives';
 import { useLensStore } from '@/state/lensStore';
-
-// -----------------------------------------------------------------------------
-// Sample Data (hardcoded for now, will move to demoData.ts)
-// -----------------------------------------------------------------------------
-
-const SAMPLE_GRAPH: GraphSnapshot = {
-  nodes: [
-    { id: 'kernel', label: 'Kernel', category: 'core', weight: 1 },
-    { id: 'scheduler', label: 'Scheduler', category: 'core', weight: 0.8 },
-    { id: 'dispatcher', label: 'Dispatcher', category: 'core', weight: 0.7 },
-    { id: 'workcell-1', label: 'Workcell Alpha', category: 'workcell', weight: 0.5 },
-    { id: 'workcell-2', label: 'Workcell Beta', category: 'workcell', weight: 0.5 },
-    { id: 'workcell-3', label: 'Workcell Gamma', category: 'workcell', weight: 0.5 },
-    { id: 'gate-pytest', label: 'Gate: pytest', category: 'gate', weight: 0.6 },
-    { id: 'gate-mypy', label: 'Gate: mypy', category: 'gate', weight: 0.6 },
-    { id: 'gate-ruff', label: 'Gate: ruff', category: 'gate', weight: 0.6 },
-    { id: 'fab-critic', label: 'Fab Critic', category: 'fab', weight: 0.7 },
-    { id: 'asset-car', label: 'Asset: Car', category: 'asset', weight: 0.4 },
-    { id: 'asset-building', label: 'Asset: Building', category: 'asset', weight: 0.4 },
-  ],
-  edges: [
-    { id: 'e1', source: 'kernel', target: 'scheduler', type: 'requires' },
-    { id: 'e2', source: 'scheduler', target: 'dispatcher', type: 'requires' },
-    { id: 'e3', source: 'dispatcher', target: 'workcell-1', type: 'default' },
-    { id: 'e4', source: 'dispatcher', target: 'workcell-2', type: 'default' },
-    { id: 'e5', source: 'dispatcher', target: 'workcell-3', type: 'default' },
-    { id: 'e6', source: 'workcell-1', target: 'gate-pytest', type: 'requires' },
-    { id: 'e7', source: 'workcell-2', target: 'gate-mypy', type: 'requires' },
-    { id: 'e8', source: 'workcell-3', target: 'gate-ruff', type: 'requires' },
-    { id: 'e9', source: 'gate-pytest', target: 'fab-critic', type: 'relates' },
-    { id: 'e10', source: 'fab-critic', target: 'asset-car', type: 'default' },
-    { id: 'e11', source: 'fab-critic', target: 'asset-building', type: 'default' },
-    { id: 'e12', source: 'asset-car', target: 'asset-building', type: 'suggested' },
-  ],
-};
-
-const SAMPLE_SIGNALS: Record<string, Partial<SignalMap>> = {
-  kernel: { urgency: 0.2, confidence: 0.95, drift: 0.05, effort: 0.3, focus: 0, cost: 0.1, risk: 0.01 },
-  scheduler: { urgency: 0.6, confidence: 0.8, drift: 0.15, effort: 0.5, focus: 0, cost: 0.2, risk: 0.12 },
-  dispatcher: { urgency: 0.3, confidence: 0.9, drift: 0.1, effort: 0.4, focus: 0, cost: 0.15, risk: 0.03 },
-  'workcell-1': { urgency: 0.7, confidence: 0.6, drift: 0.35, effort: 0.8, focus: 0, cost: 0.4, risk: 0.28 },
-  'workcell-2': { urgency: 0.4, confidence: 0.85, drift: 0.08, effort: 0.3, focus: 0, cost: 0.25, risk: 0.06 },
-  'workcell-3': { urgency: 0.2, confidence: 0.9, drift: 0.05, effort: 0.2, focus: 0, cost: 0.1, risk: 0.02 },
-  'gate-pytest': { urgency: 0.8, confidence: 0.3, drift: 0.4, effort: 0.6, focus: 0, cost: 0.3, risk: 0.56 },
-  'gate-mypy': { urgency: 0.3, confidence: 0.95, drift: 0.02, effort: 0.2, focus: 0, cost: 0.1, risk: 0.015 },
-  'gate-ruff': { urgency: 0.1, confidence: 0.98, drift: 0.01, effort: 0.1, focus: 0, cost: 0.05, risk: 0.002 },
-  'fab-critic': { urgency: 0.5, confidence: 0.7, drift: 0.25, effort: 0.7, focus: 0, cost: 0.5, risk: 0.15 },
-  'asset-car': { urgency: 0.6, confidence: 0.5, drift: 0.45, effort: 0.9, focus: 0, cost: 0.6, risk: 0.3 },
-  'asset-building': { urgency: 0.4, confidence: 0.75, drift: 0.2, effort: 0.5, focus: 0, cost: 0.35, risk: 0.1 },
-};
-
-const SAMPLE_STATUSES: Record<string, NodeStatus> = {
-  kernel: 'ok',
-  scheduler: 'running',
-  dispatcher: 'ok',
-  'workcell-1': 'running',
-  'workcell-2': 'ok',
-  'workcell-3': 'ok',
-  'gate-pytest': 'failed',
-  'gate-mypy': 'ok',
-  'gate-ruff': 'ok',
-  'fab-critic': 'stale',
-  'asset-car': 'stale',
-  'asset-building': 'ok',
-};
+import {
+  generateDemoGraph,
+  getScenarioList,
+  type DemoScenario,
+} from './demoData';
+import { Walkthrough, WalkthroughTrigger, useWalkthrough } from './Walkthrough';
 
 // -----------------------------------------------------------------------------
 // Styled Components
@@ -120,7 +62,57 @@ const Title = styled.h1`
 
 const HeaderActions = styled.div`
   display: flex;
+  align-items: center;
   gap: 0.75rem;
+`;
+
+const ScenarioSelector = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+`;
+
+const ScenarioLabel = styled.span`
+  font-size: ${({ theme }) => theme.fontSizes.xs};
+  color: ${({ theme }) => theme.colors.textMuted};
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+`;
+
+const ScenarioSelect = styled.select`
+  padding: 0.4rem 0.75rem;
+  border-radius: 6px;
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: ${({ theme }) => theme.fontSizes.xs};
+  background: ${({ theme }) => theme.colors.bgRaised};
+  color: ${({ theme }) => theme.colors.gold};
+  border: 1px solid ${({ theme }) => theme.colors.borderMid};
+  cursor: pointer;
+  transition: ${({ theme }) => theme.transitions.fast};
+
+  &:hover {
+    border-color: ${({ theme }) => theme.colors.gold};
+  }
+
+  &:focus {
+    outline: none;
+    border-color: ${({ theme }) => theme.colors.gold};
+    box-shadow: 0 0 0 2px ${({ theme }) => theme.colors.goldGlow};
+  }
+
+  option {
+    background: ${({ theme }) => theme.colors.bgBase};
+    color: ${({ theme }) => theme.colors.textBase};
+  }
+`;
+
+const ScenarioDescription = styled.span`
+  font-size: ${({ theme }) => theme.fontSizes.xs};
+  color: ${({ theme }) => theme.colors.textDim};
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 `;
 
 const Button = styled.button<{ $variant?: 'primary' | 'secondary' }>`
@@ -416,12 +408,21 @@ const ActionType = styled.span`
 // -----------------------------------------------------------------------------
 
 export default function LensDemoPage() {
+  // Get initial demo data
+  const initialData = useMemo(() => generateDemoGraph('mixed'), []);
+  const scenarioList = useMemo(() => getScenarioList(), []);
+
   // Local state
-  const [graph, setGraph] = useState<GraphSnapshot>(SAMPLE_GRAPH);
-  const [nodeSignals, setNodeSignals] = useState<Record<string, Partial<SignalMap>>>(SAMPLE_SIGNALS);
-  const [nodeStatuses, setNodeStatuses] = useState<Record<string, NodeStatus>>(SAMPLE_STATUSES);
+  const [scenario, setScenario] = useState<DemoScenario>('mixed');
+  const [graph, setGraph] = useState<GraphSnapshot>(initialData.graph);
+  const [nodeSignals, setNodeSignals] = useState<Record<string, SignalMap>>(initialData.signals);
+  const [nodeStatuses, setNodeStatuses] = useState<Record<string, NodeStatus>>(initialData.statuses);
+  const [description, setDescription] = useState<string>(initialData.description);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [actionLog, setActionLog] = useState<Array<{ type: ActionType; targetId: string; time: number }>>([]);
+
+  // Walkthrough hook
+  const { showWalkthrough, setShowWalkthrough, hasCompleted, markCompleted, reset: resetWalkthrough } = useWalkthrough();
 
   // Get disclosure layer from store
   const disclosureLayer = useLensStore((s) => s.disclosureLayer);
@@ -451,20 +452,48 @@ export default function LensDemoPage() {
     ]);
   }, []);
 
-  // Reset to initial state
-  const handleReset = useCallback(() => {
-    setGraph(SAMPLE_GRAPH);
-    setNodeSignals(SAMPLE_SIGNALS);
-    setNodeStatuses(SAMPLE_STATUSES);
+  // Handle scenario change
+  const handleScenarioChange = useCallback((newScenario: DemoScenario) => {
+    const data = generateDemoGraph(newScenario);
+    setScenario(newScenario);
+    setGraph(data.graph);
+    setNodeSignals(data.signals);
+    setNodeStatuses(data.statuses);
+    setDescription(data.description);
     setSelectedNodeId(null);
     setActionLog([]);
     useLensStore.getState().clearFocus();
   }, []);
 
+  // Reset to initial state (current scenario)
+  const handleReset = useCallback(() => {
+    const data = generateDemoGraph(scenario);
+    setGraph(data.graph);
+    setNodeSignals(data.signals);
+    setNodeStatuses(data.statuses);
+    setDescription(data.description);
+    setSelectedNodeId(null);
+    setActionLog([]);
+    useLensStore.getState().clearFocus();
+  }, [scenario]);
+
   // Open docs (placeholder)
   const handleOpenDocs = useCallback(() => {
     window.open('/docs/specs/backbay/lens-console-primitives.md', '_blank');
   }, []);
+
+  // Walkthrough handlers
+  const handleWalkthroughComplete = useCallback(() => {
+    markCompleted();
+  }, [markCompleted]);
+
+  const handleWalkthroughSkip = useCallback(() => {
+    setShowWalkthrough(false);
+  }, [setShowWalkthrough]);
+
+  const handleShowWalkthrough = useCallback(() => {
+    setShowWalkthrough(true);
+  }, [setShowWalkthrough]);
 
   // Format signal value for display
   const formatSignal = (value: number) => value.toFixed(2);
@@ -478,11 +507,37 @@ export default function LensDemoPage() {
   // Signal keys to display
   const signalKeys: (keyof SignalMap)[] = ['urgency', 'confidence', 'drift', 'effort', 'focus', 'cost', 'risk'];
 
+  // Get current scenario info
+  const currentScenarioInfo = scenarioList.find((s) => s.id === scenario);
+
   return (
     <Page>
+      {/* Walkthrough overlay */}
+      <AnimatePresence>
+        {showWalkthrough && (
+          <Walkthrough
+            onComplete={handleWalkthroughComplete}
+            onSkip={handleWalkthroughSkip}
+          />
+        )}
+      </AnimatePresence>
+
       <Header>
         <Title>Demo: Lens + Console</Title>
         <HeaderActions>
+          <ScenarioSelector>
+            <ScenarioLabel>Scenario:</ScenarioLabel>
+            <ScenarioSelect
+              value={scenario}
+              onChange={(e) => handleScenarioChange(e.target.value as DemoScenario)}
+            >
+              {scenarioList.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.label}
+                </option>
+              ))}
+            </ScenarioSelect>
+          </ScenarioSelector>
           <Button $variant="secondary" onClick={handleReset}>
             Reset
           </Button>
@@ -564,6 +619,11 @@ export default function LensDemoPage() {
           )}
         </InspectorPanel>
       </Main>
+
+      {/* Walkthrough trigger button (shows after walkthrough is completed) */}
+      {hasCompleted && !showWalkthrough && (
+        <WalkthroughTrigger onClick={handleShowWalkthrough} />
+      )}
     </Page>
   );
 }

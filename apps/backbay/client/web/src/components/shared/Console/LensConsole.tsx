@@ -10,6 +10,10 @@
  * - Passive: single-line system health
  * - Assist: one suggestion plus reason
  * - Command: explicit action and confirmation
+ *
+ * Accessibility:
+ * - Auto-scrolls to bottom when new messages appear
+ * - Respects prefers-reduced-motion media query
  */
 
 import React, { useCallback, useEffect, useRef } from 'react';
@@ -58,7 +62,15 @@ const Container = styled.div<{ $state: 'passive' | 'assist' | 'command' }>`
   border-radius: ${({ theme }) => theme.spacing.borderRadius};
   padding: 12px 16px;
   min-height: 48px;
+  max-height: 200px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
   transition: all ${({ theme }) => theme.transitions.normal};
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
 
   ${({ $state, theme }) =>
     $state === 'command' &&
@@ -66,6 +78,34 @@ const Container = styled.div<{ $state: 'passive' | 'assist' | 'command' }>`
       border-color: ${theme.colors.gold};
       box-shadow: ${theme.shadows.goldGlow};
     `}
+`;
+
+const ScrollContainer = styled.div`
+  flex: 1;
+  overflow-y: auto;
+  scroll-behavior: smooth;
+
+  @media (prefers-reduced-motion: reduce) {
+    scroll-behavior: auto;
+  }
+
+  /* Subtle scrollbar styling */
+  &::-webkit-scrollbar {
+    width: 4px;
+  }
+
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background: ${({ theme }) => theme.colors.borderMid};
+    border-radius: 2px;
+  }
+
+  &::-webkit-scrollbar-thumb:hover {
+    background: ${({ theme }) => theme.colors.borderSubtle};
+  }
 `;
 
 const PassiveRow = styled.div`
@@ -253,6 +293,8 @@ export const LensConsole: React.FC<LensConsoleProps> = ({
   actionLabels = {},
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const prefersReducedMotionRef = useRef(false);
 
   const consoleState = useLensStore((s) => s.consoleState);
   const consoleMessage = useLensStore((s) => s.consoleMessage);
@@ -263,24 +305,31 @@ export const LensConsole: React.FC<LensConsoleProps> = ({
 
   const labels = { ...DEFAULT_ACTION_LABELS, ...actionLabels };
 
-  // Handle keyboard shortcuts
+  // Detect reduced motion preference
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (consoleState === 'command' && pendingAction) {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          handleConfirm();
-        } else if (e.key === 'Escape') {
-          e.preventDefault();
-          cancelAction();
-        }
-      }
+    const mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+    prefersReducedMotionRef.current = mediaQuery.matches;
+
+    const handler = (e: MediaQueryListEvent) => {
+      prefersReducedMotionRef.current = e.matches;
     };
 
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [consoleState, pendingAction, cancelAction]);
+    mediaQuery.addEventListener('change', handler);
+    return () => mediaQuery.removeEventListener('change', handler);
+  }, []);
 
+  // Auto-scroll to bottom when messages change
+  useEffect(() => {
+    if (scrollContainerRef.current) {
+      const behavior = prefersReducedMotionRef.current ? 'auto' : 'smooth';
+      scrollContainerRef.current.scrollTo({
+        top: scrollContainerRef.current.scrollHeight,
+        behavior,
+      });
+    }
+  }, [consoleMessage, consoleState, actionHistory.length]);
+
+  // Callbacks must be defined before useEffects that reference them
   const handleConfirm = useCallback(() => {
     if (pendingAction && onAction) {
       onAction(pendingAction.type, pendingAction.targetId, pendingAction.targetId2);
@@ -297,77 +346,97 @@ export const LensConsole: React.FC<LensConsoleProps> = ({
     [onAction]
   );
 
+  // Handle keyboard shortcuts for command state
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (consoleState === 'command' && pendingAction) {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          handleConfirm();
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          cancelAction();
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [consoleState, pendingAction, cancelAction, handleConfirm]);
+
   const lastAction = actionHistory.length > 0 ? actionHistory[actionHistory.length - 1] : null;
 
   return (
     <Container ref={containerRef} className={className} $state={consoleState}>
-      {/* Passive State */}
-      {consoleState === 'passive' && consoleMessage && (
-        <PassiveRow>
-          <StatusDot $status="ok" />
-          <span>{consoleMessage.summary}</span>
-        </PassiveRow>
-      )}
+      <ScrollContainer ref={scrollContainerRef}>
+        {/* Passive State */}
+        {consoleState === 'passive' && consoleMessage && (
+          <PassiveRow>
+            <StatusDot $status="ok" />
+            <span>{consoleMessage.summary}</span>
+          </PassiveRow>
+        )}
 
-      {/* Assist State */}
-      {consoleState === 'assist' && consoleMessage && (
-        <AssistSection>
-          <SummaryText>{consoleMessage.summary}</SummaryText>
+        {/* Assist State */}
+        {consoleState === 'assist' && consoleMessage && (
+          <AssistSection>
+            <SummaryText>{consoleMessage.summary}</SummaryText>
 
-          {consoleMessage.suggestion && (
-            <SuggestionRow>
-              <SuggestionAction
-                onClick={() => handleSuggestionClick(consoleMessage.suggestion!)}
-              >
-                {labels[consoleMessage.suggestion.action]}
-                <Shortcut>{ACTION_SHORTCUTS[consoleMessage.suggestion.action]}</Shortcut>
-              </SuggestionAction>
-              <SuggestionReason>{consoleMessage.suggestion.reason}</SuggestionReason>
-            </SuggestionRow>
-          )}
-
-          {lastAction && (
-            <HistoryHint>
-              Last: {labels[lastAction.type]} on {lastAction.targetId}
-            </HistoryHint>
-          )}
-        </AssistSection>
-      )}
-
-      {/* Command State */}
-      {consoleState === 'command' && pendingAction && (
-        <CommandSection>
-          <CommandPreview>
-            <CommandLabel>{labels[pendingAction.type]}</CommandLabel>
-            <CommandTarget>{pendingAction.targetId}</CommandTarget>
-            {pendingAction.targetId2 && (
-              <>
-                <span style={{ color: '#555' }}>→</span>
-                <CommandTarget>{pendingAction.targetId2}</CommandTarget>
-              </>
+            {consoleMessage.suggestion && (
+              <SuggestionRow>
+                <SuggestionAction
+                  onClick={() => handleSuggestionClick(consoleMessage.suggestion!)}
+                >
+                  {labels[consoleMessage.suggestion.action]}
+                  <Shortcut>{ACTION_SHORTCUTS[consoleMessage.suggestion.action]}</Shortcut>
+                </SuggestionAction>
+                <SuggestionReason>{consoleMessage.suggestion.reason}</SuggestionReason>
+              </SuggestionRow>
             )}
-          </CommandPreview>
 
-          {consoleMessage && <SummaryText>{consoleMessage.summary}</SummaryText>}
+            {lastAction && (
+              <HistoryHint>
+                Last: {labels[lastAction.type]} on {lastAction.targetId}
+              </HistoryHint>
+            )}
+          </AssistSection>
+        )}
 
-          <ButtonRow>
-            <CancelButton onClick={cancelAction}>
-              Cancel <Shortcut>esc</Shortcut>
-            </CancelButton>
-            <ConfirmButton onClick={handleConfirm}>
-              Apply <Shortcut>↵</Shortcut>
-            </ConfirmButton>
-          </ButtonRow>
-        </CommandSection>
-      )}
+        {/* Command State */}
+        {consoleState === 'command' && pendingAction && (
+          <CommandSection>
+            <CommandPreview>
+              <CommandLabel>{labels[pendingAction.type]}</CommandLabel>
+              <CommandTarget>{pendingAction.targetId}</CommandTarget>
+              {pendingAction.targetId2 && (
+                <>
+                  <span style={{ color: '#555' }}>→</span>
+                  <CommandTarget>{pendingAction.targetId2}</CommandTarget>
+                </>
+              )}
+            </CommandPreview>
 
-      {/* Empty state */}
-      {!consoleMessage && consoleState === 'passive' && (
-        <PassiveRow>
-          <StatusDot $status="ok" />
-          <span>Stable</span>
-        </PassiveRow>
-      )}
+            {consoleMessage && <SummaryText>{consoleMessage.summary}</SummaryText>}
+
+            <ButtonRow>
+              <CancelButton onClick={cancelAction}>
+                Cancel <Shortcut>esc</Shortcut>
+              </CancelButton>
+              <ConfirmButton onClick={handleConfirm}>
+                Apply <Shortcut>↵</Shortcut>
+              </ConfirmButton>
+            </ButtonRow>
+          </CommandSection>
+        )}
+
+        {/* Empty state */}
+        {!consoleMessage && consoleState === 'passive' && (
+          <PassiveRow>
+            <StatusDot $status="ok" />
+            <span>Stable</span>
+          </PassiveRow>
+        )}
+      </ScrollContainer>
     </Container>
   );
 };

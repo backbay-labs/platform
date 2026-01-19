@@ -66,10 +66,10 @@ export const vaultRoutes = new Elysia({ name: "vault-routes", prefix: "/vault" }
     { params: InviteIdParamSchema, detail: { tags: ["vault"], summary: "Accept invite" } }
   )
   .patch(
-    "/realms/:realmId/members/:userId",
+    "/realms/:id/members/:userId",
     async ({ params, body, identity }) => {
       const member = await vaultService.updateMemberRole(
-        params.realmId,
+        params.id,
         params.userId,
         body.role,
         identity.userId
@@ -83,9 +83,9 @@ export const vaultRoutes = new Elysia({ name: "vault-routes", prefix: "/vault" }
     }
   )
   .delete(
-    "/realms/:realmId/members/:userId",
+    "/realms/:id/members/:userId",
     async ({ params, identity }) => {
-      const removed = await vaultService.removeMember(params.realmId, params.userId, identity.userId);
+      const removed = await vaultService.removeMember(params.id, params.userId, identity.userId);
       return success(removed);
     },
     {
@@ -171,10 +171,10 @@ export const vaultRoutes = new Elysia({ name: "vault-routes", prefix: "/vault" }
     }
   )
   .get(
-    "/realms/:realmId/entries/:entryId/download",
+    "/realms/:id/entries/:entryId/download",
     async ({ params, identity }) => {
       const download = await vaultService.createDownloadUrl(
-        params.realmId,
+        params.id,
         params.entryId,
         identity.userId
       );
@@ -186,10 +186,10 @@ export const vaultRoutes = new Elysia({ name: "vault-routes", prefix: "/vault" }
     }
   )
   .patch(
-    "/realms/:realmId/entries/:entryId",
+    "/realms/:id/entries/:entryId",
     async ({ params, body, identity }) => {
       const realm = await vaultService.updateEntry(
-        params.realmId,
+        params.id,
         params.entryId,
         {
           name: body.name,
@@ -208,9 +208,9 @@ export const vaultRoutes = new Elysia({ name: "vault-routes", prefix: "/vault" }
     }
   )
   .delete(
-    "/realms/:realmId/entries/:entryId",
+    "/realms/:id/entries/:entryId",
     async ({ params, identity }) => {
-      const realm = await vaultService.deleteEntry(params.realmId, params.entryId, identity.userId);
+      const realm = await vaultService.deleteEntry(params.id, params.entryId, identity.userId);
       return success(realm);
     },
     {

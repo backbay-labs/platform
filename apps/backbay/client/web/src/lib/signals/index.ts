@@ -64,6 +64,7 @@ export type {
   LensOverlay,
   LensSuggestion,
   LensSoftAction,
+  LensPlugin,
   Revision,
   RunRecord,
   Comment,
@@ -107,3 +108,29 @@ export {
   type NodeData,
   type NodeSignalState,
 } from './sources';
+
+// Plugin runtime (sandboxed Web Worker execution)
+export {
+  createPluginRuntime,
+  type PluginRuntime,
+  type PluginRuntimeOptions,
+} from './pluginRuntime';
+
+// Plugin registry (discovery and management)
+export {
+  createPluginRegistry,
+  type PluginMetadata,
+  type PluginRegistry,
+  type PluginRegistryOptions,
+} from './pluginRegistry';
+
+// Built-in plugins
+export { BUILT_IN_PLUGINS } from './plugins';
+
+// Plugin validation (schema validation for plugin outputs)
+export {
+  validatePluginOutput,
+  isValidCSSColor,
+  isEmptyOutput,
+  type ValidationResult,
+} from './pluginValidation';

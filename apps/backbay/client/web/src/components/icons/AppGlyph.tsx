@@ -1,5 +1,6 @@
 'use client';
 
+import type { ReactElement } from 'react';
 import type { AppIconName } from '@/types/iconography';
 import type { GlyphProps } from './BackbayGlyphs';
 import {
@@ -25,7 +26,7 @@ import {
   VerifyGlyph,
 } from './BackbayGlyphs';
 
-const appGlyphMap: Record<AppIconName, (props: GlyphProps) => JSX.Element> = {
+const appGlyphMap: Record<AppIconName, (props: GlyphProps) => ReactElement> = {
   atlas: AtlasGlyph,
   baia: BaiaGlyph,
   brief: BriefGlyph,

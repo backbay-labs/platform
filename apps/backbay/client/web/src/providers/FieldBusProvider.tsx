@@ -107,8 +107,8 @@ export function FieldBusProvider({ children, config: initialConfig }: FieldBusPr
     let mounted = true;
 
     async function initBus() {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const mod = await import('@backbay/bb-ui/primitives') as any;
+      // Dynamic import for lazy loading (bundler creates separate chunk)
+      const mod = await import('@backbay/bb-ui/primitives');
       if (!mounted) return;
 
       const newBus = mod.QuantumField.createFieldBus(initialConfig) as FieldBus;

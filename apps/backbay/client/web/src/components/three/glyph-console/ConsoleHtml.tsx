@@ -9,7 +9,7 @@ interface ConsoleHtmlProps {
   recentExchanges: GlyphConsole3DProps['recentExchanges'];
   glyphState: GlyphConsole3DProps['glyphState'];
   onSubmit: (text: string) => void;
-  htmlPortal?: React.RefObject<HTMLDivElement>;
+  htmlPortal?: React.RefObject<HTMLDivElement | null>;
 }
 
 const PLACEHOLDER_LINES = [
@@ -147,7 +147,7 @@ export const ConsoleHtml: React.FC<ConsoleHtmlProps> = ({
 
   return (
     <Html
-      portal={htmlPortal}
+      portal={htmlPortal as React.RefObject<HTMLElement> | undefined}
       transform={false}
       center
       position={[0, -0.5, 0]}

@@ -4,6 +4,12 @@
  * Signal Node
  *
  * 3D graph node with signal-driven styling.
+ *
+ * Features:
+ * - Signal-driven colors, glow, and pulsing
+ * - GPU-accelerated transforms using matrix operations
+ * - Respects prefers-reduced-motion preference
+ * - Uses will-change for performance hints
  */
 
 import { Html } from '@react-three/drei';
@@ -32,6 +38,8 @@ interface SignalNodeProps {
   isHovered?: boolean;
   isDimmed?: boolean;
   showLabel?: boolean;
+  /** Whether user prefers reduced motion (disables pulse animations) */
+  prefersReducedMotion?: boolean;
   onClick?: (id: string) => void;
   onDoubleClick?: (id: string) => void;
   onHover?: (id: string | null) => void;
@@ -51,6 +59,7 @@ export const SignalNode: React.FC<SignalNodeProps> = ({
   isHovered = false,
   isDimmed = false,
   showLabel = true,
+  prefersReducedMotion = false,
   onClick,
   onDoubleClick,
   onHover,
@@ -84,19 +93,29 @@ export const SignalNode: React.FC<SignalNodeProps> = ({
     const mesh = meshRef.current;
     if (!group || !mesh) return;
 
+    // Clamp delta to avoid huge jumps
+    const clampedDelta = Math.min(delta, 0.1);
     const t = clock.elapsedTime;
-    const positionAlpha = 1 - Math.exp(-delta * 8);
-    const scaleAlpha = 1 - Math.exp(-delta * 12);
+
+    // Use faster alpha for reduced motion (more instant)
+    const positionAlpha = prefersReducedMotion ? 1 : 1 - Math.exp(-clampedDelta * 8);
+    const scaleAlpha = prefersReducedMotion ? 1 : 1 - Math.exp(-clampedDelta * 12);
 
     // Compute target scale
     const getScaleScalar = () => {
       if (isSelected) return 1.2;
       if (localHover) return 1.1;
+
+      // Skip pulse animation if reduced motion is preferred
+      if (prefersReducedMotion) return 1;
+
       if (style.shouldPulse) {
-        // Pulse based on urgency
+        // Pulse based on urgency (GPU-friendly sine wave)
         const pulsePhase = (t * Math.PI * 2) / style.pulsePeriod;
         return 1 + 0.06 * Math.sin(pulsePhase);
       }
+
+      // Subtle breathing animation
       return 1 + 0.02 * Math.sin((t * Math.PI * 2) / 10);
     };
 
@@ -197,6 +216,9 @@ export const SignalNode: React.FC<SignalNodeProps> = ({
               alignItems: 'center',
               transform: `translateY(${isHighlighted ? '-12px' : '-8px'})`,
               opacity: isHighlighted ? 1 : 0.6,
+              // GPU-accelerated transform hints
+              willChange: prefersReducedMotion ? 'auto' : 'transform, opacity',
+              transition: prefersReducedMotion ? 'none' : 'transform 0.15s ease-out, opacity 0.15s ease-out',
             }}
           >
             <div

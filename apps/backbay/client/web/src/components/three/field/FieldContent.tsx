@@ -179,8 +179,8 @@ function PcbFieldRenderer({ bus, config }: { bus: FieldBus; config: FieldConfig 
 
   useEffect(() => {
     async function loadComponents() {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const mod = await import('@backbay/bb-ui/primitives') as any;
+      // Dynamic import for lazy loading (bundler creates separate chunk)
+      const mod = await import('@backbay/bb-ui/primitives');
       const QuantumField = mod.QuantumField;
       QuantumFieldRef.current = {
         FieldProvider: QuantumField.FieldProvider as React.ComponentType<{ bus: FieldBus; children: React.ReactNode }>,
@@ -216,8 +216,8 @@ export default function FieldContent({ bus, theme, performanceLevel }: FieldCont
   useEffect(() => {
     if (!bus && !localBusRef.current) {
       async function createBus() {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const mod = await import('@backbay/bb-ui/primitives') as any;
+        // Dynamic import for lazy loading (bundler creates separate chunk)
+        const mod = await import('@backbay/bb-ui/primitives');
         const newBus = mod.QuantumField.createFieldBus() as FieldBus;
         localBusRef.current = newBus;
         setLocalBus(newBus);

@@ -242,6 +242,14 @@ export interface LensPluginOutput {
   softActions?: LensSoftAction[];
 }
 
+/** Lens plugin definition */
+export interface LensPlugin {
+  id: string;
+  name: string;
+  description: string;
+  source: string;
+}
+
 // -----------------------------------------------------------------------------
 // Entity Types (from spec 4.1)
 // -----------------------------------------------------------------------------

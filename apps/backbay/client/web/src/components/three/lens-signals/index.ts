@@ -23,3 +23,10 @@ export {
 
 // Components
 export { SignalBadges, type SignalBadgesProps } from './SignalBadges';
+
+// Plugin Management
+export {
+  PluginHost,
+  type PluginHostProps,
+  type PluginConfig,
+} from './PluginHost';

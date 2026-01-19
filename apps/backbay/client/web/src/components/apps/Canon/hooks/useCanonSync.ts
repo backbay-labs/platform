@@ -472,9 +472,6 @@ export function useCanonSync(): UseCanonSyncResult {
       if (!navigator.onLine || error instanceof TypeError) {
         const storedRevision = getStoredRevision(project.id);
         const queuedCount = enqueueSave(project, storedRevision ?? project.revision_id);
-        if (pendingSaveRef.current?.id === project.id) {
-          pendingSaveRef.current = null;
-        }
         setSyncState((prev) => ({
           ...prev,
           isSyncing: false,
@@ -493,9 +490,6 @@ export function useCanonSync(): UseCanonSyncResult {
             remote: apiToLocal(conflictProject),
           };
           conflictRef.current = conflict;
-          if (pendingSaveRef.current?.id === project.id) {
-            pendingSaveRef.current = null;
-          }
           setSyncState((prev) => ({
             ...prev,
             isSyncing: false,

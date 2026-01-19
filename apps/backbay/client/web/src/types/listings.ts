@@ -1,13 +1,13 @@
-export type ListingType = "asset" | "blueprint" | "service" | "bundle";
-export type LicenseType = "personal" | "commercial" | "commercial_resale" | "exclusive" | "custom";
-export type ListingStatus = "draft" | "pending_review" | "active" | "sold" | "delisted";
-export type VerificationTier = "L0" | "L1" | "L2" | "L3";
-export type SafetyCheckStatus = "passed" | "warning" | "failed";
-export type ListingCreatedBy = "human" | "ai_assisted" | "ai_generated";
-export type ListingReproducibility = "exact" | "partial" | "none";
+export type ListingType = 'asset' | 'blueprint' | 'service' | 'bundle';
+export type LicenseType = 'personal' | 'commercial' | 'commercial_resale' | 'exclusive' | 'custom';
+export type ListingStatus = 'draft' | 'pending_review' | 'active' | 'sold' | 'delisted';
+export type VerificationTier = 'L0' | 'L1' | 'L2' | 'L3';
+export type SafetyCheckStatus = 'passed' | 'warning' | 'failed';
+export type ListingCreatedBy = 'human' | 'ai_assisted' | 'ai_generated';
+export type ListingReproducibility = 'exact' | 'partial' | 'none';
 
 export interface SafetyCheck {
-  check: "malware" | "plagiarism" | "copyright" | "secrets";
+  check: 'malware' | 'plagiarism' | 'copyright' | 'secrets';
   status: SafetyCheckStatus;
   details: string | null;
 }

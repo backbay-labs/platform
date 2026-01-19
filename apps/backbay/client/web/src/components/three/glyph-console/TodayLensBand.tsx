@@ -8,7 +8,7 @@ import type { GlyphConsole3DProps } from './types';
 interface TodayLensBandProps {
   todaySummary: GlyphConsole3DProps['todaySummary'];
   onClick?: () => void;
-  htmlPortal?: React.RefObject<HTMLDivElement>;
+  htmlPortal?: React.RefObject<HTMLDivElement | null>;
 }
 
 const BandButton = styled.button`
@@ -69,7 +69,7 @@ export const TodayLensBand: React.FC<TodayLensBandProps> = ({
   htmlPortal,
 }) => (
   <Html
-    portal={htmlPortal}
+    portal={htmlPortal as React.RefObject<HTMLElement> | undefined}
     position={[0, 1.1, 0]}
     center
     zIndexRange={[100, 0]}

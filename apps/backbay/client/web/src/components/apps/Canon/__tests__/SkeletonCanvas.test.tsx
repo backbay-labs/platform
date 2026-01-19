@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import { ThemeProvider } from 'styled-components';
-import { vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { SkeletonCanvas } from '../v2/SkeletonCanvas';
 import type { Seed } from '../v2/types';
 import { theme } from '../../../../lib/theme';

@@ -20,6 +20,7 @@ import { listingsRoutes } from "../modules/listings/listings.routes";
 import { agentsRoutes } from "../modules/agents/agents.routes";
 import { consecrateRoutes } from "../modules/consecrate/consecrate.routes";
 import { collaborationRoutes } from "../modules/collaboration/collaboration.routes";
+import { jobsRoutes } from "../modules/jobs/jobs.routes";
 
 // Providence marketplace
 import { providenceRoutes } from "../modules/providence/providence.routes";
@@ -47,6 +48,7 @@ export const moduleRoutes = new Elysia({
   .use(agentsRoutes)
   .use(consecrateRoutes)
   .use(collaborationRoutes)
+  .use(jobsRoutes)
   // Providence marketplace
   .use(providenceRoutes)
   .use(vaultRoutes);

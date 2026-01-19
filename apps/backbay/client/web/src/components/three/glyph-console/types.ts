@@ -2,7 +2,7 @@ import type { RefObject } from 'react';
 
 export interface GlyphConsole3DProps {
   phase?: number;
-  htmlPortal?: RefObject<HTMLDivElement>;
+  htmlPortal?: RefObject<HTMLDivElement | null>;
 
   todaySummary: {
     actIndex: number;

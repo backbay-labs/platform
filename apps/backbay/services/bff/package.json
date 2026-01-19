@@ -17,7 +17,8 @@
     "db:studio": "DATABASE_URL=$DIRECT_URL bunx prisma studio --config prisma/prisma.config.ts",
     "db:reset": "DATABASE_URL=$DIRECT_URL bunx prisma migrate reset --config prisma/prisma.config.ts",
     "db:seed": "DATABASE_URL=$DIRECT_URL bunx prisma db seed --config prisma/prisma.config.ts",
-    "perf:api": "bun scripts/perf/api-load.mjs"
+    "perf:api": "bun scripts/perf/api-load.mjs",
+    "perf:baseline": "bash scripts/perf/run-baseline.sh"
   },
   "dependencies": {
     "@bogeychan/elysia-logger": "^0.0.4",

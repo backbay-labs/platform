@@ -53,6 +53,11 @@ API load test (requires BFF running locally):
 API_BASE=http://localhost:3001 AUTH_TOKEN=... REALM_ID=... bun run perf:api
 ```
 
+Baseline capture (API load + pg_stat + RLS pack):
+```bash
+DIRECT_URL=... AUTH_TOKEN=... REALM_ID=... bun run perf:baseline
+```
+
 ## Ingest auth
 
 Set `INGEST_TOKEN` and send `x-backbay-ingest-token: $INGEST_TOKEN` for ingest routes:

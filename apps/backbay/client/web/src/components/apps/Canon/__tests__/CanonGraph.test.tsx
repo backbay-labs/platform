@@ -1,7 +1,7 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { ThemeProvider } from 'styled-components';
-import { vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { CanonGraph } from '../CanonGraph';
 import type { Entity, Link } from '../types';
 import { theme } from '../../../../lib/theme';

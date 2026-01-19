@@ -5,7 +5,7 @@ export const RealmIdParamSchema = t.Object({
 });
 
 export const EntryParamsSchema = t.Object({
-  realmId: t.String(),
+  id: t.String(),
   entryId: t.String(),
 });
 
@@ -59,7 +59,7 @@ export const InviteMemberSchema = t.Object({
 });
 
 export const MemberParamsSchema = t.Object({
-  realmId: t.String(),
+  id: t.String(),
   userId: t.String(),
 });
 

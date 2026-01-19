@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo, useEffect, useRef, type DragEvent } from 'react';
+import { useState, useMemo, useEffect, useRef, type DragEvent, type ReactElement } from 'react';
 import styled, { keyframes } from 'styled-components';
 import { TrustBadge } from '@/components/shared/TrustBadge';
 import { LabeledProgressBlocks, ProgressBlocks } from '@/components/shared/ProgressBlocks';
@@ -649,7 +649,7 @@ const SearchStatus = styled.span<{ $error?: boolean }>`
   font-size: 9px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: ${({ $error, theme }) => ($error ? theme.colors.ruby : theme.colors.textMuted)};
+  color: ${({ $error, theme }) => ($error ? theme.colors.crimson : theme.colors.textMuted)};
 `;
 
 const Breadcrumbs = styled.div`
@@ -805,7 +805,7 @@ const EntryNotice = styled.div<{ $error?: boolean }>`
   font-size: 9px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: ${({ $error, theme }) => ($error ? theme.colors.ruby : theme.colors.textMuted)};
+  color: ${({ $error, theme }) => ($error ? theme.colors.crimson : theme.colors.textMuted)};
 `;
 
 const VersionList = styled.div`
@@ -1884,7 +1884,7 @@ export function Vault({ id }: VaultProps) {
               Root
             </TreeItem>
             {sortEntries(entries.filter((entry) => entry.kind === 'folder' && !entry.parentId)).map((folder) => {
-              const renderBranch = (node: ManifestEntry, depth = 0): JSX.Element[] => {
+              const renderBranch = (node: ManifestEntry, depth = 0): ReactElement[] => {
                 const children = sortEntries(
                   entries.filter((entry) => entry.kind === 'folder' && entry.parentId === node.id)
                 );

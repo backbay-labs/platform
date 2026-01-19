@@ -27,10 +27,10 @@ export default function PlaySessionDemoPage() {
   const [mode, setMode] = useState<PlaySessionMode>('cfo');
   const [subject, setSubject] = useState('user:demo');
   const [presetKey, setPresetKey] = useState<GamePresetKey>('openrct2');
-  const [titleId, setTitleId] = useState(GAME_PRESETS.openrct2.titleId);
-  const [scenarioId, setScenarioId] = useState(GAME_PRESETS.openrct2.scenarioId);
-  const [parkName, setParkName] = useState(GAME_PRESETS.openrct2.parkName);
-  const [engine, setEngine] = useState(GAME_PRESETS.openrct2.engine);
+  const [titleId, setTitleId] = useState<string>(GAME_PRESETS.openrct2.titleId);
+  const [scenarioId, setScenarioId] = useState<string>(GAME_PRESETS.openrct2.scenarioId);
+  const [parkName, setParkName] = useState<string>(GAME_PRESETS.openrct2.parkName);
+  const [engine, setEngine] = useState<string>(GAME_PRESETS.openrct2.engine);
   const [identity, setIdentity] = useState('viewer:demo');
 
   const {

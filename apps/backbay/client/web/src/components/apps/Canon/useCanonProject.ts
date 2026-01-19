@@ -287,6 +287,7 @@ export function useCanonProject(): [CanonProjectState, CanonProjectActions] {
   const currentProjectRef = useRef<CanonProject | null>(null);
   const projectsRef = useRef<CanonProject[]>([]);
   const selectedProjectIdRef = useRef<string | null>(null);
+  const selectedDocumentIdRef = useRef<string | null>(null);
   const runTimeoutsRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const runsRef = useRef<AgentRun[]>([]);
   const runStreamsRef = useRef<Record<string, EventSource>>({});
@@ -317,6 +318,10 @@ export function useCanonProject(): [CanonProjectState, CanonProjectActions] {
   useEffect(() => {
     selectedProjectIdRef.current = selectedProjectId;
   }, [selectedProjectId]);
+
+  useEffect(() => {
+    selectedDocumentIdRef.current = selectedDocumentId;
+  }, [selectedDocumentId]);
 
   useEffect(() => {
     if (!syncState.lastSyncedProject) return;
