@@ -1,0 +1,61 @@
+{
+  "name": "@backbay/bb-ui",
+  "version": "0.1.0",
+  "description": "Agent-native web UI standard and component library",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./protocol": {
+      "types": "./dist/protocol/index.d.ts",
+      "import": "./dist/protocol/index.js"
+    },
+    "./hooks": {
+      "types": "./dist/hooks/index.d.ts",
+      "import": "./dist/hooks/index.js"
+    },
+    "./components": {
+      "types": "./dist/components/index.d.ts",
+      "import": "./dist/components/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "bun build src/index.ts src/protocol/index.ts src/hooks/index.ts src/components/index.ts --outdir dist --target browser && bunx tsc --emitDeclarationOnly --declaration --outDir dist",
+    "test": "vitest run --config vitest.config.mjs",
+    "test:watch": "vitest --config vitest.config.mjs",
+    "typecheck": "bunx tsc --noEmit"
+  },
+  "dependencies": {
+    "zod": "^3.23.0"
+  },
+  "peerDependencies": {
+    "react": "^18.0.0 || ^19.0.0"
+  },
+  "devDependencies": {
+    "@testing-library/react": "^16.0.0",
+    "@types/bun": "latest",
+    "@types/react": "^19.0.0",
+    "esbuild": "0.24.2",
+    "happy-dom": "^15.0.0",
+    "react": "^19.1.1",
+    "typescript": "^5.9.2",
+    "vitest": "^2.0.0"
+  },
+  "keywords": [
+    "ai",
+    "agents",
+    "web",
+    "ui",
+    "protocol",
+    "llm",
+    "cua"
+  ],
+  "license": "MIT"
+}
