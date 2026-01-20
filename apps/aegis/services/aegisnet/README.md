@@ -26,6 +26,16 @@ These are the minimal Plane‑B services needed to make the Spine log verifiable
 - `apps/aegis/services/aegisnet/proofs-api/` (serve inclusion proofs)
 - `apps/aegis/services/aegisnet/observability/` (alerts + synthetic SPIRE probe)
 
+## Code
+
+The services and CLI are implemented in Rust under:
+
+- `crates/aegisnet/`
+  - `aegisnet-checkpointer`
+  - `aegisnet-witness`
+  - `aegisnet-proofs-api`
+  - `aegisctl` (publish / verify / e2e)
+
 ### Bootstrap keys (dev)
 
 The checkpointer and witness require Ed25519 seeds stored as Kubernetes Secrets.
@@ -34,19 +44,15 @@ The checkpointer and witness require Ed25519 seeds stored as Kubernetes Secrets.
 infra/scripts/aegisnet_bootstrap_keys.sh
 ```
 
-## What’s missing (needs code)
+## Next hardening
 
-The AegisNet docs describe additional Plane B services that are not yet implemented as k8s-ready services in this repo:
+MVP is intentionally minimal; good follow-ups once the loop is stable:
 
-- **Checkpoint operator** (RFC6962-style Merkle log over `aegis.spine.envelope.*.v1`)
-- **Witness signer / witness quorum**
-- **Proof API** (inclusion + consistency proofs)
-
-Suggested next services to add under `apps/aegis/services/`:
-
-- `spine-checkpointer/` (subscribe to JetStream → append Merkle tree → publish checkpoints)
-- `spine-witness/` (sign checkpoints + publish witness statements)
-- `spine-proofs-api/` (serve proofs for auditors/clients)
+- witness quorum policy + key rotation
+- consistency proofs between successive checkpoints
+- consume envelopes from a JetStream stream (not direct subscribe) for stronger replay semantics
+- enforce subject allowlists / ACLs (publish/subscribe) and bind to SPIFFE IDs
+- persist leaf index + checkpoints to durable storage (S3/RDS) for recovery
 
 Relevant specs:
 
