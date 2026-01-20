@@ -378,6 +378,15 @@ export function ClusterCarousel({ onClusterClick }: ClusterCarouselProps) {
   const [tooltipVisible, setTooltipVisible] = useState(false);
   const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // Cleanup hover timer on unmount
+  useEffect(() => {
+    return () => {
+      if (hoverTimerRef.current) {
+        clearTimeout(hoverTimerRef.current);
+      }
+    };
+  }, []);
+
   // Long press timer ref
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressStartPosRef = useRef<{ x: number; y: number; clusterId: string; index: number } | null>(null);
