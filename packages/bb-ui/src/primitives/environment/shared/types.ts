@@ -1,5 +1,7 @@
 export type PerformanceTier = 'high' | 'medium' | 'low' | 'minimal';
 
+export type EnvironmentStylePreset = 'cinematic' | 'ui';
+
 export interface PerformanceConfig {
   tier: PerformanceTier;
   maxParticles: number;
@@ -17,6 +19,7 @@ export const PERFORMANCE_PRESETS: Record<PerformanceTier, PerformanceConfig> = {
 export interface BaseLayerProps {
   intensity?: number;
   speed?: number;
+  stylePreset?: EnvironmentStylePreset;
   enabled?: boolean;
   className?: string;
   style?: React.CSSProperties;

@@ -4,6 +4,7 @@ import * as React from "react";
 import { useReducedMotion } from "framer-motion";
 import { cn } from "../../../lib/utils";
 import { getPerformanceConfig } from "../shared/performance";
+import { NOISE_DATA_URL } from "../shared/noise";
 import type { AuroraLayerProps } from "./types";
 import { AURORA_CONFIGS } from "./types";
 
@@ -12,6 +13,7 @@ export function AuroraLayer({
   colors: propColors,
   intensity = 1,
   speed = 1,
+  stylePreset = 'ui',
   complexity: propComplexity,
   direction = 'vertical',
   blend = 'normal',
@@ -22,6 +24,7 @@ export function AuroraLayer({
   const reducedMotion = useReducedMotion();
   const perfConfig = getPerformanceConfig();
   const [time, setTime] = React.useState(0);
+  const lightningRef = React.useRef(0);
 
   const config = AURORA_CONFIGS[type];
   const colors = propColors ?? config.colors;
@@ -30,16 +33,27 @@ export function AuroraLayer({
 
   React.useEffect(() => {
     if (!shouldAnimate || !enabled) return;
+    lightningRef.current = 0;
     let frame: number;
     const animate = () => {
+      if (type === 'storm') {
+        // Occasional lightning with short decay (avoid per-frame random strobe).
+        const chance = stylePreset === 'cinematic' ? 0.003 : 0.007;
+        if (Math.random() < chance) lightningRef.current = 1;
+        lightningRef.current *= stylePreset === 'cinematic' ? 0.92 : 0.88;
+        if (lightningRef.current < 0.02) lightningRef.current = 0;
+      }
+
       setTime(prev => prev + config.animationSpeed * speed);
       frame = requestAnimationFrame(animate);
     };
     frame = requestAnimationFrame(animate);
     return () => cancelAnimationFrame(frame);
-  }, [shouldAnimate, enabled, config.animationSpeed, speed]);
+  }, [shouldAnimate, enabled, type, stylePreset, config.animationSpeed, speed]);
 
   if (!enabled) return null;
+
+  const lightning = type === 'storm' ? lightningRef.current : 0;
 
   const auroraStyle = React.useMemo((): React.CSSProperties => {
     const opacity = intensity;
@@ -112,14 +126,15 @@ export function AuroraLayer({
         };
 
       case 'storm':
-        const lightning = Math.random() > 0.99 ? 1 : 0;
         return {
           background: `
             radial-gradient(ellipse 100% 60% at ${30 + Math.sin(time * 2) * 20}% ${20 + Math.cos(time) * 10}%, ${c[1]}, transparent),
             radial-gradient(ellipse 80% 50% at ${70 + Math.cos(time * 1.5) * 25}% ${40 + Math.sin(time * 1.2) * 15}%, ${c[2]}, transparent),
             linear-gradient(180deg, ${c[0]}, ${c[1]})
           `,
-          filter: lightning ? 'brightness(3)' : undefined,
+          filter: lightning
+            ? `brightness(${1 + lightning * (stylePreset === 'cinematic' ? 1.8 : 2.6)}) contrast(${1 + lightning * 0.35})`
+            : undefined,
           mixBlendMode: blend as React.CSSProperties['mixBlendMode'],
         };
 
@@ -157,13 +172,29 @@ export function AuroraLayer({
       default:
         return {};
     }
-  }, [type, colors, intensity, complexity, direction, blend, time]);
+  }, [type, colors, intensity, complexity, direction, blend, time, lightning, stylePreset]);
 
   return (
     <div
       className={cn("pointer-events-none absolute inset-0", className)}
       style={{ ...auroraStyle, ...style }}
       aria-hidden="true"
-    />
+    >
+      {stylePreset === 'cinematic' && (
+        <div
+          className="absolute inset-0"
+          style={{
+            backgroundImage: `url("${NOISE_DATA_URL}")`,
+            backgroundRepeat: 'repeat',
+            backgroundSize: `${200 + complexity * 16}px ${200 + complexity * 16}px`,
+            backgroundPosition: `${time * 120}px ${time * 80}px`,
+            opacity: Math.min(0.1, 0.04 + intensity * 0.03),
+            mixBlendMode: 'overlay',
+            filter: 'blur(0.4px) contrast(1.1)',
+          }}
+          aria-hidden="true"
+        />
+      )}
+    </div>
   );
 }

@@ -5,7 +5,7 @@
  * to CrystallineOrganism props.
  */
 
-import { describe, it, expect } from 'bun:test';
+import { describe, it, expect } from 'vitest';
 import {
   jobAdapter,
   nodeAdapter,

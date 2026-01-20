@@ -423,7 +423,7 @@ Publish/subscribe permissions SHOULD be enforced via capability scopes, e.g.:
 - `facts:publish:*`, `facts:publish:incident`
 - `policy:publish`
 - `revocation:publish`
-- `checkpoints:publish`
+- `log:publish_checkpoint`
 
 ---
 

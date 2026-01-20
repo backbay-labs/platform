@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 
 const meta: Meta<typeof IconPulse> = {
-  title: "Atoms/IconPulse",
+  title: "Primitives/Atoms/IconPulse",
   component: IconPulse,
   parameters: {
     layout: "centered",

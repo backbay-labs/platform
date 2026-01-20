@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 
 const meta: Meta<typeof CommandPalette> = {
-  title: "Agent/CommandPalette",
+  title: "Primitives/Organisms/CommandPalette",
   component: CommandPalette,
   parameters: {
     layout: "fullscreen",

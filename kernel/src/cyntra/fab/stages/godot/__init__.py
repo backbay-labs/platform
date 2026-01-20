@@ -1,6 +1,9 @@
-"""Godot stage package."""
+"""Godot stage package.
+
+Keep imports lightweight so `cyntra.fab.stages` can be imported without pulling
+in the full Godot toolchain (and its transitive deps) unless explicitly used.
+"""
 
 from .executor import GodotStageExecutor
-from .exporter import run_godot_harness
 
-__all__ = ["GodotStageExecutor", "run_godot_harness"]
+__all__ = ["GodotStageExecutor"]

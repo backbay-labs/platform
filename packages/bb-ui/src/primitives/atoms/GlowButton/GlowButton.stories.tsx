@@ -3,7 +3,7 @@ import { GlowButton } from "./GlowButton";
 import { Mail, Send, Plus, Download, Trash2 } from "lucide-react";
 
 const meta: Meta<typeof GlowButton> = {
-  title: "Core/GlowButton",
+  title: "Primitives/Atoms/GlowButton",
   component: GlowButton,
   parameters: {
     layout: "centered",

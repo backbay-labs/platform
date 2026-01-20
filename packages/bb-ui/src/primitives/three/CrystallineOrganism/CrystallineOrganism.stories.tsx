@@ -51,7 +51,7 @@ const CanvasWrapper = ({ children }: { children: React.ReactNode }) => (
 // -----------------------------------------------------------------------------
 
 const ShellMeta: Meta<typeof OrganismShell> = {
-  title: "Three/CrystallineOrganism/Shell",
+  title: "Primitives/3D/Fields/CrystallineOrganism/Shell",
   component: OrganismShell,
   decorators: [
     (Story) => (

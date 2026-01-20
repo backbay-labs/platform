@@ -247,7 +247,7 @@ const SingleStateDemo = ({ state }: { state: AnchorState }) => {
 };
 
 const meta: Meta = {
-  title: 'Emotion/Anchor States',
+  title: 'Systems/Emotion/Anchor States',
   parameters: {
     layout: 'fullscreen',
     backgrounds: { default: 'dark' },

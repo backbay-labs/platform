@@ -42,6 +42,18 @@ npm install @backbay/bb-ui
 bun add @backbay/bb-ui
 ```
 
+## Styles (Required for UI)
+
+`bb-ui` ships a prebuilt stylesheet that includes:
+- Theme CSS variables
+- Primitives/component styling
+
+Import it once near your app entrypoint:
+
+```ts
+import "@backbay/bb-ui/styles.css";
+```
+
 ## Quick Start
 
 ### Level 1: Add a Manifest (5 minutes)
@@ -86,38 +98,48 @@ Create `public/bb-manifest.json`:
 ### Level 3: Full Integration (30 minutes)
 
 ```tsx
-import { BBProvider, SyncDocument, useAgentRun } from '@backbay/bb-ui';
+import { BBProvider, SyncDocument, useAgentRun } from "@backbay/bb-ui";
+
+const agents = [
+  { id: "default-agent", name: "Default Agent", costPerRun: 0.01 },
+];
 
 function App() {
   return (
-    <BBProvider
-      manifestUrl="/bb-manifest.json"
-      apiEndpoint="/api/agent"
-    >
+    <BBProvider config={{ apiBaseUrl: "/api/agent" }} agents={agents}>
       <MyAgentApp />
     </BBProvider>
   );
 }
 
 function MyAgentApp() {
-  const { execute, status, cost } = useAgentRun();
+  const { start, status, cost } = useAgentRun();
 
   return (
     <SyncDocument
-      docId="my-document"
-      render={({ data, update, conflict }) => (
+      documentId="my-document"
+      endpoint="/api/docs"
+      initialContent={{ content: "" }}
+      onConflict={(local, remote, resolve) => (
+        <ConflictResolver local={local} remote={remote} onResolve={resolve} />
+      )}
+    >
+      {({ content, setContent, status: syncStatus, pendingChanges }) => (
         <div>
-          {conflict && <ConflictResolver conflict={conflict} />}
           <Editor
-            content={data.content}
-            onChange={(content) => update({ content })}
+            content={content?.content ?? ""}
+            onChange={(next) => setContent({ content: next })}
           />
-          <button onClick={() => execute('summarize', { text: data.content })}>
-            Summarize ({cost.estimate})
+          <button
+            onClick={() => start("default-agent", `Summarize:\n\n${content?.content ?? ""}`)}
+            disabled={status === "running"}
+          >
+            Summarize{cost != null ? ` ($${cost.toFixed(3)})` : ""}
           </button>
+          {syncStatus === "pending" && <div>Saving… ({pendingChanges})</div>}
         </div>
       )}
-    />
+    </SyncDocument>
   );
 }
 ```
@@ -129,6 +151,9 @@ The package provides multiple entry points for tree-shaking:
 ```tsx
 // Everything
 import { BBProvider, useSync, findAction } from '@backbay/bb-ui';
+
+// Core-only (avoids heavier optional modules)
+import { BBProvider, useSync, findAction } from '@backbay/bb-ui/core';
 
 // Protocol only (discovery + DOM utilities)
 import { BBManifestSchema, findAction, extractEntity } from '@backbay/bb-ui/protocol';
@@ -214,33 +239,43 @@ const product = extractEntity(productEl);
 // { type: 'product', id: '123', fields: { name: 'Widget', price: '$99' } }
 ```
 
+### Backend API Contract (Hooks)
+
+Hooks read `apiBaseUrl` from `BBProvider` and expect a JSON API:
+
+- `useAgentRun`: `POST {apiBaseUrl}/runs` → `{ output: string, cost?: number, tokenCount?: number }`
+- `useRunStream`: `GET {apiBaseUrl}/runs/:runId` and/or `GET {apiBaseUrl}/runs/:runId/events` (SSE) → `{ status, output?, error? }`
+- `usePlaySession`: `POST {apiBaseUrl}/play-sessions` + `DELETE {apiBaseUrl}/play-sessions/:id` + a WebSocket at `.../play-sessions/:id/ws` (JSON-RPC)
+
 ### Hooks
 
-#### `useSync<T>(key: string, options?)`
+#### `useSync<T>(options)`
 Offline-first data sync with conflict detection.
 
 ```tsx
-const { data, update, sync, status, conflict } = useSync<Document>('doc-123', {
-  debounceMs: 1000,
-  onConflict: 'prompt'
+const { data, setData, forceSave, status, conflict } = useSync<Document>({
+  key: "doc-123",
+  endpoint: "/api/docs/123",
+  debounce: 1000,
+  onConflict: (c) => console.log("Conflict", c),
 });
 ```
 
 #### `useAgentRun()`
-Execute agent capabilities with cost tracking.
+Execute an agent run (API-backed) with cost tracking.
 
 ```tsx
-const { execute, status, latency, cost, cancel } = useAgentRun();
+const { start, status, latency, cost, cancel } = useAgentRun();
 
-await execute('summarize', { text: content });
-console.log(`Cost: $${cost.usd}, Latency: ${latency}ms`);
+await start("default-agent", `Summarize:\n\n${content}`);
+console.log(`Cost: $${cost ?? 0}, Latency: ${latency ?? 0}ms`);
 ```
 
 #### `useRunStream(runId: string)`
 Stream run status updates in real-time.
 
 ```tsx
-const { status, progress, output, error } = useRunStream(runId);
+const { status, run, latestEvent, isConnected } = useRunStream(runId);
 ```
 
 ### Components
@@ -249,12 +284,7 @@ const { status, progress, output, error } = useRunStream(runId);
 Root provider for agent context.
 
 ```tsx
-<BBProvider
-  manifestUrl="/bb-manifest.json"
-  apiEndpoint="/api/agent"
-  onRunStart={(run) => analytics.track('agent_run', run)}
-  onRunComplete={(run) => analytics.track('agent_complete', run)}
->
+<BBProvider config={{ apiBaseUrl: "/api/agent" }} agents={agents}>
   {children}
 </BBProvider>
 ```
@@ -264,11 +294,11 @@ Render-prop component for synced documents.
 
 ```tsx
 <SyncDocument
-  docId="my-doc"
-  render={({ data, update, sync, conflict, status }) => (
-    <Editor content={data} onChange={update} />
-  )}
-/>
+  documentId="my-doc"
+  endpoint="/api/docs"
+>
+  {({ content, setContent }) => <Editor content={content} onChange={setContent} />}
+</SyncDocument>
 ```
 
 ### Workspace
@@ -312,7 +342,7 @@ Three continuous dimensions (0-1 range):
 ### Quick Start
 
 ```typescript
-import { useEmotion } from '@backbay/bb-ui';
+import { useEmotion } from '@backbay/bb-ui/emotion';
 
 function MyAgent() {
   const { dimensions, visualState, goTo, emit } = useEmotion({
@@ -390,7 +420,7 @@ A cinematic landing page component for cluster branding with video backgrounds, 
 ### Basic Usage
 
 ```tsx
-import { ClusterHero, ClusterHeroPage } from '@bb-ui';
+import { ClusterHero, ClusterHeroPage } from '@backbay/bb-ui/components';
 
 // Just the hero section (100vh)
 <ClusterHero cluster="alexandria" />

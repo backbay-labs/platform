@@ -380,7 +380,7 @@ const Playground = () => {
 };
 
 const meta: Meta = {
-  title: 'Emotion/Playground',
+  title: 'Systems/Emotion/Playground',
   parameters: {
     layout: 'fullscreen',
     backgrounds: { default: 'dark' },

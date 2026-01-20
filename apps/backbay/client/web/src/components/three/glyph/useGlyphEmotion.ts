@@ -9,7 +9,7 @@ import {
   type AVO,
   type VisualState,
   type AnchorState,
-} from '@backbay/bb-ui';
+} from '@backbay/bb-ui/emotion';
 import type { GlyphState } from './types';
 
 interface UseGlyphEmotionOptions {

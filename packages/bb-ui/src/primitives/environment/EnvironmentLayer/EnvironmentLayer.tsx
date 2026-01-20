@@ -3,6 +3,7 @@
 import { useReducedMotion } from "framer-motion";
 import { cn } from "../../../lib/utils";
 import { getPerformanceConfig } from "../shared/performance";
+import type { EnvironmentStylePreset } from "../shared/types";
 import { WeatherLayer } from "../WeatherLayer";
 import type { WeatherLayerProps } from "../WeatherLayer";
 import { FogLayer } from "../FogLayer";
@@ -17,6 +18,7 @@ export interface EnvironmentLayerProps {
   preset: EnvironmentPreset;
   enabled?: boolean;
   intensity?: number;
+  stylePreset?: EnvironmentStylePreset;
   className?: string;
   style?: React.CSSProperties;
   weatherOverride?: Partial<Omit<WeatherLayerProps, "enabled" | "className" | "style">>;
@@ -29,6 +31,7 @@ export function EnvironmentLayer({
   preset,
   enabled = true,
   intensity = 1,
+  stylePreset,
   className,
   style,
   weatherOverride,
@@ -38,6 +41,7 @@ export function EnvironmentLayer({
 }: EnvironmentLayerProps) {
   const reducedMotion = useReducedMotion();
   const perfConfig = getPerformanceConfig();
+  const resolvedStylePreset: EnvironmentStylePreset = stylePreset ?? (perfConfig.useShaders ? "cinematic" : "ui");
 
   if (!enabled || reducedMotion || perfConfig.tier === "minimal") {
     return null;
@@ -62,6 +66,7 @@ export function EnvironmentLayer({
         <AuroraLayer
           enabled={enabled}
           {...config.sky}
+          stylePreset={resolvedStylePreset}
           intensity={(config.sky.intensity ?? 1) * intensity}
           {...skyOverride}
         />
@@ -70,6 +75,7 @@ export function EnvironmentLayer({
         <FogLayer
           enabled={enabled}
           {...config.fog}
+          stylePreset={resolvedStylePreset}
           intensity={(config.fog.intensity ?? 1) * intensity}
           {...fogOverride}
         />
@@ -78,6 +84,7 @@ export function EnvironmentLayer({
         <VolumetricLight
           enabled={enabled}
           {...config.light}
+          stylePreset={resolvedStylePreset}
           intensity={(config.light.intensity ?? 1) * intensity}
           {...lightOverride}
         />
@@ -86,6 +93,7 @@ export function EnvironmentLayer({
         <WeatherLayer
           enabled={enabled}
           {...config.weather}
+          stylePreset={resolvedStylePreset}
           intensity={(config.weather.intensity ?? 1) * intensity}
           {...weatherOverride}
         />

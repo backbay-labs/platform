@@ -7,23 +7,31 @@ import { getPerformanceConfig } from "../shared/performance";
 import type { WeatherLayerProps, Particle, WeatherConfig } from "./types";
 import { WEATHER_CONFIGS } from "./types";
 import { createParticle, updateParticle, getParticleCount } from "./particles";
+import { WeatherLayerCinematicCanvas } from "./cinematicCanvas";
 
 // Particle renderer based on shape
 interface ParticleRendererProps {
   particle: Particle;
   config: WeatherConfig;
+  colorOverride?: string;
 }
 
 const ParticleRenderer = React.memo(function ParticleRenderer({
   particle,
   config,
+  colorOverride,
 }: ParticleRendererProps) {
+  const translate = `translate3d(${particle.x}px, ${particle.y}px, 0)`;
+  const rotate = `rotate(${particle.rotation}deg)`;
+  const particleColor = colorOverride ?? particle.color;
+
   const baseStyle: React.CSSProperties = {
     position: 'absolute',
-    left: particle.x,
-    top: particle.y,
+    left: 0,
+    top: 0,
     opacity: particle.opacity,
-    transform: `rotate(${particle.rotation}deg)`,
+    transform: `${translate} ${rotate}`,
+    willChange: 'transform, opacity',
     pointerEvents: 'none',
   };
 
@@ -35,7 +43,7 @@ const ParticleRenderer = React.memo(function ParticleRenderer({
             ...baseStyle,
             width: 1,
             height: particle.size * 8,
-            background: `linear-gradient(to bottom, transparent, ${particle.color}, transparent)`,
+            background: `linear-gradient(to bottom, transparent, ${particleColor}, transparent)`,
           }}
         />
       );
@@ -47,8 +55,8 @@ const ParticleRenderer = React.memo(function ParticleRenderer({
             width: particle.size,
             height: particle.size,
             borderRadius: '50%',
-            backgroundColor: particle.color,
-            boxShadow: `0 0 ${particle.size * 2}px ${particle.color}`,
+            backgroundColor: particleColor,
+            boxShadow: `0 0 ${particle.size * 2}px ${particleColor}`,
           }}
         />
       );
@@ -60,7 +68,7 @@ const ParticleRenderer = React.memo(function ParticleRenderer({
             width: particle.size,
             height: particle.size * 0.6,
             borderRadius: '50% 0 50% 0',
-            backgroundColor: particle.color,
+            backgroundColor: particleColor,
           }}
         />
       );
@@ -72,8 +80,8 @@ const ParticleRenderer = React.memo(function ParticleRenderer({
             width: particle.size,
             height: particle.size * 0.7,
             borderRadius: '50% 50% 50% 50%',
-            backgroundColor: particle.color,
-            transform: `rotate(${particle.rotation}deg) scale(1, 0.6)`,
+            backgroundColor: particleColor,
+            transform: `${translate} ${rotate} scale(1, 0.6)`,
           }}
         />
       );
@@ -85,7 +93,7 @@ const ParticleRenderer = React.memo(function ParticleRenderer({
             width: particle.size,
             height: particle.size,
             borderRadius: '50%',
-            backgroundColor: particle.color,
+            backgroundColor: particleColor,
           }}
         />
       );
@@ -95,6 +103,7 @@ const ParticleRenderer = React.memo(function ParticleRenderer({
 export function WeatherLayer({
   type,
   intensity = 0.5,
+  stylePreset = 'ui',
   wind = { x: 0, y: 0 },
   color,
   opacity = 1,
@@ -117,6 +126,25 @@ export function WeatherLayer({
 
   // Don't render if disabled or reduced motion
   const shouldRender = enabled && !reducedMotion && perfConfig.tier !== 'minimal';
+  const useCinematicCanvas = shouldRender && stylePreset === 'cinematic' && perfConfig.useShaders && (type === 'snow' || type === 'leaves');
+
+  if (useCinematicCanvas) {
+    return (
+      <WeatherLayerCinematicCanvas
+        type={type}
+        intensity={intensity}
+        stylePreset={stylePreset}
+        wind={wind}
+        color={color}
+        opacity={opacity}
+        blur={blur}
+        maxParticles={maxParticles}
+        enabled={enabled}
+        className={className}
+        style={style}
+      />
+    );
+  }
 
   // Animation loop
   React.useEffect(() => {
@@ -125,21 +153,24 @@ export function WeatherLayer({
       return;
     }
 
+    lastTimeRef.current = 0;
     const container = containerRef.current;
     const bounds = {
       width: container.offsetWidth,
       height: container.offsetHeight,
     };
 
-    const particleCount = getParticleCount(type, intensity, maxParticles);
+    const particleCount = getParticleCount(type, intensity, maxParticles, stylePreset);
 
     // Initialize particles
     const initialParticles: Particle[] = [];
     for (let i = 0; i < particleCount; i++) {
-      const p = createParticle(particleIdRef.current++, config, wind, bounds);
+      let p = createParticle(particleIdRef.current++, type, config, wind, bounds, stylePreset);
       // Spread particles initially across the viewport
       p.y = Math.random() * bounds.height;
-      p.life = Math.random() * p.maxLife * 0.5;
+      p.x = Math.random() * bounds.width;
+      p.life = Math.random() * p.maxLife * 0.7;
+      p = updateParticle(p, config, 0);
       initialParticles.push(p);
     }
     setParticles(initialParticles);
@@ -172,9 +203,11 @@ export function WeatherLayer({
         }
 
         // Spawn new particles to maintain count
-        const targetCount = getParticleCount(type, intensity, maxParticles);
+        const targetCount = getParticleCount(type, intensity, maxParticles, stylePreset);
         while (updated.length < targetCount) {
-          updated.push(createParticle(particleIdRef.current++, config, wind, currentBounds));
+          updated.push(
+            createParticle(particleIdRef.current++, type, config, wind, currentBounds, stylePreset)
+          );
         }
 
         return updated;
@@ -190,16 +223,11 @@ export function WeatherLayer({
         cancelAnimationFrame(frameRef.current);
       }
     };
-  }, [shouldRender, type, intensity, wind.x, wind.y, maxParticles, config]);
+  }, [shouldRender, type, intensity, stylePreset, wind.x, wind.y, maxParticles, config]);
 
   if (!shouldRender) {
     return null;
   }
-
-  // Override particle colors if custom color provided
-  const displayParticles = color
-    ? particles.map(p => ({ ...p, color }))
-    : particles;
 
   return (
     <div
@@ -215,11 +243,12 @@ export function WeatherLayer({
       }}
       aria-hidden="true"
     >
-      {displayParticles.map(p => (
+      {particles.map(p => (
         <ParticleRenderer
           key={p.id}
           particle={p}
           config={config}
+          colorOverride={color}
         />
       ))}
     </div>

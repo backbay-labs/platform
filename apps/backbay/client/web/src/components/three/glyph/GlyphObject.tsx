@@ -1,6 +1,6 @@
 import { PointMaterial, Points, useAnimations, useGLTF } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
-import React, { useLayoutEffect, useMemo, useRef } from 'react';
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Color, Group, Mesh, MeshStandardMaterial, Vector3 } from 'three';
 import type { GlyphObjectProps } from './types';
@@ -75,6 +75,7 @@ export const GlyphObject: React.FC<GlyphObjectProps> = ({
 
   const { scene, animations } = useGLTF(modelUrl ?? DEFAULT_GLYPH_URL);
   const { actions } = useAnimations(animations, scene);
+  const [contentOffset, setContentOffset] = useState(() => new Vector3());
 
   // Use emotion system for visual state
   const { dimensions: emotionDimensions, visualState } = useGlyphEmotion({
@@ -132,6 +133,44 @@ export const GlyphObject: React.FC<GlyphObjectProps> = ({
     if (!scene.userData.__glyphFlipped) {
       scene.rotation.y += Math.PI;
       scene.userData.__glyphFlipped = true;
+    }
+    if (!scene.userData.__glyphOffset) {
+      scene.updateWorldMatrix(true, true);
+      const sceneBox = new THREE.Box3();
+      const coreBox = new THREE.Box3();
+      let hasCore = false;
+
+      scene.traverse((obj) => {
+        if (!(obj instanceof Mesh)) return;
+        sceneBox.expandByObject(obj);
+
+        const meshName = (obj.name || '').toLowerCase();
+        const materialName = Array.isArray(obj.material)
+          ? obj.material.map((m) => (m?.name || '').toLowerCase()).join(' ')
+          : (obj.material?.name || '').toLowerCase();
+        const isCore =
+          meshName.includes('core') ||
+          meshName.includes('body') ||
+          materialName.includes('core') ||
+          materialName.includes('body');
+        if (isCore) {
+          coreBox.expandByObject(obj);
+          hasCore = true;
+        }
+      });
+
+      const box = hasCore && !coreBox.isEmpty() ? coreBox : sceneBox;
+      if (!box.isEmpty()) {
+        const center = new THREE.Vector3();
+        box.getCenter(center);
+        const offset = center.multiplyScalar(-1);
+        scene.userData.__glyphOffset = offset;
+        scene.position.set(0, 0, 0);
+        setContentOffset(new Vector3(offset.x, offset.y, offset.z));
+      }
+    } else {
+      const stored = scene.userData.__glyphOffset as Vector3;
+      setContentOffset(new Vector3(stored.x, stored.y, stored.z));
     }
 
     const coreMaterials: MeshStandardMaterial[] = [];
@@ -375,48 +414,50 @@ export const GlyphObject: React.FC<GlyphObjectProps> = ({
 
   return (
     <group ref={rootRef} position={position} scale={emotionScale} onClick={initAudio}>
-      <pointLight
-        position={[0, 0, 0.4]}
-        intensity={(variant === 'sentinel' ? 0.9 : 0.6) * visualState.overallIntensity}
-        distance={variant === 'sentinel' ? 4 : 3}
-        decay={2}
-        color={glowColor}
-      />
-
-      <primitive object={scene} />
-
-      <mesh scale={1.08 * visualState.auraExpansion}>
-        <sphereGeometry args={[1, 64, 32]} />
-        <meshStandardMaterial
-          transparent
-          opacity={haloOpacity * visualState.overallIntensity}
-          color={coreColor}
-          emissive={coreEmissiveColor}
-          emissiveIntensity={0.2 * emissiveBoost * visualState.emissiveIntensity}
-          roughness={0.85}
-          metalness={0}
+      <group position={contentOffset}>
+        <pointLight
+          position={[0, 0, 0.4]}
+          intensity={(variant === 'sentinel' ? 0.9 : 0.6) * visualState.overallIntensity}
+          distance={variant === 'sentinel' ? 4 : 3}
+          decay={2}
+          color={glowColor}
         />
-      </mesh>
 
-      {/* Particle system - responds to AVO dimensions */}
-      {showParticles && (
-        <Points
-          ref={particlesRef}
-          positions={particlePositions}
-          stride={3}
-          frustumCulled={false}
-        >
-          <PointMaterial
+        <primitive object={scene} />
+
+        <mesh scale={1.08 * visualState.auraExpansion}>
+          <sphereGeometry args={[1, 64, 32]} />
+          <meshStandardMaterial
             transparent
-            color={glowColor}
-            size={0.035}
-            sizeAttenuation={true}
-            depthWrite={false}
-            opacity={0.65 * visualState.overallIntensity}
-            toneMapped={false}
+            opacity={haloOpacity * visualState.overallIntensity}
+            color={coreColor}
+            emissive={coreEmissiveColor}
+            emissiveIntensity={0.2 * emissiveBoost * visualState.emissiveIntensity}
+            roughness={0.85}
+            metalness={0}
           />
-        </Points>
-      )}
+        </mesh>
+
+        {/* Particle system - responds to AVO dimensions */}
+        {showParticles && (
+          <Points
+            ref={particlesRef}
+            positions={particlePositions}
+            stride={3}
+            frustumCulled={false}
+          >
+            <PointMaterial
+              transparent
+              color={glowColor}
+              size={0.035}
+              sizeAttenuation={true}
+              depthWrite={false}
+              opacity={0.65 * visualState.overallIntensity}
+              toneMapped={false}
+            />
+          </Points>
+        )}
+      </group>
     </group>
   );
 };

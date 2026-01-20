@@ -4,7 +4,7 @@ import { Settings, Bell, User, ChevronRight, Zap, Shield, Sparkles } from "lucid
 import { GlowButton } from "../../atoms/GlowButton/GlowButton";
 
 const meta: Meta<typeof GlassPanel> = {
-  title: "Core/GlassPanel",
+  title: "Primitives/Organisms/GlassPanel",
   component: GlassPanel,
   parameters: {
     layout: "centered",

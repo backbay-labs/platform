@@ -13,11 +13,12 @@
  * pulse of the workspace.
  */
 
-import { Canvas, useThree, useFrame, ThreeEvent } from '@react-three/fiber';
-import { OrbitControls } from '@react-three/drei';
-import React, { Suspense, useCallback, useEffect, useMemo, useRef } from 'react';
+import { Canvas, useThree, ThreeEvent } from '@react-three/fiber';
+import { CameraControls, CameraControlsImpl } from '@react-three/drei';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import styled from 'styled-components';
 import * as THREE from 'three';
+import type CameraControlsType from 'camera-controls';
 import { QuantumField } from '@backbay/bb-ui';
 import {
   useNexusStore,
@@ -35,15 +36,16 @@ import { ClusterCarousel } from './ClusterCarousel';
 import { CameraRelativeShelf } from './CameraRelativeShelf';
 import { calculateLayout, toLayoutItems } from './layouts';
 import { LAYER_Y_OFFSET } from './constants';
-
-// Sprawl area - centered in world space at origin level
-// Items rise upward from Y=0 to stay visible with the camera angle
-const SPRAWL_CENTER_X = 0;  // Center of workspace
-const SPRAWL_CENTER_Y = 0;  // At origin level (items stack upward from here)
-const SPRAWL_CENTER_Z = 0;
+import { DraggableNexusItem } from './DraggableNexusItem';
+import { NexusDiegeticPanel } from './NexusDiegeticPanel';
+import { NexusExplorer, type NexusExplorerPose, type NexusExplorerSpawn } from './NexusExplorer';
+import { NexusClusterDocks } from './NexusClusterDocks';
+import { NexusClusterFieldAnchors } from './NexusClusterFieldAnchors';
 
 // Quantum field "floor" height (world units)
-const FIELD_FLOOR_Y = -6;
+const FIELD_FLOOR_Y = -0.02;
+const FIELD_PLANE_SIZE = 220;
+const CLUSTER_CONTENT_Y = 0.85;
 
 // -----------------------------------------------------------------------------
 // Styled Components
@@ -59,6 +61,72 @@ const Container = styled.div`
 const CanvasWrapper = styled.div`
   position: absolute;
   inset: 0;
+`;
+
+const AutopilotOverlay = styled.div`
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  display: flex;
+  justify-content: flex-end;
+  align-items: flex-start;
+  padding: 80px 18px 18px;
+`;
+
+const AutopilotCard = styled.div`
+  width: 320px;
+  border-radius: 12px;
+  border: 1px solid rgba(212, 168, 75, 0.18);
+  background: rgba(6, 7, 10, 0.62);
+  box-shadow:
+    0 18px 60px rgba(0, 0, 0, 0.55),
+    0 0 1px rgba(212, 168, 75, 0.22);
+  backdrop-filter: blur(18px);
+  padding: 14px 14px 12px;
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: rgba(255, 255, 255, 0.88);
+`;
+
+const AutopilotHeader = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+`;
+
+const AutopilotTitle = styled.div`
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  font-weight: 700;
+  color: rgba(212, 168, 75, 0.95);
+`;
+
+const AutopilotTag = styled.div`
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  border-radius: 999px;
+  padding: 3px 8px;
+  border: 1px solid rgba(0, 240, 255, 0.18);
+  background: rgba(0, 240, 255, 0.08);
+  color: rgba(0, 240, 255, 0.9);
+`;
+
+const AutopilotLine = styled.div<{ $delayMs: number }>`
+  font-size: 11px;
+  line-height: 1.6;
+  letter-spacing: 0.03em;
+  opacity: 0;
+  transform: translateY(6px);
+  animation: autopilot-line-in 520ms ease forwards;
+  animation-delay: ${({ $delayMs }) => `${$delayMs}ms`};
+
+  @keyframes autopilot-line-in {
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
 `;
 
 // -----------------------------------------------------------------------------
@@ -126,14 +194,27 @@ function toVector3(pos?: { x: number; y: number; z: number }): THREE.Vector3 {
 
 interface SceneContentProps {
   viewMode: 'galaxy' | 'grid';
+  controlMode: 'camera' | 'explore';
   onItemSelect?: (id: string | null, modifiers?: SelectionModifiers) => void;
   onItemDoubleClick?: (id: string) => void;
   onItemRightClick?: (id: string, event: MouseEvent) => void;
-  /** Ref to OrbitControls for camera animation */
-  controlsRef: { current: { target: THREE.Vector3; update: () => void } | null };
+  /** Ref to camera-controls (drei CameraControls) */
+  controlsRef: React.MutableRefObject<CameraControlsType | null>;
+  /** When set, CameraController initializes to this pose (used when exiting explore mode) */
+  initialCameraLookAt?: { position: [number, number, number]; target: [number, number, number] } | null;
+  onInitialCameraLookAtApplied?: () => void;
 }
 
-function SceneContent({ viewMode, onItemSelect, onItemDoubleClick, onItemRightClick, controlsRef }: SceneContentProps) {
+function SceneContent({
+  viewMode,
+  controlMode,
+  onItemSelect,
+  onItemDoubleClick,
+  onItemRightClick,
+  controlsRef,
+  initialCameraLookAt,
+  onInitialCameraLookAtApplied,
+}: SceneContentProps) {
   const items = useNexusItems();
   const clusters = useNexusClusters();
   const selectedIds = useNexusStore((s) => s.selectedIds);
@@ -165,13 +246,21 @@ function SceneContent({ viewMode, onItemSelect, onItemDoubleClick, onItemRightCl
         .map((id) => items[id])
         .filter(Boolean);
 
+      const clusterCenter = toVector3(cluster.position);
+      clusterCenter.y += CLUSTER_CONTENT_Y;
+
       // Calculate positions using the same layout system as SprawledItems.
       // Layout runs at base layerIndex=0; stacking is applied separately.
       const layoutResult = calculateLayout(
         toLayoutItems(clusterItems),
         cluster.layoutMode || layoutMode,
         0,
-        { spacing: 2.5, centerX: SPRAWL_CENTER_X, centerY: SPRAWL_CENTER_Y, centerZ: SPRAWL_CENTER_Z }
+        {
+          spacing: 2.5,
+          centerX: clusterCenter.x,
+          centerY: clusterCenter.y,
+          centerZ: clusterCenter.z,
+        }
       );
       const layoutPositions = layoutResult.positions;
 
@@ -276,22 +365,44 @@ function SceneContent({ viewMode, onItemSelect, onItemDoubleClick, onItemRightCl
 
   // Handle carousel cluster selection
   const handleCarouselClusterClick = useCallback(
-    (clusterId: string) => {
+    (_clusterId: string) => {
       // The carousel will auto-sprawl via setActiveCluster
       // This callback is for additional handling if needed
     },
     []
   );
 
+  const focusedPanel = useMemo(() => {
+    if (controlMode !== 'camera') return null;
+    if (!focusedItemId) return null;
+    const item = items[focusedItemId];
+    if (!item) return null;
+
+    const worldPos =
+      sprawledItemPositions.get(focusedItemId)?.clone() ??
+      toVector3(item.position);
+
+    return {
+      title: item.title,
+      subtitle: `${item.type.toUpperCase()} · ${item.status.toUpperCase()}`,
+      position: new THREE.Vector3(worldPos.x, worldPos.y + 1.4, worldPos.z),
+    };
+  }, [controlMode, focusedItemId, items, sprawledItemPositions]);
+
   return (
     <>
       {/* Background plane for deselection */}
       <BackgroundPlane onClick={handleBackgroundClick} />
 
+      {/* Cluster "places" (world anchored docks / beacons) */}
+      <NexusClusterDocks controlMode={controlMode} />
+
       {/* Cluster Carousel - camera-relative left-edge semicircle (kept out of the main workspace) */}
-      <CameraRelativeShelf xOffset={-7} yOffset={-0.5} zOffset={-18}>
-        <ClusterCarousel onClusterClick={handleCarouselClusterClick} />
-      </CameraRelativeShelf>
+      {controlMode === 'camera' && (
+        <CameraRelativeShelf xOffset={-7} yOffset={-0.5} zOffset={-18}>
+          <ClusterCarousel onClusterClick={handleCarouselClusterClick} />
+        </CameraRelativeShelf>
+      )}
 
       {/* Render sprawled items for each sprawled cluster */}
       {sprawlStack.map((clusterId, layerIndex) => {
@@ -303,8 +414,8 @@ function SceneContent({ viewMode, onItemSelect, onItemDoubleClick, onItemRightCl
           .filter(Boolean);
 
         const isTopLayer = layerIndex === sprawlStack.length - 1;
-        // Sprawl area center (centered in workspace, above shelf)
-        const clusterCenter = new THREE.Vector3(SPRAWL_CENTER_X, SPRAWL_CENTER_Y, SPRAWL_CENTER_Z);
+        const clusterCenter = toVector3(cluster.position);
+        clusterCenter.y += CLUSTER_CONTENT_Y;
 
         return (
           <SprawledItems
@@ -314,6 +425,7 @@ function SceneContent({ viewMode, onItemSelect, onItemDoubleClick, onItemRightCl
             layerIndex={layerIndex}
             totalLayers={sprawlStack.length}
             isActive={isTopLayer}
+            interactive={controlMode === 'camera'}
             selectedIds={selectedIds}
             hoveredId={hoveredId}
             focusedItemId={focusedItemId}
@@ -327,29 +439,36 @@ function SceneContent({ viewMode, onItemSelect, onItemDoubleClick, onItemRightCl
 
       {/* Render floating items (not in clusters) */}
       {floatingItems.map((item) => (
-        <NexusNode
+        <DraggableNexusItem
           key={item.id}
-          item={{
-            id: item.id,
-            type: item.type,
-            label: item.title,
-            status: item.status === 'active' ? 'active' :
-                    item.status === 'running' ? 'running' :
-                    item.status === 'error' ? 'error' : 'idle',
-            activityLevel: item.activityLevel,
-            position: toVector3(item.position),
-          }}
-          isSelected={selectedIds.includes(item.id)}
-          isHovered={hoveredId === item.id}
-          isFocused={focusedItemId === item.id}
-          isLeaf={item.isLeaf !== false}
-          isMultiSelected={selectedIds.length > 1 && selectedIds.includes(item.id)}
-          onClick={(modifiers) => handleNodeClick(item.id, modifiers)}
-          onDoubleClick={() => handleNodeDoubleClick(item.id)}
-          onPointerOver={() => setHovered(item.id)}
-          onPointerOut={() => setHovered(null)}
-          onContextMenu={(e) => handleNodeContextMenu(item.id, e)}
-        />
+          itemId={item.id}
+          position={item.position}
+          enabled={controlMode === 'camera' && viewMode === 'galaxy'}
+          controlsRef={controlsRef}
+        >
+          <NexusNode
+            item={{
+              id: item.id,
+              type: item.type,
+              label: item.title,
+              status: item.status === 'active' ? 'active' :
+                      item.status === 'running' ? 'running' :
+                      item.status === 'error' ? 'error' : 'idle',
+              activityLevel: item.activityLevel,
+              position: toVector3(item.position),
+            }}
+            isSelected={selectedIds.includes(item.id)}
+            isHovered={hoveredId === item.id}
+            isFocused={focusedItemId === item.id}
+            isLeaf={item.isLeaf !== false}
+            isMultiSelected={selectedIds.length > 1 && selectedIds.includes(item.id)}
+            onClick={controlMode === 'camera' ? (modifiers) => handleNodeClick(item.id, modifiers) : undefined}
+            onDoubleClick={controlMode === 'camera' ? () => handleNodeDoubleClick(item.id) : undefined}
+            onPointerOver={controlMode === 'camera' ? () => setHovered(item.id) : undefined}
+            onPointerOut={controlMode === 'camera' ? () => setHovered(null) : undefined}
+            onContextMenu={controlMode === 'camera' ? (e) => handleNodeContextMenu(item.id, e) : undefined}
+          />
+        </DraggableNexusItem>
       ))}
 
       {/* Render connections */}
@@ -358,11 +477,24 @@ function SceneContent({ viewMode, onItemSelect, onItemDoubleClick, onItemRightCl
         highlightedItemId={hoveredId || (selectedIds.length === 1 ? selectedIds[0] : null)}
       />
 
+      {/* Diegetic "focus card" */}
+      {focusedPanel && (
+        <NexusDiegeticPanel
+          title={focusedPanel.title}
+          subtitle={focusedPanel.subtitle}
+          position={focusedPanel.position}
+          visible
+        />
+      )}
+
       {/* Camera controller for animating to focused items */}
       <CameraController
         viewMode={viewMode}
+        controlMode={controlMode}
         controlsRef={controlsRef}
         sprawledItemPositions={sprawledItemPositions}
+        initialLookAt={initialCameraLookAt}
+        onInitialLookAtApplied={onInitialCameraLookAtApplied}
         animationDuration={0.5}
         focusDistance={12}
       />
@@ -402,25 +534,16 @@ function BackgroundPlane({ onClick }: BackgroundPlaneProps) {
 interface FieldFloorProps {
   bus: QuantumField.FieldBus;
   config: QuantumField.FieldConfig;
-  controlsRef: { current: { target: THREE.Vector3; update: () => void } | null };
 }
 
-function FieldFloor({ bus, config, controlsRef }: FieldFloorProps) {
-  const groupRef = useRef<THREE.Group>(null);
-
-  // Keep the field centered under the current camera target so it stays in view
-  // even when the camera focuses different items/clusters.
-  useFrame(() => {
-    const group = groupRef.current;
-    if (!group) return;
-
-    const target = controlsRef.current?.target;
-    group.position.set(target?.x ?? 0, FIELD_FLOOR_Y, target?.z ?? 0);
-  });
-
+function FieldFloor({ bus, config }: FieldFloorProps) {
   return (
-    <group ref={groupRef} rotation={[-Math.PI / 2, 0, 0]} scale={[30, 30, 1]}>
-      <QuantumField.PcbField bus={bus} config={config} />
+    <group rotation={[-Math.PI / 2, 0, 0]} position={[0, FIELD_FLOOR_Y, 0]}>
+      <QuantumField.PcbField
+        bus={bus}
+        config={config}
+        worldPlaneSize={{ width: FIELD_PLANE_SIZE, height: FIELD_PLANE_SIZE }}
+      />
     </group>
   );
 }
@@ -431,10 +554,14 @@ function FieldFloor({ bus, config, controlsRef }: FieldFloorProps) {
 
 interface CameraControllerProps {
   viewMode: 'galaxy' | 'grid';
-  /** Reference to OrbitControls for target manipulation */
-  controlsRef: { current: { target: THREE.Vector3; update: () => void } | null };
+  controlMode: 'camera' | 'explore';
+  /** Reference to camera-controls (drei CameraControls) */
+  controlsRef: React.MutableRefObject<CameraControlsType | null>;
   /** Map of item IDs to their sprawled positions */
   sprawledItemPositions: Map<string, THREE.Vector3>;
+  /** Override pose used when (re)entering camera mode */
+  initialLookAt?: { position: [number, number, number]; target: [number, number, number] } | null;
+  onInitialLookAtApplied?: () => void;
   /** Duration of the camera animation in seconds */
   animationDuration?: number;
   /** Distance from the focused item */
@@ -452,25 +579,28 @@ const GRID_CAMERA_TARGET = new THREE.Vector3(0, 0, 0);
 
 function CameraController({
   viewMode,
+  controlMode,
   controlsRef,
   sprawledItemPositions,
-  animationDuration = 0.5,
+  initialLookAt,
+  onInitialLookAtApplied,
   focusDistance = 5,
 }: CameraControllerProps) {
   const { camera } = useThree();
   const focusedItem = useFocusedItem();
   const items = useNexusItems();
+  const clusters = useNexusClusters();
+  const activeClusterId = useNexusStore((s) => s.activeClusterId);
   const cameraResetRequested = useCameraResetRequested();
   const clearCameraReset = useNexusStore((s) => s.clearCameraReset);
 
-  // Animation state
-  const animatingRef = useRef(false);
-  const animationStartTimeRef = useRef(0);
-  const startPositionRef = useRef(new THREE.Vector3());
-  const startTargetRef = useRef(new THREE.Vector3());
-  const endPositionRef = useRef(new THREE.Vector3());
-  const endTargetRef = useRef(new THREE.Vector3());
+  const hasInitializedRef = useRef(false);
+  const scratchTarget = useRef(new THREE.Vector3());
+  const scratchOffset = useRef(new THREE.Vector3());
+  const scratchNextTarget = useRef(new THREE.Vector3());
+  const scratchNextPosition = useRef(new THREE.Vector3());
   const prevFocusedIdRef = useRef<string | null>(null);
+  const prevActiveClusterIdRef = useRef<string | null>(activeClusterId);
   const prevViewModeRef = useRef<'galaxy' | 'grid'>(viewMode);
 
   const getViewPreset = useCallback((mode: 'galaxy' | 'grid') => {
@@ -479,42 +609,112 @@ function CameraController({
       : { position: GALAXY_CAMERA_POSITION, target: GALAXY_CAMERA_TARGET };
   }, []);
 
+  // Initialize controls to the current view preset.
+  useEffect(() => {
+    if (controlMode !== 'camera') {
+      hasInitializedRef.current = false;
+      return;
+    }
+    const controls = controlsRef.current;
+    if (!controls) return;
+    if (hasInitializedRef.current) return;
+
+    if (initialLookAt) {
+      const [px, py, pz] = initialLookAt.position;
+      const [tx, ty, tz] = initialLookAt.target;
+      controls.setLookAt(px, py, pz, tx, ty, tz, false);
+      onInitialLookAtApplied?.();
+      hasInitializedRef.current = true;
+      return;
+    }
+
+    const preset = getViewPreset(viewMode);
+    const cluster = activeClusterId ? clusters[activeClusterId] : null;
+    const clusterPos = cluster?.position;
+    const target = clusterPos
+      ? scratchNextTarget.current.set(clusterPos.x, clusterPos.y + CLUSTER_CONTENT_Y + 0.35, clusterPos.z)
+      : scratchNextTarget.current.copy(preset.target);
+    const offset = scratchOffset.current.copy(preset.position).sub(preset.target);
+    const position = scratchNextPosition.current.copy(target).add(offset);
+    controls.setLookAt(position.x, position.y, position.z, target.x, target.y, target.z, false);
+
+    hasInitializedRef.current = true;
+  }, [activeClusterId, clusters, controlMode, controlsRef, getViewPreset, initialLookAt, onInitialLookAtApplied, viewMode]);
+
   // Handle camera reset request
   useEffect(() => {
-    if (cameraResetRequested && controlsRef.current) {
-      // Start animation to default position
-      animatingRef.current = true;
-      animationStartTimeRef.current = -1;
+    if (controlMode !== 'camera') return;
+    const controls = controlsRef.current;
+    if (!cameraResetRequested || !controls) return;
 
-      startPositionRef.current.copy(camera.position);
-      startTargetRef.current.copy(controlsRef.current.target);
-
-      const preset = getViewPreset(viewMode);
-      endPositionRef.current.copy(preset.position);
-      endTargetRef.current.copy(preset.target);
-
-      // Clear the request
-      clearCameraReset();
-    }
-  }, [cameraResetRequested, camera, controlsRef, clearCameraReset, getViewPreset, viewMode]);
+    const preset = getViewPreset(viewMode);
+    const cluster = activeClusterId ? clusters[activeClusterId] : null;
+    const clusterPos = cluster?.position;
+    const target = clusterPos
+      ? scratchNextTarget.current.set(clusterPos.x, clusterPos.y + CLUSTER_CONTENT_Y + 0.35, clusterPos.z)
+      : scratchNextTarget.current.copy(preset.target);
+    const offset = scratchOffset.current.copy(preset.position).sub(preset.target);
+    const position = scratchNextPosition.current.copy(target).add(offset);
+    controls.setLookAt(position.x, position.y, position.z, target.x, target.y, target.z, true);
+    clearCameraReset();
+  }, [activeClusterId, cameraResetRequested, clearCameraReset, clusters, controlMode, controlsRef, getViewPreset, viewMode]);
 
   // Animate when view mode changes (Galaxy ↔ Grid)
   useEffect(() => {
-    if (!controlsRef.current) return;
+    if (controlMode !== 'camera') return;
+    const controls = controlsRef.current;
+    if (!controls) return;
     if (prevViewModeRef.current === viewMode) return;
 
     prevViewModeRef.current = viewMode;
 
-    animatingRef.current = true;
-    animationStartTimeRef.current = -1;
-
-    startPositionRef.current.copy(camera.position);
-    startTargetRef.current.copy(controlsRef.current.target);
-
     const preset = getViewPreset(viewMode);
-    endPositionRef.current.copy(preset.position);
-    endTargetRef.current.copy(preset.target);
-  }, [camera, controlsRef, getViewPreset, viewMode]);
+    const cluster = activeClusterId ? clusters[activeClusterId] : null;
+    const clusterPos = cluster?.position;
+    const target = clusterPos
+      ? scratchNextTarget.current.set(clusterPos.x, clusterPos.y + CLUSTER_CONTENT_Y + 0.35, clusterPos.z)
+      : scratchNextTarget.current.copy(preset.target);
+    const offset = scratchOffset.current.copy(preset.position).sub(preset.target);
+    const position = scratchNextPosition.current.copy(target).add(offset);
+
+    controls.setLookAt(position.x, position.y, position.z, target.x, target.y, target.z, true);
+  }, [activeClusterId, camera, clusters, controlMode, controlsRef, getViewPreset, viewMode]);
+
+  // Animate when active cluster changes (when no specific item is focused)
+  useEffect(() => {
+    if (controlMode !== 'camera') return;
+    const controls = controlsRef.current;
+    if (!controls) return;
+    if (!activeClusterId) return;
+    if (focusedItem?.id) return;
+    if (prevActiveClusterIdRef.current === activeClusterId) return;
+
+    prevActiveClusterIdRef.current = activeClusterId;
+
+    const cluster = clusters[activeClusterId];
+    const pos = cluster?.position ?? { x: 0, y: 0, z: 0 };
+    const nextTarget = scratchNextTarget.current.set(pos.x, pos.y + CLUSTER_CONTENT_Y + 0.35, pos.z);
+
+    const currentTarget = controls.getTarget(scratchTarget.current, false);
+    const offset = scratchOffset.current.copy(camera.position).sub(currentTarget);
+
+    if (offset.lengthSq() <= 1e-4) {
+      const preset = getViewPreset(viewMode);
+      offset.copy(preset.position).sub(preset.target);
+    }
+
+    const nextPosition = scratchNextPosition.current.copy(nextTarget).add(offset);
+
+    controls.setLookAt(
+      nextPosition.x,
+      nextPosition.y,
+      nextPosition.z,
+      nextTarget.x,
+      nextTarget.y,
+      nextTarget.z,
+      true
+    );
+  }, [activeClusterId, camera, clusters, controlMode, controlsRef, focusedItem?.id, getViewPreset, viewMode]);
 
   // Calculate target position for an item
   const getItemWorldPosition = useCallback(
@@ -538,7 +738,9 @@ function CameraController({
 
   // Start animation when focused item changes
   useEffect(() => {
-    if (!controlsRef.current) return;
+    if (controlMode !== 'camera') return;
+    const controls = controlsRef.current;
+    if (!controls) return;
 
     const focusedId = focusedItem?.id ?? null;
 
@@ -546,69 +748,37 @@ function CameraController({
     if (focusedId && focusedId !== prevFocusedIdRef.current) {
       const targetPos = getItemWorldPosition(focusedId);
       if (targetPos) {
-        // Start animation
-        animatingRef.current = true;
-        animationStartTimeRef.current = -1; // Will be set on first frame
+        // Preserve the current camera offset so focusing feels natural.
+        const currentTarget = controls.getTarget(scratchTarget.current, false);
+        const offset = scratchOffset.current.copy(camera.position).sub(currentTarget);
 
-        // Store start positions
-        startPositionRef.current.copy(camera.position);
-        startTargetRef.current.copy(controlsRef.current.target);
-
-        // Calculate end positions
         // Camera should be at focusDistance from the item, maintaining Y but offset in Z
-        endTargetRef.current.copy(targetPos);
-        endPositionRef.current.set(
+        const nextTarget = scratchNextTarget.current.copy(targetPos);
+        const nextPosition = scratchNextPosition.current.set(
           targetPos.x,
           targetPos.y + focusDistance * 0.8, // Slightly above the item
           targetPos.z + focusDistance // In front of the item
+        );
+
+        // If the current offset is non-trivial, prefer it (keeps continuity when user has orbited).
+        if (offset.lengthSq() > 1e-4) {
+          nextPosition.copy(nextTarget).add(offset);
+        }
+
+        controls.setLookAt(
+          nextPosition.x,
+          nextPosition.y,
+          nextPosition.z,
+          nextTarget.x,
+          nextTarget.y,
+          nextTarget.z,
+          true
         );
       }
     }
 
     prevFocusedIdRef.current = focusedId;
-  }, [focusedItem, camera, controlsRef, getItemWorldPosition, focusDistance]);
-
-  // Animation loop
-  useFrame(({ clock }) => {
-    if (!animatingRef.current || !controlsRef.current) return;
-
-    // Initialize start time on first frame
-    if (animationStartTimeRef.current < 0) {
-      animationStartTimeRef.current = clock.elapsedTime;
-    }
-
-    const elapsed = clock.elapsedTime - animationStartTimeRef.current;
-    const progress = Math.min(elapsed / animationDuration, 1);
-
-    // Smooth damp easing: cubic-bezier(0.4, 0, 0.2, 1) approximation
-    // Using smooth step with slight overshoot
-    const eased =
-      progress < 0.5
-        ? 4 * progress * progress * progress
-        : 1 - Math.pow(-2 * progress + 2, 3) / 2;
-
-    // Interpolate camera position
-    camera.position.lerpVectors(
-      startPositionRef.current,
-      endPositionRef.current,
-      eased
-    );
-
-    // Interpolate controls target
-    controlsRef.current.target.lerpVectors(
-      startTargetRef.current,
-      endTargetRef.current,
-      eased
-    );
-
-    // Update controls
-    controlsRef.current.update();
-
-    // End animation
-    if (progress >= 1) {
-      animatingRef.current = false;
-    }
-  });
+  }, [focusedItem, camera, controlMode, controlsRef, getItemWorldPosition, focusDistance]);
 
   return null;
 }
@@ -648,7 +818,116 @@ export function NexusCanvas({
   onItemFocus: _onItemFocus, // Available for external focus change notification
 }: NexusCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const controlsRef = useRef<{ target: THREE.Vector3; update: () => void } | null>(null);
+  const controlsRef = useRef<CameraControlsType | null>(null);
+  const [controlMode, setControlMode] = useState<'camera' | 'explore'>('camera');
+  const controlModeRef = useRef(controlMode);
+
+  const activeClusterId = useNexusStore((s) => s.activeClusterId);
+  const clusters = useNexusClusters();
+
+  const explorerPoseRef = useRef<NexusExplorerPose | null>(null);
+  const explorerSpawnRef = useRef<NexusExplorerSpawn | null>(null);
+  const [initialCameraLookAt, setInitialCameraLookAt] = useState<{
+    position: [number, number, number];
+    target: [number, number, number];
+  } | null>(null);
+
+  const [autopilotDialogue, setAutopilotDialogue] = useState<{
+    clusterId: string;
+    startedAt: number;
+    phase: 'enroute' | 'arrived';
+  } | null>(null);
+  const autopilotDialogueRef = useRef<typeof autopilotDialogue>(autopilotDialogue);
+  const prevActiveClusterIdRef = useRef<string | null>(activeClusterId);
+  const hideAutopilotTimeoutRef = useRef<number | null>(null);
+
+  const exploreSpawnScratch = useRef({
+    target: new THREE.Vector3(),
+    position: new THREE.Vector3(),
+    forward: new THREE.Vector3(),
+  });
+
+  useEffect(() => {
+    controlModeRef.current = controlMode;
+  }, [controlMode]);
+
+  useEffect(() => {
+    autopilotDialogueRef.current = autopilotDialogue;
+  }, [autopilotDialogue]);
+
+  useEffect(() => {
+    if (controlMode !== 'camera') {
+      setAutopilotDialogue(null);
+      prevActiveClusterIdRef.current = activeClusterId;
+      return;
+    }
+    if (!activeClusterId) return;
+    if (prevActiveClusterIdRef.current === activeClusterId) return;
+
+    prevActiveClusterIdRef.current = activeClusterId;
+
+    if (hideAutopilotTimeoutRef.current) {
+      window.clearTimeout(hideAutopilotTimeoutRef.current);
+      hideAutopilotTimeoutRef.current = null;
+    }
+
+    setAutopilotDialogue({
+      clusterId: activeClusterId,
+      startedAt: Date.now(),
+      phase: 'enroute',
+    });
+  }, [activeClusterId, controlMode]);
+
+  useEffect(() => {
+    if (controlMode !== 'camera') return;
+
+    let disposed = false;
+    let rafId: number | null = null;
+    let detach: (() => void) | null = null;
+
+    const tryAttach = () => {
+      if (disposed) return;
+      const controls = controlsRef.current;
+      if (!controls) {
+        rafId = window.requestAnimationFrame(tryAttach);
+        return;
+      }
+
+      const onRest = () => {
+        const current = autopilotDialogueRef.current;
+        if (!current) return;
+        setAutopilotDialogue((prev) => (prev ? { ...prev, phase: 'arrived' } : prev));
+        if (hideAutopilotTimeoutRef.current) window.clearTimeout(hideAutopilotTimeoutRef.current);
+        hideAutopilotTimeoutRef.current = window.setTimeout(() => {
+          setAutopilotDialogue(null);
+        }, 700);
+      };
+
+      const onControlStart = () => {
+        if (hideAutopilotTimeoutRef.current) window.clearTimeout(hideAutopilotTimeoutRef.current);
+        hideAutopilotTimeoutRef.current = null;
+        setAutopilotDialogue(null);
+      };
+
+      controls.addEventListener('rest', onRest);
+      controls.addEventListener('controlstart', onControlStart);
+
+      detach = () => {
+        controls.removeEventListener('rest', onRest);
+        controls.removeEventListener('controlstart', onControlStart);
+      };
+    };
+
+    tryAttach();
+
+    return () => {
+      disposed = true;
+      if (rafId) window.cancelAnimationFrame(rafId);
+      if (hideAutopilotTimeoutRef.current) window.clearTimeout(hideAutopilotTimeoutRef.current);
+      hideAutopilotTimeoutRef.current = null;
+      detach?.();
+    };
+  }, [controlMode]);
 
   // Lazy initialization of field bus
   const fieldBusRef = useRef<QuantumField.FieldBus | null>(null);
@@ -743,6 +1022,46 @@ export function NexusCanvas({
     });
   }, [items, getFieldBus]);
 
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.repeat) return;
+      if (event.code !== 'KeyE') return;
+      const el = event.target as HTMLElement | null;
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
+
+      const currentMode = controlModeRef.current;
+      if (currentMode === 'camera') {
+        const controls = controlsRef.current;
+        if (controls) {
+          const scratch = exploreSpawnScratch.current;
+          const target = controls.getTarget(scratch.target, false);
+          const position = controls.getPosition(scratch.position, false);
+          const forward = scratch.forward.copy(target).sub(position);
+          forward.y = 0;
+          if (forward.lengthSq() <= 1e-6) forward.set(0, 0, -1);
+          forward.normalize();
+
+          explorerSpawnRef.current = {
+            position: [target.x, Math.max(1.2, target.y + 1.2), target.z],
+            heading: Math.atan2(forward.x, forward.z),
+          };
+        }
+
+        setControlMode('explore');
+        return;
+      }
+
+      const pose = explorerPoseRef.current;
+      if (pose) {
+        setInitialCameraLookAt({ position: pose.cameraPosition, target: pose.targetPosition });
+      }
+      setControlMode('camera');
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   return (
     <Container ref={containerRef}>
       <CanvasWrapper>
@@ -761,42 +1080,78 @@ export function NexusCanvas({
           style={{ background: '#030308' }}
         >
           <Suspense fallback={null}>
-            {/* Quantum field floor (large + always under camera target) */}
-            <FieldFloor bus={getFieldBus()} config={fieldConfig} controlsRef={controlsRef} />
+            {/* Quantum field floor (world-anchored ground plane) */}
+            <FieldFloor bus={getFieldBus()} config={fieldConfig} />
+            <NexusClusterFieldAnchors bus={getFieldBus()} planeY={FIELD_FLOOR_Y} />
 
             {/* Scene content with clusters, nodes, connections - floating above the field */}
             <group position={[0, 0, 0]}>
               <SceneContent
                 viewMode={viewMode}
+                controlMode={controlMode}
                 onItemSelect={onItemSelect}
                 onItemDoubleClick={onItemDoubleClick}
                 onItemRightClick={onItemRightClick}
                 controlsRef={controlsRef}
+                initialCameraLookAt={initialCameraLookAt}
+                onInitialCameraLookAtApplied={() => setInitialCameraLookAt(null)}
               />
             </group>
 
             {/* Camera controls - orbit enabled with pitch constraints */}
-            <OrbitControls
-              // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              ref={controlsRef as unknown as React.RefObject<any>}
-              enablePan={false}
-              enableZoom={true}
-              enableRotate={viewMode === 'galaxy'}
-              minDistance={14}
-              maxDistance={42}
-              // Guided vision constraints (no 360 orbit)
-              minAzimuthAngle={viewMode === 'galaxy' ? -Math.PI * 0.35 : undefined}
-              maxAzimuthAngle={viewMode === 'galaxy' ? Math.PI * 0.35 : undefined}
-              // Pitch constraints to prevent disorienting angles
-              minPolarAngle={viewMode === 'grid' ? Math.PI * 0.15 : Math.PI * 0.28}
-              maxPolarAngle={viewMode === 'grid' ? Math.PI * 0.35 : Math.PI * 0.5}
-              zoomSpeed={0.5}
-              rotateSpeed={0.5}
-              target={[0, 0, 0]} // Look at center of shelf
-            />
+            {controlMode === 'explore' ? (
+              <NexusExplorer spawn={explorerSpawnRef.current} poseRef={explorerPoseRef} />
+            ) : (
+              <CameraControls
+                ref={controlsRef}
+                enabled
+                minDistance={14}
+                maxDistance={42}
+                // Guided vision constraints (no 360 orbit)
+                minAzimuthAngle={viewMode === 'galaxy' ? -Math.PI * 0.35 : 0}
+                maxAzimuthAngle={viewMode === 'galaxy' ? Math.PI * 0.35 : 0}
+                // Pitch constraints to prevent disorienting angles
+                minPolarAngle={viewMode === 'grid' ? Math.PI * 0.15 : Math.PI * 0.28}
+                maxPolarAngle={viewMode === 'grid' ? Math.PI * 0.35 : Math.PI * 0.5}
+                smoothTime={0.18}
+                draggingSmoothTime={0.12}
+                dollyToCursor
+                dollySpeed={0.5}
+                azimuthRotateSpeed={0.5}
+                polarRotateSpeed={0.5}
+                mouseButtons={{
+                  left: viewMode === 'galaxy' ? CameraControlsImpl.ACTION.ROTATE : CameraControlsImpl.ACTION.NONE,
+                  middle: CameraControlsImpl.ACTION.NONE,
+                  right: CameraControlsImpl.ACTION.NONE,
+                  wheel: CameraControlsImpl.ACTION.DOLLY,
+                }}
+                touches={{
+                  one: viewMode === 'galaxy' ? CameraControlsImpl.ACTION.TOUCH_ROTATE : CameraControlsImpl.ACTION.NONE,
+                  two: CameraControlsImpl.ACTION.TOUCH_DOLLY,
+                  three: CameraControlsImpl.ACTION.NONE,
+                }}
+              />
+            )}
           </Suspense>
         </Canvas>
       </CanvasWrapper>
+
+      {autopilotDialogue && controlMode === 'camera' && (
+        <AutopilotOverlay>
+          <AutopilotCard>
+            <AutopilotHeader>
+              <AutopilotTitle>GLYPH EXPLORER</AutopilotTitle>
+              <AutopilotTag>{autopilotDialogue.phase === 'arrived' ? 'DOCKED' : 'ENROUTE'}</AutopilotTag>
+            </AutopilotHeader>
+            <AutopilotLine $delayMs={0}>
+              Target: {clusters[autopilotDialogue.clusterId]?.name ?? autopilotDialogue.clusterId}
+            </AutopilotLine>
+            <AutopilotLine $delayMs={120}>Plotting approach vector…</AutopilotLine>
+            <AutopilotLine $delayMs={260}>Sampling cluster topology…</AutopilotLine>
+            <AutopilotLine $delayMs={420}>Precomputing sprawl layout…</AutopilotLine>
+          </AutopilotCard>
+        </AutopilotOverlay>
+      )}
     </Container>
   );
 }

@@ -3,7 +3,7 @@ import { VolumetricLight } from "./VolumetricLight";
 import type { LightType } from "./types";
 
 const meta: Meta<typeof VolumetricLight> = {
-  title: "Environment/VolumetricLight",
+  title: "Primitives/Environment/VolumetricLight",
   component: VolumetricLight,
   parameters: {
     layout: "fullscreen",

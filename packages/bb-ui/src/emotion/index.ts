@@ -11,7 +11,7 @@ export type {
   EmotionEvent,
   MicroExpressionConfig,
   LegacyGlyphState,
-} from './types';
+} from './types.js';
 
 // Constants
 export {
@@ -22,7 +22,7 @@ export {
   DEFAULT_TRANSITION_DURATIONS,
   isValidAVO,
   clampAVO,
-} from './constants';
+} from './constants.js';
 
 // Mapping
 export {
@@ -34,7 +34,7 @@ export {
   avoDistance,
   blendAVO,
   getAnimationWeights,
-} from './mapping';
+} from './mapping.js';
 
 // Transitions
 export {
@@ -42,19 +42,19 @@ export {
   getTransitionDuration,
   getTransitionEasing,
   getTransitionConfig,
-} from './transitions';
+} from './transitions.js';
 
 // Micro-expressions
 export {
   createNoiseGenerator,
   applyMicroExpression,
   createMicroExpressionAnimator,
-} from './micro-expressions';
+} from './micro-expressions.js';
 
 // Controller
-export { EmotionController } from './controller';
-export type { EmotionControllerOptions } from './controller';
+export { EmotionController } from './controller.js';
+export type { EmotionControllerOptions } from './controller.js';
 
 // Hooks
-export { useEmotion } from './hooks';
-export type { UseEmotionOptions, UseEmotionResult } from './hooks';
+export { useEmotion } from './hooks/index.js';
+export type { UseEmotionOptions, UseEmotionResult } from './hooks/index.js';

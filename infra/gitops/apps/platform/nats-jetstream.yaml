@@ -1,0 +1,39 @@
+# Platform addon: AegisNet Plane B backbone (NATS + JetStream).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: aegisnet-nats
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  project: default
+  source:
+    repoURL: https://nats-io.github.io/k8s/helm/charts/
+    chart: nats
+    targetRevision: 2.12.3
+    helm:
+      values: |
+        config:
+          cluster:
+            enabled: true
+            replicas: 3
+          jetstream:
+            enabled: true
+            fileStore:
+              pvc:
+                size: 50Gi
+        podTemplate:
+          merge:
+            spec:
+              nodeSelector:
+                workload: cpu
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: aegisnet
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

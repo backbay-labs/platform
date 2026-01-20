@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { TextGenerateEffect } from "./TextGenerateEffect";
 
 const meta: Meta<typeof TextGenerateEffect> = {
-  title: "Agent/TextGenerateEffect",
+  title: "Primitives/Atoms/TextGenerateEffect",
   component: TextGenerateEffect,
   parameters: {
     layout: "centered",

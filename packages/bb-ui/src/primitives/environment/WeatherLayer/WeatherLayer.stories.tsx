@@ -3,7 +3,7 @@ import { WeatherLayer } from "./WeatherLayer";
 import type { WeatherType } from "./types";
 
 const meta: Meta<typeof WeatherLayer> = {
-  title: "Environment/WeatherLayer",
+  title: "Primitives/Environment/WeatherLayer",
   component: WeatherLayer,
   parameters: {
     layout: "fullscreen",
@@ -13,7 +13,18 @@ const meta: Meta<typeof WeatherLayer> = {
   argTypes: {
     type: {
       control: "select",
-      options: ["rain", "snow", "dust", "leaves", "embers", "fireflies", "ash", "sakura", "sparks", "spores"],
+      options: [
+        "rain",
+        "snow",
+        "dust",
+        "leaves",
+        "embers",
+        "fireflies",
+        "ash",
+        "sakura",
+        "sparks",
+        "spores",
+      ],
     },
     intensity: {
       control: { type: "range", min: 0, max: 1, step: 0.1 },
@@ -23,6 +34,10 @@ const meta: Meta<typeof WeatherLayer> = {
     },
     blur: {
       control: "boolean",
+    },
+    stylePreset: {
+      control: "select",
+      options: ["ui", "cinematic"],
     },
   },
   decorators: [
@@ -40,8 +55,9 @@ type Story = StoryObj<typeof WeatherLayer>;
 export const Rain: Story = {
   args: {
     type: "rain",
-    intensity: 0.7,
+    intensity: 0.3,
     wind: { x: -0.3, y: 0 },
+    speed: 1,
   },
 };
 
@@ -50,6 +66,17 @@ export const Snow: Story = {
     type: "snow",
     intensity: 0.6,
     wind: { x: 0.1, y: 0 },
+  },
+};
+
+export const SnowCinematic: Story = {
+  name: "Snow (Cinematic)",
+  args: {
+    type: "snow",
+    stylePreset: "cinematic",
+    intensity: 0.7,
+    wind: { x: 0.08, y: 0 },
+    blur: true,
   },
 };
 
@@ -68,6 +95,17 @@ export const FallingLeaves: Story = {
   },
 };
 
+export const FallingLeavesCinematic: Story = {
+  name: "Falling Leaves (Cinematic)",
+  args: {
+    type: "leaves",
+    stylePreset: "cinematic",
+    intensity: 0.7,
+    wind: { x: 0.25, y: 0 },
+    blur: true,
+  },
+};
+
 export const Embers: Story = {
   args: {
     type: "embers",
@@ -75,7 +113,14 @@ export const Embers: Story = {
   },
   decorators: [
     (Story) => (
-      <div style={{ width: "100%", height: "500px", position: "relative", background: "linear-gradient(to top, #1a0a00, #0a0a0f)" }}>
+      <div
+        style={{
+          width: "100%",
+          height: "500px",
+          position: "relative",
+          background: "linear-gradient(to top, #1a0a00, #0a0a0f)",
+        }}
+      >
         <Story />
       </div>
     ),
@@ -89,7 +134,14 @@ export const Fireflies: Story = {
   },
   decorators: [
     (Story) => (
-      <div style={{ width: "100%", height: "500px", position: "relative", background: "linear-gradient(to bottom, #0a1a0a, #050a05)" }}>
+      <div
+        style={{
+          width: "100%",
+          height: "500px",
+          position: "relative",
+          background: "linear-gradient(to bottom, #0a1a0a, #050a05)",
+        }}
+      >
         <Story />
       </div>
     ),
@@ -103,7 +155,14 @@ export const VolcanicAsh: Story = {
   },
   decorators: [
     (Story) => (
-      <div style={{ width: "100%", height: "500px", position: "relative", background: "linear-gradient(to top, #2a1a1a, #0a0a0f)" }}>
+      <div
+        style={{
+          width: "100%",
+          height: "500px",
+          position: "relative",
+          background: "linear-gradient(to top, #2a1a1a, #0a0a0f)",
+        }}
+      >
         <Story />
       </div>
     ),
@@ -118,7 +177,14 @@ export const CherryBlossoms: Story = {
   },
   decorators: [
     (Story) => (
-      <div style={{ width: "100%", height: "500px", position: "relative", background: "linear-gradient(to bottom, #1a1520, #0a0a0f)" }}>
+      <div
+        style={{
+          width: "100%",
+          height: "500px",
+          position: "relative",
+          background: "linear-gradient(to bottom, #1a1520, #0a0a0f)",
+        }}
+      >
         <Story />
       </div>
     ),
@@ -146,7 +212,14 @@ export const MagicalSpores: Story = {
   },
   decorators: [
     (Story) => (
-      <div style={{ width: "100%", height: "500px", position: "relative", background: "linear-gradient(to top, #150a20, #0a0a0f)" }}>
+      <div
+        style={{
+          width: "100%",
+          height: "500px",
+          position: "relative",
+          background: "linear-gradient(to top, #150a20, #0a0a0f)",
+        }}
+      >
         <Story />
       </div>
     ),
@@ -180,20 +253,35 @@ export const CustomColor: Story = {
 export const AllWeatherTypes: Story = {
   render: () => (
     <div style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", height: "100%", gap: 1 }}>
-      {(["rain", "snow", "dust", "leaves", "embers", "fireflies", "ash", "sakura", "sparks", "spores"] as WeatherType[]).map((type) => (
+      {(
+        [
+          "rain",
+          "snow",
+          "dust",
+          "leaves",
+          "embers",
+          "fireflies",
+          "ash",
+          "sakura",
+          "sparks",
+          "spores",
+        ] as WeatherType[]
+      ).map((type) => (
         <div key={type} style={{ position: "relative", background: "#0a0a0f", minHeight: "250px" }}>
           <WeatherLayer type={type} intensity={0.6} />
-          <div style={{
-            position: "absolute",
-            bottom: 8,
-            left: 8,
-            color: "#fff",
-            fontSize: 11,
-            fontFamily: "monospace",
-            textTransform: "uppercase",
-            letterSpacing: "0.05em",
-            opacity: 0.7,
-          }}>
+          <div
+            style={{
+              position: "absolute",
+              bottom: 8,
+              left: 8,
+              color: "#fff",
+              fontSize: 11,
+              fontFamily: "monospace",
+              textTransform: "uppercase",
+              letterSpacing: "0.05em",
+              opacity: 0.7,
+            }}
+          >
             {type}
           </div>
         </div>

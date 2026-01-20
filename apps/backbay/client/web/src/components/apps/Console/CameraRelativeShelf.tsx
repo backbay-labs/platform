@@ -8,12 +8,11 @@
  * a HUD-like effect for the cluster carousel at the bottom of the view.
  */
 
-import { useRef } from 'react';
-import { useFrame, useThree } from '@react-three/fiber';
-import * as THREE from 'three';
+import type { ReactNode } from 'react';
+import { createPortal, useThree } from '@react-three/fiber';
 
 interface CameraRelativeShelfProps {
-  children: React.ReactNode;
+  children: ReactNode;
   /** Horizontal offset from camera center (negative = left) */
   xOffset?: number;
   /** Vertical offset from camera center (negative = down) */
@@ -28,21 +27,12 @@ export function CameraRelativeShelf({
   yOffset = -4,
   zOffset = -10
 }: CameraRelativeShelfProps) {
-  const groupRef = useRef<THREE.Group>(null);
   const { camera } = useThree();
 
-  useFrame(() => {
-    if (!groupRef.current) return;
-
-    // Copy camera position and rotation
-    groupRef.current.position.copy(camera.position);
-    groupRef.current.quaternion.copy(camera.quaternion);
-
-    // Apply offsets in camera's local space
-    groupRef.current.translateX(xOffset);
-    groupRef.current.translateY(yOffset);
-    groupRef.current.translateZ(zOffset);
-  });
-
-  return <group ref={groupRef}>{children}</group>;
+  return createPortal(
+    <group position={[xOffset, yOffset, zOffset]}>
+      {children}
+    </group>,
+    camera
+  );
 }

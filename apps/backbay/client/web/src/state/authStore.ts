@@ -46,16 +46,6 @@ const generateUserId = () => {
   return `OP-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
 };
 
-// Generate a random wallet-style address for demo
-const generateWalletAddress = () => {
-  const chars = '0123456789abcdef';
-  let address = '0x';
-  for (let i = 0; i < 40; i++) {
-    address += chars[Math.floor(Math.random() * chars.length)];
-  }
-  return address;
-};
-
 // Simulate API delay for local auth
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -239,7 +229,6 @@ export const useAuthStore = create<AuthState>()(
                 username: username.split('@')[0],
                 displayName: displayName || username.split('@')[0],
                 clearanceLevel: 1,
-                walletAddress: generateWalletAddress(),
                 createdAt: Date.now(),
               };
 
@@ -278,7 +267,6 @@ export const useAuthStore = create<AuthState>()(
             username: username.toLowerCase().replace(/\s+/g, '_'),
             displayName: displayName || username,
             clearanceLevel: 1,
-            walletAddress: generateWalletAddress(),
             createdAt: Date.now(),
           };
 

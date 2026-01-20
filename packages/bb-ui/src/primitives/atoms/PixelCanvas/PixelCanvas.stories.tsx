@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { PixelCanvas } from "./PixelCanvas";
 
 const meta: Meta<typeof PixelCanvas> = {
-  title: "Atoms/PixelCanvas",
+  title: "Primitives/Atoms/PixelCanvas",
   component: PixelCanvas,
   parameters: {
     layout: "centered",

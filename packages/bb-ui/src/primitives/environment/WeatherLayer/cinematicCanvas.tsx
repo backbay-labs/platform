@@ -1,0 +1,533 @@
+"use client";
+
+import * as React from "react";
+import { cn } from "../../../lib/utils";
+import { getPerformanceConfig } from "../shared/performance";
+import type { EnvironmentStylePreset } from "../shared/types";
+import type { WeatherLayerProps, WeatherConfig, WeatherType } from "./types";
+import { WEATHER_CONFIGS } from "./types";
+import { getParticleCount } from "./particles";
+
+type Rgb = { r: number; g: number; b: number };
+
+function clamp(min: number, value: number, max: number) {
+  return Math.max(min, Math.min(max, value));
+}
+
+function parseHexColor(color: string): Rgb | null {
+  const hex = color.trim();
+  if (!hex.startsWith("#")) return null;
+  const raw = hex.slice(1);
+  if (raw.length === 3) {
+    const r = Number.parseInt(raw[0] + raw[0], 16);
+    const g = Number.parseInt(raw[1] + raw[1], 16);
+    const b = Number.parseInt(raw[2] + raw[2], 16);
+    return { r, g, b };
+  }
+  if (raw.length === 6) {
+    const r = Number.parseInt(raw.slice(0, 2), 16);
+    const g = Number.parseInt(raw.slice(2, 4), 16);
+    const b = Number.parseInt(raw.slice(4, 6), 16);
+    return { r, g, b };
+  }
+  return null;
+}
+
+function mix(a: Rgb, b: Rgb, t: number): Rgb {
+  const tt = clamp(0, t, 1);
+  return {
+    r: Math.round(a.r + (b.r - a.r) * tt),
+    g: Math.round(a.g + (b.g - a.g) * tt),
+    b: Math.round(a.b + (b.b - a.b) * tt),
+  };
+}
+
+function rgba(c: Rgb, a: number) {
+  return `rgba(${c.r}, ${c.g}, ${c.b}, ${clamp(0, a, 1)})`;
+}
+
+function getSeededNoise(t: number, phase: number) {
+  // Deterministic "noise-ish" turbulence (cheap and good enough for UI).
+  return (
+    Math.sin(t * 0.0007 + phase) * 0.6 +
+    Math.sin(t * 0.0013 + phase * 1.7) * 0.3 +
+    Math.sin(t * 0.0021 + phase * 2.3) * 0.1
+  );
+}
+
+type SnowParticle = {
+  x: number;
+  y: number;
+  z: number; // 0 near → 1 far
+  speed: number; // px/s
+  driftAmp: number; // px
+  driftFreq: number;
+  phase: number;
+  spriteColor: string;
+  alpha: number;
+  size: number; // px
+};
+
+type LeafParticle = {
+  x: number;
+  y: number;
+  z: number; // 0 near → 1 far
+  speed: number; // px/s
+  windScale: number;
+  phase: number;
+  rotation: number;
+  rotationSpeed: number;
+  flutterPhase: number;
+  flutterSpeed: number;
+  spriteColor: string;
+  spriteIndex: number;
+  alpha: number;
+  size: number; // px
+};
+
+type SpriteCache = Map<string, HTMLCanvasElement>;
+
+function makeSnowSprite(color: string): HTMLCanvasElement {
+  const size = 64;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return canvas;
+
+  ctx.clearRect(0, 0, size, size);
+
+  const cx = size / 2;
+  const cy = size / 2;
+  const r = size * 0.46;
+
+  const g = ctx.createRadialGradient(cx - r * 0.12, cy - r * 0.12, 0, cx, cy, r);
+  g.addColorStop(0, "rgba(255,255,255,0.95)");
+  g.addColorStop(0.45, "rgba(255,255,255,0.42)");
+  g.addColorStop(1, "rgba(255,255,255,0)");
+
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Subtle specular "sparkle" highlight.
+  const h = ctx.createRadialGradient(cx - r * 0.22, cy - r * 0.22, 0, cx - r * 0.22, cy - r * 0.22, r * 0.42);
+  h.addColorStop(0, "rgba(255,255,255,0.35)");
+  h.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = h;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Tint (works with any CSS color string).
+  ctx.globalCompositeOperation = "source-in";
+  ctx.fillStyle = color;
+  ctx.fillRect(0, 0, size, size);
+  ctx.globalCompositeOperation = "source-over";
+
+  return canvas;
+}
+
+function makeLeafSprite(color: string, variant: number): HTMLCanvasElement {
+  const size = 160;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return canvas;
+
+  ctx.clearRect(0, 0, size, size);
+
+  const base = parseHexColor(color) ?? { r: 180, g: 120, b: 70 };
+  const dark = mix(base, { r: 0, g: 0, b: 0 }, 0.35);
+  const light = mix(base, { r: 255, g: 255, b: 255 }, 0.25);
+  const rim = mix(base, { r: 0, g: 0, b: 0 }, 0.2);
+
+  const cx = size / 2;
+  const cy = size / 2;
+
+  // Vary silhouette a bit per variant (more organic).
+  const w = 52 + variant * 6;
+  const h = 78 - variant * 4;
+  const skew = (variant - 1) * 0.06;
+
+  const drawLeafPath = () => {
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - h);
+    ctx.bezierCurveTo(cx + w, cy - h * 0.55, cx + w * (1 - skew), cy + h * 0.55, cx, cy + h);
+    ctx.bezierCurveTo(cx - w * (1 + skew), cy + h * 0.55, cx - w, cy - h * 0.55, cx, cy - h);
+    ctx.closePath();
+  };
+
+  // Soft shadow (baked).
+  ctx.save();
+  ctx.translate(2, 4);
+  drawLeafPath();
+  ctx.fillStyle = "rgba(0,0,0,0.22)";
+  ctx.fill();
+  ctx.restore();
+
+  // Fill with lighting gradient.
+  drawLeafPath();
+  const grad = ctx.createLinearGradient(cx - w, cy - h, cx + w, cy + h);
+  grad.addColorStop(0, rgba(dark, 0.95));
+  grad.addColorStop(0.45, rgba(base, 0.95));
+  grad.addColorStop(1, rgba(light, 0.95));
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  // Rim darkening.
+  ctx.strokeStyle = rgba(rim, 0.55);
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Midrib + veins (very subtle).
+  ctx.save();
+  ctx.globalAlpha = 0.45;
+  ctx.strokeStyle = rgba(mix(base, { r: 255, g: 255, b: 255 }, 0.6), 0.55);
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy + h * 0.9);
+  ctx.quadraticCurveTo(cx + w * 0.05, cy, cx, cy - h * 0.9);
+  ctx.stroke();
+
+  const veinCount = 6;
+  for (let i = 0; i < veinCount; i++) {
+    const t = (i + 1) / (veinCount + 1);
+    const y = cy + h * 0.8 - t * h * 1.4;
+    const veinW = w * (0.12 + t * 0.6);
+    ctx.globalAlpha = 0.18;
+    ctx.beginPath();
+    ctx.moveTo(cx, y);
+    ctx.quadraticCurveTo(cx + veinW, y + h * 0.08, cx + veinW * 0.9, y + h * 0.22);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cx, y);
+    ctx.quadraticCurveTo(cx - veinW, y + h * 0.08, cx - veinW * 0.9, y + h * 0.22);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  return canvas;
+}
+
+function getSprite(cache: SpriteCache, key: string, build: () => HTMLCanvasElement) {
+  const existing = cache.get(key);
+  if (existing) return existing;
+  const created = build();
+  cache.set(key, created);
+  return created;
+}
+
+function createSnowParticles(
+  count: number,
+  config: WeatherConfig,
+  bounds: { width: number; height: number },
+  colorOverride?: string
+): SnowParticle[] {
+  const particles: SnowParticle[] = [];
+  for (let i = 0; i < count; i++) {
+    const z = Math.pow(Math.random(), 0.55); // bias toward far
+    const size = 1.2 + (1 - z) * 4.2 + Math.random() * 0.6;
+    const speed = 18 + (1 - z) * 70 + Math.random() * 10;
+    const driftAmp = 8 + z * 18 + Math.random() * 10;
+    const driftFreq = 0.8 + Math.random() * 1.6;
+    const alpha = 0.25 + (1 - z) * 0.55 + Math.random() * 0.1;
+    const spriteColor = colorOverride ?? config.colors[Math.floor(Math.random() * config.colors.length)];
+    particles.push({
+      x: Math.random() * bounds.width,
+      y: Math.random() * bounds.height,
+      z,
+      speed,
+      driftAmp,
+      driftFreq,
+      phase: Math.random() * Math.PI * 2,
+      spriteColor,
+      alpha,
+      size,
+    });
+  }
+  return particles;
+}
+
+function createLeafParticles(
+  count: number,
+  config: WeatherConfig,
+  bounds: { width: number; height: number },
+  colorOverride?: string
+): LeafParticle[] {
+  const particles: LeafParticle[] = [];
+  for (let i = 0; i < count; i++) {
+    const z = Math.pow(Math.random(), 0.6); // bias toward far
+    const size = 9 + (1 - z) * 18 + Math.random() * 3;
+    const speed = 22 + (1 - z) * 55 + Math.random() * 10;
+    const alpha = 0.55 + (1 - z) * 0.35;
+    const rotation = Math.random() * Math.PI * 2;
+    const rotationSpeed = (Math.random() * 0.9 + 0.4) * (Math.random() > 0.5 ? 1 : -1);
+    const flutterSpeed = 1.2 + Math.random() * 1.6;
+    const windScale = 0.4 + Math.random() * 0.9;
+    const spriteColor = colorOverride ?? config.colors[Math.floor(Math.random() * config.colors.length)];
+    const spriteIndex = Math.floor(Math.random() * 3);
+
+    particles.push({
+      x: Math.random() * bounds.width,
+      y: Math.random() * bounds.height,
+      z,
+      speed,
+      windScale,
+      phase: Math.random() * Math.PI * 2,
+      rotation,
+      rotationSpeed,
+      flutterPhase: Math.random() * Math.PI * 2,
+      flutterSpeed,
+      spriteColor,
+      spriteIndex,
+      alpha,
+      size,
+    });
+  }
+  return particles;
+}
+
+function updateSnow(
+  particles: SnowParticle[],
+  dtSec: number,
+  tMs: number,
+  bounds: { width: number; height: number },
+  wind: { x: number; y: number }
+) {
+  const margin = 50;
+  for (const p of particles) {
+    const turb = getSeededNoise(tMs, p.phase);
+    const vx = wind.x * (20 + (1 - p.z) * 35) + turb * p.driftAmp * 0.9;
+    const vy = p.speed + wind.y * 10 + turb * 8;
+
+    p.x += vx * dtSec;
+    p.y += vy * dtSec;
+
+    // gentle horizontal oscillation
+    p.x += Math.sin(tMs * 0.001 * p.driftFreq + p.phase) * p.driftAmp * dtSec * 1.2;
+
+    if (p.y > bounds.height + margin) {
+      p.y = -margin - Math.random() * 40;
+      p.x = Math.random() * bounds.width;
+    }
+    if (p.x < -margin) p.x = bounds.width + margin;
+    if (p.x > bounds.width + margin) p.x = -margin;
+  }
+}
+
+function updateLeaves(
+  particles: LeafParticle[],
+  dtSec: number,
+  tMs: number,
+  bounds: { width: number; height: number },
+  wind: { x: number; y: number }
+) {
+  const margin = 80;
+  for (const p of particles) {
+    const turb = getSeededNoise(tMs, p.phase);
+    const sway = Math.sin(tMs * 0.0012 + p.phase) * (14 + p.z * 18);
+
+    const vx = wind.x * (28 + (1 - p.z) * 40) * p.windScale + turb * 22 + sway;
+    const vy = p.speed + wind.y * 10 + Math.cos(tMs * 0.001 + p.phase) * 10;
+
+    p.x += vx * dtSec;
+    p.y += vy * dtSec;
+
+    p.rotation += (p.rotationSpeed + turb * 0.6) * dtSec;
+
+    if (p.y > bounds.height + margin) {
+      p.y = -margin - Math.random() * 80;
+      p.x = Math.random() * bounds.width;
+    }
+    if (p.x < -margin) p.x = bounds.width + margin;
+    if (p.x > bounds.width + margin) p.x = -margin;
+  }
+}
+
+function drawSnow(
+  ctx: CanvasRenderingContext2D,
+  particles: SnowParticle[],
+  opacity: number,
+  spriteCache: SpriteCache
+) {
+  for (const p of particles) {
+    const sprite = getSprite(spriteCache, `snow:${p.spriteColor}`, () => makeSnowSprite(p.spriteColor));
+
+    const alpha = clamp(0, p.alpha * opacity, 1);
+    ctx.globalAlpha = alpha;
+
+    // Slightly soften near flakes.
+    const s = p.size;
+    const baseX = p.x - s / 2;
+    const baseY = p.y - s / 2;
+    ctx.drawImage(sprite, baseX, baseY, s, s);
+
+    if (p.z < 0.25 && s > 3.2) {
+      // Tiny motion trail for near flakes (cinematic depth).
+      ctx.globalAlpha = alpha * 0.28;
+      ctx.drawImage(sprite, baseX, baseY - s * 0.35, s, s);
+    }
+  }
+}
+
+function drawLeaves(
+  ctx: CanvasRenderingContext2D,
+  particles: LeafParticle[],
+  opacity: number,
+  tMs: number,
+  config: WeatherConfig,
+  spriteCache: SpriteCache
+) {
+  for (const p of particles) {
+    const leafColor = p.spriteColor || config.colors[0] || "#d4a373";
+    const key = `leaf:${leafColor}:${p.spriteIndex}`;
+    const sprite = getSprite(spriteCache, key, () => makeLeafSprite(leafColor, p.spriteIndex));
+
+    const alpha = clamp(0, p.alpha * opacity, 1);
+    const flutter = Math.sin(tMs * 0.001 * p.flutterSpeed + p.flutterPhase);
+    const tilt = flutter * 0.35;
+
+    const scale = (p.size / 32) * (0.85 + (1 - p.z) * 0.35);
+    const squash = 0.75 + Math.abs(flutter) * 0.25;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(p.x, p.y);
+    ctx.rotate(p.rotation + tilt);
+    ctx.scale(scale, scale * squash);
+    ctx.drawImage(sprite, -sprite.width / 2, -sprite.height / 2);
+    ctx.restore();
+  }
+}
+
+function getCinematicCount(type: WeatherType, intensity: number, maxParticles: number) {
+  // getParticleCount already has cinematic multipliers for snow/leaves.
+  return getParticleCount(type, intensity, maxParticles, "cinematic");
+}
+
+export function WeatherLayerCinematicCanvas({
+  type,
+  intensity = 0.5,
+  stylePreset = "cinematic",
+  wind = { x: 0, y: 0 },
+  color,
+  opacity = 1,
+  blur = false,
+  maxParticles: propMaxParticles,
+  enabled = true,
+  className,
+  style,
+}: WeatherLayerProps & { stylePreset?: EnvironmentStylePreset }) {
+  const perfConfig = getPerformanceConfig();
+  const maxParticles = propMaxParticles ?? perfConfig.maxParticles;
+
+  const containerRef = React.useRef<HTMLDivElement>(null);
+  const canvasRef = React.useRef<HTMLCanvasElement>(null);
+  const frameRef = React.useRef<number>(0);
+  const lastRef = React.useRef<number>(0);
+  const boundsRef = React.useRef<{ width: number; height: number }>({ width: 0, height: 0 });
+  const snowRef = React.useRef<SnowParticle[]>([]);
+  const leafRef = React.useRef<LeafParticle[]>([]);
+  const spriteCacheRef = React.useRef<SpriteCache>(new Map());
+
+  React.useEffect(() => {
+    if (stylePreset !== "cinematic" || !enabled) return;
+
+    const container = containerRef.current;
+    const canvas = canvasRef.current;
+    if (!container || !canvas) return;
+
+    const ctx = canvas.getContext("2d", { alpha: true });
+    if (!ctx) return;
+
+    lastRef.current = 0;
+
+    const dpr = clamp(1, window.devicePixelRatio ?? 1, 2);
+
+    const resize = () => {
+      const width = Math.max(1, Math.floor(container.clientWidth));
+      const height = Math.max(1, Math.floor(container.clientHeight));
+      boundsRef.current = { width, height };
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+
+    resize();
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      ro = new ResizeObserver(resize);
+      ro.observe(container);
+    } else {
+      window.addEventListener("resize", resize);
+    }
+
+    const config = WEATHER_CONFIGS[type];
+    const bounds = boundsRef.current;
+    const count = getCinematicCount(type, intensity, maxParticles);
+    if (type === "snow") {
+      snowRef.current = createSnowParticles(count, config, bounds, color);
+      leafRef.current = [];
+    } else if (type === "leaves") {
+      leafRef.current = createLeafParticles(count, config, bounds, color);
+      snowRef.current = [];
+    } else {
+      snowRef.current = [];
+      leafRef.current = [];
+    }
+
+    const animate = (tMs: number) => {
+      if (!lastRef.current) lastRef.current = tMs;
+      const dtMs = Math.min(tMs - lastRef.current, 40);
+      lastRef.current = tMs;
+      const dtSec = dtMs / 1000;
+
+      const b = boundsRef.current;
+
+      if (type === "snow") {
+        updateSnow(snowRef.current, dtSec, tMs, b, wind);
+      } else if (type === "leaves") {
+        updateLeaves(leafRef.current, dtSec, tMs, b, wind);
+      }
+
+      ctx.clearRect(0, 0, b.width, b.height);
+      ctx.globalCompositeOperation = "source-over";
+
+      if (type === "snow") {
+        drawSnow(ctx, snowRef.current, opacity, spriteCacheRef.current);
+      } else if (type === "leaves") {
+        drawLeaves(ctx, leafRef.current, opacity, tMs, WEATHER_CONFIGS[type], spriteCacheRef.current);
+      }
+
+      frameRef.current = requestAnimationFrame(animate);
+    };
+
+    frameRef.current = requestAnimationFrame(animate);
+
+    return () => {
+      if (ro) ro.disconnect();
+      else window.removeEventListener("resize", resize);
+      if (frameRef.current) cancelAnimationFrame(frameRef.current);
+    };
+  }, [type, intensity, wind.x, wind.y, color, opacity, maxParticles, enabled, stylePreset]);
+
+  return (
+    <div
+      ref={containerRef}
+      className={cn("pointer-events-none absolute inset-0 overflow-hidden", className)}
+      style={{
+        opacity: 1,
+        filter: blur ? "blur(0.8px)" : undefined,
+        ...style,
+      }}
+      aria-hidden="true"
+    >
+      <canvas ref={canvasRef} className="absolute inset-0" aria-hidden="true" />
+    </div>
+  );
+}

@@ -394,7 +394,7 @@ const OpennessDemo = () => {
 };
 
 const meta: Meta = {
-  title: 'Emotion/Dimensions',
+  title: 'Systems/Emotion/Dimensions',
   parameters: {
     layout: 'fullscreen',
     backgrounds: { default: 'dark' },

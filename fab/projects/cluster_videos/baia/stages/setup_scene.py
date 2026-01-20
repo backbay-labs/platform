@@ -13,6 +13,8 @@ Aesthetic: Ancient Roman coastal villa at golden hour.
 import bpy
 import math
 from mathutils import Vector, Euler
+from pathlib import Path
+from typing import Any, Dict, Mapping
 
 
 # ============================================================================
@@ -916,7 +918,42 @@ def main():
     print("Mediterranean Coastal Terrace - Golden Hour")
     print("=" * 60)
 
-    set_seed(42)
+    stage_dir = Path(__file__).resolve().parent.parent / "scene"
+    result = execute(
+        run_dir=stage_dir.parent,
+        stage_dir=stage_dir,
+        inputs={},
+        params={},
+        manifest={"determinism": {"seed": 42}},
+    )
+    if not result.get("success"):
+        raise SystemExit("\n".join(result.get("errors") or ["Scene setup failed"]))
+    print(f"Scene saved to: {result.get('outputs', [''])[0]}")
+
+    print("=" * 60)
+    print("Baia scene setup complete!")
+    print("Scene: Mediterranean coastal terrace at golden hour")
+    print("Camera: Terrace view through classical columns")
+    print("Frames: 1-720 (30 seconds at 24fps)")
+    print("Render: Cycles CPU, 256 samples, deterministic seed 42")
+    print("=" * 60)
+
+
+if __name__ == "__main__":
+    main()
+
+
+def execute(
+    *,
+    run_dir: Path,
+    stage_dir: Path,
+    inputs: Mapping[str, Path],
+    params: Dict[str, Any],
+    manifest: Dict[str, Any],
+) -> Dict[str, Any]:
+    """Fab stage contract entrypoint."""
+    seed = int((manifest.get("determinism") or {}).get("seed", 42))
+    set_seed(seed)
 
     print("[1/8] Clearing scene...")
     clear_scene()
@@ -942,14 +979,22 @@ def main():
     print("[8/8] Configuring render settings...")
     configure_render_settings()
 
-    print("=" * 60)
-    print("Baia scene setup complete!")
-    print("Scene: Mediterranean coastal terrace at golden hour")
-    print("Camera: Terrace view through classical columns")
-    print("Frames: 1-720 (30 seconds at 24fps)")
-    print("Render: Cycles CPU, 256 samples, deterministic seed 42")
-    print("=" * 60)
+    stage_dir.mkdir(parents=True, exist_ok=True)
+    output_blend = stage_dir / "baia_scene.blend"
+    bpy.ops.wm.save_as_mainfile(filepath=str(output_blend))
 
+    metadata = {
+        "seed": seed,
+        "objects": len(bpy.data.objects),
+        "materials": len(bpy.data.materials),
+        "lights": sum(1 for obj in bpy.data.objects if obj.type == "LIGHT"),
+        "resolution": [bpy.context.scene.render.resolution_x, bpy.context.scene.render.resolution_y],
+        "fps": bpy.context.scene.render.fps,
+    }
 
-if __name__ == "__main__":
-    main()
+    return {
+        "success": True,
+        "outputs": [str(output_blend)],
+        "metadata": metadata,
+        "errors": [],
+    }

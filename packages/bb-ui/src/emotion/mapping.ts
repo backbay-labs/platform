@@ -1,7 +1,7 @@
 // packages/bb-ui/src/emotion/mapping.ts
 
-import type { AVO, LegacyGlyphState, VisualState } from './types';
-import { ANCHOR_STATES, LEGACY_STATE_MAP } from './constants';
+import type { AVO, LegacyGlyphState, VisualState } from './types.js';
+import { ANCHOR_STATES, LEGACY_STATE_MAP } from './constants.js';
 
 /**
  * Linear interpolation

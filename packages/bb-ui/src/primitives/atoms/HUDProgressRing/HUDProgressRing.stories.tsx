@@ -3,7 +3,7 @@ import { HUDProgressRing } from "./HUDProgressRing";
 import { useEffect, useState } from "react";
 
 const meta: Meta<typeof HUDProgressRing> = {
-  title: "Dashboard/HUDProgressRing",
+  title: "Primitives/Atoms/HUDProgressRing",
   component: HUDProgressRing,
   parameters: {
     layout: "centered",

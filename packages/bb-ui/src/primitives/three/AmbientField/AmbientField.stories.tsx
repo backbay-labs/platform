@@ -3,7 +3,7 @@ import { AmbientField, useFieldBus } from "./AmbientField";
 import { useEffect } from "react";
 
 const meta: Meta<typeof AmbientField> = {
-  title: "Core/AmbientField",
+  title: "Primitives/3D/Fields/AmbientField",
   component: AmbientField,
   parameters: {
     layout: "fullscreen",

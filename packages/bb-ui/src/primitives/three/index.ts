@@ -6,6 +6,7 @@ export * from "./ParticleField";
 export * from "./AmbientField";
 export * from "./SpatialWorkspace";
 export * from "./AgentConsole";
+export * as Glyph from "./Glyph";
 
 // QuantumField - exported as namespace to avoid conflicts with AmbientField
 // (both have similar field primitives like FieldProvider, FieldConfig, etc.)

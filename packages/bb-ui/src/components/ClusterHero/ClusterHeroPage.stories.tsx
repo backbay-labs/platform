@@ -57,7 +57,7 @@ import type { ClusterId } from "./types";
  * ## Usage
  *
  * ```tsx
- * import { ClusterHeroPage } from '@bb-ui/components';
+ * import { ClusterHeroPage } from '@backbay/bb-ui/components';
  *
  * function AlexandriaLanding() {
  *   return <ClusterHeroPage clusterId="alexandria" />;
@@ -65,7 +65,7 @@ import type { ClusterId } from "./types";
  * ```
  */
 const meta: Meta<typeof ClusterHeroPage> = {
-  title: "Pages/ClusterHeroPage",
+  title: "Components/ClusterHero/ClusterHeroPage",
   component: ClusterHeroPage,
   parameters: {
     layout: "fullscreen",

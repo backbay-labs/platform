@@ -4,7 +4,7 @@ import { UiThemeProvider, useUiTheme } from "../../theme";
 import * as React from "react";
 
 const meta: Meta<typeof ThemedAmbientLayer> = {
-  title: "Ambient/ThemedAmbientLayer",
+  title: "Primitives/Ambient/ThemedAmbientLayer",
   component: ThemedAmbientLayer,
   parameters: {
     layout: "fullscreen",

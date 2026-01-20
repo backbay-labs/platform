@@ -65,6 +65,27 @@ cd kernel && pytest -v
 cd ../apps/desktop && bun run test
 """
 
+[tasks.bb-ui-check]
+description = "bb-ui: typecheck, test, build"
+run = """
+cd packages/bb-ui
+bun run typecheck
+bun run test
+bun run build
+"""
+
+[tasks.glyph-validate]
+description = "Validate glyph GLB assets (sync + loop seams)"
+run = "node scripts/validate-glyph-assets.mjs"
+
+[tasks.glyph-snapshot-validate]
+description = "Validate glyph render snapshots vs baseline"
+run = "python scripts/validate-glyph-snapshots.py"
+
+[tasks.glyph-check]
+description = "Glyph: validate assets + bb-ui checks"
+run = "mise run glyph-validate && mise run glyph-snapshot-validate && mise run bb-ui-check"
+
 [tasks.godot-qa]
 description = "Run Godot headless QA tests"
 run = """

@@ -121,7 +121,7 @@ const demoTraffic: FirewallTraffic[] = [
 ];
 
 const meta: Meta<typeof FirewallBarrier> = {
-  title: "Primitives/Three/FirewallBarrier",
+  title: "Primitives/3D/Security/FirewallBarrier",
   component: FirewallBarrier,
   parameters: {
     layout: "fullscreen",

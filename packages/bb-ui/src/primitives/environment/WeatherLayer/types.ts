@@ -1,4 +1,5 @@
 import type { BaseLayerProps } from '../shared/types';
+import type { AutumnLeafColorPreset } from './leafPresets';
 
 export type WeatherType =
   | 'rain' | 'snow' | 'dust' | 'leaves' | 'embers'
@@ -8,6 +9,8 @@ export interface WeatherLayerProps extends BaseLayerProps {
   type: WeatherType;
   wind?: { x: number; y: number };
   color?: string;
+  colors?: readonly string[];
+  leafColorPreset?: AutumnLeafColorPreset;
   opacity?: number;
   blur?: boolean;
   maxParticles?: number;
@@ -20,10 +23,17 @@ export interface Particle {
   size: number;
   opacity: number;
   rotation: number;
+  rotationSpeed: number;
   velocity: { x: number; y: number };
   life: number;
   maxLife: number;
   color: string;
+  baseOpacity: number;
+  depth: number; // 0 (near) → 1 (far)
+  driftPhase: number;
+  twinklePhase: number;
+  twinkleSpeed: number;
+  twinkleAmount: number;
 }
 
 export interface WeatherConfig {
@@ -66,7 +76,7 @@ export const WEATHER_CONFIGS: Record<WeatherType, WeatherConfig> = {
   },
   leaves: {
     baseCount: 30,
-    sizeRange: [8, 16],
+    sizeRange: [7, 14],
     opacityRange: [0.7, 1.0],
     speedRange: [2, 5],
     motionStyle: 'drift',

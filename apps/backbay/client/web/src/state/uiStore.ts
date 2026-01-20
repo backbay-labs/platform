@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { AppIconName } from '@/types/iconography';
 
-export type ShellTargetType = 'desktop' | 'icon' | 'window' | 'taskbar';
+export type ShellTargetType = 'desktop' | 'icon' | 'window' | 'taskbar' | 'purse';
 
 // Sidebar app config for quick access in StartMenu
 export interface SidebarAppConfig {

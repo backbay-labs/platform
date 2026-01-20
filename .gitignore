@@ -165,3 +165,20 @@ infra/solana/test-ledger/
 *.baked.blend
 outora_library_baked.blend
 generated_image.png
+
+###############################################################################
+# Terraform
+###############################################################################
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+crash.*.log
+
+###############################################################################
+# Local debug artifacts
+###############################################################################
+.tmp_debug_sync*/
+*storybook-dev*.log
+*storybook-dev*.pid

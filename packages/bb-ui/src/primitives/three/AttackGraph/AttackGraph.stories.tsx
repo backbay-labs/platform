@@ -91,7 +91,7 @@ const demoChains: AttackChain[] = [
 ];
 
 const meta: Meta<typeof AttackGraph> = {
-  title: "Primitives/Three/AttackGraph",
+  title: "Primitives/3D/Security/AttackGraph",
   component: AttackGraph,
   parameters: {
     layout: "fullscreen",

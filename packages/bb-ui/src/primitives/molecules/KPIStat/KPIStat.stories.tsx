@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { KPIStat } from "./KPIStat";
 
 const meta: Meta<typeof KPIStat> = {
-  title: "Dashboard/KPIStat",
+  title: "Primitives/Molecules/KPIStat",
   component: KPIStat,
   parameters: {
     layout: "centered",

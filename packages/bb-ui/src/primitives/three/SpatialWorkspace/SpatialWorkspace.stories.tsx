@@ -10,7 +10,7 @@ import {
 } from "../../../vision";
 
 const meta: Meta<typeof SpatialWorkspace> = {
-  title: "Dashboard/SpatialWorkspace",
+  title: "Primitives/3D/Workspace/SpatialWorkspace",
   component: SpatialWorkspace,
   parameters: {
     layout: "fullscreen",

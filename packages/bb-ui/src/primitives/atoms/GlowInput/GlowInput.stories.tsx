@@ -4,7 +4,7 @@ import { Search, Mail, Lock, User, Eye, EyeOff } from "lucide-react";
 import { useState } from "react";
 
 const meta: Meta<typeof GlowInput> = {
-  title: "Core/GlowInput",
+  title: "Primitives/Atoms/GlowInput",
   component: GlowInput,
   parameters: {
     layout: "centered",

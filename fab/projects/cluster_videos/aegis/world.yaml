@@ -1,0 +1,85 @@
+# Cluster Hero Video World: Aegis
+
+schema_version: "1.0"
+world_id: cluster_video_aegis
+world_config_id: cluster_video_aegis_v001
+world_type: product_showcase
+version: "1.0.0"
+
+generator:
+  name: "Cluster Hero Video: Aegis"
+  description: "Generates a looping 30s hero video + depth guide for the Aegis cluster."
+  author: "Cyntra Fab"
+
+build:
+  template_blend: null
+  determinism:
+    seed: 42
+    pythonhashseed: 42
+    cycles_seed: 42
+  blender:
+    args: ["--background", "--factory-startup"]
+
+parameters:
+  defaults:
+    cluster_id: aegis
+    scene: {}
+    hero:
+      duration_seconds: 30
+      fps: 24
+      resolution: [1920, 1080]
+      depth_resolution: [1024, 576]
+      camera_path: ../shared/camera_paths/slow_drift.jsonl
+      engine: CYCLES
+      samples: 192
+    enhance:
+      mode: none # none|depth|polish
+      prompt: "Cinematic protective shield, blue energy bloom, hexagonal forcefield patterns, guardian atmosphere, filmic, high quality"
+      negative_prompt: "blurry, low quality, watermark, text, jittery, distorted"
+      steps: 30
+      cfg: 3.5
+      seed: 42
+      control_strength: 1.0
+    publish:
+      enabled: true
+      public_subdir: "apps/backbay/client/web/public/videos/clusters"
+
+stages:
+  - id: scene_setup
+    type: blender
+    script: stages/setup_scene.py
+    params: ["scene"]
+    outputs:
+      - stages/scene_setup/aegis_scene.blend
+
+  - id: render_hero
+    type: blender
+    script: ../shared/stages/render_hero_video.py
+    requires: [scene_setup]
+    params: ["cluster_id", "hero"]
+    inputs:
+      scene_blend: scene_setup/aegis_scene.blend
+    outputs:
+      - stages/render_hero/beauty.mp4
+      - stages/render_hero/depth.mp4
+
+  - id: enhance
+    type: python
+    script: ../shared/stages/enhance_hero_video.py
+    requires: [render_hero]
+    params: ["cluster_id", "hero", "enhance"]
+    inputs:
+      beauty_video: render_hero/beauty.mp4
+      depth_video: render_hero/depth.mp4
+    outputs:
+      - stages/enhance/hero.mp4
+
+  - id: publish
+    type: python
+    script: ../shared/stages/publish_cluster_hero.py
+    requires: [enhance]
+    params: ["cluster_id", "hero", "publish"]
+    inputs:
+      hero_video: enhance/hero.mp4
+    outputs:
+      - stages/publish/published.txt

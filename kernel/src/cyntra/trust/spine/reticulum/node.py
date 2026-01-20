@@ -3,15 +3,23 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 import time
 import zlib
+from contextlib import suppress
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 from cyntra.trust.spine.audit import AuditLog
+from cyntra.trust.spine.capabilities import (
+    CapabilityPolicy,
+    required_scopes_for_fact_schema,
+    verify_capability_token,
+)
 from cyntra.trust.spine.crypto import (
     Ed25519Keypair,
     compute_envelope_hash,
@@ -21,9 +29,17 @@ from cyntra.trust.spine.crypto import (
     verify_envelope_signature,
     verify_signature_by_issuer,
 )
-from cyntra.trust.spine.schemas import HeadAnnouncement, SignedEnvelope, SyncRequest, SyncResponse, parse_spine_object
-from cyntra.trust.spine.store.envelopes import EnvelopeStore
+from cyntra.trust.spine.framing import decode_maybe_zlib_framed
+from cyntra.trust.spine.ratelimit import TokenBucket
 from cyntra.trust.spine.reticulum.host import ReticulumHost, ReticulumHostConfig, create_host
+from cyntra.trust.spine.schemas import (
+    HeadAnnouncement,
+    SignedEnvelope,
+    SyncRequest,
+    SyncResponse,
+    parse_spine_object,
+)
+from cyntra.trust.spine.store.envelopes import EnvelopeStore
 
 logger = logging.getLogger(__name__)
 
@@ -31,7 +47,7 @@ logger = logging.getLogger(__name__)
 @dataclass
 class ReticulumAdapterConfig:
     data_dir: Path = field(default_factory=lambda: Path(".cyntra/spine"))
-    key_path: Optional[Path] = None
+    key_path: Path | None = None
     peers: list[str] = field(default_factory=list)
     host_mode: str = "inproc"  # "inproc" or "reticulum"
 
@@ -51,6 +67,7 @@ class ReticulumAdapterConfig:
     compress_zlib: bool = False
     compress_min_bytes: int = 512
     compress_level: int = 6
+    max_decompressed_bytes: int = 2_000_000
 
     # Behavior
     enable_auto_sync: bool = True
@@ -62,7 +79,36 @@ class ReticulumAdapterConfig:
 
     # Audit logging (JSONL + hash chain)
     audit_log_enabled: bool = True
-    audit_log_path: Optional[Path] = None
+    audit_log_path: Path | None = None
+
+    # Capability enforcement (Spine v1 §7.7 step 4)
+    require_capability_token_for_fact_schemas: list[str] = field(
+        default_factory=lambda: [
+            "aegis.spine.fact.policy_delta.v1",
+            "aegis.spine.fact.revocation.v1",
+            "aegis.spine.fact.log_checkpoint.v1",
+        ]
+    )
+    trusted_token_issuers: list[str] = field(default_factory=list)
+    allow_self_issued_tokens: bool = True
+
+    # Trust bundle / allowlists (anti-sybil)
+    peer_allowlist: list[str] = field(default_factory=list)
+    trusted_issuers: list[str] = field(default_factory=list)
+    # If a trust bundle is configured, allow (bounded) storage of unknown issuers instead of hard-dropping.
+    accept_unknown_issuers: bool = False
+    unknown_issuer_max_total_envelopes: int = 5_000
+    unknown_issuer_max_envelopes_per_issuer: int = 200
+
+    # Inbound rate limits (per peer)
+    inbound_bytes_per_sec: int = 50_000
+    inbound_bytes_burst: int = 100_000
+    inbound_messages_per_sec: float = 20.0
+    inbound_messages_burst: float = 40.0
+
+    # Transport binding publication
+    publish_node_attestation_on_start: bool = True
+    host_max_payload_bytes: int | None = None
 
 
 class ReticulumAdapter:
@@ -84,15 +130,23 @@ class ReticulumAdapter:
 
         self.store = EnvelopeStore(self.config.data_dir / "envelopes.db")
         self.host: ReticulumHost = create_host(
-            ReticulumHostConfig(mode=self.config.host_mode, peers=list(self.config.peers))
+            ReticulumHostConfig(
+                mode=self.config.host_mode,
+                peers=list(self.config.peers),
+                data_dir=self.config.data_dir,
+                app_name="aegis",
+                aspects=["spine"],
+                announce_period_secs=self.config.announce_period_secs,
+                max_payload_bytes=self.config.host_max_payload_bytes or 400,
+            )
         )
 
         self._running = False
         self._seq = 0
         self._prev_hash: str | None = None
 
-        self._head_task: Optional[asyncio.Task] = None
-        self._send_task: Optional[asyncio.Task] = None
+        self._head_task: asyncio.Task | None = None
+        self._send_task: asyncio.Task | None = None
 
         # Outbound prioritization queue (lower number = higher priority).
         self._outbound_counter = 0
@@ -103,6 +157,19 @@ class ReticulumAdapter:
         # Sync state: (peer, issuer) -> target_to_seq.
         self._sync_targets: dict[tuple[str, str], int] = {}
         self._sync_last_request: dict[tuple[str, str], float] = {}
+
+        # Revocations (minimal v1 support).
+        self._revoked_node_ids: set[str] = set()
+        self._revoked_token_ids: set[str] = set()
+        self._fork_incidents_emitted: set[tuple[str, int]] = set()
+        self._prev_mismatch_incidents_emitted: set[tuple[str, int]] = set()
+
+        # Reticulum destination directory: issuer -> destination hash (hex, no 0x).
+        self._issuer_to_reticulum: dict[str, str] = {}
+
+        # Inbound peer rate limits.
+        self._inbound_bytes: dict[str, TokenBucket] = {}
+        self._inbound_msgs: dict[str, TokenBucket] = {}
 
     @property
     def address(self) -> str:
@@ -127,26 +194,30 @@ class ReticulumAdapter:
         if self.config.announce_period_secs > 0:
             self._head_task = asyncio.create_task(self._head_loop())
 
+        if self.config.publish_node_attestation_on_start:
+            # Non-fatal: transport binding publication is best-effort.
+            with suppress(Exception):
+                await self._publish_self_node_attestation()
+
     async def stop(self) -> None:
         self._running = False
         for task in (self._head_task, self._send_task):
             if not task:
                 continue
             task.cancel()
-            try:
+            with suppress(asyncio.CancelledError):
                 await task
-            except asyncio.CancelledError:
-                pass
         await self.host.stop()
 
     # --- publish primitives ---
 
-    async def publish_fact(self, fact: dict[str, Any]) -> SignedEnvelope:
+    async def publish_fact(self, fact: dict[str, Any], *, capability_token: dict[str, Any] | None = None) -> SignedEnvelope:
         env = SignedEnvelope.new_unsigned(
             issuer=self.issuer,
             seq=self._seq,
             prev_envelope_hash=self._prev_hash,
             fact=fact,
+            capability_token=capability_token,
         )
         env_dict = env.to_dict()
         env_dict["envelope_hash"] = compute_envelope_hash(env_dict)
@@ -174,20 +245,47 @@ class ReticulumAdapter:
         ha_dict = ha.to_dict()
         ha_dict["signature"] = sign_by_issuer(ha_dict, self.keypair)
 
+        await self._maybe_set_announce_app_data(ha_dict)
         await self._broadcast(ha_dict, priority=8)
         return HeadAnnouncement.from_dict(ha_dict)
 
     # --- inbound handling ---
 
     async def _on_message(self, payload: bytes, sender: str) -> None:
+        if not self._peer_allowed(sender):
+            self._audit_event("drop", reason="peer_not_allowed", sender=sender, size_bytes=len(payload))
+            return
+        rate_limited = not self._rate_limit_peer(sender, size_bytes=len(payload))
+
         obj = self._decode(payload)
         if obj is None:
-            self._audit_event("drop", reason="invalid_payload", sender=sender, size_bytes=len(payload))
+            self._audit_event(
+                "drop",
+                reason="rate_limited" if rate_limited else "invalid_payload",
+                sender=sender,
+                size_bytes=len(payload),
+            )
             return
 
         parsed = parse_spine_object(obj)
         if parsed is None:
             return
+
+        # Revocations are high priority; even if rate-limited, attempt to process valid
+        # revocation envelopes ("revocation always allowed" exception).
+        if rate_limited:
+            if not (
+                isinstance(parsed, SignedEnvelope)
+                and str((parsed.fact or {}).get("schema") or "").endswith("revocation.v1")
+            ):
+                self._audit_event("drop", reason="rate_limited", sender=sender, size_bytes=len(payload))
+                return
+            self._audit_event(
+                "bypass_rate_limit",
+                reason="revocation_always_allowed",
+                sender=sender,
+                size_bytes=len(payload),
+            )
 
         if isinstance(parsed, SignedEnvelope):
             await self._handle_envelope(parsed, sender)
@@ -223,6 +321,54 @@ class ReticulumAdapter:
             )
             return
 
+        ok, reason = self._enforce_capability(env_dict)
+        if not ok:
+            logger.warning("Rejecting envelope due to capability policy (%s) from %s", reason, sender)
+            self._audit_event(
+                "drop",
+                reason=reason,
+                sender=sender,
+                issuer=env.issuer,
+                seq=env.seq,
+                envelope_hash=env.envelope_hash,
+                fact_schema=str((env_dict.get("fact") or {}).get("schema") or ""),
+            )
+            return
+
+        if not self._issuer_allowed(env.issuer):
+            self._audit_event(
+                "drop",
+                reason="issuer_not_allowed",
+                sender=sender,
+                issuer=env.issuer,
+                seq=env.seq,
+                envelope_hash=env.envelope_hash,
+            )
+            return
+
+        ok, reason = self._check_unknown_issuer_quota(env.issuer)
+        if not ok:
+            self._audit_event(
+                "drop",
+                reason=reason,
+                sender=sender,
+                issuer=env.issuer,
+                seq=env.seq,
+                envelope_hash=env.envelope_hash,
+            )
+            return
+
+        prev_mismatch = False
+        expected_prev: str | None = None
+        head = self.store.get_contiguous_head(env.issuer)
+        if head is not None and env.seq == head[0] + 1:
+            expected_prev = head[1]
+            observed_prev = env.prev_envelope_hash
+            if observed_prev in ("", "null"):
+                observed_prev = None
+            if observed_prev != expected_prev:
+                prev_mismatch = True
+
         result = self.store.insert(env_dict, received_from=sender)
         if result.duplicate:
             return
@@ -235,13 +381,33 @@ class ReticulumAdapter:
             fact_schema=str((env_dict.get("fact") or {}).get("schema") or ""),
             out_of_order=result.out_of_order,
             fork_detected=result.fork_detected,
+            prev_mismatch=prev_mismatch,
         )
         if result.fork_detected:
             logger.warning("Fork detected for issuer=%s seq=%s", env.issuer, env.seq)
-        if result.out_of_order and self.config.enable_auto_sync:
+            await self._emit_fork_incident(remote_issuer=env.issuer, seq=env.seq)
+        if prev_mismatch:
+            logger.warning(
+                "Prev hash mismatch for issuer=%s seq=%s (expected=%s observed=%s)",
+                env.issuer,
+                env.seq,
+                expected_prev,
+                env.prev_envelope_hash,
+            )
+            await self._emit_prev_mismatch_incident(
+                remote_issuer=env.issuer,
+                seq=env.seq,
+                expected_prev_envelope_hash=expected_prev,
+                observed_prev_envelope_hash=env.prev_envelope_hash,
+            )
+        if result.out_of_order and self.config.enable_auto_sync and not prev_mismatch:
             await self._maybe_request_catchup(peer=sender, issuer=env.issuer, remote_seq=env.seq)
         if self.config.enable_forwarding and self._should_forward_envelope(env_dict):
             self._forward_envelope(env_dict, exclude_peer=sender)
+
+        # Side-effect facts (revocations, etc).
+        self._apply_fact_side_effects(env_dict)
+        self._observe_sender_mapping(issuer=env.issuer, sender=sender)
 
     async def _handle_head_announcement(self, ha: HeadAnnouncement, sender: str) -> None:
         ha_dict = ha.to_dict()
@@ -259,25 +425,47 @@ class ReticulumAdapter:
 
         # Apply coarse limits to avoid unbounded responses. We only return a contiguous prefix
         # from `from_seq` to avoid causing the requester to skip holes.
+        #
+        # IMPORTANT: `req.max_bytes` is treated as a budget for the *encoded sync_response bytes*
+        # (including JSON container overhead and optional compression framing), not just the
+        # sum of per-envelope JSON lengths.
         limited: list[dict[str, Any]] = []
-        total_bytes = 0
         expected_seq = req.from_seq
         stopped_due_to_limit = False
+
+        # Align sync chunking with the local link budget. The host will still fragment
+        # larger payloads if needed, but we try to keep each sync_response within the
+        # configured per-message budget.
+        host_budget = self.config.host_max_payload_bytes or 400
+        budget = min(req.max_bytes, self.config.max_sync_bytes, host_budget)
 
         for env in envelopes:
             if int(env.get("seq", -1)) != expected_seq:
                 break
-
-            b = json.dumps(env, separators=(",", ":"), sort_keys=True).encode("utf-8")
             if len(limited) >= self.config.max_sync_envelopes:
                 stopped_due_to_limit = True
                 break
-            if total_bytes + len(b) > min(req.max_bytes, self.config.max_sync_bytes):
+
+            candidate = limited + [env]
+            probe = SyncResponse(
+                schema="aegis.spine.sync_response.v1",
+                issuer=issuer,
+                from_seq=req.from_seq,
+                envelopes=candidate,
+                done=False,  # slightly larger than done=true; safe sizing
+            ).to_dict()
+            encoded_len = len(self._encode(probe))
+
+            if encoded_len > budget:
+                # If we can't fit even one envelope within budget, send a single-envelope
+                # response anyway (it will be fragmented by the host if needed).
+                if not limited:
+                    limited = candidate
+                    expected_seq += 1
                 stopped_due_to_limit = True
                 break
 
             limited.append(env)
-            total_bytes += len(b)
             expected_seq += 1
 
         last_seq_sent = (expected_seq - 1) if limited else None
@@ -344,8 +532,10 @@ class ReticulumAdapter:
 
     def _decode(self, payload: bytes) -> dict[str, Any] | None:
         try:
-            if payload.startswith(b"Z1"):
-                payload = zlib.decompress(payload[2:])
+            decoded = decode_maybe_zlib_framed(payload, max_decompressed_bytes=self.config.max_decompressed_bytes)
+            if decoded is None:
+                return None
+            payload = decoded
             return json.loads(payload.decode("utf-8"))
         except Exception:
             logger.debug("Ignoring invalid spine payload")
@@ -416,6 +606,302 @@ class ReticulumAdapter:
             return 9
         return 6
 
+    def _capability_policy(self) -> CapabilityPolicy:
+        return CapabilityPolicy(
+            require_token_for_fact_schemas=set(self.config.require_capability_token_for_fact_schemas),
+            trusted_token_issuers=set(self.config.trusted_token_issuers),
+            allow_self_issued_tokens=self.config.allow_self_issued_tokens,
+        )
+
+    def _enforce_capability(self, envelope_obj: dict[str, Any]) -> tuple[bool, str]:
+        fact_schema = str((envelope_obj.get("fact") or {}).get("schema") or "")
+        token = envelope_obj.get("capability_token")
+
+        policy = self._capability_policy()
+        requires = fact_schema in policy.require_token_for_fact_schemas
+
+        if token is None:
+            return (False, "missing_capability_token") if requires else (True, "ok")
+        if not isinstance(token, dict):
+            return False, "invalid_capability_token"
+
+        required_scopes = required_scopes_for_fact_schema(fact_schema) if requires else []
+        return verify_capability_token(
+            token,
+            envelope_issuer=str(envelope_obj.get("issuer") or ""),
+            required_scopes=required_scopes,
+            policy=policy,
+            revoked_token_ids=self._revoked_token_ids,
+            revoked_issuers=self._revoked_node_ids,
+        )
+
+    def _apply_fact_side_effects(self, envelope_obj: dict[str, Any]) -> None:
+        fact = envelope_obj.get("fact") or {}
+        if not isinstance(fact, dict):
+            return
+        schema = str(fact.get("schema") or "")
+
+        if schema == "aegis.spine.fact.revocation.v1":
+            # Minimal support: accept `targets` entries of {type,value}.
+            targets = fact.get("targets")
+            if isinstance(targets, list):
+                for t in targets:
+                    if not isinstance(t, dict):
+                        continue
+                    ttype = str(t.get("type") or "")
+                    val = str(t.get("value") or "")
+                    if ttype == "node_id" and val:
+                        self._revoked_node_ids.add(val)
+                        self._issuer_to_reticulum.pop(val, None)
+                    if ttype == "token_id" and val:
+                        self._revoked_token_ids.add(val)
+
+        if schema == "aegis.spine.fact.node_attestation.v1":
+            node_id = str(fact.get("node_id") or "")
+            if not node_id or node_id in self._revoked_node_ids:
+                return
+            transports = fact.get("transports")
+            if not isinstance(transports, dict):
+                return
+            r = transports.get("reticulum")
+            if not isinstance(r, dict):
+                return
+            dest = r.get("destination_hash")
+            if isinstance(dest, str) and dest:
+                dest_norm = dest.lower().strip()
+                if dest_norm.startswith("0x"):
+                    dest_norm = dest_norm[2:]
+                dest_norm = dest_norm.replace(":", "")
+                self._issuer_to_reticulum[node_id] = dest_norm
+
+    async def _emit_fork_incident(self, *, remote_issuer: str, seq: int) -> None:
+        key = (remote_issuer, int(seq))
+        if key in self._fork_incidents_emitted:
+            return
+        self._fork_incidents_emitted.add(key)
+
+        hashes = sorted(self.store.list_hashes_by_issuer_seq(remote_issuer, int(seq)))
+        material = f"fork|{remote_issuer}|{seq}|{','.join(hashes)}".encode()
+        digest = hashlib.sha256(material).hexdigest()[:16]
+
+        now = datetime.now(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+        head = self.store.get_contiguous_head(self.issuer)
+        head_hash = head[1] if head else None
+
+        fact = {
+            "schema": "aegis.spine.fact.incident.v1",
+            "fact_id": f"inc_{digest}",
+            "incident_id": f"inc_fork_{digest}",
+            "origin": self.issuer,
+            "escalation_level": "integrity_violation",
+            "outcome": "ongoing",
+            "trigger": {
+                "hypothesis": "spine_fork_detected",
+                "initial_confidence": 1.0,
+                "timestamp": now,
+                "source_satellite": "spine",
+                "report_id": f"rep_fork_{digest}",
+            },
+            "affected_runs": [],
+            "anchor_actions": ["investigate"],
+            "ledger": {
+                "local_ledger_root": None,
+                "spine_head_hash": head_hash,
+            },
+            "evidence": {
+                "forensics_bundle_hash": None,
+                "artifact_pointer_hashes": [],
+            },
+            "issued_at": now,
+            "updated_at": now,
+            # Extension fields (allowed by spec).
+            "spine": {
+                "kind": "fork",
+                "forked_issuer": remote_issuer,
+                "forked_seq": int(seq),
+                "conflicting_envelope_hashes": hashes,
+            },
+        }
+
+        # Never let incident emission break ingestion.
+        with suppress(Exception):
+            await self.publish_fact(fact)
+
+    async def _emit_prev_mismatch_incident(
+        self,
+        *,
+        remote_issuer: str,
+        seq: int,
+        expected_prev_envelope_hash: str | None,
+        observed_prev_envelope_hash: str | None,
+    ) -> None:
+        key = (remote_issuer, int(seq))
+        if key in self._prev_mismatch_incidents_emitted:
+            return
+        self._prev_mismatch_incidents_emitted.add(key)
+
+        expected = str(expected_prev_envelope_hash or "")
+        observed = str(observed_prev_envelope_hash or "")
+        material = f"prev_mismatch|{remote_issuer}|{seq}|{expected}|{observed}".encode()
+        digest = hashlib.sha256(material).hexdigest()[:16]
+
+        now = datetime.now(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+        head = self.store.get_contiguous_head(self.issuer)
+        head_hash = head[1] if head else None
+
+        fact = {
+            "schema": "aegis.spine.fact.incident.v1",
+            "fact_id": f"inc_{digest}",
+            "incident_id": f"inc_prev_mismatch_{digest}",
+            "origin": self.issuer,
+            "escalation_level": "integrity_violation",
+            "outcome": "ongoing",
+            "trigger": {
+                "hypothesis": "spine_prev_hash_mismatch",
+                "initial_confidence": 1.0,
+                "timestamp": now,
+                "source_satellite": "spine",
+                "report_id": f"rep_prev_mismatch_{digest}",
+            },
+            "affected_runs": [],
+            "anchor_actions": ["investigate"],
+            "ledger": {
+                "local_ledger_root": None,
+                "spine_head_hash": head_hash,
+            },
+            "evidence": {
+                "forensics_bundle_hash": None,
+                "artifact_pointer_hashes": [],
+            },
+            "issued_at": now,
+            "updated_at": now,
+            "spine": {
+                "kind": "prev_mismatch",
+                "forked_issuer": remote_issuer,
+                "forked_seq": max(int(seq) - 1, 0),
+                "observed_seq": int(seq),
+                "expected_prev_envelope_hash": expected_prev_envelope_hash,
+                "observed_prev_envelope_hash": observed_prev_envelope_hash,
+            },
+        }
+
+        with suppress(Exception):
+            await self.publish_fact(fact)
+
+    def _observe_sender_mapping(self, *, issuer: str, sender: str) -> None:
+        # If we receive a valid signed envelope from a Reticulum destination, we can
+        # treat that as verification of the issuer<->destination binding.
+        if not sender:
+            return
+        if sender.startswith("inproc_"):
+            return
+        if len(sender) < 16:
+            # likely a link_id or other ephemeral identifier
+            return
+        self._issuer_to_reticulum[issuer] = sender
+
+    async def _maybe_set_announce_app_data(self, obj: dict[str, Any]) -> None:
+        setter = getattr(self.host, "set_announce_app_data", None)
+        if setter is None:
+            return
+        # Announce app_data should be small and uncompressed.
+        raw = json.dumps(obj, separators=(",", ":"), sort_keys=True).encode("utf-8")
+        await setter(raw)
+
+    async def _publish_self_node_attestation(self) -> None:
+        # Publish a minimal node_attestation with a Reticulum destination hash binding.
+        addr = self.address
+        if addr.startswith("inproc_"):
+            return
+
+        now = datetime.now(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+        digest = hashlib.sha256(f"na|{self.issuer}|{addr}|{now}".encode()).hexdigest()[:16]
+
+        fact: dict[str, Any] = {
+            "schema": "aegis.spine.fact.node_attestation.v1",
+            "fact_id": f"na_{digest}",
+            "node_id": self.issuer,
+            "system_attestation": {
+                "nixos_system_hash": None,
+                "nixos_config_hash": None,
+                "kernel_version": "unknown",
+                "aegis_daemon_version": "unknown",
+                "boot_timestamp": None,
+                "hardware_id": None,
+                "cpu_model": None,
+                "attested_at": now,
+            },
+            "tpm_quote": None,
+            "issued_at": now,
+            # Extension field per reticulum profile spec.
+            "transports": {
+                "reticulum": {
+                    "profile": "aegis.spine.reticulum.v1",
+                    "destination_hash": "0x" + addr,
+                    "announce_period_secs": int(self.config.announce_period_secs),
+                    "supports": ["envelopes", "heads", "sync"],
+                }
+            },
+        }
+
+        await self.publish_fact(fact)
+
+    def _peer_allowed(self, peer: str) -> bool:
+        if not self.config.peer_allowlist:
+            return True
+        return peer in self.config.peer_allowlist
+
+    def _issuer_allowed(self, issuer: str) -> bool:
+        if not self.config.trusted_issuers:
+            return True
+        if issuer in self.config.trusted_issuers:
+            return True
+        return bool(self.config.accept_unknown_issuers)
+
+    def _check_unknown_issuer_quota(self, issuer: str) -> tuple[bool, str]:
+        # Unknown issuer quotas only apply when we have a trust bundle configured.
+        if not self.config.trusted_issuers:
+            return True, "ok"
+        if issuer in self.config.trusted_issuers:
+            return True, "ok"
+
+        if self.config.unknown_issuer_max_envelopes_per_issuer > 0:
+            count = self.store.count_by_issuer(issuer)
+            if count >= self.config.unknown_issuer_max_envelopes_per_issuer:
+                return False, "unknown_issuer_quota_per_issuer"
+
+        if self.config.unknown_issuer_max_total_envelopes > 0:
+            total_unknown = self.store.count_excluding_issuers(self.config.trusted_issuers)
+            if total_unknown >= self.config.unknown_issuer_max_total_envelopes:
+                return False, "unknown_issuer_quota_total"
+
+        return True, "ok"
+
+    def _rate_limit_peer(self, peer: str, *, size_bytes: int) -> bool:
+        if self.config.inbound_bytes_per_sec > 0:
+            bucket = self._inbound_bytes.get(peer)
+            if bucket is None:
+                bucket = TokenBucket.create(
+                    rate_per_sec=float(self.config.inbound_bytes_per_sec),
+                    capacity=float(self.config.inbound_bytes_burst),
+                )
+                self._inbound_bytes[peer] = bucket
+            if not bucket.consume(float(size_bytes)):
+                return False
+
+        if self.config.inbound_messages_per_sec > 0:
+            bucket = self._inbound_msgs.get(peer)
+            if bucket is None:
+                bucket = TokenBucket.create(
+                    rate_per_sec=float(self.config.inbound_messages_per_sec),
+                    capacity=float(self.config.inbound_messages_burst),
+                )
+                self._inbound_msgs[peer] = bucket
+            if not bucket.consume(1.0):
+                return False
+
+        return True
+
     async def _maybe_request_catchup(self, *, peer: str, issuer: str, remote_seq: int) -> None:
         if issuer == self.issuer:
             # Don't sync our own chain from others.
@@ -439,12 +925,13 @@ class ReticulumAdapter:
         await self._send_sync_request(peer=peer, issuer=issuer, from_seq=from_seq, to_seq=to_seq)
 
     async def _send_sync_request(self, *, peer: str, issuer: str, from_seq: int, to_seq: int) -> None:
+        host_budget = self.config.host_max_payload_bytes or 400
         req = SyncRequest(
             schema="aegis.spine.sync_request.v1",
             issuer=issuer,
             from_seq=from_seq,
             to_seq=to_seq,
-            max_bytes=self.config.max_sync_bytes,
+            max_bytes=min(self.config.max_sync_bytes, host_budget),
         )
         await self._send(peer, req.to_dict(), priority=1)
 
@@ -456,9 +943,8 @@ class ReticulumAdapter:
         if self.config.forward_fact_schema_denylist and fact_schema in self.config.forward_fact_schema_denylist:
             return False
 
-        if fact_schema.endswith("heartbeat.v1") and not self.config.forward_heartbeats:
-            return False
-
+        if fact_schema.endswith("heartbeat.v1"):
+            return self.config.forward_heartbeats
         return True
 
     def _forward_envelope(self, envelope_obj: dict[str, Any], *, exclude_peer: str) -> None:
@@ -485,12 +971,10 @@ class ReticulumAdapter:
     def _audit_event(self, kind: str, **fields: Any) -> None:
         if not self._audit:
             return
-        try:
+        # Never let audit logging affect transport behavior.
+        with suppress(Exception):
             self._audit.append({"kind": kind, **fields})
-        except Exception:
-            # Never let audit logging affect transport behavior.
-            pass
 
 
-def create_adapter(config: Optional[ReticulumAdapterConfig] = None) -> ReticulumAdapter:
+def create_adapter(config: ReticulumAdapterConfig | None = None) -> ReticulumAdapter:
     return ReticulumAdapter(config or ReticulumAdapterConfig())

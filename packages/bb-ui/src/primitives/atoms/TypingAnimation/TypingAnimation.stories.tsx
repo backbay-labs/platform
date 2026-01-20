@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { TypingAnimation } from "./TypingAnimation";
 
 const meta: Meta<typeof TypingAnimation> = {
-  title: "Agent/TypingAnimation",
+  title: "Primitives/Atoms/TypingAnimation",
   component: TypingAnimation,
   parameters: {
     layout: "centered",

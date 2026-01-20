@@ -85,6 +85,11 @@ const SubmenuContainer = styled(motion.div)`
 const ItemWrapper = styled(motion.div)`
   position: absolute;
   pointer-events: auto;
+  transform-origin: center;
+`;
+
+const ItemPositioner = styled.div`
+  transform: translate(-50%, -50%);
 `;
 
 const SubmenuButton = styled(motion.button)`
@@ -208,30 +213,31 @@ export const RadialSubmenu: React.FC<RadialSubmenuProps> = ({
               style={{
                 left: position.x,
                 top: position.y,
-                transform: 'translate(-50%, -50%)',
               }}
             >
-              <SubmenuButton
-                whileHover={{ scale: 1.1 }}
-                onClick={() => onItemClick(item)}
-                onMouseEnter={() => onItemHover(item.id)}
-                onMouseLeave={() => onItemHover(null)}
-              >
-                {IconRenderer && (
-                  <IconRenderer
-                    name={item.icon}
-                    size={18}
-                    color="rgba(212, 168, 75, 1)"
-                  />
-                )}
-                <Label
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: isHovered ? 1 : 0 }}
-                  transition={{ duration: 0.15 }}
+              <ItemPositioner>
+                <SubmenuButton
+                  whileHover={{ scale: 1.1 }}
+                  onClick={() => onItemClick(item)}
+                  onMouseEnter={() => onItemHover(item.id)}
+                  onMouseLeave={() => onItemHover(null)}
                 >
-                  {item.label}
-                </Label>
-              </SubmenuButton>
+                  {IconRenderer && (
+                    <IconRenderer
+                      name={item.icon}
+                      size={18}
+                      color="rgba(212, 168, 75, 1)"
+                    />
+                  )}
+                  <Label
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: isHovered ? 1 : 0 }}
+                    transition={{ duration: 0.15 }}
+                  >
+                    {item.label}
+                  </Label>
+                </SubmenuButton>
+              </ItemPositioner>
             </ItemWrapper>
           );
         })}

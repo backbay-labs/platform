@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { AuroraBackground } from "./AuroraBackground";
 
 const meta: Meta<typeof AuroraBackground> = {
-  title: "Atoms/AuroraBackground",
+  title: "Primitives/Atoms/AuroraBackground",
   component: AuroraBackground,
   parameters: {
     layout: "fullscreen",

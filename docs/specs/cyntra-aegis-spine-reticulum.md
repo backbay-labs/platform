@@ -243,6 +243,14 @@ Reticulum’s minimum supported MTU is small (≈500 bytes). To remain functiona
   - CBOR of the JSON object, or
   - zstd-compressed canonical JSON bytes, or
   - a purpose-built compact binary envelope that can be deterministically expanded into the canonical JSON object for hashing/signature verification.
+- Implementations MUST ensure payloads are deliverable over small MTUs:
+  - either by keeping each transmitted message under a configured `max_payload_bytes`, or
+  - by fragmenting and reassembling larger messages at the transport overlay layer.
+
+**Reference implementation notes (this repo)**
+- Optional zlib framing: prefix `Z1` + zlib-compressed UTF-8 JSON bytes.
+- Optional fragmentation framing: prefix `F1` + fixed header + chunks.
+- Receivers MUST bound decompression and reassembly buffers to avoid DoS via zip bombs or fragment floods.
 
 **Normative constraint (public plane safety):**
 - A node MUST be able to validate an envelope from a decoded JSON value; the transport MUST NOT require access to the original sender bytes to verify.
@@ -267,8 +275,12 @@ Sync uses the same semantics as `docs/specs/cyntra-aegis-spine.md`:
 3. Sender responds with one or more `sync_response` messages containing envelopes.
 
 Reticulum implementations MUST chunk responses to fit local link budgets:
-- keep each `sync_response` under a configurable `max_payload_bytes`
+- keep each `sync_response` deliverable under a configurable `max_payload_bytes`:
+  - either by limiting the encoded `sync_response` bytes, or
+  - by enabling fragmentation/reassembly at the transport overlay layer
 - set `done=false` until completion
+
+Implementations SHOULD treat `sync_request.max_bytes` as a budget for the **encoded** `sync_response` bytes (including container overhead and optional compression framing), not just the sum of per-envelope JSON lengths.
 
 ### 6.6 Dedupe, replay safety, and fork detection
 
@@ -276,6 +288,8 @@ Receivers MUST:
 - dedupe by `envelope_hash`
 - enforce per-issuer monotonic `seq` and `prev_envelope_hash` continuity
 - treat forks (same `(issuer, seq)` with different hashes) as incidents
+
+In practice, “treat as incident” means emitting an `aegis.spine.fact.incident.v1` (or a deployment-specific incident schema) that records the forked issuer/seq and conflicting envelope hashes, so the fork propagates as truth.
 
 Reticulum does not remove the need for these checks.
 
@@ -323,6 +337,9 @@ Any gateway bridging Plane A‑R to other planes MUST:
    - forwarded envelope hashes
    - drop reasons
    - rate limit events
+
+**Reference implementation notes (this repo)**
+- The scaffold uses JSONL + hash-chained entries (`prev_hash`/`hash`) for basic tamper evidence.
 
 Recommended gateway bridging pairs:
 - Reticulum ⇄ NATS (Plane B)
@@ -398,4 +415,3 @@ Acceptance:
   - LXMF store-and-forward messages?
 - Should the Reticulum plane define a compact binary envelope to guarantee “≤500 bytes” delivery for high-priority facts?
 - How should gateways expose Merkle proof serving over Reticulum (if needed), without turning proofs into a DoS vector?
-

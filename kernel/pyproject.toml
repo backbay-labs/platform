@@ -130,6 +130,16 @@ spiffe = [
     "py-spiffe>=0.2.0",
 ]
 
+reticulum = [
+    # Plane A-R transport (Reticulum)
+    "rns>=1.1.3",
+]
+
+nats = [
+    # Plane B backbone (NATS)
+    "nats-py>=2.8.0",
+]
+
 [project.scripts]
 cyntra = "cyntra.cli:main"
 workcell = "cyntra.core.workcell.cli:main"

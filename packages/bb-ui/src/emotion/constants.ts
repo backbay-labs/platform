@@ -1,6 +1,6 @@
 // packages/bb-ui/src/emotion/constants.ts
 
-import type { AVO, AnchorState, MicroExpressionConfig, LegacyGlyphState } from './types';
+import type { AVO, AnchorState, MicroExpressionConfig, LegacyGlyphState } from './types.js';
 
 /**
  * Validate AVO dimensions are in valid range

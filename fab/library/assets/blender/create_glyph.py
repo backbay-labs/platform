@@ -394,8 +394,9 @@ def setup_idle_animation(root, core, rings):
     # Add Cycles modifier to scale curves
     add_cycles_modifier(core, "scale")
 
-    # Ring Orbit (each ring rotates at different speed)
-    rot_speeds = [0.3, 0.5, 0.7, 1.0]  # Different speeds per ring
+    # Ring Orbit (turns per loop). Use whole-number turns to ensure seamless
+    # loops when exporting to glTF/GLB (start pose == end pose).
+    rot_speeds = [0.0, 0.0, 1.0, 1.0]
 
     for i, ring in enumerate(rings):
         ring.animation_data_create()
@@ -440,24 +441,30 @@ def setup_listening_animation(root, core, rings, eyes, brow):
     root_action = bpy.data.actions.new(name="Glyph_Listening_Root")
     root.animation_data.action = root_action
 
-    # Faster bob (90 frame period)
+    # Faster bob (ensure the last frame matches the first for seamless loop)
     scene.frame_set(1)
     root.location.z = 0.0
     root.rotation_euler = Euler((math.radians(5), 0, 0), "XYZ")  # Tilt forward
     root.keyframe_insert(data_path="location", index=2)
     root.keyframe_insert(data_path="rotation_euler", index=0)
 
-    scene.frame_set(45)
+    scene.frame_set(30)
     root.location.z = 0.05
     root.keyframe_insert(data_path="location", index=2)
 
-    scene.frame_set(90)
+    scene.frame_set(60)
     root.location.z = 0.0
     root.keyframe_insert(data_path="location", index=2)
 
-    scene.frame_set(120)
+    scene.frame_set(90)
     root.location.z = 0.05
     root.keyframe_insert(data_path="location", index=2)
+
+    scene.frame_set(120)
+    root.location.z = 0.0
+    root.rotation_euler = Euler((math.radians(5), 0, 0), "XYZ")
+    root.keyframe_insert(data_path="location", index=2)
+    root.keyframe_insert(data_path="rotation_euler", index=0)
 
     # Add Cycles modifier
     add_cycles_modifier(root, "location", array_index=2)
@@ -479,8 +486,8 @@ def setup_listening_animation(root, core, rings, eyes, brow):
 
     add_cycles_modifier(core, "scale")
 
-    # Rings: Speed up (rot_speed * 1.2)
-    rot_speeds = [0.36, 0.6, 0.84, 1.2]  # 1.2x Idle speeds
+    # Rings: whole-number turns per loop for seamless glTF/GLB loop export
+    rot_speeds = [0.0, 1.0, 1.0, 1.0]
 
     for i, ring in enumerate(rings):
         ring.animation_data_create()
@@ -554,8 +561,8 @@ def setup_thinking_animation(root, core, rings):
 
     add_cycles_modifier(core, "scale")
 
-    # Rings: Double speed + optional tilt oscillation
-    rot_speeds = [0.6, 1.0, 1.4, 2.0]  # 2x Idle speeds
+    # Rings: whole-number turns per loop for seamless glTF/GLB loop export
+    rot_speeds = [1.0, 1.0, 2.0, 2.0]
 
     for i, ring in enumerate(rings):
         ring.animation_data_create()
@@ -573,18 +580,19 @@ def setup_thinking_animation(root, core, rings):
         ring.rotation_euler[2] = initial_rot_z + 2 * math.pi * rot_speed
         ring.keyframe_insert(data_path="rotation_euler", index=2)
 
-        # Optional: Small tilt oscillation
+        # Optional: Small tilt oscillation (must loop cleanly)
         if i % 2 == 0:  # Every other ring
+            initial_rot_x = ring.rotation_euler[0]
             scene.frame_set(1)
-            ring.rotation_euler[0] += math.radians(1)
+            ring.rotation_euler[0] = initial_rot_x + math.radians(1)
             ring.keyframe_insert(data_path="rotation_euler", index=0)
 
             scene.frame_set(60)
-            ring.rotation_euler[0] -= math.radians(2)
+            ring.rotation_euler[0] = initial_rot_x - math.radians(1)
             ring.keyframe_insert(data_path="rotation_euler", index=0)
 
             scene.frame_set(120)
-            ring.rotation_euler[0] += math.radians(1)
+            ring.rotation_euler[0] = initial_rot_x + math.radians(1)
             ring.keyframe_insert(data_path="rotation_euler", index=0)
 
         # Add Cycles modifiers for all rotation axes
@@ -641,27 +649,31 @@ def setup_responding_animation(root, core, rings):
     core.scale = (1.0, 1.0, 0.9)
     core.keyframe_insert(data_path="scale")
 
-    # Rings: Brief alignment
+    # Rings: Outward scale wave (no twist)
     for i, ring in enumerate(rings):
         ring.animation_data_create()
         ring_action = bpy.data.actions.new(name=f"Glyph_Responding_Ring_{i + 1:02d}")
         ring.animation_data.action = ring_action
 
         initial_rot_z = ring.rotation_euler[2]
-        # Align to multiples of 45 degrees for brief order
-        target_rot = math.floor(initial_rot_z / (math.pi / 4)) * (math.pi / 4)
+        initial_scale = ring.scale.copy()
+        peak_frame = 8 + i * 2
 
         scene.frame_set(1)
         ring.rotation_euler[2] = initial_rot_z
+        ring.scale = initial_scale
         ring.keyframe_insert(data_path="rotation_euler", index=2)
+        ring.keyframe_insert(data_path="scale")
 
-        scene.frame_set(12)
-        ring.rotation_euler[2] = target_rot + (i * math.pi / 8)
-        ring.keyframe_insert(data_path="rotation_euler", index=2)
+        scene.frame_set(peak_frame)
+        ring.scale = initial_scale * 1.08
+        ring.keyframe_insert(data_path="scale")
 
         scene.frame_set(30)
-        ring.rotation_euler[2] = initial_rot_z + 0.1  # Slight drift
+        ring.rotation_euler[2] = initial_rot_z
+        ring.scale = initial_scale
         ring.keyframe_insert(data_path="rotation_euler", index=2)
+        ring.keyframe_insert(data_path="scale")
 
     scene.frame_set(1)
     print("✓ Responding animation created")
@@ -717,33 +729,38 @@ def setup_success_animation(root, core, rings):
     core.scale = (1.0, 1.0, 0.9)
     core.keyframe_insert(data_path="scale")
 
-    # Rings: Form checkmark-like shape at peak
+    # Rings: celebratory swirl + scale pulse
     for i, ring in enumerate(rings):
         ring.animation_data_create()
         ring_action = bpy.data.actions.new(name=f"Glyph_Success_Ring_{i + 1:02d}")
         ring.animation_data.action = ring_action
 
         initial_rot_z = ring.rotation_euler[2]
+        initial_scale = ring.scale.copy()
 
         scene.frame_set(1)
         ring.rotation_euler[2] = initial_rot_z
+        ring.scale = initial_scale
+        ring.keyframe_insert(data_path="rotation_euler", index=2)
+        ring.keyframe_insert(data_path="scale")
+
+        scene.frame_set(18)
+        ring.rotation_euler[2] = initial_rot_z + 0.9
         ring.keyframe_insert(data_path="rotation_euler", index=2)
 
-        # At peak (frame 20), arrange for checkmark silhouette
-        if i < 2:
-            # First two rings form the checkmark base
-            scene.frame_set(20)
-            ring.rotation_euler[2] = math.pi / 4 + (i * math.pi / 6)
-            ring.keyframe_insert(data_path="rotation_euler", index=2)
-        else:
-            # Other rings align
-            scene.frame_set(20)
-            ring.rotation_euler[2] = math.pi / 3 + (i * math.pi / 8)
-            ring.keyframe_insert(data_path="rotation_euler", index=2)
+        scene.frame_set(20)
+        ring.scale = initial_scale * 1.14
+        ring.keyframe_insert(data_path="scale")
+
+        scene.frame_set(32)
+        ring.scale = initial_scale * 0.98
+        ring.keyframe_insert(data_path="scale")
 
         scene.frame_set(45)
-        ring.rotation_euler[2] = initial_rot_z + 0.2
+        ring.rotation_euler[2] = initial_rot_z
+        ring.scale = initial_scale
         ring.keyframe_insert(data_path="rotation_euler", index=2)
+        ring.keyframe_insert(data_path="scale")
 
     scene.frame_set(1)
     print("✓ Success animation created")
@@ -817,29 +834,46 @@ def setup_error_animation(root, core, rings, brow):
     core.scale = (1.0, 1.0, 0.9)
     core.keyframe_insert(data_path="scale")
 
-    # Rings: Tiny jitter
+    # Rings: jitter + pulse
     for i, ring in enumerate(rings):
         ring.animation_data_create()
         ring_action = bpy.data.actions.new(name=f"Glyph_Error_Ring_{i + 1:02d}")
         ring.animation_data.action = ring_action
 
         initial_rot_z = ring.rotation_euler[2]
+        initial_scale = ring.scale.copy()
 
         scene.frame_set(1)
         ring.rotation_euler[2] = initial_rot_z
+        ring.scale = initial_scale
+        ring.keyframe_insert(data_path="rotation_euler", index=2)
+        ring.keyframe_insert(data_path="scale")
+
+        scene.frame_set(5)
+        ring.rotation_euler[2] = initial_rot_z + 0.35
+        ring.keyframe_insert(data_path="rotation_euler", index=2)
+
+        scene.frame_set(10)
+        ring.rotation_euler[2] = initial_rot_z - 0.35
+        ring.keyframe_insert(data_path="rotation_euler", index=2)
+
+        scene.frame_set(15)
+        ring.rotation_euler[2] = initial_rot_z + 0.2
         ring.keyframe_insert(data_path="rotation_euler", index=2)
 
         scene.frame_set(8)
-        ring.rotation_euler[2] = initial_rot_z + math.radians(5)
-        ring.keyframe_insert(data_path="rotation_euler", index=2)
+        ring.scale = initial_scale * 0.95
+        ring.keyframe_insert(data_path="scale")
 
         scene.frame_set(12)
-        ring.rotation_euler[2] = initial_rot_z - math.radians(3)
-        ring.keyframe_insert(data_path="rotation_euler", index=2)
+        ring.scale = initial_scale * 1.05
+        ring.keyframe_insert(data_path="scale")
 
         scene.frame_set(30)
         ring.rotation_euler[2] = initial_rot_z
+        ring.scale = initial_scale
         ring.keyframe_insert(data_path="rotation_euler", index=2)
+        ring.keyframe_insert(data_path="scale")
 
     # Brow: Lower
     brow.animation_data_create()
@@ -910,8 +944,8 @@ def setup_sleep_animation(root, core, rings, eyes):
 
     add_cycles_modifier(core, "scale")
 
-    # Rings: Minimal orbit speed (20-30% of Idle)
-    rot_speeds = [0.06, 0.1, 0.14, 0.2]  # ~20% of Idle speeds
+    # Rings: fully dormant (procedural layer can add subtle motion if desired)
+    rot_speeds = [0.0, 0.0, 0.0, 0.0]
 
     for i, ring in enumerate(rings):
         ring.animation_data_create()

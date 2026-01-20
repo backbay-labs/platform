@@ -1,0 +1,13 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# App-of-apps: select which platform/workload Applications should run in this cluster.
+# Note: Argo CD is configured with `kustomize.buildOptions: --load-restrictor LoadRestrictionsNone`
+# so this overlay can reference shared app definitions under `infra/gitops/apps/...`.
+
+resources:
+  - ../../../../apps/platform/nvidia-device-plugin.yaml
+  - ../../../../apps/platform/kuberay-operator.yaml
+  - ../../../../apps/platform/spire.yaml
+  - ../../../../apps/platform/nats-jetstream.yaml
+  - ../../../../apps/workloads/ray-verl.yaml

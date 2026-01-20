@@ -6,6 +6,9 @@ Run with: blender --background --python setup_scene.py
 Or from Blender: exec(open("setup_scene.py").read())
 """
 
+from pathlib import Path
+from typing import Any, Dict, Mapping
+
 import bpy
 import math
 import random
@@ -435,6 +438,43 @@ def main():
     print("Alpha Hero Video Scene Setup")
     print("=" * 60)
 
+    # Minimal standalone default output (kept for convenience)
+    stage_dir = Path(__file__).resolve().parent.parent / "scene"
+    result = execute(
+        run_dir=stage_dir.parent,
+        stage_dir=stage_dir,
+        inputs={},
+        params={},
+        manifest={"determinism": {"seed": SEED}},
+    )
+    if not result.get("success"):
+        raise SystemExit("\n".join(result.get("errors") or ["Scene setup failed"]))
+    print(f"Scene saved to: {result.get('outputs', [''])[0]}")
+
+    print("=" * 60)
+    print("Alpha scene setup complete")
+    print("=" * 60)
+
+
+if __name__ == "__main__":
+    main()
+
+
+def execute(
+    *,
+    run_dir: Path,
+    stage_dir: Path,
+    inputs: Mapping[str, Path],
+    params: Dict[str, Any],
+    manifest: Dict[str, Any],
+) -> Dict[str, Any]:
+    """Fab stage contract entrypoint."""
+    global SEED
+
+    seed = int((manifest.get("determinism") or {}).get("seed", SEED))
+    SEED = seed
+    random.seed(seed)
+
     print("Clearing scene...")
     clear_scene()
 
@@ -457,19 +497,22 @@ def main():
     print("Configuring render settings...")
     configure_render_settings()
 
-    # Save the scene
-    import os
-    script_dir = os.path.dirname(os.path.abspath(__file__))
-    output_dir = os.path.join(os.path.dirname(script_dir), "scene")
-    os.makedirs(output_dir, exist_ok=True)
-    output_path = os.path.join(output_dir, "alpha_scene.blend")
-    bpy.ops.wm.save_as_mainfile(filepath=output_path)
-    print(f"Scene saved to: {output_path}")
+    stage_dir.mkdir(parents=True, exist_ok=True)
+    output_blend = stage_dir / "alpha_scene.blend"
+    bpy.ops.wm.save_as_mainfile(filepath=str(output_blend))
 
-    print("=" * 60)
-    print("Alpha scene setup complete")
-    print("=" * 60)
+    metadata = {
+        "seed": seed,
+        "objects": len(bpy.data.objects),
+        "materials": len(bpy.data.materials),
+        "lights": sum(1 for obj in bpy.data.objects if obj.type == "LIGHT"),
+        "resolution": [bpy.context.scene.render.resolution_x, bpy.context.scene.render.resolution_y],
+        "fps": bpy.context.scene.render.fps,
+    }
 
-
-if __name__ == "__main__":
-    main()
+    return {
+        "success": True,
+        "outputs": [str(output_blend)],
+        "metadata": metadata,
+        "errors": [],
+    }

@@ -3,7 +3,7 @@ import { AgentConsole } from "./AgentConsole";
 import type { Message, FocusNode, QuickAction, AgentState, AgentMode } from "./types";
 
 const meta: Meta<typeof AgentConsole> = {
-  title: "Agent/AgentConsole",
+  title: "Primitives/3D/Agent/AgentConsole",
   component: AgentConsole,
   parameters: {
     layout: "fullscreen",

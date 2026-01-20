@@ -232,8 +232,9 @@ describe('useSync', () => {
       // Set up stored data with recent timestamp
       const stored = {
         data: { content: 'local changes' },
-        timestamp: Date.now() + 1000,
-        version: 2,
+        lastModifiedAt: Date.now(),
+        lastSyncedAt: Date.now() - 10_000,
+        lastSyncedHash: 'different-from-remote',
       };
       localStorageMock.setItem('test-doc', JSON.stringify(stored));
 
@@ -266,14 +267,18 @@ describe('useSync', () => {
     it('should resolve conflict with keep_local', async () => {
       const stored = {
         data: { content: 'local' },
-        timestamp: Date.now() + 1000,
-        version: 2,
+        lastModifiedAt: Date.now(),
+        lastSyncedAt: Date.now() - 10_000,
+        lastSyncedHash: 'different-from-remote',
       };
       localStorageMock.setItem('test-doc', JSON.stringify(stored));
 
-      mockFetch.mockResolvedValue({
-        ok: true,
-        json: () => Promise.resolve({ content: 'server' }),
+      mockFetch.mockImplementation((url: string, options?: { method?: string }) => {
+        const isPut = options?.method === 'PUT';
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve(isPut ? { content: 'local' } : { content: 'server' }),
+        });
       });
 
       const { result } = renderHook(() =>
@@ -301,8 +306,9 @@ describe('useSync', () => {
     it('should resolve conflict with use_remote', async () => {
       const stored = {
         data: { content: 'local' },
-        timestamp: Date.now() + 1000,
-        version: 2,
+        lastModifiedAt: Date.now(),
+        lastSyncedAt: Date.now() - 10_000,
+        lastSyncedHash: 'different-from-remote',
       };
       localStorageMock.setItem('test-doc', JSON.stringify(stored));
 

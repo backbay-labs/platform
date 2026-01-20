@@ -362,7 +362,7 @@ const FormulaReference = () => {
 };
 
 const meta: Meta = {
-  title: 'Emotion/Visual Mapping',
+  title: 'Systems/Emotion/Visual Mapping',
   parameters: {
     layout: 'fullscreen',
     backgrounds: { default: 'dark' },

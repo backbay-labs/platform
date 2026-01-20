@@ -6,9 +6,10 @@
  * The main orb component that can be dragged, thrown, and docked.
  */
 
+import { Center } from '@react-three/drei';
 import { Canvas } from '@react-three/fiber';
 import { motion, useAnimation } from 'motion/react';
-import React, { useEffect, useCallback } from 'react';
+import React, { useEffect, useCallback, useRef } from 'react';
 
 import { useSentinelStore } from './sentinelStore';
 import { useSentinelDependencies } from './SentinelProvider';
@@ -20,6 +21,10 @@ const SUMMONED_SIZE = 80;
 export const SentinelOrb: React.FC = () => {
   const controls = useAnimation();
   const { GlyphRenderer } = useSentinelDependencies();
+  const orbRef = useRef<HTMLDivElement>(null);
+  const syncFrameRef = useRef<number | null>(null);
+  const lastSyncedRef = useRef<{ x: number; y: number } | null>(null);
+  const openSyncRef = useRef<number | null>(null);
 
   const phase = useSentinelStore((s) => s.phase);
   const orbPosition = useSentinelStore((s) => s.orbPosition);
@@ -28,6 +33,8 @@ export const SentinelOrb: React.FC = () => {
   const setPhase = useSentinelStore((s) => s.setPhase);
   const setOrbPosition = useSentinelStore((s) => s.setOrbPosition);
   const dockAt = useSentinelStore((s) => s.dockAt);
+  const phaseRef = useRef(phase);
+  const animationTokenRef = useRef(0);
 
   // Throw physics handlers
   const handlePositionUpdate = useCallback(
@@ -68,14 +75,50 @@ export const SentinelOrb: React.FC = () => {
   // Derive current size based on phase
   const isDocked = phase === 'docked';
   const currentSize = isDocked ? DOCKED_SIZE : SUMMONED_SIZE;
+  const initialSize = phase === 'summoning' ? DOCKED_SIZE : currentSize;
+  const initialCenter = phase === 'summoning' ? taskbarOrigin : orbPosition;
+
+  const syncOrbPosition = useCallback(() => {
+    if (!orbRef.current) return;
+    const rect = orbRef.current.getBoundingClientRect();
+    const next = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    const last = lastSyncedRef.current;
+    if (last && Math.abs(last.x - next.x) < 0.25 && Math.abs(last.y - next.y) < 0.25) {
+      return;
+    }
+    lastSyncedRef.current = next;
+    setOrbPosition(next);
+  }, [setOrbPosition]);
+
+  const handleMotionUpdate = useCallback(
+    () => {
+      syncOrbPosition();
+    },
+    [syncOrbPosition]
+  );
+
+  useEffect(() => {
+    phaseRef.current = phase;
+  }, [phase]);
 
   useEffect(() => {
     if (phase === 'summoning') {
+      const token = animationTokenRef.current + 1;
+      animationTokenRef.current = token;
+      controls.stop();
+      controls.set({
+        x: taskbarOrigin.x - DOCKED_SIZE / 2,
+        y: taskbarOrigin.y - DOCKED_SIZE / 2,
+        width: DOCKED_SIZE,
+        height: DOCKED_SIZE,
+      });
+      lastSyncedRef.current = null;
+      setOrbPosition(taskbarOrigin);
       // Animate from current position to center
       controls
         .start({
-          x: targetPosition.x - currentSize / 2,
-          y: targetPosition.y - currentSize / 2,
+          x: targetPosition.x - SUMMONED_SIZE / 2,
+          y: targetPosition.y - SUMMONED_SIZE / 2,
           width: SUMMONED_SIZE,
           height: SUMMONED_SIZE,
           transition: {
@@ -87,10 +130,17 @@ export const SentinelOrb: React.FC = () => {
           },
         })
         .then(() => {
+          if (animationTokenRef.current !== token || phaseRef.current !== 'summoning') {
+            return;
+          }
           setOrbPosition(targetPosition);
           setPhase('open');
+          requestAnimationFrame(() => syncOrbPosition());
         });
     } else if (phase === 'dismissing') {
+      const token = animationTokenRef.current + 1;
+      animationTokenRef.current = token;
+      controls.stop();
       // Animate back to taskbar
       controls
         .start({
@@ -107,6 +157,9 @@ export const SentinelOrb: React.FC = () => {
           },
         })
         .then(() => {
+          if (animationTokenRef.current !== token || phaseRef.current !== 'dismissing') {
+            return;
+          }
           setOrbPosition(taskbarOrigin);
           setPhase('docked');
           dockAt('taskbar');
@@ -120,8 +173,65 @@ export const SentinelOrb: React.FC = () => {
     setPhase,
     setOrbPosition,
     dockAt,
-    currentSize,
   ]);
+
+  useEffect(() => {
+    if (phase !== 'summoning' && phase !== 'dismissing') {
+      if (syncFrameRef.current) {
+        cancelAnimationFrame(syncFrameRef.current);
+        syncFrameRef.current = null;
+      }
+      return;
+    }
+
+    const tick = () => {
+      syncOrbPosition();
+      syncFrameRef.current = requestAnimationFrame(tick);
+    };
+
+    syncFrameRef.current = requestAnimationFrame(tick);
+    return () => {
+      if (syncFrameRef.current) {
+        cancelAnimationFrame(syncFrameRef.current);
+        syncFrameRef.current = null;
+      }
+    };
+  }, [phase, syncOrbPosition]);
+
+  useEffect(() => {
+    if (phase !== 'open') {
+      if (openSyncRef.current) {
+        cancelAnimationFrame(openSyncRef.current);
+        openSyncRef.current = null;
+      }
+      return;
+    }
+
+    let frames = 0;
+    const tick = () => {
+      syncOrbPosition();
+      frames += 1;
+      if (frames < 6) {
+        openSyncRef.current = requestAnimationFrame(tick);
+      }
+    };
+
+    openSyncRef.current = requestAnimationFrame(tick);
+    const handleResize = () => syncOrbPosition();
+    if (typeof window !== 'undefined') {
+      window.addEventListener('resize', handleResize);
+    }
+
+    return () => {
+      if (openSyncRef.current) {
+        cancelAnimationFrame(openSyncRef.current);
+        openSyncRef.current = null;
+      }
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('resize', handleResize);
+      }
+    };
+  }, [phase, syncOrbPosition]);
 
   // Set initial position
   useEffect(() => {
@@ -140,12 +250,14 @@ export const SentinelOrb: React.FC = () => {
 
   return (
     <motion.div
+      ref={orbRef}
+      data-sentinel-orb="true"
       animate={controls}
       initial={{
-        x: orbPosition.x - currentSize / 2,
-        y: orbPosition.y - currentSize / 2,
-        width: currentSize,
-        height: currentSize,
+        x: initialCenter.x - initialSize / 2,
+        y: initialCenter.y - initialSize / 2,
+        width: initialSize,
+        height: initialSize,
       }}
       style={{
         position: 'fixed',
@@ -157,8 +269,12 @@ export const SentinelOrb: React.FC = () => {
         overflow: 'hidden',
         cursor,
         boxShadow: '0 4px 24px rgba(0, 0, 0, 0.4)',
+        display: 'grid',
+        placeItems: 'center',
+        lineHeight: 0,
         touchAction: 'none',  // Prevent touch scrolling during drag
       }}
+      onUpdate={handleMotionUpdate}
       onPointerDown={handlePointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={endDrag}
@@ -167,11 +283,15 @@ export const SentinelOrb: React.FC = () => {
       <Canvas
         camera={{ position: [0, 0, 4], fov: 45 }}
         gl={{ alpha: true, antialias: true }}
-        style={{ width: '100%', height: '100%', pointerEvents: 'none' }}
+        style={{ width: '100%', height: '100%', pointerEvents: 'none', display: 'block' }}
       >
         <ambientLight intensity={0.4} />
         <directionalLight position={[2, 2, 3]} intensity={0.8} />
-        {GlyphRenderer && <GlyphRenderer variant="sentinel" scale={0.85} />}
+        {GlyphRenderer && (
+          <Center>
+            <GlyphRenderer variant="sentinel" scale={0.85} />
+          </Center>
+        )}
       </Canvas>
     </motion.div>
   );

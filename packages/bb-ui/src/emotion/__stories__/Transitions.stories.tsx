@@ -343,7 +343,7 @@ const EasingVisualizer = () => {
 };
 
 const meta: Meta = {
-  title: 'Emotion/Transitions',
+  title: 'Systems/Emotion/Transitions',
   parameters: {
     layout: 'fullscreen',
     backgrounds: { default: 'dark' },

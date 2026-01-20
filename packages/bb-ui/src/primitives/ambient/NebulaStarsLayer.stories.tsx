@@ -3,7 +3,7 @@ import { NebulaStarsLayer } from "./NebulaStarsLayer";
 import { UiThemeProvider } from "../../theme";
 
 const meta: Meta<typeof NebulaStarsLayer> = {
-  title: "Ambient/NebulaStarsLayer",
+  title: "Primitives/Ambient/NebulaStarsLayer",
   component: NebulaStarsLayer,
   parameters: {
     layout: "fullscreen",

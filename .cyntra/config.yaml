@@ -238,6 +238,10 @@ speculation:
   vote_threshold: 0.7
   auto_trigger_on_critical_path: true
   auto_trigger_risk_levels: ["high", "critical"]
+  # "Multiplex" next steps: on gate failure, derive K candidate next-step lists per failing gate
+  # (gate next_actions, debug-specialist hints, heuristics) and merge/dedupe into a single plan.
+  next_step_candidates: 2
+  next_step_max_steps: 12
 
 # ============================================
 # EXPLORATION CONTROL

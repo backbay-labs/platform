@@ -159,6 +159,22 @@ jobs:
         run: |
           docker run --rm fab-blender:${{ env.BLENDER_VERSION }} blender --version
 
+      - name: Glyph Snapshot Gate
+        run: |
+          mkdir -p /tmp/glyph-snapshots
+          python scripts/validate-glyph-snapshots.py \
+            --use-docker \
+            --docker-image fab-blender:${{ env.BLENDER_VERSION }} \
+            --out /tmp/glyph-snapshots
+
+      - name: Upload Glyph Snapshot Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: glyph-snapshots
+          path: /tmp/glyph-snapshots/
+          retention-days: 7
+        if: failure()
+
   # Job 4: Run gate (dry-run or full)
   run-gate:
     name: Run Fab Gate

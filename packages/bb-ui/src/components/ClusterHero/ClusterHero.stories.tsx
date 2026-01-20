@@ -15,7 +15,7 @@ import type { ClusterId } from "./types";
  * - **Baia**: Gold with godrays from above - "Where ambition rests"
  */
 const meta: Meta<typeof ClusterHero> = {
-  title: "Components/ClusterHero",
+  title: "Components/ClusterHero/ClusterHero",
   component: ClusterHero,
   parameters: {
     layout: "fullscreen",

@@ -436,7 +436,7 @@ const intelDataTimeline: SOCCommandCenterProps["intelData"] = {
 };
 
 const meta: Meta<typeof SOCCommandCenter> = {
-  title: "Primitives/Three/SOCCommandCenter",
+  title: "Primitives/3D/Security/SOCCommandCenter",
   component: SOCCommandCenter,
   parameters: {
     layout: "fullscreen",

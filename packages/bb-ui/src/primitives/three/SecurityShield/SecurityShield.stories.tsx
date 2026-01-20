@@ -6,7 +6,7 @@ import { SecurityShield } from "./SecurityShield";
 import type { ShieldStatus } from "./types";
 
 const meta: Meta<typeof SecurityShield> = {
-  title: "Primitives/Three/SecurityShield",
+  title: "Primitives/3D/Security/SecurityShield",
   component: SecurityShield,
   parameters: {
     layout: "fullscreen",

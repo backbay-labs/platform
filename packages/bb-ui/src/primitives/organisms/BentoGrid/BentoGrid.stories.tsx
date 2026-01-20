@@ -3,7 +3,7 @@ import { BentoGrid, BentoGridItem } from "./BentoGrid";
 import { Sparkles, Zap, Shield, Target, BarChart3, BookOpen } from "lucide-react";
 
 const meta: Meta<typeof BentoGrid> = {
-  title: "Dashboard/BentoGrid",
+  title: "Primitives/Organisms/BentoGrid",
   component: BentoGrid,
   parameters: {
     layout: "padded",

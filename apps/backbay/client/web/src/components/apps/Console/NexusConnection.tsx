@@ -275,7 +275,7 @@ export function NexusConnections({
   }, [connections, isConnectionHighlighted]);
 
   return (
-    <group name="nexus-connections">
+    <group name="nexus-connections" userData={{ camExcludeCollision: true }}>
       {sortedConnections.map(({ connection, startPosition, endPosition, isCrossLayer }) => (
         <NexusConnectionLine
           key={connection.id}

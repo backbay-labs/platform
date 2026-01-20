@@ -6,7 +6,7 @@ import type { Threat, ThreatType } from "./types";
 import { useEffect, useState } from "react";
 
 const meta: Meta<typeof ThreatRadar> = {
-  title: "Security/ThreatRadar",
+  title: "Primitives/3D/Security/ThreatRadar",
   component: ThreatRadar,
   parameters: {
     layout: "fullscreen",

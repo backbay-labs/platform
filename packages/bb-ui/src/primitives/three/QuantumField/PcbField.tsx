@@ -30,9 +30,15 @@ const _intersections: THREE.Intersection[] = [];
 interface PcbFieldProps {
   bus: FieldBus;
   config: FieldConfig;
+  /**
+   * When provided, the field plane is rendered at a fixed world size instead of
+   * auto-sizing to the current camera frustum. This is useful when treating the
+   * field as a world-anchored ground plane.
+   */
+  worldPlaneSize?: { width: number; height: number };
 }
 
-export function PcbField({ bus, config }: PcbFieldProps) {
+export function PcbField({ bus, config, worldPlaneSize }: PcbFieldProps) {
   const { camera, size, gl } = useThree();
   const meshRef = useRef<THREE.Mesh>(null);
   const arrowsRef = useRef<THREE.Points>(null);
@@ -92,6 +98,7 @@ export function PcbField({ bus, config }: PcbFieldProps) {
 
   // Calculate plane size
   const planeSize = useMemo(() => {
+    if (worldPlaneSize) return worldPlaneSize;
     if (camera instanceof THREE.PerspectiveCamera) {
       const distance = camera.position.z;
       const vFov = (camera.fov * Math.PI) / 180;
@@ -100,7 +107,7 @@ export function PcbField({ bus, config }: PcbFieldProps) {
       return { width: width * 1.2, height: height * 1.2 };
     }
     return { width: 20, height: 15 };
-  }, [camera, size]);
+  }, [camera, size, worldPlaneSize]);
 
   // Create uniforms
   const uniforms = useMemo(() => {

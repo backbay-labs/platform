@@ -113,7 +113,7 @@ const demoItems: IntelItem[] = [
 ];
 
 const meta: Meta<typeof IntelFeed> = {
-  title: "Primitives/Three/IntelFeed",
+  title: "Primitives/3D/Security/IntelFeed",
   component: IntelFeed,
   parameters: {
     layout: "fullscreen",

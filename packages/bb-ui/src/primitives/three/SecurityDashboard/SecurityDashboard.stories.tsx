@@ -10,7 +10,7 @@ import type {
 } from "./types";
 
 const meta: Meta<typeof SecurityDashboard> = {
-  title: "Primitives/Three/SecurityDashboard",
+  title: "Primitives/3D/Security/SecurityDashboard",
   component: SecurityDashboard,
   parameters: {
     layout: "fullscreen",

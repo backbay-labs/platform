@@ -54,6 +54,7 @@ export default {
         sm: "calc(var(--radius) - 4px)",
       },
       boxShadow: {
+        xs: "0 1px 1px 0 rgb(0 0 0 / 0.05)",
         // Neon glow shadows
         "neon-cyan": "0 0 20px hsl(var(--cyan-neon) / 0.4), 0 0 40px hsl(var(--cyan-neon) / 0.2)",
         "neon-magenta": "0 0 20px hsl(var(--magenta-neon) / 0.4), 0 0 40px hsl(var(--magenta-neon) / 0.2)",

@@ -380,7 +380,7 @@ const Overview = () => {
 };
 
 const meta: Meta = {
-  title: 'Emotion/Overview',
+  title: 'Systems/Emotion/Overview',
   component: Overview,
   parameters: {
     layout: 'fullscreen',

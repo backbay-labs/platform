@@ -1,0 +1,48 @@
+# Platform addon: SPIFFE/SPIRE workload identity (mTLS + rotation).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: spire
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  project: default
+  source:
+    repoURL: https://spiffe.github.io/helm-charts
+    chart: spire
+    targetRevision: 0.13.0
+    helm:
+      values: |
+        global:
+          spire:
+            trustDomain: aegis.local
+            clusterName: cluster
+          installAndUpgradeHooks:
+            enabled: false
+          deleteHooks:
+            enabled: false
+        spire-server:
+          nodeSelector:
+            workload: cpu
+        spire-agent:
+          tolerations:
+            - key: workload
+              operator: Equal
+              value: gpu
+              effect: NoSchedule
+        spiffe-csi-driver:
+          tolerations:
+            - key: workload
+              operator: Equal
+              value: gpu
+              effect: NoSchedule
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: spire-system
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

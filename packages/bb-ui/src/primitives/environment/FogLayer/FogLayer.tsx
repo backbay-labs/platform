@@ -4,6 +4,7 @@ import * as React from "react";
 import { useReducedMotion } from "framer-motion";
 import { cn } from "../../../lib/utils";
 import { getPerformanceConfig } from "../shared/performance";
+import { NOISE_DATA_URL } from "../shared/noise";
 import type { FogLayerProps } from "./types";
 import { FOG_CONFIGS } from "./types";
 
@@ -14,6 +15,7 @@ export function FogLayer({
   height = 0.4,
   animated = true,
   intensity = 1,
+  stylePreset = 'ui',
   enabled = true,
   className,
   style,
@@ -90,6 +92,22 @@ export function FogLayer({
         ...style,
       }}
       aria-hidden="true"
-    />
+    >
+      {stylePreset === 'cinematic' && (
+        <div
+          className="absolute inset-0"
+          style={{
+            backgroundImage: `url("${NOISE_DATA_URL}")`,
+            backgroundRepeat: 'repeat',
+            backgroundSize: `${260 - Math.round(density * 80)}px ${260 - Math.round(density * 80)}px`,
+            backgroundPosition: `${offset * 30}px ${offset * 20}px`,
+            opacity: Math.min(0.18, 0.04 + density * intensity * 0.12),
+            mixBlendMode: 'soft-light',
+            filter: 'blur(0.6px) contrast(1.2)',
+          }}
+          aria-hidden="true"
+        />
+      )}
+    </div>
   );
 }

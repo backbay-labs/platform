@@ -22,7 +22,7 @@ const PRESET_BACKGROUNDS: Record<EnvironmentPreset, string> = {
 };
 
 const meta: Meta<typeof EnvironmentLayer> = {
-  title: "Environment/EnvironmentLayer",
+  title: "Primitives/Environment/EnvironmentLayer",
   component: EnvironmentLayer,
   parameters: {
     layout: "fullscreen",
@@ -36,6 +36,10 @@ const meta: Meta<typeof EnvironmentLayer> = {
     },
     intensity: {
       control: { type: "range", min: 0, max: 1, step: 0.1 },
+    },
+    stylePreset: {
+      control: "select",
+      options: ["ui", "cinematic"],
     },
     enabled: {
       control: "boolean",

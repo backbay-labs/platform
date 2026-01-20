@@ -3,6 +3,27 @@ import "../src/styles/globals.css";
 /** @type { import('@storybook/react').Preview } */
 const preview = {
   parameters: {
+    options: {
+      storySort: {
+        order: [
+          "Introduction",
+          "Components",
+          "Workspace",
+          "Primitives",
+          [
+            "Atoms",
+            "Molecules",
+            "Organisms",
+            "Ambient",
+            "Environment",
+            "3D",
+            ["Workspace", "Agent", "DataViz", "Fields", "Security"],
+          ],
+          "Systems",
+          ["Emotion"],
+        ],
+      },
+    },
     controls: {
       matchers: {
         color: /(background|color)$/i,

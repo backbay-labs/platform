@@ -32,6 +32,96 @@ export function getThemeIds(): UiThemeId[] {
 // CSS VARIABLE GENERATION
 // ============================================================================
 
+type RgbColor = { r: number; g: number; b: number };
+
+function clampByte(value: number): number {
+  if (Number.isNaN(value)) return 0;
+  return Math.min(255, Math.max(0, value));
+}
+
+function parseHexColor(hex: string): RgbColor | null {
+  const value = hex.trim();
+  if (!value.startsWith("#")) return null;
+
+  const raw = value.slice(1);
+  if (raw.length === 3) {
+    const r = Number.parseInt(raw[0] + raw[0], 16);
+    const g = Number.parseInt(raw[1] + raw[1], 16);
+    const b = Number.parseInt(raw[2] + raw[2], 16);
+    if ([r, g, b].some((n) => Number.isNaN(n))) return null;
+    return { r, g, b };
+  }
+
+  if (raw.length === 6) {
+    const r = Number.parseInt(raw.slice(0, 2), 16);
+    const g = Number.parseInt(raw.slice(2, 4), 16);
+    const b = Number.parseInt(raw.slice(4, 6), 16);
+    if ([r, g, b].some((n) => Number.isNaN(n))) return null;
+    return { r, g, b };
+  }
+
+  return null;
+}
+
+function parseRgbFunction(color: string): RgbColor | null {
+  const match = color
+    .trim()
+    .match(/^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*[\d.]+)?\s*\)$/i);
+  if (!match) return null;
+
+  const r = clampByte(Number.parseFloat(match[1]));
+  const g = clampByte(Number.parseFloat(match[2]));
+  const b = clampByte(Number.parseFloat(match[3]));
+  return { r, g, b };
+}
+
+function parseColorToRgb(color: string): RgbColor | null {
+  return parseHexColor(color) ?? parseRgbFunction(color);
+}
+
+function rgbToHslComponents(rgb: RgbColor): string {
+  const r = rgb.r / 255;
+  const g = rgb.g / 255;
+  const b = rgb.b / 255;
+
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const delta = max - min;
+
+  let h = 0;
+  let s = 0;
+  const l = (max + min) / 2;
+
+  if (delta !== 0) {
+    s = l > 0.5 ? delta / (2 - max - min) : delta / (max + min);
+
+    switch (max) {
+      case r:
+        h = (g - b) / delta + (g < b ? 6 : 0);
+        break;
+      case g:
+        h = (b - r) / delta + 2;
+        break;
+      default:
+        h = (r - g) / delta + 4;
+        break;
+    }
+
+    h /= 6;
+  }
+
+  const hDeg = Math.round(h * 360);
+  const sPct = Math.round(s * 100);
+  const lPct = Math.round(l * 100);
+  return `${hDeg} ${sPct}% ${lPct}%`;
+}
+
+function colorToHslComponents(color: string): string | null {
+  const rgb = parseColorToRgb(color);
+  if (!rgb) return null;
+  return rgbToHslComponents(rgb);
+}
+
 /**
  * Converts a theme object to CSS custom properties
  */
@@ -88,6 +178,91 @@ export function themeToCssVariables(theme: UiTheme): ThemeCssVariables {
   };
 }
 
+const TAILWIND_CSS_VARIABLE_KEYS = [
+  "--cyan-neon",
+  "--magenta-neon",
+  "--emerald-neon",
+  "--violet-neon",
+  "--yellow-warning",
+  "--background",
+  "--foreground",
+  "--card",
+  "--card-foreground",
+  "--popover",
+  "--popover-foreground",
+  "--primary",
+  "--primary-foreground",
+  "--secondary",
+  "--secondary-foreground",
+  "--muted",
+  "--muted-foreground",
+  "--accent",
+  "--accent-foreground",
+  "--destructive",
+  "--destructive-foreground",
+  "--border",
+  "--input",
+  "--ring",
+] as const;
+
+type TailwindCssVariables = Partial<Record<(typeof TAILWIND_CSS_VARIABLE_KEYS)[number], string>>;
+
+function themeToTailwindCssVariables(theme: UiTheme): TailwindCssVariables {
+  const bg = colorToHslComponents(theme.color.bg.body);
+  const fg = colorToHslComponents(theme.color.text.primary);
+  const panel = colorToHslComponents(theme.color.bg.panel);
+  const elevated = colorToHslComponents(theme.color.bg.elevated);
+  const primary = colorToHslComponents(theme.color.accent.primary);
+  const secondary = colorToHslComponents(theme.color.accent.secondary);
+  const positive = colorToHslComponents(theme.color.accent.positive);
+  const warning = colorToHslComponents(theme.color.accent.warning);
+  const destructive = colorToHslComponents(theme.color.accent.destructive);
+  const border = colorToHslComponents(theme.color.border);
+  const ring = colorToHslComponents(theme.color.ring);
+  const mutedFg = colorToHslComponents(theme.color.text.muted);
+
+  const violetFallback =
+    theme.id === "nebula"
+      ? colorToHslComponents("#8B5CF6")
+      : colorToHslComponents(theme.color.accent.secondary);
+
+  return {
+    "--cyan-neon": primary ?? undefined,
+    "--magenta-neon": secondary ?? undefined,
+    "--emerald-neon": positive ?? undefined,
+    "--violet-neon": violetFallback ?? undefined,
+    "--yellow-warning": warning ?? undefined,
+
+    "--background": bg ?? undefined,
+    "--foreground": fg ?? undefined,
+
+    "--card": panel ?? undefined,
+    "--card-foreground": fg ?? undefined,
+
+    "--popover": elevated ?? undefined,
+    "--popover-foreground": fg ?? undefined,
+
+    "--primary": primary ?? undefined,
+    "--primary-foreground": bg ?? undefined,
+
+    "--secondary": secondary ?? undefined,
+    "--secondary-foreground": fg ?? undefined,
+
+    "--muted": elevated ?? undefined,
+    "--muted-foreground": mutedFg ?? undefined,
+
+    "--accent": panel ?? undefined,
+    "--accent-foreground": primary ?? undefined,
+
+    "--destructive": destructive ?? undefined,
+    "--destructive-foreground": fg ?? undefined,
+
+    "--border": border ?? undefined,
+    "--input": elevated ?? undefined,
+    "--ring": ring ?? undefined,
+  };
+}
+
 /**
  * Applies theme CSS variables to a target element
  */
@@ -96,8 +271,14 @@ export function applyThemeCssVariables(
   target: HTMLElement = document.documentElement
 ): void {
   const variables = themeToCssVariables(theme);
+  const tailwindVariables = themeToTailwindCssVariables(theme);
 
   for (const [key, value] of Object.entries(variables)) {
+    target.style.setProperty(key, value);
+  }
+
+  for (const [key, value] of Object.entries(tailwindVariables)) {
+    if (!value) continue;
     target.style.setProperty(key, value);
   }
 
@@ -112,6 +293,10 @@ export function removeThemeCssVariables(target: HTMLElement = document.documentE
   const variables = themeToCssVariables(THEMES.nebula);
 
   for (const key of Object.keys(variables)) {
+    target.style.removeProperty(key);
+  }
+
+  for (const key of TAILWIND_CSS_VARIABLE_KEYS) {
     target.style.removeProperty(key);
   }
 

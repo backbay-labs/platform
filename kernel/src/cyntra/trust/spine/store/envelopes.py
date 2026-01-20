@@ -208,6 +208,18 @@ class EnvelopeStore:
             ).fetchall()
             return [json.loads(r["envelope_json"]) for r in rows]
 
+    def list_hashes_by_issuer_seq(self, issuer: str, seq: int) -> list[str]:
+        with self._conn() as conn:
+            rows = conn.execute(
+                """
+                SELECT envelope_hash FROM envelopes
+                WHERE issuer = ? AND seq = ?
+                ORDER BY received_at ASC
+                """,
+                (issuer, seq),
+            ).fetchall()
+            return [str(r["envelope_hash"]) for r in rows]
+
     def get_contiguous_head(self, issuer: str) -> tuple[int, str] | None:
         with self._conn() as conn:
             row = conn.execute(
@@ -218,3 +230,33 @@ class EnvelopeStore:
                 return None
             return int(row["contiguous_seq"]), str(row["contiguous_head_hash"])
 
+    def count_total(self) -> int:
+        with self._conn() as conn:
+            row = conn.execute("SELECT COUNT(*) AS c FROM envelopes").fetchone()
+            return int(row["c"]) if row else 0
+
+    def count_by_issuer(self, issuer: str) -> int:
+        with self._conn() as conn:
+            row = conn.execute(
+                "SELECT COUNT(*) AS c FROM envelopes WHERE issuer = ?",
+                (issuer,),
+            ).fetchone()
+            return int(row["c"]) if row else 0
+
+    def count_excluding_issuers(self, trusted_issuers: list[str]) -> int:
+        if not trusted_issuers:
+            return self.count_total()
+
+        placeholders = ",".join(["?"] * len(trusted_issuers))
+        query = f"SELECT COUNT(*) AS c FROM envelopes WHERE issuer NOT IN ({placeholders})"
+        with self._conn() as conn:
+            row = conn.execute(query, tuple(trusted_issuers)).fetchone()
+            return int(row["c"]) if row else 0
+
+    def count_by_fact_schema(self, fact_schema: str) -> int:
+        with self._conn() as conn:
+            row = conn.execute(
+                "SELECT COUNT(*) AS c FROM envelopes WHERE fact_schema = ?",
+                (fact_schema,),
+            ).fetchone()
+            return int(row["c"]) if row else 0

@@ -37,6 +37,8 @@ const CARDINAL_OFFSETS: Record<Cardinal, { x: number; y: number }> = {
 
 const MenuContainer = styled(motion.div)`
   position: fixed;
+  width: 0;
+  height: 0;
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
@@ -47,6 +49,11 @@ const MenuContainer = styled(motion.div)`
 const ItemWrapper = styled(motion.div)`
   position: absolute;
   pointer-events: auto;
+  transform-origin: center;
+`;
+
+const ItemPositioner = styled.div`
+  transform: translate(-50%, -50%);
 `;
 
 // -----------------------------------------------------------------------------
@@ -107,6 +114,7 @@ export const CardinalMenu: React.FC = () => {
   const enterAvatarMode = useSentinelStore((s) => s.enterAvatarMode);
   const expandedCardinal = useSentinelStore((s) => s.expandedCardinal);
   const expandCardinal = useSentinelStore((s) => s.expandCardinal);
+  const orbPosition = useSentinelStore((s) => s.orbPosition);
 
   const { onOpenProcess, processMap } = useSentinelDependencies();
 
@@ -173,15 +181,13 @@ export const CardinalMenu: React.FC = () => {
       if (itemId && expandedItem?.children) {
         const item = expandedItem.children.find((c) => c.id === itemId);
         setHoveredRadialItem(item || null);
-        // Calculate position based on screen center + cardinal offset + radial position
+        // Calculate position based on orb center + cardinal offset
         // This is simplified; in practice, you'd need the actual DOM position
         if (item) {
           const cardinalOffset = CARDINAL_OFFSETS[expandedItem.position!];
-          const windowWidth = typeof window !== 'undefined' ? window.innerWidth : 800;
-          const windowHeight = typeof window !== 'undefined' ? window.innerHeight : 600;
           setRadialItemPosition({
-            x: windowWidth / 2 + cardinalOffset.x,
-            y: windowHeight / 2 + cardinalOffset.y,
+            x: orbPosition.x + cardinalOffset.x,
+            y: orbPosition.y + cardinalOffset.y,
           });
         }
       } else {
@@ -189,7 +195,7 @@ export const CardinalMenu: React.FC = () => {
         setRadialItemPosition(null);
       }
     },
-    [expandedItem]
+    [expandedItem, orbPosition]
   );
 
   const handleVerticalItemClick = useCallback(
@@ -211,6 +217,7 @@ export const CardinalMenu: React.FC = () => {
           initial="hidden"
           animate="visible"
           exit="exit"
+          style={{ left: orbPosition.x, top: orbPosition.y }}
         >
           {cardinalItems.map((item) => {
             const offset = CARDINAL_OFFSETS[item.position!];
@@ -223,26 +230,27 @@ export const CardinalMenu: React.FC = () => {
                 style={{
                   left: offset.x,
                   top: offset.y,
-                  transform: 'translate(-50%, -50%)',
                 }}
               >
-                <CardinalItem
-                  icon={item.icon}
-                  label={item.label}
-                  position={item.position!}
-                  onClick={() => handleCardinalClick(item)}
-                />
-
-                {/* Radial submenu for expanded cardinal */}
-                {isExpanded && item.children && item.children.length > 0 && (
-                  <RadialSubmenu
-                    items={item.children}
-                    centerOffset={{ x: 0, y: 0 }}
-                    onItemClick={handleRadialItemClick}
-                    onItemHover={handleRadialItemHover}
-                    hoveredItemId={hoveredRadialId}
+                <ItemPositioner>
+                  <CardinalItem
+                    icon={item.icon}
+                    label={item.label}
+                    position={item.position!}
+                    onClick={() => handleCardinalClick(item)}
                   />
-                )}
+
+                  {/* Radial submenu for expanded cardinal */}
+                  {isExpanded && item.children && item.children.length > 0 && (
+                    <RadialSubmenu
+                      items={item.children}
+                      centerOffset={{ x: 0, y: 0 }}
+                      onItemClick={handleRadialItemClick}
+                      onItemHover={handleRadialItemHover}
+                      hoveredItemId={hoveredRadialId}
+                    />
+                  )}
+                </ItemPositioner>
               </ItemWrapper>
             );
           })}

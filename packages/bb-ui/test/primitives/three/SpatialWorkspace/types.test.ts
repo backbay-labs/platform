@@ -4,7 +4,7 @@
  * Tests for visual configs and helper functions in types.ts
  */
 
-import { describe, it, expect } from "bun:test";
+import { describe, it, expect } from "vitest";
 import {
   getDisputeSeverity,
   JOB_VISUALS,

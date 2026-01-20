@@ -1,0 +1,27 @@
+# Platform addon: KubeRay operator (RayCluster/RayJob CRDs + controller).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kuberay-operator
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  project: default
+  source:
+    repoURL: https://ray-project.github.io/kuberay-helm/
+    chart: kuberay-operator
+    targetRevision: 1.5.1
+    helm:
+      values: |
+        nodeSelector:
+          workload: cpu
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: ray-system
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

@@ -4,7 +4,7 @@ import { Graph3D } from "./Graph3D";
 import type { GraphSnapshot, GraphNode, GraphEdge } from "./types";
 
 const meta: Meta<typeof Graph3D> = {
-  title: "Dashboard/Graph3D",
+  title: "Primitives/3D/DataViz/Graph3D",
   component: Graph3D,
   parameters: {
     layout: "fullscreen",

@@ -8,11 +8,11 @@ import type {
   EmotionEvent,
   MicroExpressionConfig,
   VisualState,
-} from './types';
-import { ANCHOR_STATES, DEFAULT_AVO, DEFAULT_MICRO_CONFIG, clampAVO } from './constants';
-import { blendAVO, computeVisualState } from './mapping';
-import { ease, getTransitionConfig } from './transitions';
-import { applyMicroExpression } from './micro-expressions';
+} from './types.js';
+import { ANCHOR_STATES, DEFAULT_AVO, DEFAULT_MICRO_CONFIG, clampAVO } from './constants.js';
+import { blendAVO, computeVisualState } from './mapping.js';
+import { ease, getTransitionConfig } from './transitions.js';
+import { applyMicroExpression } from './micro-expressions.js';
 
 type EventHandler<T> = (data: T) => void;
 

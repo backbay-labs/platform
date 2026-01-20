@@ -6865,6 +6865,106 @@ def spine_reticulum_demo(data_dir: Path | None) -> None:
     asyncio.run(run_demo())
 
 
+@spine.group()
+def gateway() -> None:
+    """Plane gateways for Aegis Spine (NATS/libp2p scaffolding)."""
+    pass
+
+
+@gateway.command(name="bridge")
+@click.option("--data-dir", type=Path, default=None, help="Gateway data directory")
+@click.option("--nats/--no-nats", default=True, show_default=True, help="Enable Plane B (NATS)")
+@click.option("--nats-server", "nats_servers", multiple=True, help="NATS server URL(s)")
+@click.option("--nats-subject", default="aegis.spine.v1", show_default=True, help="NATS subject")
+@click.option("--libp2p/--no-libp2p", default=True, show_default=True, help="Enable Plane A-L (libp2p)")
+@click.option("--libp2p-listen", "libp2p_listen", multiple=True, help="libp2p listen multiaddr(s)")
+@click.option("--libp2p-bootstrap", "libp2p_bootstrap", multiple=True, help="libp2p bootstrap multiaddr(s)")
+@click.option("--reticulum/--no-reticulum", default=False, show_default=True, help="Enable Plane A-R (Reticulum)")
+@click.option(
+    "--reticulum-mode",
+    type=click.Choice(["reticulum", "inproc"]),
+    default="reticulum",
+    show_default=True,
+    help="Reticulum host mode (reticulum requires RNS).",
+)
+@click.option("--reticulum-peer", "reticulum_peers", multiple=True, help="Reticulum peer destination hashes")
+@click.option("--reticulum-data-dir", type=Path, default=None, help="Reticulum plane data directory")
+def spine_gateway_bridge(
+    data_dir: Path | None,
+    nats: bool,
+    nats_servers: tuple[str, ...],
+    nats_subject: str,
+    libp2p: bool,
+    libp2p_listen: tuple[str, ...],
+    libp2p_bootstrap: tuple[str, ...],
+    reticulum: bool,
+    reticulum_mode: str,
+    reticulum_peers: tuple[str, ...],
+    reticulum_data_dir: Path | None,
+) -> None:
+    """Run a simple verify+forward bridge between Spine planes."""
+    import asyncio
+
+    from cyntra.trust.spine.gateway.bridge import SpinePlaneBridge, SpinePlaneBridgeConfig
+    from cyntra.trust.spine.gateway.libp2p_plane import LibP2PPlaneConfig, LibP2PPlaneHost
+    from cyntra.trust.spine.gateway.nats_plane import NATSPlaneConfig, NATSPlaneHost
+    from cyntra.trust.spine.gateway.reticulum_plane import ReticulumPlaneConfig, ReticulumPlaneHost
+
+    hosts = []
+    if nats:
+        hosts.append(
+            NATSPlaneHost(
+                NATSPlaneConfig(
+                    servers=list(nats_servers) if nats_servers else ["nats://127.0.0.1:4222"],
+                    subject=nats_subject,
+                )
+            )
+        )
+    if libp2p:
+        hosts.append(
+            LibP2PPlaneHost(
+                LibP2PPlaneConfig(
+                    listen_addrs=list(libp2p_listen) if libp2p_listen else ["/ip4/0.0.0.0/tcp/0"],
+                    bootstrap_peers=list(libp2p_bootstrap),
+                )
+            )
+        )
+    if reticulum:
+        hosts.append(
+            ReticulumPlaneHost(
+                ReticulumPlaneConfig(
+                    mode=reticulum_mode,
+                    data_dir=reticulum_data_dir or Path(".cyntra/spine-gateway/reticulum"),
+                    peers=list(reticulum_peers),
+                )
+            )
+        )
+
+    if not hosts:
+        raise click.ClickException("No planes enabled (use --nats and/or --libp2p)")
+
+    config = SpinePlaneBridgeConfig(data_dir=data_dir or Path(".cyntra/spine-gateway"))
+
+    async def run_bridge() -> None:
+        bridge = SpinePlaneBridge(hosts, config)
+        await bridge.start()
+
+        console.print("[green]Spine plane bridge started[/green]")
+        console.print(f"[dim]Data dir: {config.data_dir}[/dim]")
+        console.print("[dim]Press Ctrl+C to stop[/dim]")
+
+        try:
+            while True:
+                await asyncio.sleep(60)
+        finally:
+            await bridge.stop()
+
+    try:
+        asyncio.run(run_bridge())
+    except KeyboardInterrupt:
+        console.print("\n[yellow]Shutting down...[/yellow]")
+
+
 # ═══════════════════════════════════════════════════════════════════════════════
 # CNP Network Commands (Phase 1 - Gossip Layer)
 # ═══════════════════════════════════════════════════════════════════════════════

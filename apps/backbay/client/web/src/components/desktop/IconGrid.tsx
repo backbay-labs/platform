@@ -19,25 +19,44 @@ const fadeSlideIn = keyframes`
   }
 `;
 
-const Container = styled.div`
+type IconGridVariant = 'full' | 'purse';
+
+const Container = styled.div<{ $variant: IconGridVariant }>`
   display: flex;
   flex-direction: column;
   flex-wrap: wrap;
   align-content: flex-start;
-  gap: 32px;
-  padding: 20px 16px;
-  height: calc(100vh - 80px);
+  gap: ${({ $variant }) => ($variant === 'purse' ? '20px' : '32px')};
+  padding: ${({ $variant }) => ($variant === 'purse' ? '14px 10px' : '20px 16px')};
+  height: ${({ $variant }) => ($variant === 'purse' ? '100%' : 'calc(100vh - 80px)')};
+  width: 100%;
+  max-width: ${({ $variant }) => ($variant === 'purse' ? '240px' : 'none')};
+  overflow-y: ${({ $variant }) => ($variant === 'purse' ? 'auto' : 'visible')};
+  background: ${({ $variant, theme }) =>
+    $variant === 'purse' ? `${theme.colors.bgSurface}b8` : 'transparent'};
+  border: ${({ $variant, theme }) =>
+    $variant === 'purse' ? `1px solid ${theme.colors.borderSubtle}` : '1px solid transparent'};
+  border-radius: ${({ $variant, theme }) =>
+    $variant === 'purse' ? theme.spacing.borderRadius : '0'};
+  backdrop-filter: ${({ $variant, theme }) =>
+    $variant === 'purse' ? theme.blur.backdrop : 'none'};
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
 `;
 
 /* Intentional asymmetry: second group offset slightly */
-const Group = styled.div<{ $index: number }>`
+const Group = styled.div<{ $index: number; $variant: IconGridVariant }>`
   display: flex;
   flex-direction: column;
   gap: 4px;
   /* Subtle offset for second group - designed, not templated */
-  margin-left: ${({ $index }) => ($index === 1 ? '3px' : '0')};
+  margin-left: ${({ $variant, $index }) =>
+    $variant === 'purse' ? '0' : $index === 1 ? '3px' : '0'};
   /* Vary spacing after first group */
-  margin-top: ${({ $index }) => ($index === 1 ? '12px' : '0')};
+  margin-top: ${({ $variant, $index }) =>
+    $variant === 'purse' ? ($index === 1 ? '8px' : '0') : $index === 1 ? '12px' : '0'};
 
   /* Staggered entrance animation */
   opacity: 0;
@@ -45,16 +64,16 @@ const Group = styled.div<{ $index: number }>`
   animation-delay: ${({ $index }) => $index * 150}ms;
 `;
 
-const GroupLabel = styled.div`
+const GroupLabel = styled.div<{ $variant: IconGridVariant }>`
   font-family: ${({ theme }) => theme.fonts.mono};
-  font-size: 9px;
+  font-size: ${({ $variant }) => ($variant === 'purse' ? '8px' : '9px')};
   font-weight: ${({ theme }) => theme.fontWeights.semibold};
   letter-spacing: 0.2em;
   text-transform: uppercase;
   color: ${({ theme }) => theme.colors.gold};
   opacity: 0.7;
-  padding: 0 10px 4px 10px;
-  margin-bottom: 4px;
+  padding: ${({ $variant }) => ($variant === 'purse' ? '0 8px 4px 8px' : '0 10px 4px 10px')};
+  margin-bottom: ${({ $variant }) => ($variant === 'purse' ? '2px' : '4px')};
   border-bottom: 1px solid rgba(212, 168, 75, 0.15);
 `;
 
@@ -64,7 +83,11 @@ const IconRow = styled.div`
   gap: 2px;
 `;
 
-export function IconGrid() {
+interface IconGridProps {
+  variant?: IconGridVariant;
+}
+
+export function IconGrid({ variant = 'full' }: IconGridProps) {
   const openProcess = useProcessStore((state) => state.open);
   const selectedIconIds = useUiStore((state) => state.selectedIconIds);
   const selectIcon = useUiStore((state) => state.selectIcon);
@@ -89,10 +112,10 @@ export function IconGrid() {
   );
 
   return (
-    <Container>
+    <Container $variant={variant}>
       {iconGroups.map((group, index) => (
-        <Group key={group.id} $index={index}>
-          {group.label && <GroupLabel>{group.label}</GroupLabel>}
+        <Group key={group.id} $index={index} $variant={variant}>
+          {group.label && <GroupLabel $variant={variant}>{group.label}</GroupLabel>}
           <IconRow>
             {group.icons.map((config) => (
               <DesktopIcon

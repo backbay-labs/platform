@@ -122,7 +122,7 @@ const demoEdges: NetworkEdge[] = [
 ];
 
 const meta: Meta<typeof NetworkTopology> = {
-  title: "Primitives/Three/NetworkTopology",
+  title: "Primitives/3D/Security/NetworkTopology",
   component: NetworkTopology,
   parameters: {
     layout: "fullscreen",

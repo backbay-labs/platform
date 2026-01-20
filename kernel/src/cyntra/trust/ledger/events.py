@@ -111,6 +111,12 @@ class EventType(str, Enum):
     # Metrics
     METRIC = "metric"
 
+    # Spine gateway
+    SPINE_GATEWAY_FORWARD = "spine_gateway_forward"
+    SPINE_GATEWAY_DROP = "spine_gateway_drop"
+    SPINE_GATEWAY_BYPASS_RATE_LIMIT = "spine_gateway_bypass_rate_limit"
+    SPINE_GATEWAY_SEND_ERROR = "spine_gateway_send_error"
+
 
 @dataclass
 class LedgerEvent:

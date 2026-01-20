@@ -1721,6 +1721,7 @@ class KernelRunner:
         # onto the issue description so the next attempt has concrete guidance.
         if result:
             self._maybe_update_issue_with_repair_hints(issue, result, current_attempts)
+            self._maybe_update_issue_with_next_steps(issue, result, current_attempts)
 
         # Check if should escalate
         if current_attempts >= issue.dk_max_attempts:
@@ -1804,6 +1805,75 @@ class KernelRunner:
         except Exception as e:
             logger.warning(
                 "Failed to update issue with repair hints", issue_id=issue.id, error=str(e)
+            )
+
+    def _maybe_update_issue_with_next_steps(
+        self,
+        issue: Issue,
+        result: DispatchResult,
+        attempt: int,
+    ) -> None:
+        """
+        Write merged "next steps" guidance back to the issue description.
+
+        This is a cheap "multiplex thinking" adaptation: for each failing gate, derive K candidate
+        next-step lists from (1) gate-provided next_actions, (2) debug-specialist hook suggestions,
+        and (3) deterministic heuristics, then merge/dedupe into a single plan.
+        """
+        speculation = getattr(self.config, "speculation", None)
+        candidates_per_gate = getattr(speculation, "next_step_candidates", 0) if speculation else 0
+        max_steps = getattr(speculation, "next_step_max_steps", 12) if speculation else 12
+
+        if not isinstance(candidates_per_gate, int) or candidates_per_gate <= 0:
+            return
+
+        if not result.proof or not isinstance(result.proof.verification, dict):
+            return
+
+        verification = result.proof.verification
+        if verification.get("all_passed") is True:
+            return
+
+        from cyntra.core.runner.next_steps import generate_next_steps_bundle, render_next_steps_markdown
+
+        try:
+            bundle = generate_next_steps_bundle(
+                verification,
+                candidates_per_gate=candidates_per_gate,
+                max_steps=int(max_steps) if isinstance(max_steps, int) else 12,
+            )
+        except Exception as exc:
+            logger.warning(
+                "Failed to generate next steps bundle",
+                issue_id=issue.id,
+                error=str(exc),
+            )
+            return
+
+        if not bundle.merged_steps:
+            return
+
+        start_marker = "<!-- DEV_KERNEL_AUTOGEN_NEXT_STEPS -->"
+        end_marker = "<!-- /DEV_KERNEL_AUTOGEN_NEXT_STEPS -->"
+
+        base = (issue.description or "").strip()
+        if start_marker in base and end_marker in base:
+            start = base.find(start_marker)
+            end = base.find(end_marker, start)
+            if end != -1:
+                base = (base[:start] + base[end + len(end_marker) :]).strip()
+
+        lines: list[str] = []
+        lines.append(start_marker)
+        lines.append(render_next_steps_markdown(bundle, attempt=attempt))
+        lines.append(end_marker)
+
+        new_description = (base + "\n\n" + "\n".join(lines)).strip() if base else "\n".join(lines)
+        try:
+            self.state_manager.update_issue(issue.id, description=new_description)
+        except Exception as e:
+            logger.warning(
+                "Failed to update issue with next steps", issue_id=issue.id, error=str(e)
             )
 
     def _planner_universe_context(self) -> tuple[str, dict[str, Any], ActionSpace]:

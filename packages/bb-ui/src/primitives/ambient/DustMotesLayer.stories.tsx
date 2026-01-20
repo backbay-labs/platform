@@ -3,7 +3,7 @@ import { DustMotesLayer } from "./DustMotesLayer";
 import { UiThemeProvider } from "../../theme";
 
 const meta: Meta<typeof DustMotesLayer> = {
-  title: "Ambient/DustMotesLayer",
+  title: "Primitives/Ambient/DustMotesLayer",
   component: DustMotesLayer,
   parameters: {
     layout: "fullscreen",

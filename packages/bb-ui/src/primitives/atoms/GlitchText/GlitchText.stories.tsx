@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { GlitchText } from "./GlitchText";
 
 const meta: Meta<typeof GlitchText> = {
-  title: "Core/GlitchText",
+  title: "Primitives/Atoms/GlitchText",
   component: GlitchText,
   parameters: {
     layout: "centered",

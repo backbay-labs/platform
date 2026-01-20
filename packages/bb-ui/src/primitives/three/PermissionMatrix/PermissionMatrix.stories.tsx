@@ -5,7 +5,7 @@ import { PermissionMatrix } from "./PermissionMatrix";
 import type { PermissionGroup, Permission, PermissionAction } from "./types";
 
 const meta: Meta<typeof PermissionMatrix> = {
-  title: "Three/PermissionMatrix",
+  title: "Primitives/3D/Security/PermissionMatrix",
   component: PermissionMatrix,
   parameters: {
     layout: "fullscreen",

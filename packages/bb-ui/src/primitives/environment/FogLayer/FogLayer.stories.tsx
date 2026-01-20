@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { FogLayer } from "./FogLayer";
 
 const meta: Meta<typeof FogLayer> = {
-  title: "Environment/FogLayer",
+  title: "Primitives/Environment/FogLayer",
   component: FogLayer,
   parameters: {
     layout: "fullscreen",

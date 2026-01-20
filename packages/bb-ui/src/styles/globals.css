@@ -166,3 +166,122 @@
     pointer-events: none;
   }
 }
+
+@layer components {
+  /* ------------------------------------------------------------------------ */
+  /* AgentPanel (bb-components)                                                */
+  /* ------------------------------------------------------------------------ */
+
+  .bb-agent-panel {
+    @apply flex flex-col gap-4 rounded-xl border border-border/50 bg-card/80 backdrop-blur-xl p-4;
+  }
+
+  .bb-agent-panel__agents {
+    @apply flex flex-wrap gap-2;
+  }
+
+  .bb-agent-panel__agent {
+    @apply flex items-center justify-between gap-3 rounded-lg border border-border/30 bg-card/40 px-3 py-2 text-left text-sm text-foreground transition-colors hover:bg-accent/40 disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  .bb-agent-panel__agent--selected {
+    @apply border-ring/50 bg-accent/60;
+  }
+
+  .bb-agent-panel__agent-name {
+    @apply font-medium;
+  }
+
+  .bb-agent-panel__agent-cost {
+    @apply font-mono text-xs text-muted-foreground;
+  }
+
+  .bb-agent-panel__quick-prompts {
+    @apply flex flex-wrap gap-2;
+  }
+
+  .bb-agent-panel__quick-prompt {
+    @apply inline-flex items-center gap-2 rounded-lg border border-border/30 bg-card/30 px-3 py-2 text-sm text-foreground transition-colors hover:bg-cyan-neon/10 disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  .bb-agent-panel__quick-prompt-icon {
+    @apply text-muted-foreground;
+  }
+
+  .bb-agent-panel__form {
+    @apply flex flex-col gap-3;
+  }
+
+  .bb-agent-panel__input {
+    @apply w-full resize-y rounded-lg border border-input/60 bg-transparent px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground shadow-xs outline-none focus-visible:border-ring focus-visible:ring-ring/40 focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-60;
+    min-height: 3.5rem;
+  }
+
+  .bb-agent-panel__form-footer {
+    @apply flex items-center justify-between gap-3;
+  }
+
+  .bb-agent-panel__estimate {
+    @apply font-mono text-xs text-muted-foreground;
+  }
+
+  .bb-agent-panel__submit {
+    @apply inline-flex items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  .bb-agent-panel__status {
+    @apply rounded-lg border border-border/30 bg-card/40 p-3 text-sm text-foreground;
+  }
+
+  .bb-agent-panel__status-label {
+    @apply font-medium;
+  }
+
+  .bb-agent-panel__output {
+    @apply mt-2 whitespace-pre-wrap rounded-md border border-border/30 bg-background/40 p-3 font-mono text-xs text-foreground;
+  }
+
+  .bb-agent-panel__error {
+    @apply mt-2 rounded-md border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive-foreground;
+  }
+
+  .bb-agent-panel__history {
+    @apply rounded-lg border border-border/30 bg-card/30 p-3;
+  }
+
+  .bb-agent-panel__history-title {
+    @apply mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground;
+  }
+
+  .bb-agent-panel__history-list {
+    @apply flex flex-col gap-2;
+  }
+
+  .bb-agent-panel__history-item {
+    @apply flex items-center justify-between gap-3 rounded-md border border-border/30 bg-background/20 px-3 py-2 text-xs;
+  }
+
+  .bb-agent-panel__history-agent {
+    @apply font-medium text-foreground;
+  }
+
+  .bb-agent-panel__history-prompt {
+    @apply flex-1 truncate text-muted-foreground;
+  }
+
+  .bb-agent-panel__history-cost {
+    @apply font-mono text-muted-foreground;
+  }
+
+  .bb-agent-panel__cost-summary {
+    @apply flex items-center justify-between rounded-lg border border-border/30 bg-card/30 px-3 py-2;
+  }
+
+  .bb-agent-panel__cost-label {
+    @apply text-xs text-muted-foreground;
+  }
+
+  .bb-agent-panel__cost-value {
+    @apply font-mono text-xs text-foreground;
+  }
+}

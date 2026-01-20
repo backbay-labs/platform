@@ -4,7 +4,7 @@ import { OrbitControls } from "@react-three/drei";
 import { ParticleField } from "./ParticleField";
 
 const meta: Meta<typeof ParticleField> = {
-  title: "Gaming/ParticleField",
+  title: "Primitives/3D/Fields/ParticleField",
   component: ParticleField,
   parameters: {
     layout: "fullscreen",

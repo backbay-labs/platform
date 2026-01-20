@@ -16,7 +16,8 @@ deep concentration, masterful execution, quality over speed.
 import bpy
 import math
 from mathutils import Vector, Matrix
-from typing import Tuple, List, Dict, Any
+from pathlib import Path
+from typing import Any, Dict, List, Mapping, Tuple
 
 
 # =============================================================================
@@ -918,6 +919,50 @@ def main():
     print("OPUS WORKSHOP SCENE SETUP")
     print("=" * 60 + "\n")
 
+    stage_dir = Path(__file__).resolve().parent.parent / "scene"
+    result = execute(
+        run_dir=stage_dir.parent,
+        stage_dir=stage_dir,
+        inputs={},
+        params={},
+        manifest={"determinism": {"seed": 42}},
+    )
+    if not result.get("success"):
+        raise SystemExit("\n".join(result.get("errors") or ["Scene setup failed"]))
+
+    output_path = (result.get("outputs") or [""])[0]
+
+    print("\n" + "=" * 60)
+    print("OPUS SCENE SETUP COMPLETE")
+    print("=" * 60)
+    print(f"\nScene saved to: {output_path}")
+    print("\nScene summary:")
+    print(f"  - Collections: {len(bpy.data.collections)}")
+    print(f"  - Objects: {len(bpy.data.objects)}")
+    print(f"  - Materials: {len(bpy.data.materials)}")
+    print(f"  - Lights: {sum(1 for obj in bpy.data.objects if obj.type == 'LIGHT')}")
+    print("\nAesthetic: Master craftsman's workshop")
+    print("  - Warm copper/bronze tones")
+    print("  - Focused task lighting pools")
+    print("  - Intimate atmosphere of creation")
+    print("=" * 60 + "\n")
+
+
+if __name__ == "__main__":
+    main()
+
+
+def execute(
+    *,
+    run_dir: Path,
+    stage_dir: Path,
+    inputs: Mapping[str, Path],
+    params: Dict[str, Any],
+    manifest: Dict[str, Any],
+) -> Dict[str, Any]:
+    """Fab stage contract entrypoint."""
+    seed = int((manifest.get("determinism") or {}).get("seed", 42))
+
     # Clear existing scene
     clear_scene()
 
@@ -960,28 +1005,22 @@ def main():
     print("\nConfiguring render settings...")
     configure_render_settings()
 
-    # Save scene
-    output_dir = bpy.path.abspath("//scene/")
-    import os
-    os.makedirs(output_dir, exist_ok=True)
-    output_path = os.path.join(output_dir, "opus_scene.blend")
-    bpy.ops.wm.save_as_mainfile(filepath=output_path)
+    stage_dir.mkdir(parents=True, exist_ok=True)
+    output_blend = stage_dir / "opus_scene.blend"
+    bpy.ops.wm.save_as_mainfile(filepath=str(output_blend))
 
-    print("\n" + "=" * 60)
-    print("OPUS SCENE SETUP COMPLETE")
-    print("=" * 60)
-    print(f"\nScene saved to: {output_path}")
-    print("\nScene summary:")
-    print(f"  - Collections: {len(bpy.data.collections)}")
-    print(f"  - Objects: {len(bpy.data.objects)}")
-    print(f"  - Materials: {len(bpy.data.materials)}")
-    print(f"  - Lights: {sum(1 for obj in bpy.data.objects if obj.type == 'LIGHT')}")
-    print("\nAesthetic: Master craftsman's workshop")
-    print("  - Warm copper/bronze tones")
-    print("  - Focused task lighting pools")
-    print("  - Intimate atmosphere of creation")
-    print("=" * 60 + "\n")
+    metadata = {
+        "seed": seed,
+        "objects": len(bpy.data.objects),
+        "materials": len(bpy.data.materials),
+        "lights": sum(1 for obj in bpy.data.objects if obj.type == "LIGHT"),
+        "resolution": [bpy.context.scene.render.resolution_x, bpy.context.scene.render.resolution_y],
+        "fps": bpy.context.scene.render.fps,
+    }
 
-
-if __name__ == "__main__":
-    main()
+    return {
+        "success": True,
+        "outputs": [str(output_blend)],
+        "metadata": metadata,
+        "errors": [],
+    }

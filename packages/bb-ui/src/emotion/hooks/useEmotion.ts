@@ -8,8 +8,8 @@ import type {
   EmotionEvent,
   VisualState,
   MicroExpressionConfig,
-} from '../types';
-import { EmotionController } from '../controller';
+} from '../types.js';
+import { EmotionController } from '../controller.js';
 
 export interface UseEmotionOptions {
   /** Initial dimensions */

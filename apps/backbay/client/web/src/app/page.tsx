@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { Desktop } from '@/components/desktop/Desktop';
-import { IconGrid } from '@/components/desktop/IconGrid';
+import { DesktopSurface } from '@/components/desktop/DesktopSurface';
 import { WindowContainer } from '@/components/window/WindowContainer';
 import { Taskbar } from '@/components/shell/Taskbar';
 import { ShellController } from '@/components/shell/ShellController';
@@ -29,7 +29,7 @@ function DesktopExperience() {
 
       <ShellController>
         <Desktop>
-          <IconGrid />
+          <DesktopSurface />
           <WindowContainer />
           <Taskbar />
         </Desktop>

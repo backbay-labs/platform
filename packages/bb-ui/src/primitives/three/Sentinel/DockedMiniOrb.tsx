@@ -47,6 +47,7 @@ export const DockedMiniOrb: React.FC = () => {
   const dockedPosition = useSentinelStore((s) => s.dockedPosition);
   const summon = useSentinelStore((s) => s.summon);
   const setTaskbarOrigin = useSentinelStore((s) => s.setTaskbarOrigin);
+  const setOrbPosition = useSentinelStore((s) => s.setOrbPosition);
 
   const { GlyphRenderer } = useSentinelDependencies();
 
@@ -93,9 +94,11 @@ export const DockedMiniOrb: React.FC = () => {
 
   const handleClick = useCallback(() => {
     // Set taskbar origin to current position before summoning
-    setTaskbarOrigin({ x: position.left, y: position.top });
+    const origin = { x: position.left, y: position.top };
+    setTaskbarOrigin(origin);
+    setOrbPosition(origin);
     summon();
-  }, [summon, setTaskbarOrigin, position]);
+  }, [summon, setTaskbarOrigin, setOrbPosition, position]);
 
   // Only render when docked at an edge (not taskbar)
   if (phase !== 'docked' || dockedPosition === 'taskbar') {

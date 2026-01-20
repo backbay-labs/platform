@@ -3,7 +3,7 @@ import { StatBadge } from "./StatBadge";
 import { Sparkles, Heart, Coins } from "lucide-react";
 
 const meta: Meta<typeof StatBadge> = {
-  title: "Dashboard/StatBadge",
+  title: "Primitives/Atoms/StatBadge",
   component: StatBadge,
   parameters: {
     layout: "centered",

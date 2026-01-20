@@ -96,6 +96,7 @@ export function ContextMenu() {
 
     switch (cm.target) {
       case 'desktop':
+      case 'purse':
         return [
           {
             icon: '☠',

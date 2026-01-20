@@ -3,12 +3,24 @@
   "version": "0.2.0",
   "description": "Agent-native web UI standard and component library",
   "type": "module",
+  "homepage": "https://github.com/backbay/bb-ui#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/backbay/bb-ui.git"
+  },
+  "bugs": {
+    "url": "https://github.com/backbay/bb-ui/issues"
+  },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./core": {
+      "types": "./dist/core.d.ts",
+      "import": "./dist/core.js"
     },
     "./protocol": {
       "types": "./dist/protocol/index.d.ts",
@@ -41,18 +53,24 @@
     "./vision": {
       "types": "./dist/vision/index.d.ts",
       "import": "./dist/vision/index.js"
-    }
+    },
+    "./styles": "./dist/styles.css",
+    "./styles.css": "./dist/styles.css"
   },
   "files": [
     "dist"
   ],
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "style": "./dist/styles.css",
   "scripts": {
-    "build": "bunx tsc",
-    "test": "vitest run --config vitest.config.mjs",
-    "test:watch": "vitest --config vitest.config.mjs",
+    "build": "bunx tsc && bunx tailwindcss -c tailwind.config.js -i src/styles/globals.css -o dist/styles.css --minify",
+    "test": "node scripts/vitest.mjs run --config vitest.config.mjs",
+    "test:watch": "node scripts/vitest.mjs --config vitest.config.mjs",
     "typecheck": "bunx tsc --noEmit",
-    "storybook": "storybook dev -p 6006",
-    "build-storybook": "storybook build"
+    "storybook": "node scripts/storybook.mjs dev -p 6006",
+    "build-storybook": "node scripts/storybook.mjs build"
   },
   "dependencies": {
     "zod": "^3.23.0",
@@ -89,6 +107,8 @@
     "@react-three/drei": "10.7.7"
   },
   "devDependencies": {
+    "@storybook/addon-essentials": "^10.1.11",
+    "@storybook/cli": "^10.1.11",
         "@storybook/react": "^10.1.11",
     "@storybook/react-vite": "^10.1.11",
     "@testing-library/react": "^16.0.0",

@@ -100,6 +100,15 @@ This hybrid approach provides:
 - **Exported GLB**: `fab/library/assets/exports/glyph.glb`
 - **Runtime location**: `/models/glyph.glb`
 
+### Quality Gates
+
+Every Glyph change should pass the following gates to keep animation loops seamless and runtime behavior stable:
+
+- `mise run glyph-check` (or run `mise run glyph-validate` + `mise run bb-ui-check`)
+- `node scripts/validate-glyph-assets.mjs` (GLB sync + required clips/nodes + loop seam checks)
+- `python scripts/validate-glyph-snapshots.py` (deterministic Blender snapshots + perceptual hash compare)
+- `bun run --cwd packages/bb-ui test` and `bun run --cwd packages/bb-ui build` (emotion/controller integration)
+
 ### Mesh Structure
 
 | Mesh | Description |

@@ -104,6 +104,8 @@ interface SprawledItemsProps {
   totalLayers: number;
   /** Whether this is the active (top) layer */
   isActive: boolean;
+  /** Whether pointer interactions are enabled */
+  interactive?: boolean;
   /** Selected item IDs */
   selectedIds: string[];
   /** Hovered item ID */
@@ -148,6 +150,7 @@ export function SprawledItems({
   layerIndex,
   totalLayers,
   isActive,
+  interactive = true,
   selectedIds,
   hoveredId,
   focusedItemId,
@@ -188,11 +191,11 @@ export function SprawledItems({
     // Layer stacking is handled by this component (group Y offset), so layouts run at base layerIndex=0.
     return calculateLayout(layoutItems, layoutMode, 0, {
       spacing: 2.5,
-      centerX: 0,
-      centerY: 0,
-      centerZ: 0,
+      centerX: clusterCenter.x,
+      centerY: clusterCenter.y,
+      centerZ: clusterCenter.z,
     });
-  }, [items, layoutMode]);
+  }, [items, layoutMode, clusterCenter]);
 
   const { positions: gridPositions, staggerDelays } = layoutResult;
 
@@ -465,10 +468,10 @@ export function SprawledItems({
               isDimmed={isDimmed}
               layerOpacity={itemOpacity}
               isMultiSelected={selectedIds.length > 1 && selectedIds.includes(item.id)}
-              onClick={(modifiers) => onItemClick?.(item.id, modifiers)}
-              onDoubleClick={() => onItemDoubleClick?.(item.id)}
-              onPointerOver={() => setHovered(item.id)}
-              onPointerOut={() => setHovered(null)}
+              onClick={interactive ? (modifiers) => onItemClick?.(item.id, modifiers) : undefined}
+              onDoubleClick={interactive ? () => onItemDoubleClick?.(item.id) : undefined}
+              onPointerOver={interactive ? () => setHovered(item.id) : undefined}
+              onPointerOut={interactive ? () => setHovered(null) : undefined}
             />
           </group>
         );

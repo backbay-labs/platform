@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import StyledComponentsRegistry from '@/lib/registry';
 import { ThemeProvider } from '@/lib/ThemeProvider';
+import { WalletProviders } from '@/components/purse/WalletProviders';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -60,7 +61,9 @@ export default function RootLayout({
     <html lang="en">
       <body>
         <StyledComponentsRegistry>
-          <ThemeProvider>{children}</ThemeProvider>
+          <ThemeProvider>
+            <WalletProviders>{children}</WalletProviders>
+          </ThemeProvider>
         </StyledComponentsRegistry>
       </body>
     </html>

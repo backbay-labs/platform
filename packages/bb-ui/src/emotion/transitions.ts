@@ -1,7 +1,7 @@
 // packages/bb-ui/src/emotion/transitions.ts
 
-import type { AVO, EasingFunction, TransitionOptions } from './types';
-import { avoDistance } from './mapping';
+import type { AVO, EasingFunction, TransitionOptions } from './types.js';
+import { avoDistance } from './mapping.js';
 
 /**
  * Easing functions

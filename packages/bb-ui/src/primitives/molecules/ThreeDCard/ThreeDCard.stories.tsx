@@ -3,7 +3,7 @@ import { CardContainer, CardBody, CardItem } from "./ThreeDCard";
 import { Sparkles, Zap, Shield } from "lucide-react";
 
 const meta: Meta<typeof CardContainer> = {
-  title: "Core/ThreeDCard",
+  title: "Primitives/Molecules/ThreeDCard",
   component: CardContainer,
   parameters: {
     layout: "centered",

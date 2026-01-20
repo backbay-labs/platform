@@ -76,6 +76,10 @@ class SpeculationConfig:
     auto_trigger_on_critical_path: bool = True
     auto_trigger_risk_levels: list[str] = field(default_factory=lambda: ["high", "critical"])
     early_terminate: bool = True  # Stop as soon as first candidate passes verification
+    # Multiplex next-steps: on gate failure, attach merged "next steps" back onto the issue.
+    # 0 disables (default).
+    next_step_candidates: int = 0
+    next_step_max_steps: int = 12
 
 
 @dataclass
@@ -575,6 +579,8 @@ class KernelConfig:
                 "vote_threshold",
                 "auto_trigger_on_critical_path",
                 "auto_trigger_risk_levels",
+                "next_step_candidates",
+                "next_step_max_steps",
             },
         )
         control_kwargs = _filter_keys(

@@ -11,6 +11,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Branded types for type-safe IDs (AgentId, RunId, WorkspaceId)
 - Comprehensive hook test suite
 - Package README with quick start guide
+- Prebuilt stylesheet export (`@backbay/bb-ui/styles.css`) for UI + theme defaults
+- Lightweight entrypoint (`@backbay/bb-ui/core`) for protocol/hooks/components without optional-heavy modules
+- Environment layers now support `stylePreset` (`ui` | `cinematic`) for different realism levels
+
+### Fixed
+- `useSync` conflict detection now persists sync metadata and avoids false conflicts after reload
+- Environment particles are less jittery (stable opacity, more natural motion/spawn for weather effects)
 
 ## [0.2.0] - 2026-01-18
 

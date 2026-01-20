@@ -3,7 +3,7 @@ import { AuroraLayer } from "./AuroraLayer";
 import type { AuroraType } from "./types";
 
 const meta: Meta<typeof AuroraLayer> = {
-  title: "Environment/AuroraLayer",
+  title: "Primitives/Environment/AuroraLayer",
   component: AuroraLayer,
   parameters: { layout: "fullscreen", backgrounds: { default: "dark" } },
   tags: ["autodocs"],

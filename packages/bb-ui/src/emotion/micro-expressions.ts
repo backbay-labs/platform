@@ -1,6 +1,6 @@
 // packages/bb-ui/src/emotion/micro-expressions.ts
 
-import type { AVO, MicroExpressionConfig } from './types';
+import type { AVO, MicroExpressionConfig } from './types.js';
 
 /**
  * Simple seeded pseudo-random number generator

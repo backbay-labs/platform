@@ -3,7 +3,7 @@ import { NeonToaster, showNeonToast, neonToasts } from "./NeonToast";
 import { GlowButton } from "../../atoms/GlowButton/GlowButton";
 
 const meta: Meta<typeof NeonToaster> = {
-  title: "Core/NeonToast",
+  title: "Primitives/Molecules/NeonToast",
   component: NeonToaster,
   parameters: {
     layout: "centered",

@@ -4,6 +4,7 @@ import * as React from "react";
 import { useReducedMotion } from "framer-motion";
 import { cn } from "../../../lib/utils";
 import { getPerformanceConfig } from "../shared/performance";
+import { NOISE_DATA_URL } from "../shared/noise";
 import type { VolumetricLightProps } from "./types";
 import { LIGHT_CONFIGS } from "./types";
 
@@ -16,6 +17,7 @@ export function VolumetricLight({
   angle = 0,
   width = 0.3,
   animated: propAnimated,
+  stylePreset = 'ui',
   enabled = true,
   className,
   style,
@@ -43,6 +45,7 @@ export function VolumetricLight({
 
   const lightStyle = React.useMemo((): React.CSSProperties => {
     const opacity = intensity * config.defaultIntensity;
+    const d = Math.max(0, Math.min(1, decay));
 
     switch (type) {
       case 'godrays':
@@ -70,16 +73,19 @@ export function VolumetricLight({
           mixBlendMode: config.blendMode as React.CSSProperties['mixBlendMode'],
         };
 
-      case 'bloom':
+      case 'bloom': {
+        const bloomInner = 18 + d * 22; // 18% → 40%
+        const bloomMid = 42 + d * 24; // 42% → 66%
         return {
           background: `radial-gradient(circle at ${source.x * 100}% ${source.y * 100}%,
             ${color}${Math.round(opacity * 0.6 * 255).toString(16).padStart(2, '0')},
-            ${color}${Math.round(opacity * 0.3 * 255).toString(16).padStart(2, '0')} 30%,
-            transparent 60%
+            ${color}${Math.round(opacity * 0.3 * 255).toString(16).padStart(2, '0')} ${bloomInner}%,
+            transparent ${bloomMid}%
           )`,
           mixBlendMode: config.blendMode as React.CSSProperties['mixBlendMode'],
           filter: 'blur(20px)',
         };
+      }
 
       case 'flare':
         const flareOffset = Math.sin(time * 2) * 5;
@@ -121,15 +127,17 @@ export function VolumetricLight({
           mixBlendMode: config.blendMode as React.CSSProperties['mixBlendMode'],
         };
 
-      case 'spotlight':
+      case 'spotlight': {
+        const spotMid = 40 + d * 35; // 40% → 75%
         return {
           background: `radial-gradient(ellipse ${width * 100}% ${width * 150}% at ${source.x * 100}% ${source.y * 100}%,
             ${color}${Math.round(opacity * 0.7 * 255).toString(16).padStart(2, '0')},
-            ${color}${Math.round(opacity * 0.3 * 255).toString(16).padStart(2, '0')} 60%,
+            ${color}${Math.round(opacity * 0.3 * 255).toString(16).padStart(2, '0')} ${spotMid}%,
             transparent 100%
           )`,
           mixBlendMode: config.blendMode as React.CSSProperties['mixBlendMode'],
         };
+      }
 
       case 'rim':
         return {
@@ -159,6 +167,22 @@ export function VolumetricLight({
       className={cn("pointer-events-none absolute inset-0", className)}
       style={{ ...lightStyle, ...style }}
       aria-hidden="true"
-    />
+    >
+      {stylePreset === 'cinematic' && (
+        <div
+          className="absolute inset-0"
+          style={{
+            backgroundImage: `url("${NOISE_DATA_URL}")`,
+            backgroundRepeat: 'repeat',
+            backgroundSize: '240px 240px',
+            backgroundPosition: `${time * 160}px ${time * 110}px`,
+            opacity: Math.min(0.12, 0.03 + intensity * 0.06),
+            mixBlendMode: 'overlay',
+            filter: 'blur(0.4px) contrast(1.25)',
+          }}
+          aria-hidden="true"
+        />
+      )}
+    </div>
   );
 }

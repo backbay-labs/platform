@@ -1,6 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react';
 import { useState } from 'react';
+import { Canvas } from '@react-three/fiber';
+import { OrbitControls } from '@react-three/drei';
 import { useEmotion, type EmotionEvent } from '../index';
+import { GlyphObject, type GlyphOneShot } from '../../primitives/three/Glyph';
 
 const EVENT_TYPES: EmotionEvent['type'][] = [
   'input_received',
@@ -53,16 +56,28 @@ const EVENT_DESCRIPTIONS: Record<EmotionEvent['type'], { description: string; ta
 const EventsDemo = () => {
   const [eventLog, setEventLog] = useState<{ event: EmotionEvent; timestamp: Date }[]>([]);
   const [intensity, setIntensity] = useState(0.5);
+  const [oneShot, setOneShot] = useState<GlyphOneShot | undefined>(undefined);
+  const [oneShotNonce, setOneShotNonce] = useState(0);
 
   const { dimensions, visualState, emit, goTo } = useEmotion({
     initialAnchor: 'idle',
     microExpressions: true,
   });
 
+  const triggerOneShot = (clip: GlyphOneShot) => {
+    setOneShot(clip);
+    setOneShotNonce((n) => n + 1);
+  };
+
   const sendEvent = (type: EmotionEvent['type']) => {
     const event: EmotionEvent = { type, intensity };
     emit(event);
     setEventLog((prev) => [{ event, timestamp: new Date() }, ...prev].slice(0, 20));
+
+    // Kick the corresponding baked one-shot clip (procedural layer still comes from AVO).
+    if (type === 'processing_complete') triggerOneShot('responding');
+    if (type === 'success') triggerOneShot('success');
+    if (type === 'error_occurred') triggerOneShot('error');
   };
 
   return (
@@ -187,25 +202,41 @@ const EventsDemo = () => {
           </button>
         </div>
 
-        {/* Orb visualization */}
+        {/* Glyph visualization */}
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
           <div
             style={{
-              width: 200,
-              height: 200,
-              borderRadius: '50%',
-              background: `radial-gradient(circle at 30% 30%,
-                hsl(${visualState.coreHue}, ${visualState.coreSaturation * 100}%, 65%),
-                hsl(${visualState.coreHue}, ${visualState.coreSaturation * 100}%, 35%))`,
-              transform: `scale(${visualState.scaleFactor})`,
-              boxShadow: `
-                0 0 ${visualState.emissiveIntensity * 100}px hsl(${visualState.coreHue}, 70%, 50%),
-                inset 0 0 50px rgba(255,255,255,0.2)
-              `,
+              width: 360,
+              height: 360,
+              borderRadius: 16,
+              background: '#0a0a0f',
+              border: '1px solid #222',
               marginBottom: 24,
-              transition: 'all 0.1s ease-out',
             }}
-          />
+          >
+            <Canvas
+              camera={{ position: [0, 0, 4], fov: 50 }}
+              dpr={[1, 2]}
+              gl={{ antialias: true, alpha: true }}
+            >
+              <ambientLight intensity={0.25} />
+              <pointLight position={[5, 5, 5]} intensity={0.5} color="#ffd700" />
+              <pointLight position={[-5, -5, -5]} intensity={0.4} color="#00f0ff" />
+
+              <GlyphObject
+                state="idle"
+                dimensions={dimensions}
+                visualState={visualState}
+                enableBlending={true}
+                variant="sentinel"
+                enableParticles={true}
+                oneShot={oneShot}
+                oneShotNonce={oneShotNonce}
+              />
+
+              <OrbitControls enableDamping dampingFactor={0.05} minDistance={2} maxDistance={10} />
+            </Canvas>
+          </div>
 
           {/* Current state display */}
           <div
@@ -291,11 +322,18 @@ const EventsDemo = () => {
 const ConversationSimulation = () => {
   const [step, setStep] = useState(0);
   const [isRunning, setIsRunning] = useState(false);
+  const [oneShot, setOneShot] = useState<GlyphOneShot | undefined>(undefined);
+  const [oneShotNonce, setOneShotNonce] = useState(0);
 
-  const { visualState, emit, goTo } = useEmotion({
+  const { dimensions, visualState, emit, goTo } = useEmotion({
     initialAnchor: 'idle',
     microExpressions: true,
   });
+
+  const triggerOneShot = (clip: GlyphOneShot) => {
+    setOneShot(clip);
+    setOneShotNonce((n) => n + 1);
+  };
 
   const conversationSteps = [
     { event: null, label: 'Waiting...', delay: 1000 },
@@ -316,6 +354,9 @@ const ConversationSimulation = () => {
       const { event, delay } = conversationSteps[i];
       if (event) {
         emit(event);
+        if (event.type === 'processing_complete') triggerOneShot('responding');
+        if (event.type === 'success') triggerOneShot('success');
+        if (event.type === 'error_occurred') triggerOneShot('error');
       }
       await new Promise((resolve) => setTimeout(resolve, delay));
     }
@@ -335,20 +376,32 @@ const ConversationSimulation = () => {
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 32 }}>
         <div
           style={{
-            width: 200,
-            height: 200,
-            borderRadius: '50%',
-            background: `radial-gradient(circle at 30% 30%,
-              hsl(${visualState.coreHue}, ${visualState.coreSaturation * 100}%, 65%),
-              hsl(${visualState.coreHue}, ${visualState.coreSaturation * 100}%, 35%))`,
-            transform: `scale(${visualState.scaleFactor})`,
-            boxShadow: `
-              0 0 ${visualState.emissiveIntensity * 100}px hsl(${visualState.coreHue}, 70%, 50%),
-              inset 0 0 50px rgba(255,255,255,0.2)
-            `,
-            transition: 'all 0.15s ease-out',
+            width: 360,
+            height: 360,
+            borderRadius: 16,
+            background: '#0a0a0f',
+            border: '1px solid #222',
           }}
-        />
+        >
+          <Canvas camera={{ position: [0, 0, 4], fov: 50 }} dpr={[1, 2]} gl={{ antialias: true, alpha: true }}>
+            <ambientLight intensity={0.25} />
+            <pointLight position={[5, 5, 5]} intensity={0.5} color="#ffd700" />
+            <pointLight position={[-5, -5, -5]} intensity={0.4} color="#00f0ff" />
+
+            <GlyphObject
+              state="idle"
+              dimensions={dimensions}
+              visualState={visualState}
+              enableBlending={true}
+              variant="sentinel"
+              enableParticles={true}
+              oneShot={oneShot}
+              oneShotNonce={oneShotNonce}
+            />
+
+            <OrbitControls enableDamping dampingFactor={0.05} minDistance={2} maxDistance={10} />
+          </Canvas>
+        </div>
 
         <div style={{ fontFamily: 'JetBrains Mono', fontSize: 18 }}>
           {conversationSteps[step]?.label || 'Ready'}
@@ -392,7 +445,7 @@ const ConversationSimulation = () => {
 };
 
 const meta: Meta = {
-  title: 'Emotion/Events',
+  title: 'Systems/Emotion/Events',
   parameters: {
     layout: 'fullscreen',
     backgrounds: { default: 'dark' },

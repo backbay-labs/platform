@@ -7,7 +7,7 @@ import { AuditTrail } from "./AuditTrail";
 import type { AuditEvent, AuditEventType, AuditSeverity } from "./types";
 
 const meta: Meta<typeof AuditTrail> = {
-  title: "Security/AuditTrail",
+  title: "Primitives/3D/Security/AuditTrail",
   component: AuditTrail,
   parameters: {
     layout: "fullscreen",
