@@ -2,7 +2,7 @@
 
 import { motion } from "framer-motion";
 import { cn } from "../../lib/utils";
-import type { ClusterRailProps, ButtonConfig } from "./types";
+import type { ClusterRailProps, ButtonConfig } from "./types.js";
 
 // ============================================================================
 // Animation Variants

@@ -76,7 +76,7 @@ export const WEATHER_CONFIGS: Record<WeatherType, WeatherConfig> = {
   },
   leaves: {
     baseCount: 30,
-    sizeRange: [7, 14],
+    sizeRange: [6, 12],
     opacityRange: [0.7, 1.0],
     speedRange: [2, 5],
     motionStyle: 'drift',

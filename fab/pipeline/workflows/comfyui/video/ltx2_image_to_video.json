@@ -44,9 +44,10 @@
       "image": ["2", 0],
       "width": 768,
       "height": 512,
+      "upscale_method": "lanczos",
       "keep_proportion": true,
       "divisible_by": 32,
-      "interpolation": "lanczos"
+      "crop": "disabled"
     },
     "_meta": {
       "title": "Resize Image"

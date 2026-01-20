@@ -361,3 +361,30 @@ async def test_gateway_emits_ledger_events(tmp_path) -> None:
         assert any(json.loads(ln).get("type") == "spine_gateway_forward" for ln in lines)
     finally:
         await bridge.stop()
+
+
+@pytest.mark.asyncio
+async def test_gateway_rate_limit_bucket_maps_are_bounded(tmp_path) -> None:
+    a = _FakePlaneHost(name="a", published=[])
+    b = _FakePlaneHost(name="b", published=[])
+
+    bridge = SpinePlaneBridge(
+        hosts=[a, b],
+        config=SpinePlaneBridgeConfig(
+            data_dir=tmp_path,
+            audit_log_enabled=False,
+            ledger_log_enabled=False,
+            sender_bucket_max_entries=1,
+        ),
+    )
+    await bridge.start()
+    try:
+        # Invalid payloads still exercise per-sender rate limit caches.
+        payload = b"{}"
+        await a.inject(payload, sender="peer1")
+        await a.inject(payload, sender="peer2")
+
+        assert len(bridge._inbound_bytes) <= 1
+        assert len(bridge._inbound_msgs) <= 1
+    finally:
+        await bridge.stop()

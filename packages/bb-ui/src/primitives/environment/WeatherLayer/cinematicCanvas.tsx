@@ -178,59 +178,104 @@ function makeLeafSprite(color: string, variant: number): HTMLCanvasElement {
     ctx.closePath();
   };
 
+  type LeafDrawKind = "ovate" | "radial" | "ginkgo" | "heart" | "willow";
+
   let w = 56;
   let h = 78;
   let skew = 0;
   let veinStyle: "midrib" | "fan" = "midrib";
   let carveNotch = false;
+  let drawKind: LeafDrawKind = "ovate";
+  let radialRadii: number[] | null = null;
+
+  switch (shape) {
+    case 0:
+      // Ovate leaf
+      w = 52;
+      h = 78;
+      skew = -0.04;
+      drawKind = "ovate";
+      break;
+    case 1:
+      // Maple-like lobes (spikier)
+      w = 66;
+      h = 74;
+      drawKind = "radial";
+      radialRadii = [1, 0.58, 0.96, 0.52, 0.92, 0.6, 0.86, 0.62, 0.96, 0.58];
+      break;
+    case 2:
+      // Oak-like rounded lobes (smoother)
+      w = 60;
+      h = 80;
+      drawKind = "radial";
+      radialRadii = [1, 0.82, 0.95, 0.84, 0.92, 0.86, 0.9, 0.86, 0.92, 0.84, 0.95, 0.82];
+      break;
+    case 3:
+      // Ginkgo fan
+      w = 74;
+      h = 70;
+      veinStyle = "fan";
+      carveNotch = true;
+      drawKind = "ginkgo";
+      break;
+    case 4:
+      // Heart/aspen
+      w = 60;
+      h = 78;
+      drawKind = "heart";
+      break;
+    case 5:
+      // Willow (long and narrow)
+      w = 34;
+      h = 80;
+      skew = 0.08;
+      drawKind = "willow";
+      break;
+    default:
+      // Serrated / elm-like (subtle teeth)
+      w = 56;
+      h = 80;
+      drawKind = "radial";
+      radialRadii = [1, 0.92, 0.99, 0.91, 0.98, 0.9, 0.97, 0.9, 0.98, 0.91, 0.99, 0.92];
+      break;
+  }
 
   const drawLeafPath = () => {
-    switch (shape) {
-      case 0: {
-        // Ovate leaf
-        w = 52;
-        h = 78;
-        skew = -0.04;
+    switch (drawKind) {
+      case "ovate":
         ctx.beginPath();
         ctx.moveTo(cx, cy - h);
         ctx.bezierCurveTo(cx + w, cy - h * 0.55, cx + w * (1 - skew), cy + h * 0.55, cx, cy + h);
         ctx.bezierCurveTo(cx - w * (1 + skew), cy + h * 0.55, cx - w, cy - h * 0.55, cx, cy - h);
         ctx.closePath();
         return;
-      }
-      case 1: {
-        // Maple-like lobes (spikier)
-        w = 66;
-        h = 74;
-        drawRadialPath([1, 0.58, 0.96, 0.52, 0.92, 0.6, 0.86, 0.62, 0.96, 0.58], w, h);
+      case "radial":
+        drawRadialPath(radialRadii!, w, h);
         return;
-      }
-      case 2: {
-        // Oak-like rounded lobes (smoother)
-        w = 60;
-        h = 80;
-        drawRadialPath([1, 0.82, 0.95, 0.84, 0.92, 0.86, 0.9, 0.86, 0.92, 0.84, 0.95, 0.82], w, h);
-        return;
-      }
-      case 3: {
-        // Ginkgo fan
-        w = 74;
-        h = 70;
-        veinStyle = "fan";
-        carveNotch = true;
+      case "ginkgo":
         ctx.beginPath();
         ctx.moveTo(cx, cy + h * 0.78);
-        ctx.bezierCurveTo(cx + w * 0.55, cy + h * 0.55, cx + w * 1.05, cy + h * 0.1, cx + w * 0.92, cy - h * 0.12);
+        ctx.bezierCurveTo(
+          cx + w * 0.55,
+          cy + h * 0.55,
+          cx + w * 1.05,
+          cy + h * 0.1,
+          cx + w * 0.92,
+          cy - h * 0.12
+        );
         ctx.quadraticCurveTo(cx + w * 0.5, cy - h * 1.02, cx, cy - h * 0.88);
         ctx.quadraticCurveTo(cx - w * 0.5, cy - h * 1.02, cx - w * 0.92, cy - h * 0.12);
-        ctx.bezierCurveTo(cx - w * 1.05, cy + h * 0.1, cx - w * 0.55, cy + h * 0.55, cx, cy + h * 0.78);
+        ctx.bezierCurveTo(
+          cx - w * 1.05,
+          cy + h * 0.1,
+          cx - w * 0.55,
+          cy + h * 0.55,
+          cx,
+          cy + h * 0.78
+        );
         ctx.closePath();
         return;
-      }
-      case 4: {
-        // Heart/aspen
-        w = 60;
-        h = 78;
+      case "heart":
         ctx.beginPath();
         ctx.moveTo(cx, cy + h);
         ctx.bezierCurveTo(cx + w * 0.95, cy + h * 0.45, cx + w, cy + h * 0.05, cx + w * 0.62, cy - h * 0.38);
@@ -239,30 +284,13 @@ function makeLeafSprite(color: string, variant: number): HTMLCanvasElement {
         ctx.bezierCurveTo(cx - w, cy + h * 0.05, cx - w * 0.95, cy + h * 0.45, cx, cy + h);
         ctx.closePath();
         return;
-      }
-      case 5: {
-        // Willow (long and narrow)
-        w = 34;
-        h = 80;
-        skew = 0.08;
+      case "willow":
         ctx.beginPath();
         ctx.moveTo(cx, cy - h);
         ctx.bezierCurveTo(cx + w, cy - h * 0.35, cx + w * (1 - skew), cy + h * 0.55, cx, cy + h);
         ctx.bezierCurveTo(cx - w * (1 + skew), cy + h * 0.55, cx - w, cy - h * 0.35, cx, cy - h);
         ctx.closePath();
         return;
-      }
-      default: {
-        // Serrated / elm-like (subtle teeth)
-        w = 56;
-        h = 80;
-        drawRadialPath(
-          [1, 0.92, 0.99, 0.91, 0.98, 0.9, 0.97, 0.9, 0.98, 0.91, 0.99, 0.92],
-          w,
-          h
-        );
-        return;
-      }
     }
   };
 

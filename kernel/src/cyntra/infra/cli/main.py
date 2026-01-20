@@ -6,6 +6,7 @@ For now this mirrors the kernel CLI (run/status/workcells/etc) and defaults to `
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import os
@@ -6770,6 +6771,108 @@ def reticulum() -> None:
     pass
 
 
+def _normalize_reticulum_peer(value: str) -> str:
+    peer = str(value or "").strip().lower()
+    if peer.startswith("0x"):
+        peer = peer[2:]
+    return peer.replace(":", "").replace(" ", "")
+
+
+def _reticulum_peerbook_path(data_dir: Path | None) -> Path:
+    base = data_dir or Path(".cyntra/spine")
+    return base / "reticulum_peerbook.json"
+
+
+def _read_peerbook(path: Path) -> dict[str, Any]:
+    if not path.exists():
+        return {"peers": [], "issuer_map": {}}
+    try:
+        data = json.loads(path.read_text())
+    except Exception:
+        return {"peers": [], "issuer_map": {}}
+    peers = data.get("peers")
+    issuer_map = data.get("issuer_map")
+    return {
+        "peers": peers if isinstance(peers, list) else [],
+        "issuer_map": issuer_map if isinstance(issuer_map, dict) else {},
+    }
+
+
+def _write_peerbook(path: Path, data: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = path.with_suffix(".tmp")
+    tmp_path.write_text(json.dumps(data, indent=2, sort_keys=True))
+    tmp_path.replace(path)
+
+
+def _merge_peerbook(existing: dict[str, Any], incoming: dict[str, Any]) -> dict[str, Any]:
+    peers = existing.get("peers", [])
+    if not isinstance(peers, list):
+        peers = []
+    incoming_peers = incoming.get("peers", [])
+    if not isinstance(incoming_peers, list):
+        incoming_peers = []
+    merged_peers: list[str] = []
+    seen: set[str] = set()
+    for peer in [*peers, *incoming_peers]:
+        if not isinstance(peer, str):
+            continue
+        norm = _normalize_reticulum_peer(peer)
+        if not norm or norm in seen:
+            continue
+        seen.add(norm)
+        merged_peers.append(norm)
+
+    issuer_map = existing.get("issuer_map", {})
+    if not isinstance(issuer_map, dict):
+        issuer_map = {}
+    incoming_map = incoming.get("issuer_map", {})
+    if isinstance(incoming_map, dict):
+        for issuer, dest in incoming_map.items():
+            if not isinstance(dest, str):
+                continue
+            issuer_map[str(issuer)] = _normalize_reticulum_peer(dest)
+
+    return {"peers": merged_peers, "issuer_map": issuer_map}
+
+
+def _import_peerbook_data(
+    *,
+    data_dir: Path | None,
+    input_path: Path | None,
+    qr_payload: str | None,
+    replace: bool,
+) -> Path:
+    if not input_path and not qr_payload:
+        raise click.ClickException("Provide --input or --qr")
+
+    incoming: dict[str, Any]
+    if qr_payload:
+        try:
+            raw = base64.urlsafe_b64decode(qr_payload.encode("utf-8"))
+            incoming = json.loads(raw.decode("utf-8"))
+        except Exception as exc:
+            raise click.ClickException(f"Invalid QR payload: {exc}") from exc
+    else:
+        assert input_path is not None
+        if not input_path.exists():
+            raise click.ClickException(f"Input not found: {input_path}")
+        text = input_path.read_text().strip()
+        if input_path.suffix.lower() == ".json":
+            incoming = json.loads(text) if text else {"peers": [], "issuer_map": {}}
+        else:
+            peers = [line.strip() for line in text.splitlines() if line.strip()]
+            incoming = {"peers": peers, "issuer_map": {}}
+
+    peerbook_path = _reticulum_peerbook_path(data_dir)
+    if replace:
+        merged = _merge_peerbook({"peers": [], "issuer_map": {}}, incoming)
+    else:
+        merged = _merge_peerbook(_read_peerbook(peerbook_path), incoming)
+    _write_peerbook(peerbook_path, merged)
+    return peerbook_path
+
+
 @reticulum.command(name="start")
 @click.option(
     "--mode",
@@ -6863,6 +6966,116 @@ def spine_reticulum_demo(data_dir: Path | None) -> None:
         console.print(f"[dim]Envelope hash: {envelope.envelope_hash}[/dim]")
 
     asyncio.run(run_demo())
+
+
+@reticulum.group()
+def peers() -> None:
+    """Manage Reticulum peerbook (USB/QR exchange)."""
+    pass
+
+
+@peers.command(name="export")
+@click.option("--data-dir", type=Path, default=None, help="Reticulum data directory")
+@click.option("--output", type=Path, default=None, help="Output file (default: stdout)")
+@click.option(
+    "--format",
+    "fmt",
+    type=click.Choice(["json", "txt", "qr"]),
+    default="json",
+    show_default=True,
+    help="Export format",
+)
+def reticulum_peers_export(data_dir: Path | None, output: Path | None, fmt: str) -> None:
+    """Export peerbook as JSON, newline list, or base64 QR payload."""
+    peerbook_path = _reticulum_peerbook_path(data_dir)
+    data = _read_peerbook(peerbook_path)
+
+    if fmt == "txt":
+        payload = "\n".join(str(p) for p in data.get("peers", []))
+    else:
+        raw = json.dumps(data, separators=(",", ":"), sort_keys=True).encode("utf-8")
+        if fmt == "qr":
+            payload = base64.urlsafe_b64encode(raw).decode("utf-8")
+        else:
+            payload = raw.decode("utf-8")
+
+    if output is None:
+        console.print(payload)
+        return
+
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(payload)
+    console.print(f"[green]✓[/green] Exported peerbook to {output}")
+
+
+@peers.command(name="import")
+@click.option("--data-dir", type=Path, default=None, help="Reticulum data directory")
+@click.option("--input", "input_path", type=Path, required=False, help="Input file (json or txt)")
+@click.option("--qr", "qr_payload", type=str, required=False, help="Base64 QR payload string")
+@click.option(
+    "--replace/--merge",
+    default=False,
+    show_default=True,
+    help="Replace peerbook instead of merging",
+)
+def reticulum_peers_import(
+    data_dir: Path | None,
+    input_path: Path | None,
+    qr_payload: str | None,
+    replace: bool,
+) -> None:
+    """Import peerbook from JSON/TXT or a base64 QR payload."""
+    peerbook_path = _import_peerbook_data(
+        data_dir=data_dir,
+        input_path=input_path,
+        qr_payload=qr_payload,
+        replace=replace,
+    )
+    console.print(f"[green]✓[/green] Peerbook updated: {peerbook_path}")
+
+
+@reticulum.command(name="wizard")
+@click.option("--data-dir", type=Path, default=None, help="Reticulum data directory")
+@click.option("--mode", type=click.Choice(["reticulum", "inproc"]), default="reticulum", show_default=True)
+@click.option("--import-path", type=Path, default=None, help="Peerbook import file")
+@click.option("--qr", "qr_payload", type=str, default=None, help="Base64 QR payload string")
+def reticulum_wizard(
+    data_dir: Path | None,
+    mode: str,
+    import_path: Path | None,
+    qr_payload: str | None,
+) -> None:
+    """First-boot wizard: create data dir + peerbook and print next steps."""
+    base_dir = data_dir or Path(".cyntra/spine")
+    base_dir.mkdir(parents=True, exist_ok=True)
+
+    if import_path is None and qr_payload is None:
+        if click.confirm("Import peers from file?", default=False):
+            import_path = Path(click.prompt("Peerbook path"))
+        elif click.confirm("Paste QR payload?", default=False):
+            qr_payload = click.prompt("QR payload", default="", show_default=False)
+
+    if import_path or qr_payload:
+        _import_peerbook_data(
+            data_dir=base_dir,
+            input_path=import_path,
+            qr_payload=qr_payload,
+            replace=False,
+        )
+
+    peerbook_path = _reticulum_peerbook_path(base_dir)
+    peerbook = _read_peerbook(peerbook_path)
+
+    console.print("[green]✓[/green] Reticulum first-boot complete")
+    console.print(f"[dim]Data dir: {base_dir}[/dim]")
+    console.print(f"[dim]Peerbook: {peerbook_path}[/dim]")
+    console.print(f"[dim]Peers: {len(peerbook.get('peers', []))}[/dim]")
+    console.print()
+    console.print("[bold]Next step[/bold]")
+    console.print(
+        f"  cyntra spine reticulum start --mode {mode} --data-dir {base_dir}"
+        + "".join(f" --peer {p}" for p in peerbook.get("peers", []))
+    )
 
 
 @spine.group()

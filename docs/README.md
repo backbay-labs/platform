@@ -10,6 +10,7 @@
 - `guides/` — How-to guides and migration notes
 - `adr/` — Architecture decision records
 - `playbooks/` — Operational runbooks
+- `offgrid/` — Offline install kits and field manuals
 - `completed/` — Delivered work and artifacts
 - `archive/` — Obsolete/superseded documents
 
@@ -27,6 +28,8 @@
 | `specs/cyntra-aegis-kernel-enforcement.md` | Aegis OS kernel-level enforcement design |
 | `specs/cyntra-aegis-spine.md` | Aegis Net spine: identity mesh + truth log replication |
 | `specs/cyntra-aegis-spine-reticulum.md` | Reticulum transport profile for the Aegis Spine (off-grid / low-bandwidth Plane A lane) |
+| `offgrid/reticulum_offline_kit.md` | Offline install kit (wheelhouse + images + manual) for Reticulum plane |
+| `offgrid/reticulum_manual.md` | Printable Reticulum field manual |
 | `specs/cyntra-aegis-trust-infrastructure.md` | Trust infrastructure: receipts, attestations (Rekor/EAS/Solana), and verifier economy |
 | `specs/aegis-agent-training.md` | Aegis agent interaction + training loop |
 | `specs/cyntra-aegis-defender-swarm.md` | Anchor + Satellites defender swarm architecture |

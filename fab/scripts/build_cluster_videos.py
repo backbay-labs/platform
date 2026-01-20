@@ -54,6 +54,9 @@ def _parse_resolution(value: str | None) -> list[int] | None:
 def _build_param_overrides(args: argparse.Namespace) -> dict[str, Any]:
     overrides: dict[str, Any] = {}
 
+    if args.engine is not None:
+        overrides["hero.engine"] = str(args.engine)
+
     if args.duration_seconds is not None:
         overrides["hero.duration_seconds"] = float(args.duration_seconds)
     if args.fps is not None:
@@ -101,6 +104,7 @@ def main(argv: list[str] | None = None) -> int:
         help=f"Clusters to build (default: {', '.join(DEFAULT_CLUSTERS)})",
     )
     parser.add_argument("--enhance-mode", dest="enhance_mode", choices=["none", "polish", "depth"], default="none")
+    parser.add_argument("--engine", default=None, choices=["CYCLES", "BLENDER_EEVEE"], help="Override hero.engine")
     parser.add_argument("--duration-seconds", type=float, default=30.0)
     parser.add_argument("--fps", type=int, default=24)
     parser.add_argument("--resolution", default="1920x1080")

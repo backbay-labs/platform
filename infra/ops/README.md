@@ -108,6 +108,12 @@ kubectl -n aegisnet get pods
 kubectl -n spire-system get pods
 ```
 
+### Smoke test
+
+```bash
+infra/scripts/aegisnet_smoketest.sh
+```
+
 ## Quotas + capacity (AWS)
 
 ### Quick quota check

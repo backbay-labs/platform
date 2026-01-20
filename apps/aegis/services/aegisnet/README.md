@@ -10,6 +10,12 @@ Today, the deployable pieces are wired into the EKS GitOps scaffold:
 - NATS JetStream: `infra/gitops/apps/platform/nats-jetstream.yaml`
 - SPIRE: `infra/gitops/apps/platform/spire.yaml`
 
+## Smoke test
+
+Run the reproducible k8s smoke test:
+
+- `apps/aegis/services/aegisnet/smoketest/README.md`
+
 ## What’s missing (needs code)
 
 The AegisNet docs describe additional Plane B services that are not yet implemented as k8s-ready services in this repo:

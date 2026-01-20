@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import heapq
 import json
 import logging
 import time
 import zlib
+from collections import OrderedDict
 from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -81,6 +83,14 @@ class ReticulumAdapterConfig:
     audit_log_enabled: bool = True
     audit_log_path: Path | None = None
 
+    # Peer discovery / persistence
+    peerbook_enabled: bool = True
+    peerbook_path: Path | None = None
+    peerbook_max_peers: int = 512
+    auto_peer_discovery: bool = True
+    auto_peer_discovery_from_attestation: bool = True
+    auto_peer_discovery_from_sender: bool = True
+
     # Capability enforcement (Spine v1 §7.7 step 4)
     require_capability_token_for_fact_schemas: list[str] = field(
         default_factory=lambda: [
@@ -106,6 +116,18 @@ class ReticulumAdapterConfig:
     inbound_messages_per_sec: float = 20.0
     inbound_messages_burst: float = 40.0
 
+    # Revocation bypass limits (applied when normal limits would drop)
+    revocation_bytes_per_sec: int = 10_000
+    revocation_bytes_burst: int = 20_000
+    revocation_messages_per_sec: float = 5.0
+    revocation_messages_burst: float = 10.0
+    revocation_max_bytes: int = 16_384
+
+    # Rate limiter cache bounds (avoid unbounded growth from many distinct peers).
+    peer_bucket_ttl_secs: float = 3600.0
+    peer_bucket_gc_interval_secs: float = 60.0
+    peer_bucket_max_entries: int = 10_000
+
     # Transport binding publication
     publish_node_attestation_on_start: bool = True
     host_max_payload_bytes: int | None = None
@@ -129,6 +151,13 @@ class ReticulumAdapter:
         self.issuer = issuer_from_public_key_hex(self.keypair.public_key_hex)
 
         self.store = EnvelopeStore(self.config.data_dir / "envelopes.db")
+
+        # Reticulum destination directory: issuer -> destination hash (hex, no 0x).
+        self._issuer_to_reticulum: dict[str, str] = {}
+        self._peerbook_path = self.config.peerbook_path or (self.config.data_dir / "reticulum_peerbook.json")
+        if self.config.peerbook_enabled:
+            self._load_peerbook()
+
         self.host: ReticulumHost = create_host(
             ReticulumHostConfig(
                 mode=self.config.host_mode,
@@ -164,12 +193,12 @@ class ReticulumAdapter:
         self._fork_incidents_emitted: set[tuple[str, int]] = set()
         self._prev_mismatch_incidents_emitted: set[tuple[str, int]] = set()
 
-        # Reticulum destination directory: issuer -> destination hash (hex, no 0x).
-        self._issuer_to_reticulum: dict[str, str] = {}
-
         # Inbound peer rate limits.
-        self._inbound_bytes: dict[str, TokenBucket] = {}
-        self._inbound_msgs: dict[str, TokenBucket] = {}
+        self._inbound_bytes: OrderedDict[str, TokenBucket] = OrderedDict()
+        self._inbound_msgs: OrderedDict[str, TokenBucket] = OrderedDict()
+        self._revocation_inbound_bytes: OrderedDict[str, TokenBucket] = OrderedDict()
+        self._revocation_inbound_msgs: OrderedDict[str, TokenBucket] = OrderedDict()
+        self._last_peer_bucket_gc = time.monotonic()
 
     @property
     def address(self) -> str:
@@ -207,6 +236,9 @@ class ReticulumAdapter:
             task.cancel()
             with suppress(asyncio.CancelledError):
                 await task
+        if self.config.peerbook_enabled:
+            with suppress(Exception):
+                self._persist_peerbook()
         await self.host.stop()
 
     # --- publish primitives ---
@@ -271,15 +303,23 @@ class ReticulumAdapter:
         if parsed is None:
             return
 
-        # Revocations are high priority; even if rate-limited, attempt to process valid
-        # revocation envelopes ("revocation always allowed" exception).
-        if rate_limited:
-            if not (
-                isinstance(parsed, SignedEnvelope)
-                and str((parsed.fact or {}).get("schema") or "").endswith("revocation.v1")
-            ):
-                self._audit_event("drop", reason="rate_limited", sender=sender, size_bytes=len(payload))
+        is_revocation = self._is_revocation_envelope(parsed)
+        if is_revocation:
+            ok, reason = self._enforce_revocation_guards(
+                sender=sender,
+                size_bytes=len(payload),
+                bypass_rate_limit=rate_limited,
+            )
+            if not ok:
+                self._audit_event("drop", reason=reason, sender=sender, size_bytes=len(payload))
                 return
+
+        # Revocations are high priority; even if rate-limited, attempt to process valid
+        # revocation envelopes ("revocation always allowed" exception) within guardrails.
+        if rate_limited and not is_revocation:
+            self._audit_event("drop", reason="rate_limited", sender=sender, size_bytes=len(payload))
+            return
+        if rate_limited and is_revocation:
             self._audit_event(
                 "bypass_rate_limit",
                 reason="revocation_always_allowed",
@@ -542,13 +582,45 @@ class ReticulumAdapter:
             return None
 
     def _enqueue(self, peer: str, payload: bytes, *, priority: int) -> None:
+        item = (priority, self._outbound_counter, peer, payload)
+        self._outbound_counter += 1
         try:
-            self._outbound.put_nowait((priority, self._outbound_counter, peer, payload))
-            self._outbound_counter += 1
+            self._outbound.put_nowait(item)
+            return
         except asyncio.QueueFull:
-            # Drop on overflow (Phase 1). Future: drop lowest-priority items first.
+            if self._evict_outbound_for_priority(item):
+                return
             logger.warning("Outbound queue full; dropping message to %s", peer)
             self._audit_event("drop", reason="outbound_queue_full", peer=peer, priority=priority)
+
+    def _evict_outbound_for_priority(self, incoming: tuple[int, int, str, bytes]) -> bool:
+        # Best-effort priority-aware eviction using the underlying heap.
+        queue = self._outbound
+        heap = getattr(queue, "_queue", None)
+        if not heap:
+            return False
+        worst = max(heap)
+        if incoming < worst:
+            heap.remove(worst)
+            heapq.heapify(heap)
+            try:
+                unfinished = getattr(queue, "_unfinished_tasks", None)
+                if isinstance(unfinished, int) and unfinished > 0:
+                    queue._unfinished_tasks = unfinished - 1
+            except Exception:
+                pass
+            try:
+                queue.put_nowait(incoming)
+            except asyncio.QueueFull:
+                return False
+            self._audit_event(
+                "drop",
+                reason="outbound_queue_evicted",
+                peer=str(worst[2]),
+                priority=int(worst[0]),
+            )
+            return True
+        return False
 
     async def _send_loop(self) -> None:
         rate = self.config.send_bytes_per_sec
@@ -673,6 +745,8 @@ class ReticulumAdapter:
                     dest_norm = dest_norm[2:]
                 dest_norm = dest_norm.replace(":", "")
                 self._issuer_to_reticulum[node_id] = dest_norm
+                if self.config.auto_peer_discovery and self.config.auto_peer_discovery_from_attestation:
+                    self._maybe_add_peer(dest_norm, source="attestation")
 
     async def _emit_fork_incident(self, *, remote_issuer: str, seq: int) -> None:
         key = (remote_issuer, int(seq))
@@ -799,6 +873,8 @@ class ReticulumAdapter:
             # likely a link_id or other ephemeral identifier
             return
         self._issuer_to_reticulum[issuer] = sender
+        if self.config.auto_peer_discovery and self.config.auto_peer_discovery_from_sender:
+            self._maybe_add_peer(sender, source="sender")
 
     async def _maybe_set_announce_app_data(self, obj: dict[str, Any]) -> None:
         setter = getattr(self.host, "set_announce_app_data", None)
@@ -846,10 +922,85 @@ class ReticulumAdapter:
 
         await self.publish_fact(fact)
 
+    def _normalize_peer(self, peer: str) -> str:
+        value = str(peer or "").strip().lower()
+        if value.startswith("0x"):
+            value = value[2:]
+        return value.replace(":", "").replace(" ", "")
+
+    def _peer_in_allowlist(self, peer: str) -> bool:
+        if not self.config.peer_allowlist:
+            return True
+        peer_norm = self._normalize_peer(peer)
+        for allowed in self.config.peer_allowlist:
+            if peer_norm == self._normalize_peer(allowed):
+                return True
+        return False
+
+    def _load_peerbook(self) -> None:
+        path = self._peerbook_path
+        if not path.exists():
+            return
+        try:
+            data = json.loads(path.read_text())
+        except Exception:
+            logger.debug("Failed to read peerbook at %s", path)
+            return
+
+        peers = data.get("peers")
+        if isinstance(peers, list):
+            for peer in peers:
+                if isinstance(peer, str):
+                    self._add_peer(peer, persist=False, source="peerbook")
+
+        mapping = data.get("issuer_map")
+        if isinstance(mapping, dict):
+            for issuer, dest in mapping.items():
+                if not isinstance(dest, str):
+                    continue
+                dest_norm = self._normalize_peer(dest)
+                if dest_norm:
+                    self._issuer_to_reticulum[str(issuer)] = dest_norm
+
+    def _persist_peerbook(self) -> None:
+        if not self.config.peerbook_enabled:
+            return
+        self._peerbook_path.parent.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "peers": list(self.config.peers),
+            "issuer_map": dict(self._issuer_to_reticulum),
+        }
+        tmp_path = self._peerbook_path.with_suffix(".tmp")
+        tmp_path.write_text(json.dumps(payload, indent=2, sort_keys=True))
+        tmp_path.replace(self._peerbook_path)
+
+    def _maybe_add_peer(self, peer: str, *, source: str) -> None:
+        if not self.config.auto_peer_discovery:
+            return
+        if not self._peer_in_allowlist(peer):
+            return
+        self._add_peer(peer, persist=self.config.peerbook_enabled, source=source)
+
+    def _add_peer(self, peer: str, *, persist: bool, source: str) -> bool:
+        peer_norm = self._normalize_peer(peer)
+        if not peer_norm:
+            return False
+        existing_norm = {self._normalize_peer(p) for p in self.config.peers}
+        if peer_norm in existing_norm:
+            return False
+        if self.config.peerbook_max_peers > 0 and len(self.config.peers) >= self.config.peerbook_max_peers:
+            self._audit_event("drop", reason="peerbook_full", peer=peer_norm, source=source)
+            return False
+        self.config.peers.append(peer_norm)
+        if persist:
+            self._persist_peerbook()
+        self._audit_event("peer_add", peer=peer_norm, source=source)
+        return True
+
     def _peer_allowed(self, peer: str) -> bool:
         if not self.config.peer_allowlist:
             return True
-        return peer in self.config.peer_allowlist
+        return self._peer_in_allowlist(peer)
 
     def _issuer_allowed(self, issuer: str) -> bool:
         if not self.config.trusted_issuers:
@@ -878,6 +1029,7 @@ class ReticulumAdapter:
         return True, "ok"
 
     def _rate_limit_peer(self, peer: str, *, size_bytes: int) -> bool:
+        self._maybe_gc_peer_buckets()
         if self.config.inbound_bytes_per_sec > 0:
             bucket = self._inbound_bytes.get(peer)
             if bucket is None:
@@ -886,6 +1038,11 @@ class ReticulumAdapter:
                     capacity=float(self.config.inbound_bytes_burst),
                 )
                 self._inbound_bytes[peer] = bucket
+            else:
+                self._inbound_bytes.move_to_end(peer)
+            if self.config.peer_bucket_max_entries > 0:
+                while len(self._inbound_bytes) > self.config.peer_bucket_max_entries:
+                    self._inbound_bytes.popitem(last=False)
             if not bucket.consume(float(size_bytes)):
                 return False
 
@@ -897,10 +1054,98 @@ class ReticulumAdapter:
                     capacity=float(self.config.inbound_messages_burst),
                 )
                 self._inbound_msgs[peer] = bucket
+            else:
+                self._inbound_msgs.move_to_end(peer)
+            if self.config.peer_bucket_max_entries > 0:
+                while len(self._inbound_msgs) > self.config.peer_bucket_max_entries:
+                    self._inbound_msgs.popitem(last=False)
             if not bucket.consume(1.0):
                 return False
 
         return True
+
+    def _rate_limit_revocation_peer(self, peer: str, *, size_bytes: int) -> bool:
+        self._maybe_gc_peer_buckets()
+        if self.config.revocation_bytes_per_sec > 0:
+            bucket = self._revocation_inbound_bytes.get(peer)
+            if bucket is None:
+                bucket = TokenBucket.create(
+                    rate_per_sec=float(self.config.revocation_bytes_per_sec),
+                    capacity=float(self.config.revocation_bytes_burst),
+                )
+                self._revocation_inbound_bytes[peer] = bucket
+            else:
+                self._revocation_inbound_bytes.move_to_end(peer)
+            if self.config.peer_bucket_max_entries > 0:
+                while len(self._revocation_inbound_bytes) > self.config.peer_bucket_max_entries:
+                    self._revocation_inbound_bytes.popitem(last=False)
+            if not bucket.consume(float(size_bytes)):
+                return False
+
+        if self.config.revocation_messages_per_sec > 0:
+            bucket = self._revocation_inbound_msgs.get(peer)
+            if bucket is None:
+                bucket = TokenBucket.create(
+                    rate_per_sec=float(self.config.revocation_messages_per_sec),
+                    capacity=float(self.config.revocation_messages_burst),
+                )
+                self._revocation_inbound_msgs[peer] = bucket
+            else:
+                self._revocation_inbound_msgs.move_to_end(peer)
+            if self.config.peer_bucket_max_entries > 0:
+                while len(self._revocation_inbound_msgs) > self.config.peer_bucket_max_entries:
+                    self._revocation_inbound_msgs.popitem(last=False)
+            if not bucket.consume(1.0):
+                return False
+
+        return True
+
+    def _maybe_gc_peer_buckets(self) -> None:
+        interval = float(self.config.peer_bucket_gc_interval_secs)
+        if interval <= 0:
+            return
+
+        now = time.monotonic()
+        if now - self._last_peer_bucket_gc < interval:
+            return
+        self._last_peer_bucket_gc = now
+
+        ttl = float(self.config.peer_bucket_ttl_secs)
+        if ttl <= 0:
+            return
+
+        cutoff = now - ttl
+        for buckets in (
+            self._inbound_bytes,
+            self._inbound_msgs,
+            self._revocation_inbound_bytes,
+            self._revocation_inbound_msgs,
+        ):
+            while buckets:
+                _k, bucket = next(iter(buckets.items()))
+                if bucket.updated_at >= cutoff:
+                    break
+                buckets.popitem(last=False)
+
+    def _is_revocation_envelope(self, parsed: object) -> bool:
+        if not isinstance(parsed, SignedEnvelope):
+            return False
+        fact_schema = str((parsed.fact or {}).get("schema") or "")
+        return fact_schema.endswith("revocation.v1")
+
+    def _enforce_revocation_guards(
+        self,
+        *,
+        sender: str,
+        size_bytes: int,
+        bypass_rate_limit: bool,
+    ) -> tuple[bool, str]:
+        max_bytes = int(self.config.revocation_max_bytes)
+        if max_bytes > 0 and size_bytes > max_bytes:
+            return False, "revocation_size_cap"
+        if bypass_rate_limit and not self._rate_limit_revocation_peer(sender, size_bytes=size_bytes):
+            return False, "revocation_rate_limited"
+        return True, "ok"
 
     async def _maybe_request_catchup(self, *, peer: str, issuer: str, remote_seq: int) -> None:
         if issuer == self.issuer:

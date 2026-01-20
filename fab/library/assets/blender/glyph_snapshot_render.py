@@ -29,6 +29,9 @@ except Exception:  # pragma: no cover
     Vector = None  # type: ignore
 
 
+_GLYPH_SNAPSHOT_BASE_POSE: dict[str, dict[str, tuple[float, float, float]]] | None = None
+
+
 def _parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(add_help=False)
     parser.add_argument("--spec", required=True)
@@ -137,6 +140,23 @@ def _configure_cycles(scene: bpy.types.Scene, resolution: list[int], samples: in
 
 def _set_state_influences(state: str) -> None:
     prefix = f"Glyph_{state.capitalize()}_"
+    # Some objects (eyes/brow/root axes, etc.) are not keyed in every state.
+    # NLA muting does not reliably restore “rest” values, so reset from the
+    # captured base pose before enabling the state's tracks.
+    global _GLYPH_SNAPSHOT_BASE_POSE
+    if isinstance(_GLYPH_SNAPSHOT_BASE_POSE, dict):
+        for obj_name, pose in _GLYPH_SNAPSHOT_BASE_POSE.items():
+            obj = bpy.data.objects.get(obj_name)
+            if obj is None:
+                continue
+            try:
+                obj.location = pose.get("location", obj.location)
+                obj.rotation_euler = pose.get("rotation_euler", obj.rotation_euler)
+                obj.scale = pose.get("scale", obj.scale)
+            except Exception:
+                # Best-effort: ignore incompatible object types/properties.
+                pass
+
     for obj in bpy.context.scene.objects:
         ad = getattr(obj, "animation_data", None)
         if ad is None:
@@ -224,6 +244,21 @@ def render_snapshots(*, spec_path: str | Path, out_dir: str | Path, blend_file: 
     states: dict[str, list[int]] = dict(spec.get("states") or {})
 
     scene = bpy.context.scene
+    # Capture base pose for all glyph objects (used to reset between states).
+    global _GLYPH_SNAPSHOT_BASE_POSE
+    _GLYPH_SNAPSHOT_BASE_POSE = {
+        obj.name: {
+            "location": (float(obj.location[0]), float(obj.location[1]), float(obj.location[2])),
+            "rotation_euler": (
+                float(obj.rotation_euler[0]),
+                float(obj.rotation_euler[1]),
+                float(obj.rotation_euler[2]),
+            ),
+            "scale": (float(obj.scale[0]), float(obj.scale[1]), float(obj.scale[2])),
+        }
+        for obj in scene.objects
+        if obj.name.startswith("ol_glyph_")
+    }
     _ensure_world_black(scene)
     _ensure_camera(scene)
     _ensure_lights(scene)

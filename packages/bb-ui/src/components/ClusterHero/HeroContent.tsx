@@ -2,7 +2,7 @@
 
 import { motion } from "framer-motion";
 import { cn } from "../../lib/utils";
-import type { ClusterConfig, ButtonConfig } from "./types";
+import type { ClusterConfig, ButtonConfig } from "./types.js";
 
 export interface HeroContentProps {
   /** Cluster configuration containing name, tagline, buttons, and accent color */

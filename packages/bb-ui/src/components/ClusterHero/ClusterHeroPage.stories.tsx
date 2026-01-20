@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react";
-import { ClusterHeroPage } from "./ClusterHeroPage";
-import { CLUSTER_CONFIGS } from "./config";
-import type { ClusterId } from "./types";
+import { ClusterHeroPage } from "./ClusterHeroPage.js";
+import { CLUSTER_CONFIGS } from "./config.js";
+import type { ClusterId } from "./types.js";
 
 /**
  * ClusterHeroPage is the full landing page experience for a cluster.

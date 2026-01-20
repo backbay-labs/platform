@@ -97,7 +97,17 @@ def _polish_video(
 
 
 def _load_workflow(path: Path) -> dict[str, Any]:
-    return json.loads(path.read_text(encoding="utf-8"))
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise RuntimeError(f"Invalid workflow JSON (expected object): {path}")
+
+    # Exported ComfyUI workflows sometimes include top-level metadata keys
+    # (e.g. `_comment`) that are not real nodes and will be rejected.
+    return {
+        str(node_id): node
+        for node_id, node in data.items()
+        if isinstance(node, dict) and "class_type" in node
+    }
 
 
 def _download_first_output_mp4(history_entry: dict[str, Any], node_id: str) -> tuple[str, str, str]:

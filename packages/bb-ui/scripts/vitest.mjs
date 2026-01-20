@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { chmodSync, copyFileSync, mkdirSync } from "node:fs";
+import { chmodSync, copyFileSync, mkdtempSync } from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 
@@ -23,22 +23,10 @@ function resolveVitestCliPath() {
   return require.resolve("vitest/vitest.mjs");
 }
 
-async function esbuildWorks() {
-  try {
-    const esbuild = require("esbuild");
-    await esbuild.transform("export const __x = 1", { loader: "js" });
-    esbuild.stop?.();
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 function prepareEsbuildBinaryInTmp() {
   const src = resolveEsbuildBinaryPath();
-  const dir = path.join(resolveTmpDir(), "bb-ui-esbuild");
+  const dir = mkdtempSync(path.join(resolveTmpDir(), "bb-ui-esbuild-"));
   const dst = path.join(dir, "esbuild");
-  mkdirSync(dir, { recursive: true });
   copyFileSync(src, dst);
   chmodSync(dst, 0o755);
   return dst;
@@ -50,10 +38,7 @@ async function main() {
 
   const env = { ...process.env };
   if (!env.ESBUILD_BINARY_PATH) {
-    const ok = await esbuildWorks();
-    if (!ok) {
-      env.ESBUILD_BINARY_PATH = prepareEsbuildBinaryInTmp();
-    }
+    env.ESBUILD_BINARY_PATH = prepareEsbuildBinaryInTmp();
   }
 
   const child = spawn(process.execPath, [vitestCli, ...args], {

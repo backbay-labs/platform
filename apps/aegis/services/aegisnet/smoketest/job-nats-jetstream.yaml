@@ -1,0 +1,104 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: nats-jetstream-smoketest
+  labels:
+    app: aegisnet-smoketest
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 300
+  template:
+    metadata:
+      labels:
+        app: aegisnet-smoketest
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: nats
+          image: natsio/nats-box:0.19.2
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: NATS_URL
+              value: nats://aegisnet-nats.aegisnet.svc.cluster.local:4222
+            - name: STREAM
+              value: AEGISNET_SMOKETEST
+            - name: SUBJECT
+              value: aegisnet.smoke.v1
+            - name: CONSUMER
+              value: smoke
+            - name: MSG_COUNT
+              value: "10"
+          command: ["sh", "-lc"]
+          args:
+            - |
+              set -euo pipefail
+
+              echo "== AegisNet NATS/JetStream smoke test =="
+              echo "NATS_URL=${NATS_URL}"
+              echo "STREAM=${STREAM}"
+              echo "SUBJECT=${SUBJECT}"
+              echo "CONSUMER=${CONSUMER}"
+              echo "MSG_COUNT=${MSG_COUNT}"
+
+              nats -s "${NATS_URL}" server check connection --format text >/dev/null
+              nats -s "${NATS_URL}" server check jetstream --format text >/dev/null
+
+              # Best-effort cleanup for idempotent reruns.
+              nats -s "${NATS_URL}" consumer rm -f "${STREAM}" "${CONSUMER}" >/dev/null 2>&1 || true
+              nats -s "${NATS_URL}" stream rm -f "${STREAM}" >/dev/null 2>&1 || true
+
+              nats -s "${NATS_URL}" stream add "${STREAM}" \
+                --subjects "${SUBJECT}" \
+                --storage file \
+                --replicas 3 \
+                --retention limits \
+                --discard old \
+                --max-msgs 1000 \
+                --max-age 1h \
+                --defaults
+
+              echo "Waiting for stream replicas to become current..."
+              deadline="$(( $(date +%s) + 60 ))"
+              while true; do
+                info="$(nats -s "${NATS_URL}" stream info "${STREAM}" --json)"
+                current="$(echo "${info}" | jq -r '[.cluster.replicas[].current] | all')"
+                lag="$(echo "${info}" | jq -r '[.cluster.replicas[].lag // 0] | (max // 0)')"
+                if [ "${current}" = "true" ] && [ "${lag}" -eq 0 ]; then
+                  break
+                fi
+                if [ "$(date +%s)" -gt "${deadline}" ]; then
+                  echo "Stream replicas not healthy after 60s (current=${current}, lag=${lag})" >&2
+                  echo "${info}" | jq -r '.cluster' >&2 || true
+                  exit 1
+                fi
+                sleep 2
+              done
+
+              nats -s "${NATS_URL}" consumer add "${STREAM}" "${CONSUMER}" \
+                --pull \
+                --ack explicit \
+                --deliver all \
+                --filter "${SUBJECT}" \
+                --defaults
+
+              for i in $(seq 1 "${MSG_COUNT}"); do
+                nats -s "${NATS_URL}" publish "${SUBJECT}" "aegisnet-smoke-${i}" >/dev/null
+              done
+
+              received="$(nats -s "${NATS_URL}" consumer next "${STREAM}" "${CONSUMER}" --count "${MSG_COUNT}" --wait 15s --ack --raw | wc -l | tr -d ' ')"
+              if [ "${received}" -ne "${MSG_COUNT}" ]; then
+                echo "Expected ${MSG_COUNT} messages, got ${received}" >&2
+                exit 1
+              fi
+
+              msgs="$(nats -s "${NATS_URL}" stream info "${STREAM}" --json | jq -r .state.messages)"
+              if [ "${msgs}" -ne "${MSG_COUNT}" ]; then
+                echo "Expected stream message count ${MSG_COUNT}, got ${msgs}" >&2
+                exit 1
+              fi
+
+              # Cleanup (leave no test streams behind).
+              nats -s "${NATS_URL}" consumer rm -f "${STREAM}" "${CONSUMER}" >/dev/null
+              nats -s "${NATS_URL}" stream rm -f "${STREAM}" >/dev/null
+
+              echo "NATS JetStream smoke test OK"

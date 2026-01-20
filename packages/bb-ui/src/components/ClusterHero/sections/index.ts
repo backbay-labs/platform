@@ -1,3 +1,3 @@
-export { FeatureCardsSection, type FeatureCardsSectionProps } from './FeatureCardsSection';
-export { ClusterStatsSection, type ClusterStatsSectionProps } from './ClusterStatsSection';
-export { CTASection, type CTASectionProps } from './CTASection';
+export { FeatureCardsSection, type FeatureCardsSectionProps } from './FeatureCardsSection.js';
+export { ClusterStatsSection, type ClusterStatsSectionProps } from './ClusterStatsSection.js';
+export { CTASection, type CTASectionProps } from './CTASection.js';

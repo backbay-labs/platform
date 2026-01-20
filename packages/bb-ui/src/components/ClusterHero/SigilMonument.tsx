@@ -8,7 +8,7 @@ import {
   useSpring,
 } from "framer-motion";
 import { cn } from "../../lib/utils";
-import type { SigilMonumentProps } from "./types";
+import type { SigilMonumentProps } from "./types.js";
 
 /**
  * SigilMonument renders a large cluster sigil/emblem with parallax effect.

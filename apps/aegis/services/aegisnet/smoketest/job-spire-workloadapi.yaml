@@ -1,0 +1,42 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: spire-workloadapi-smoketest
+  labels:
+    app: aegisnet-smoketest
+spec:
+  # SPIRE identity provisioning can be slightly async (entry creation for new pods),
+  # so we allow a few retries.
+  backoffLimit: 10
+  activeDeadlineSeconds: 180
+  template:
+    metadata:
+      labels:
+        app: aegisnet-smoketest
+    spec:
+      serviceAccountName: aegisnet-smoketest
+      restartPolicy: OnFailure
+      containers:
+        - name: spire
+          image: ghcr.io/spiffe/spire-agent:1.7.2
+          imagePullPolicy: IfNotPresent
+          command: ["/opt/spire/bin/spire-agent"]
+          args:
+            - api
+            - fetch
+            - x509
+            - -socketPath
+            - /spiffe/spire-agent.sock
+            - -output
+            - pretty
+            - -timeout
+            - 30s
+          volumeMounts:
+            - name: spiffe
+              mountPath: /spiffe
+              readOnly: true
+      volumes:
+        - name: spiffe
+          csi:
+            driver: csi.spiffe.io
+            readOnly: true

@@ -10,29 +10,29 @@ export type {
   SigilMonumentProps,
   LiveStripProps,
   LiveModuleType,
-} from './types';
+} from './types.js';
 
 // Config
-export { CLUSTER_CONFIGS, getClusterConfig } from './config';
+export { CLUSTER_CONFIGS, getClusterConfig } from './config.js';
 
 // Sub-components
-export { ClusterAtmosphere, type ClusterAtmosphereProps } from './ClusterAtmosphere';
-export { GradientVeil, type GradientVeilProps } from './GradientVeil';
-export { HeroContent, type HeroContentProps } from './HeroContent';
-export { ScrollIndicator, type ScrollIndicatorProps } from './ScrollIndicator';
-export { StructuralElements, type StructuralElementsProps } from './StructuralElements';
-export { VideoBackground, type VideoBackgroundProps } from './VideoBackground';
-export { ClusterRail } from './ClusterRail';
-export { BriefingPanel } from './BriefingPanel';
-export { SigilMonument } from './SigilMonument';
-export { LiveStrip } from './LiveStrip';
+export { ClusterAtmosphere, type ClusterAtmosphereProps } from './ClusterAtmosphere.js';
+export { GradientVeil, type GradientVeilProps } from './GradientVeil.js';
+export { HeroContent, type HeroContentProps } from './HeroContent.js';
+export { ScrollIndicator, type ScrollIndicatorProps } from './ScrollIndicator.js';
+export { StructuralElements, type StructuralElementsProps } from './StructuralElements.js';
+export { VideoBackground, type VideoBackgroundProps } from './VideoBackground.js';
+export { ClusterRail } from './ClusterRail.js';
+export { BriefingPanel } from './BriefingPanel.js';
+export { SigilMonument } from './SigilMonument.js';
+export { LiveStrip } from './LiveStrip.js';
 
 // Hooks
 export {
   useVideoPreload,
   type UseVideoPreloadOptions,
   type UseVideoPreloadResult,
-} from './useVideoPreload';
+} from './useVideoPreload.js';
 
 // Section components
 export {
@@ -41,8 +41,8 @@ export {
   CTASection,
   ClusterHeroPage,
   type ClusterHeroPageProps,
-} from './ClusterHeroPage';
+} from './ClusterHeroPage.js';
 
 // Main component
-export { ClusterHero } from './ClusterHero';
-export { default } from './ClusterHero';
+export { ClusterHero } from './ClusterHero.js';
+export { default } from './ClusterHero.js';

@@ -3,8 +3,8 @@
 import * as React from "react";
 import { motion } from "framer-motion";
 import { cn } from "../../lib/utils";
-import type { StructuralElementsProps } from "./types";
-export type { StructuralElementsProps } from "./types";
+import type { StructuralElementsProps } from "./types.js";
+export type { StructuralElementsProps } from "./types.js";
 
 /**
  * Atmospheric structural elements for ClusterHero.

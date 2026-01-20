@@ -5,7 +5,7 @@ import { cn } from "../../lib/utils";
 import { DustMotesLayer } from "../../primitives/ambient/DustMotesLayer";
 import { VolumetricLight } from "../../primitives/environment/VolumetricLight";
 import { FogLayer } from "../../primitives/environment/FogLayer";
-import type { AtmosphereConfig } from "./types";
+import type { AtmosphereConfig } from "./types.js";
 
 export interface ClusterAtmosphereProps {
   config: AtmosphereConfig;

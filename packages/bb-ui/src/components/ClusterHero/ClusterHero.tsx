@@ -1,17 +1,17 @@
 "use client";
 
 import { cn } from "../../lib/utils";
-import { getClusterConfig } from "./config";
-import type { ClusterHeroProps } from "./types";
-import { VideoBackground } from "./VideoBackground";
-import { GradientVeil } from "./GradientVeil";
-import { ClusterAtmosphere } from "./ClusterAtmosphere";
-import { StructuralElements } from "./StructuralElements";
-import { BriefingPanel } from "./BriefingPanel";
-import { SigilMonument } from "./SigilMonument";
-import { LiveStrip } from "./LiveStrip";
-import { ClusterRail } from "./ClusterRail";
-import { useVideoPreload } from "./useVideoPreload";
+import { getClusterConfig } from "./config.js";
+import type { ClusterHeroProps } from "./types.js";
+import { VideoBackground } from "./VideoBackground.js";
+import { GradientVeil } from "./GradientVeil.js";
+import { ClusterAtmosphere } from "./ClusterAtmosphere.js";
+import { StructuralElements } from "./StructuralElements.js";
+import { BriefingPanel } from "./BriefingPanel.js";
+import { SigilMonument } from "./SigilMonument.js";
+import { LiveStrip } from "./LiveStrip.js";
+import { ClusterRail } from "./ClusterRail.js";
+import { useVideoPreload } from "./useVideoPreload.js";
 
 /**
  * ClusterHero is the main hero component for cluster landing pages.

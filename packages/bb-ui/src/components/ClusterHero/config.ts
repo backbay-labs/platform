@@ -1,4 +1,4 @@
-import type { ClusterConfig, ClusterId } from './types';
+import type { ClusterConfig, ClusterId } from './types.js';
 
 export const CLUSTER_CONFIGS: Record<ClusterId, ClusterConfig> = {
   alexandria: {

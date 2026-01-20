@@ -30,6 +30,9 @@ class NATSPlaneConfig:
             "aegis.spine.heads.v1",
         ]
     )
+    # Best-effort sender identity propagation via message headers.
+    sender_header: str = "X-Aegis-Sender"
+    sender: str | None = None
     name: str = "nats"
 
 
@@ -62,7 +65,18 @@ class NATSPlaneHost(SpinePlaneHost):
                 return
             try:
                 subject = str(getattr(msg, "subject", ""))
-                await self._handler(msg.data, sender=self.config.name, channel=subject or None)
+                sender = self.config.sender or self.config.name
+                headers = getattr(msg, "headers", None)
+                if headers:
+                    try:
+                        wanted = self.config.sender_header.lower()
+                        for k in headers:
+                            if str(k).lower() == wanted:
+                                sender = str(headers[k] or sender)
+                                break
+                    except Exception:
+                        pass
+                await self._handler(msg.data, sender=sender, channel=subject or None)
             except Exception:
                 logger.debug("NATS handler failed", exc_info=True)
 
@@ -84,4 +98,7 @@ class NATSPlaneHost(SpinePlaneHost):
     async def publish(self, payload: bytes, *, channel: str | None = None) -> None:
         if not self._running or self._nc is None:
             return
-        await self._nc.publish(channel or self.config.subject, payload)
+        headers = None
+        if self.config.sender_header:
+            headers = {self.config.sender_header: self.config.sender or self.config.name}
+        await self._nc.publish(channel or self.config.subject, payload, headers=headers)

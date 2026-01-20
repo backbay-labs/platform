@@ -2,7 +2,7 @@
 
 import { motion } from "framer-motion";
 import { cn } from "../../lib/utils";
-import type { BriefingPanelProps } from "./types";
+import type { BriefingPanelProps } from "./types.js";
 
 const containerVariants = {
   hidden: { opacity: 0 },

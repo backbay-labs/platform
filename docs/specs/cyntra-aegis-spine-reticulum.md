@@ -93,6 +93,7 @@ These requirements are additive to `docs/specs/cyntra-aegis-spine.md`.
 1. **Treat Reticulum as untrusted transport:** all Spine receiver validation MUST still run (hash, signature, capability, fork detection).
 2. **Spam and Sybil controls:** receivers/gateways MUST rate-limit and MUST support allowlist/trust-bundle filtering.
 3. **No panopticon:** default payloads remain **commitments + pointers**, not raw evidence.
+4. **Bounded revocation bypass:** if revocations are allowed to bypass normal rate limits, implementations MUST enforce a separate revocation bucket and size cap to prevent abuse.
 
 ---
 

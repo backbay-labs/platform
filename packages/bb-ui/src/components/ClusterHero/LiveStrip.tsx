@@ -2,7 +2,7 @@
 
 import { FileText, Zap, Vote, Trophy, ArrowRight } from "lucide-react";
 import { cn } from "../../lib/utils";
-import type { LiveStripProps, LiveModuleType } from "./types";
+import type { LiveStripProps, LiveModuleType } from "./types.js";
 
 const DEFAULT_CONTENT: Record<LiveModuleType, string> = {
   market: "3 new blueprints published today",

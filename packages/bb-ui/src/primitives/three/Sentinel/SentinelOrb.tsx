@@ -75,6 +75,7 @@ export const SentinelOrb: React.FC = () => {
 
   // Derive current size based on phase
   const isDocked = phase === 'docked';
+  const showSigilOnly = phase === 'summoning' || phase === 'dismissing';
   const currentSize = isDocked ? DOCKED_SIZE : SUMMONED_SIZE;
   const initialSize = phase === 'summoning' ? DOCKED_SIZE : currentSize;
   const initialCenter = phase === 'summoning' ? taskbarOrigin : orbPosition;
@@ -288,19 +289,25 @@ export const SentinelOrb: React.FC = () => {
       >
         <ambientLight intensity={0.4} />
         <directionalLight position={[2, 2, 3]} intensity={0.8} />
-        <Suspense
-          fallback={
-            <Center>
-              <SigilPlaceholder scale={1.05} />
-            </Center>
-          }
-        >
-          {GlyphRenderer && (
-            <Center>
-              <GlyphRenderer variant="sentinel" scale={0.85} />
-            </Center>
-          )}
-        </Suspense>
+        {showSigilOnly ? (
+          <Center>
+            <SigilPlaceholder scale={1.05} />
+          </Center>
+        ) : (
+          <Suspense
+            fallback={
+              <Center>
+                <SigilPlaceholder scale={1.05} />
+              </Center>
+            }
+          >
+            {GlyphRenderer && (
+              <Center>
+                <GlyphRenderer variant="sentinel" scale={0.85} />
+              </Center>
+            )}
+          </Suspense>
+        )}
       </Canvas>
     </motion.div>
   );

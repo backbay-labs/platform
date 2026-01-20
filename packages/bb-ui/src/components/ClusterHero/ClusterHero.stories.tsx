@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react";
-import { ClusterHero } from "./ClusterHero";
-import { CLUSTER_CONFIGS } from "./config";
-import type { ClusterId } from "./types";
+import { ClusterHero } from "./ClusterHero.js";
+import { CLUSTER_CONFIGS } from "./config.js";
+import type { ClusterId } from "./types.js";
 
 /**
  * ClusterHero is the main hero component for cluster landing pages.

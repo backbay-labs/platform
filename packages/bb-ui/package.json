@@ -54,6 +54,10 @@
       "types": "./dist/vision/index.d.ts",
       "import": "./dist/vision/index.js"
     },
+    "./audio": {
+      "types": "./dist/audio/index.d.ts",
+      "import": "./dist/audio/index.js"
+    },
     "./styles": "./dist/styles.css",
     "./styles.css": "./dist/styles.css"
   },
@@ -107,7 +111,6 @@
     "@react-three/drei": "10.7.7"
   },
   "devDependencies": {
-    "@storybook/addon-essentials": "^10.1.11",
     "@storybook/cli": "^10.1.11",
         "@storybook/react": "^10.1.11",
     "@storybook/react-vite": "^10.1.11",

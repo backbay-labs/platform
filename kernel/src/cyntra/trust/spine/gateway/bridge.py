@@ -3,6 +3,8 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import time
+from collections import OrderedDict
 from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -176,6 +178,13 @@ class SpinePlaneBridgeConfig:
     dedupe_max_items: int = 50_000
     dedupe_ttl_secs: float = 3600.0
 
+    # Rate limiter cache bounds (avoid unbounded growth from many distinct senders/issuers).
+    bucket_ttl_secs: float = 3600.0
+    bucket_gc_interval_secs: float = 60.0
+    sender_bucket_max_entries: int = 10_000
+    issuer_bucket_max_entries: int = 10_000
+    subject_bucket_max_entries: int = 1_000
+
     # Outbound scheduling
     outbound_queue_maxsize: int = 100_000
 
@@ -222,12 +231,13 @@ class SpinePlaneBridge:
             self._ledger = LedgerWriter([JSONLSink(path, buffer_size=max(1, int(self.config.ledger_log_buffer_size)))])
 
         # Inbound rate limiters
-        self._inbound_bytes: dict[str, TokenBucket] = {}
-        self._inbound_msgs: dict[str, TokenBucket] = {}
-        self._issuer_bytes: dict[str, TokenBucket] = {}
-        self._issuer_msgs: dict[str, TokenBucket] = {}
-        self._subject_bytes: dict[str, TokenBucket] = {}
-        self._subject_msgs: dict[str, TokenBucket] = {}
+        self._inbound_bytes: OrderedDict[str, TokenBucket] = OrderedDict()
+        self._inbound_msgs: OrderedDict[str, TokenBucket] = OrderedDict()
+        self._issuer_bytes: OrderedDict[str, TokenBucket] = OrderedDict()
+        self._issuer_msgs: OrderedDict[str, TokenBucket] = OrderedDict()
+        self._subject_bytes: OrderedDict[str, TokenBucket] = OrderedDict()
+        self._subject_msgs: OrderedDict[str, TokenBucket] = OrderedDict()
+        self._last_bucket_gc = time.monotonic()
 
         # Outbound prioritization queue (lower number = higher priority).
         self._outbound_counter = 0
@@ -544,6 +554,7 @@ class SpinePlaneBridge:
         return True
 
     def _rate_limit_sender(self, sender: str, *, size_bytes: int) -> bool:
+        self._maybe_gc_buckets()
         return self._rate_limit_key(
             sender,
             size_bytes=size_bytes,
@@ -553,6 +564,7 @@ class SpinePlaneBridge:
             bytes_burst=self.config.inbound_bytes_burst,
             msgs_rate=self.config.inbound_messages_per_sec,
             msgs_burst=self.config.inbound_messages_burst,
+            max_entries=self.config.sender_bucket_max_entries,
         )
 
     def _rate_limit_issuer(self, issuer: str, *, size_bytes: int) -> bool:
@@ -567,6 +579,7 @@ class SpinePlaneBridge:
             bytes_burst=self.config.issuer_bytes_burst,
             msgs_rate=self.config.issuer_messages_per_sec,
             msgs_burst=self.config.issuer_messages_burst,
+            max_entries=self.config.issuer_bucket_max_entries,
         )
 
     def _rate_limit_subject(self, subject: str, *, size_bytes: int) -> bool:
@@ -581,6 +594,7 @@ class SpinePlaneBridge:
             bytes_burst=self.config.subject_bytes_burst,
             msgs_rate=self.config.subject_messages_per_sec,
             msgs_burst=self.config.subject_messages_burst,
+            max_entries=self.config.subject_bucket_max_entries,
         )
 
     def _rate_limit_key(
@@ -588,18 +602,24 @@ class SpinePlaneBridge:
         key: str,
         *,
         size_bytes: int,
-        bytes_buckets: dict[str, TokenBucket],
-        msgs_buckets: dict[str, TokenBucket],
+        bytes_buckets: OrderedDict[str, TokenBucket],
+        msgs_buckets: OrderedDict[str, TokenBucket],
         bytes_rate: int,
         bytes_burst: int,
         msgs_rate: float,
         msgs_burst: float,
+        max_entries: int,
     ) -> bool:
         if bytes_rate > 0:
             bucket = bytes_buckets.get(key)
             if bucket is None:
                 bucket = TokenBucket.create(rate_per_sec=float(bytes_rate), capacity=float(bytes_burst))
                 bytes_buckets[key] = bucket
+            else:
+                bytes_buckets.move_to_end(key)
+            if max_entries > 0:
+                while len(bytes_buckets) > max_entries:
+                    bytes_buckets.popitem(last=False)
             if not bucket.consume(float(size_bytes)):
                 return False
 
@@ -608,10 +628,44 @@ class SpinePlaneBridge:
             if bucket is None:
                 bucket = TokenBucket.create(rate_per_sec=float(msgs_rate), capacity=float(msgs_burst))
                 msgs_buckets[key] = bucket
+            else:
+                msgs_buckets.move_to_end(key)
+            if max_entries > 0:
+                while len(msgs_buckets) > max_entries:
+                    msgs_buckets.popitem(last=False)
             if not bucket.consume(1.0):
                 return False
 
         return True
+
+    def _maybe_gc_buckets(self) -> None:
+        interval = float(self.config.bucket_gc_interval_secs)
+        if interval <= 0:
+            return
+
+        now = time.monotonic()
+        if now - self._last_bucket_gc < interval:
+            return
+        self._last_bucket_gc = now
+
+        ttl = float(self.config.bucket_ttl_secs)
+        if ttl <= 0:
+            return
+
+        cutoff = now - ttl
+        for buckets in (
+            self._inbound_bytes,
+            self._inbound_msgs,
+            self._issuer_bytes,
+            self._issuer_msgs,
+            self._subject_bytes,
+            self._subject_msgs,
+        ):
+            while buckets:
+                _k, bucket = next(iter(buckets.items()))
+                if bucket.updated_at >= cutoff:
+                    break
+                buckets.popitem(last=False)
 
     def _enqueue_outbound(self, host: SpinePlaneHost, payload: bytes, *, channel: str | None, priority: int) -> None:
         try:

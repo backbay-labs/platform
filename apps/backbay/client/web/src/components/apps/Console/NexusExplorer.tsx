@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Html, KeyboardControls, useGLTF, useKeyboardControls } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Physics, RigidBody, CuboidCollider, CylinderCollider } from '@react-three/rapier';
+import { useDrag } from '@use-gesture/react';
 import Ecctrl, { type CustomEcctrlRigidBody } from 'ecctrl';
 import * as THREE from 'three';
 import { useActiveClusterId, useNexusClusters, useNexusStore } from '@/state/nexusStore';
@@ -41,13 +42,13 @@ const F_HOLD_AUTOPILOT_MS = 280;
 const F_HOLD_UI_MAX_MS = 380;
 
 const CRUISE_LEVELS = [
-  { label: 'SLOW', speed: 6.0 },
-  { label: 'CRUISE', speed: 9.0 },
-  { label: 'FAST', speed: 12.5 },
-  { label: 'WARP', speed: 16.0 },
+  { label: 'SLOW', speed: 8.5 },
+  { label: 'CRUISE', speed: 12.5 },
+  { label: 'FAST', speed: 18.0 },
+  { label: 'WARP', speed: 24.0 },
 ] as const;
 
-const AUTOBRAKE_RANGE = 7.5;
+const AUTOBRAKE_RANGE = 10.0;
 const AUTOPILOT_ARRIVE_RANGE = 2.6;
 
 function GlyphPilot() {
@@ -61,6 +62,7 @@ function GlyphPilot() {
   const glyphScene = useMemo(() => gltf.scene.clone(true), [gltf.scene]);
 
   const modelOffsetY = useMemo(() => {
+    gltf.scene.updateWorldMatrix(true, true);
     const bounds = new THREE.Box3().setFromObject(gltf.scene);
     const desiredMinY = -(CAPSULE_HALF_HEIGHT + CAPSULE_RADIUS);
     const scaledMinY = bounds.min.y * GLYPH_SCALE;
@@ -105,6 +107,7 @@ function JetFov({ baseFov = 45, boostFov = 62 }: { baseFov?: number; boostFov?: 
   const prevFov = useRef<number | null>(null);
 
   useFrame((_, delta) => {
+    if (!(camera instanceof THREE.PerspectiveCamera)) return;
     if (prevFov.current === null) prevFov.current = camera.fov;
 
     const keys = getKeys();
@@ -117,6 +120,7 @@ function JetFov({ baseFov = 45, boostFov = 62 }: { baseFov?: number; boostFov?: 
 
   React.useEffect(() => {
     return () => {
+      if (!(camera instanceof THREE.PerspectiveCamera)) return;
       if (prevFov.current === null) return;
       camera.fov = prevFov.current;
       camera.updateProjectionMatrix();
@@ -155,7 +159,8 @@ function ExploreHints({
       >
         <div style={{ color: 'rgba(212, 168, 75, 0.95)', marginBottom: 6 }}>JET TOUR</div>
         <div>WASD move · Drag look</div>
-        <div>Shift boost · F dock</div>
+        <div>Shift boost · C cruise</div>
+        <div>Hold F autopilot · Tap F dock</div>
         <div>Space hold ↑ · Space Space hold ↓</div>
         <div>Space dip · Space Space hop · E exit</div>
         {nearClusterName ? (
@@ -279,7 +284,7 @@ interface NexusExplorerProps {
 }
 
 function ExplorerRig({ spawn, poseRef }: NexusExplorerProps) {
-  const { camera } = useThree();
+  const { camera, gl } = useThree();
   const ecctrlRef = useRef<CustomEcctrlRigidBody | null>(null);
   const scratchRef = useRef({
     dockDir: new THREE.Vector3(),
@@ -336,6 +341,7 @@ function ExplorerRig({ spawn, poseRef }: NexusExplorerProps) {
     id: null,
     distance: null,
   });
+  const nearRef = useRef<{ id: string | null; distance: number | null }>({ id: null, distance: null });
   const [aim, setAim] = useState<{ id: string | null; distance: number | null }>({ id: null, distance: null });
   const [holdUi, setHoldUi] = useState<{ progress: number; autopilot: boolean }>({ progress: 0, autopilot: false });
   const [cruiseUi, setCruiseUi] = useState<{ label: string; speed: number }>(() => {
@@ -344,6 +350,19 @@ function ExplorerRig({ spawn, poseRef }: NexusExplorerProps) {
   });
   const dockCooldownRef = useRef(0);
   const [, getKeys] = useKeyboardControls();
+
+  const handleDock = useCallback(
+    (clusterId: string) => {
+      const cluster = clusters[clusterId];
+      if (!cluster) return;
+      if (clusterId === activeClusterId) {
+        sprawlCluster(clusterId);
+        return;
+      }
+      setActiveCluster(clusterId);
+    },
+    [activeClusterId, clusters, setActiveCluster, sprawlCluster]
+  );
 
   const startDockAssist = useCallback((clusterId: string) => {
     if (!clusters[clusterId]) return;
@@ -356,6 +375,30 @@ function ExplorerRig({ spawn, poseRef }: NexusExplorerProps) {
     if (!assistRef.current) return;
     if (!clusterId || assistRef.current.clusterId === clusterId) assistRef.current = null;
   }, []);
+
+  useDrag(
+    ({ first, last, active, delta: [dx, dy], event }) => {
+      if (!ecctrlRef.current) return;
+      const el = event?.target as HTMLElement | null;
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
+
+      pointerRef.current.down = active;
+      if (first || last) return;
+
+      // Drag-to-look parity across mouse + touch.
+      const yaw = -dx * 0.0032;
+      const pitch = -dy * 0.0028;
+      ecctrlRef.current.rotateCamera(pitch, yaw);
+      ecctrlRef.current.rotateCharacterOnY(yaw * 0.72);
+    },
+    {
+      target: gl.domElement,
+      eventOptions: { passive: false },
+      preventDefault: true,
+      pointer: { touch: true },
+      threshold: 1,
+    }
+  );
 
   useEffect(() => {
     const isTextTarget = (target: EventTarget | null): boolean => {
@@ -444,8 +487,15 @@ function ExplorerRig({ spawn, poseRef }: NexusExplorerProps) {
         setHoldUi((prev) => (prev.progress === 0 && prev.autopilot === false ? prev : { progress: 0, autopilot: false }));
 
         // Tap behavior: dock if near a ring.
-        if (!wasAutopilot && near.id && typeof near.distance === 'number' && near.distance < 4.2 && dockCooldownRef.current === 0) {
-          handleDock(near.id);
+        const currentNear = nearRef.current;
+        if (
+          !wasAutopilot &&
+          currentNear.id &&
+          typeof currentNear.distance === 'number' &&
+          currentNear.distance < 4.2 &&
+          dockCooldownRef.current === 0
+        ) {
+          handleDock(currentNear.id);
           dockCooldownRef.current = 0.35;
         }
 
@@ -517,22 +567,10 @@ function ExplorerRig({ spawn, poseRef }: NexusExplorerProps) {
       clearTimer(elevationRef.current.dipTimeoutId);
       clearTimer(elevationRef.current.resetTimeoutId);
     };
-  }, [handleDock, near.id, near.distance]);
+  }, [handleDock]);
 
-  const handleDock = useCallback(
-    (clusterId: string) => {
-      const cluster = clusters[clusterId];
-      if (!cluster) return;
-      if (clusterId === activeClusterId) {
-        sprawlCluster(clusterId);
-        return;
-      }
-      setActiveCluster(clusterId);
-    },
-    [activeClusterId, clusters, setActiveCluster, sprawlCluster]
-  );
-
-  useFrame((_, delta) => {
+  function FlightController() {
+    useFrame((_, delta) => {
     dockCooldownRef.current = Math.max(0, dockCooldownRef.current - delta);
 
     const body = ecctrlRef.current?.group;
@@ -565,6 +603,7 @@ function ExplorerRig({ spawn, poseRef }: NexusExplorerProps) {
 
     const within = nearestId && nearestDist < 4.2 ? nearestId : null;
     const nextNear = { id: within, distance: within ? nearestDist : null };
+    nearRef.current = nextNear;
     setNear((prev) => {
       if (prev.id !== nextNear.id) return nextNear;
       if (typeof nextNear.distance === 'number' && typeof prev.distance === 'number') {
@@ -706,6 +745,9 @@ function ExplorerRig({ spawn, poseRef }: NexusExplorerProps) {
       if (dist < AUTOPILOT_ARRIVE_RANGE && dockCooldownRef.current === 0) {
         handleDock(f.targetClusterId);
         dockCooldownRef.current = 0.35;
+        f.autopilot = false;
+        f.targetClusterId = null;
+        setHoldUi({ progress: 1, autopilot: false });
       }
     }
 
@@ -727,25 +769,28 @@ function ExplorerRig({ spawn, poseRef }: NexusExplorerProps) {
 
       // Slow-in: damp horizontal velocity as you enter the ring.
       const v = body.linvel();
-      let vx = v.x;
-      let vz = v.z;
+      let assistVx = v.x;
+      let assistVz = v.z;
 
       const slowFactor = THREE.MathUtils.lerp(1.0, 0.18, ease);
-      vx *= slowFactor;
-      vz *= slowFactor;
+      assistVx *= slowFactor;
+      assistVz *= slowFactor;
 
       // Auto-align: gently steer toward the center of the ring.
       const pullStrength = THREE.MathUtils.lerp(16, 4, ease);
-      vx += dir.x * pullStrength * delta;
-      vz += dir.z * pullStrength * delta;
+      assistVx += dir.x * pullStrength * delta;
+      assistVz += dir.z * pullStrength * delta;
 
       const maxSpeed = THREE.MathUtils.lerp(8, 1.35, ease);
-      const speed = Math.sqrt(vx * vx + vz * vz);
+      const speed = Math.sqrt(assistVx * assistVx + assistVz * assistVz);
       if (speed > maxSpeed) {
         const s = maxSpeed / speed;
-        vx *= s;
-        vz *= s;
+        assistVx *= s;
+        assistVz *= s;
       }
+
+      vx = assistVx;
+      vz = assistVz;
 
       // Nudge camera/character yaw toward the dock center.
       const forward = scratchRef.current.camForward;
@@ -766,6 +811,8 @@ function ExplorerRig({ spawn, poseRef }: NexusExplorerProps) {
         handleDock(assist.clusterId);
         assist.docked = true;
         dockCooldownRef.current = 0.35;
+        f.autopilot = false;
+        f.targetClusterId = null;
       }
 
       if (progress >= 1) {
@@ -797,8 +844,10 @@ function ExplorerRig({ spawn, poseRef }: NexusExplorerProps) {
     }
 
     // Apply final velocity override (preserving Ecctrl XY unless assist/space modifies it).
-    body.setLinvel({ x: vx, y: vy, z: vz }, true);
-  }, 1);
+      body.setLinvel({ x: vx, y: vy, z: vz }, true);
+    });
+    return null;
+  }
 
   return (
     <>
@@ -846,23 +895,24 @@ function ExplorerRig({ spawn, poseRef }: NexusExplorerProps) {
         capsuleHalfHeight={CAPSULE_HALF_HEIGHT}
         capsuleRadius={CAPSULE_RADIUS}
         floatHeight={0.65}
-        maxVelLimit={10}
-        sprintMult={3.2}
+        maxVelLimit={14}
+        sprintMult={2.4}
         jumpVel={7}
-        turnSpeed={28}
-        accDeltaTime={12}
-        dragDampingC={0.08}
-        airDragMultiplier={0.1}
+        turnSpeed={34}
+        accDeltaTime={14}
+        dragDampingC={0.06}
+        airDragMultiplier={0.08}
         camInitDis={-10}
         camMaxDis={-14}
         camMinDis={-3.2}
-        camMoveSpeed={2.2}
+        camMoveSpeed={2.6}
         camZoomSpeed={2.0}
         fixedCamRotMult={2.2}
-        camFollowMult={18}
-        camLerpMult={40}
+        camFollowMult={22}
+        camLerpMult={48}
         camCollision={false}
       >
+        <FlightController />
         <GlyphPilot />
       </Ecctrl>
     </>
@@ -873,7 +923,7 @@ export function NexusExplorer({ spawn, poseRef }: NexusExplorerProps) {
   const keyboardMap = useMemo(() => [...KEYBOARD_MAP], []);
 
   return (
-    <Physics timeStep="vary" gravity={[0, -9.81, 0]}>
+    <Physics timeStep="vary" gravity={[0, 0, 0]}>
       <RigidBody type="fixed" colliders={false}>
         <CuboidCollider args={[250, 0.1, 250]} position={[0, -0.1, 0]} />
       </RigidBody>
