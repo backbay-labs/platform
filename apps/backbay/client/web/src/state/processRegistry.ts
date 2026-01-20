@@ -17,6 +17,8 @@ export interface ProcessDefinition {
   backgroundColor?: string;
   // Hyprland-style window behavior
   windowType?: WindowType; // cluster = near-fullscreen, node = standard, utility = compact
+  // App provides its own chrome (control strip) instead of window titlebar
+  hideWindowTitlebar?: boolean;
 }
 
 // Dynamic imports for code splitting (ssr: false since these use browser APIs)
@@ -25,8 +27,8 @@ const Terminal = dynamic(
   { ssr: false }
 );
 
-const Dossier = dynamic(
-  () => import('@/components/apps/Dossier').then((mod) => mod.Dossier),
+const ClusterHero = dynamic(
+  () => import('@/components/apps/ClusterHero').then((mod) => mod.ClusterHero),
   { ssr: false, loading: () => null }
 );
 
@@ -114,6 +116,11 @@ const GraphLensCathedral = dynamic(
   { ssr: false }
 );
 
+const Console = dynamic(
+  () => import('@/components/apps/Console').then((mod) => mod.Console),
+  { ssr: false }
+);
+
 // Security Apps
 const Providence = dynamic(
   () => import('@/components/apps/Providence').then((mod) => mod.Providence),
@@ -125,13 +132,13 @@ export const processRegistry: Record<string, ProcessDefinition> = {
   // CLUSTERS - Near full-screen immersive experiences
   // Alexandria, Alpha, Opus, Baia - the flagship industry marketplaces
   // ═══════════════════════════════════════════════════════════════════════════
-  dossier: {
-    Component: Dossier,
-    title: 'Dossier',
+  clusterhero: {
+    Component: ClusterHero,
+    title: 'Cluster',
     icon: 'dossier',
-    defaultSize: { width: 700, height: 520 },
-    minSize: { width: 600, height: 500 },
-    windowType: 'cluster', // Opens large for cluster docs (Alexandria, Alpha, Opus)
+    defaultSize: { width: 900, height: 700 },
+    minSize: { width: 800, height: 600 },
+    windowType: 'cluster',
   },
   baia: {
     Component: Baia,
@@ -154,6 +161,7 @@ export const processRegistry: Record<string, ProcessDefinition> = {
     singleton: true,
     backgroundColor: 'rgba(10, 10, 10, 0.95)',
     windowType: 'node',
+    hideWindowTitlebar: true,
   },
   musicae: {
     Component: Musicae,
@@ -212,6 +220,7 @@ export const processRegistry: Record<string, ProcessDefinition> = {
     singleton: true,
     backgroundColor: 'rgba(10, 10, 10, 0.95)',
     windowType: 'node',
+    hideWindowTitlebar: true,
   },
   live: {
     Component: Live,
@@ -272,6 +281,18 @@ export const processRegistry: Record<string, ProcessDefinition> = {
     singleton: true,
     backgroundColor: 'rgba(7, 6, 9, 0.95)',
     windowType: 'cluster',
+    hideWindowTitlebar: true,
+  },
+  console: {
+    Component: Console,
+    title: 'Nexus',
+    icon: 'console',
+    defaultSize: { width: 960, height: 720 },
+    minSize: { width: 720, height: 540 },
+    singleton: true,
+    backgroundColor: 'rgba(3, 3, 8, 0.98)',
+    windowType: 'cluster',
+    hideWindowTitlebar: true,
   },
   ops: {
     Component: Ops,
@@ -346,13 +367,13 @@ export interface IconGroup {
 // Desktop icons - clusters and nodes (original layout)
 export const desktopIcons: DesktopIconConfig[] = [
   // Clusters (decentralized industry marketplaces)
-  { id: 'alexandria', processId: 'dossier', icon: 'dossier', label: 'Alexandria', documentId: 'alexandria', svgIcon: '/alexandria.svg' },
-  { id: 'alpha', processId: 'dossier', icon: 'dossier', label: 'Alpha', documentId: 'alpha', svgIcon: '/alpha.svg' },
-  { id: 'opus', processId: 'dossier', icon: 'dossier', label: 'Opus', documentId: 'opus', svgIcon: '/opus.svg' },
+  { id: 'alexandria', processId: 'clusterhero', icon: 'dossier', label: 'Alexandria', documentId: 'alexandria', svgIcon: '/alexandria.svg' },
+  { id: 'alpha', processId: 'clusterhero', icon: 'dossier', label: 'Alpha', documentId: 'alpha', svgIcon: '/alpha.svg' },
+  { id: 'opus', processId: 'clusterhero', icon: 'dossier', label: 'Opus', documentId: 'opus', svgIcon: '/opus.svg' },
   { id: 'baia', processId: 'baia', icon: 'baia', label: 'Baia', svgIcon: '/baia.svg' },
   // Nodes (infrastructure)
-  { id: 'kdot', processId: 'dossier', icon: 'dossier', label: 'KDoT', documentId: 'kdot', svgIcon: '/kdot.svg' },
-  { id: 'aegis', processId: 'dossier', icon: 'dossier', label: 'Aegis', documentId: 'aegis', svgIcon: '/aegis.svg' },
+  { id: 'kdot', processId: 'clusterhero', icon: 'dossier', label: 'KDoT', documentId: 'kdot', svgIcon: '/kdot.svg' },
+  { id: 'aegis', processId: 'clusterhero', icon: 'dossier', label: 'Aegis', documentId: 'aegis', svgIcon: '/aegis.svg' },
   // System & Apps
   { id: 'terminal', processId: 'terminal', icon: 'terminal', label: 'Terminal' },
   { id: 'musicae', processId: 'musicae', icon: 'musicae', label: 'Musicae' },
@@ -367,7 +388,7 @@ export const iconGroups: IconGroup[] = [
     icons: [
       {
         id: 'alexandria',
-        processId: 'dossier',
+        processId: 'clusterhero',
         icon: 'dossier',
         label: 'Alexandria',
         documentId: 'alexandria',
@@ -378,7 +399,7 @@ export const iconGroups: IconGroup[] = [
       },
       {
         id: 'alpha',
-        processId: 'dossier',
+        processId: 'clusterhero',
         icon: 'dossier',
         label: 'Alpha',
         documentId: 'alpha',
@@ -389,7 +410,7 @@ export const iconGroups: IconGroup[] = [
       },
       {
         id: 'opus',
-        processId: 'dossier',
+        processId: 'clusterhero',
         icon: 'dossier',
         label: 'Opus',
         documentId: 'opus',
@@ -416,7 +437,7 @@ export const iconGroups: IconGroup[] = [
     icons: [
       {
         id: 'kdot',
-        processId: 'dossier',
+        processId: 'clusterhero',
         icon: 'dossier',
         label: 'KDoT',
         documentId: 'kdot',
@@ -426,7 +447,7 @@ export const iconGroups: IconGroup[] = [
       },
       {
         id: 'aegis',
-        processId: 'dossier',
+        processId: 'clusterhero',
         icon: 'dossier',
         label: 'Aegis',
         documentId: 'aegis',
