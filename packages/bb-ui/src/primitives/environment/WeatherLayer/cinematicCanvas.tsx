@@ -283,17 +283,8 @@ function makeLeafSprite(color: string, variant: number): HTMLCanvasElement {
   ctx.fillStyle = grad;
   ctx.fill();
 
-  if (carveNotch) {
-    // A tiny ginkgo notch adds a lot of realism.
-    ctx.save();
-    ctx.globalCompositeOperation = "destination-out";
-    ctx.beginPath();
-    ctx.arc(cx, cy - h * 0.78, w * 0.12, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
-
   // Rim darkening.
+  drawLeafPath();
   ctx.strokeStyle = rgba(rim, 0.55);
   ctx.lineWidth = 2;
   ctx.stroke();
@@ -355,6 +346,16 @@ function makeLeafSprite(color: string, variant: number): HTMLCanvasElement {
     }
   }
   ctx.restore();
+
+  if (carveNotch) {
+    // Carve last so it also removes veins/texture inside the notch.
+    ctx.save();
+    ctx.globalCompositeOperation = "destination-out";
+    ctx.beginPath();
+    ctx.arc(cx, cy - h * 0.78, w * 0.12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
 
   return canvas;
 }

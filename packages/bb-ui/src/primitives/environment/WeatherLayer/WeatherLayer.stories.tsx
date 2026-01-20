@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { WeatherLayer } from "./WeatherLayer";
 import type { WeatherType } from "./types";
+import { AUTUMN_LEAF_COLOR_PRESETS, type AutumnLeafColorPreset } from "./leafPresets";
 
 const meta: Meta<typeof WeatherLayer> = {
   title: "Primitives/Environment/WeatherLayer",
@@ -38,6 +39,13 @@ const meta: Meta<typeof WeatherLayer> = {
     stylePreset: {
       control: "select",
       options: ["ui", "cinematic"],
+    },
+    leafColorPreset: {
+      control: "select",
+      options: Object.keys(AUTUMN_LEAF_COLOR_PRESETS),
+    },
+    colors: {
+      control: "object",
     },
   },
   decorators: [
@@ -104,6 +112,48 @@ export const FallingLeavesCinematic: Story = {
     wind: { x: 0.25, y: 0 },
     blur: true,
   },
+};
+
+export const FallingLeavesAutumnPresets: Story = {
+  name: "Falling Leaves (Autumn Presets)",
+  render: () => (
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 1, height: "100%" }}>
+      {(Object.keys(AUTUMN_LEAF_COLOR_PRESETS) as AutumnLeafColorPreset[]).map((preset) => (
+        <div key={preset} style={{ position: "relative", background: "#0a0a0f", minHeight: 250 }}>
+          <WeatherLayer
+            type="leaves"
+            stylePreset="cinematic"
+            intensity={0.7}
+            wind={{ x: 0.25, y: 0 }}
+            blur
+            leafColorPreset={preset}
+          />
+          <div
+            style={{
+              position: "absolute",
+              bottom: 8,
+              left: 8,
+              color: "#fff",
+              fontSize: 11,
+              fontFamily: "monospace",
+              textTransform: "uppercase",
+              letterSpacing: "0.05em",
+              opacity: 0.7,
+            }}
+          >
+            {preset}
+          </div>
+        </div>
+      ))}
+    </div>
+  ),
+  decorators: [
+    (Story) => (
+      <div style={{ width: "100%", height: "700px" }}>
+        <Story />
+      </div>
+    ),
+  ],
 };
 
 export const Embers: Story = {

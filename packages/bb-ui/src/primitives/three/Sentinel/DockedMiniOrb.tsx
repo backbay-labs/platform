@@ -7,13 +7,15 @@
  * (not in the taskbar). Clicking it summons the full Sentinel.
  */
 
+import { Center } from '@react-three/drei';
 import { Canvas } from '@react-three/fiber';
 import { motion } from 'motion/react';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import styled, { keyframes } from 'styled-components';
 
 import { useSentinelStore } from './sentinelStore';
 import { useSentinelDependencies } from './SentinelProvider';
+import { SigilPlaceholder } from './SigilPlaceholder';
 
 const ORB_SIZE = 32;
 const EDGE_OFFSET = 16;
@@ -123,7 +125,19 @@ export const DockedMiniOrb: React.FC = () => {
       >
         <ambientLight intensity={0.4} />
         <directionalLight position={[2, 2, 3]} intensity={0.8} />
-        {GlyphRenderer && <GlyphRenderer variant="sentinel" scale={0.7} />}
+        <Suspense
+          fallback={
+            <Center>
+              <SigilPlaceholder scale={0.85} />
+            </Center>
+          }
+        >
+          {GlyphRenderer && (
+            <Center>
+              <GlyphRenderer variant="sentinel" scale={0.7} />
+            </Center>
+          )}
+        </Suspense>
       </Canvas>
     </OrbContainer>
   );
