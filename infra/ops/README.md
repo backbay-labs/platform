@@ -116,6 +116,21 @@ infra/scripts/aegisnet_smoketest.sh
 
 ### AegisNet services + E2E smoke test
 
+#### GHCR image pulls (if private)
+
+If you see `ImagePullBackOff` with a `403 Forbidden` from `https://ghcr.io/token`, the
+`ghcr.io/<owner>/<repo>/aegisnet` package is private and the cluster needs a pull secret.
+
+Create (or update) the pull secret in the required namespaces:
+
+```bash
+export GHCR_USERNAME="<github-username>"
+export GHCR_TOKEN="<github-pat>"
+infra/scripts/aegisnet_bootstrap_ghcr_pull_secret.sh
+```
+
+Alternative: make the `aegisnet` GHCR package public in GitHub package settings.
+
 Bootstrap dev keys (required for checkpointer + witness):
 
 ```bash
