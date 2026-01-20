@@ -19,6 +19,7 @@ interface ProcessStore {
     args?: Record<string, unknown>
   ) => string | null;
   close: (instanceId: string) => void;
+  closeByWindowId: (windowId: string) => void;
   closeByProcessId: (processId: string) => void;
   getProcess: (instanceId: string) => ProcessInstance | undefined;
   getProcessesByType: (processId: string) => ProcessInstance[];
@@ -46,8 +47,17 @@ export const useProcessStore = create<ProcessStore>((set, get) => ({
         (p) => p.processId === processId
       );
       if (existing) {
-        windowStore.focusWindow(existing.windowId);
-        return existing.id;
+        if (windowStore.getWindow(existing.windowId)) {
+          windowStore.focusWindow(existing.windowId);
+          return existing.id;
+        }
+
+        // Stale process entry (window was closed directly). Remove and reopen.
+        set((state) => {
+          const newProcesses = new Map(state.processes);
+          newProcesses.delete(existing.id);
+          return { processes: newProcesses };
+        });
       }
     }
 
@@ -105,6 +115,20 @@ export const useProcessStore = create<ProcessStore>((set, get) => ({
       newProcesses.delete(instanceId);
       return { processes: newProcesses };
     });
+  },
+
+  closeByWindowId: (windowId) => {
+    const { processes, close } = get();
+    const instance = Array.from(processes.values()).find(
+      (p) => p.windowId === windowId
+    );
+    if (instance) {
+      close(instance.id);
+      return;
+    }
+
+    // Fallback: allow closing orphan windows without a process.
+    useWindowStore.getState().closeWindow(windowId);
   },
 
   closeByProcessId: (processId) => {

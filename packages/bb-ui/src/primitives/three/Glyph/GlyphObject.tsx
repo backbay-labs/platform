@@ -137,9 +137,6 @@ export function GlyphObject({
       // Collect orbital ring meshes (nodes are `ol_glyph_ring_*`, geometry is often `Torus.*`)
       if (meshName.includes("ring") || meshName.includes("torus") || geometryName.includes("torus")) {
         ringMeshes.push(mesh);
-        if (!mesh.userData.__glyphOffsetQuat) {
-          mesh.userData.__glyphOffsetQuat = new THREE.Quaternion();
-        }
       }
 
       // Collect face meshes for expression animation (ol_glyph_brow, ol_glyph_eye_l, ol_glyph_eye_r)
@@ -235,19 +232,12 @@ export function GlyphObject({
     const tiltRadians = (visualState.ringTilt * Math.PI) / 180; // degrees -> radians
     ringMeshesRef.current.forEach((ring, i) => {
       const phaseOffset = ringCount > 0 ? (i / ringCount) * Math.PI * 2 : 0;
-      const prevOffsetQuat = ring.userData.__glyphOffsetQuat as THREE.Quaternion | undefined;
-
-      // Remove last procedural offset to recover the baked/animated base each frame.
       tmpBaseQuat.copy(ring.quaternion);
-      if (prevOffsetQuat) {
-        tmpBaseQuat.multiply(tmpInvQuat.copy(prevOffsetQuat).invert());
-      }
 
       tmpEuler.set(tiltRadians, t * visualState.ringRotationSpeed + phaseOffset, 0);
       tmpOffsetQuat.setFromEuler(tmpEuler);
 
       ring.quaternion.copy(tmpBaseQuat.multiply(tmpOffsetQuat));
-      if (prevOffsetQuat) prevOffsetQuat.copy(tmpOffsetQuat);
     });
 
     // Face expressions: drive eye/brow meshes from AVO dimensions

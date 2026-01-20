@@ -128,6 +128,25 @@ describe('processStore', () => {
       expect(windowState.focusedWindowId).toBe(instanceId1);
     });
 
+    it('should reopen singleton if its window was closed directly', () => {
+      const { open } = useProcessStore.getState();
+
+      const instanceId1 = open('terminal');
+      useWindowStore.getState().closeWindow(instanceId1!);
+
+      const instanceId2 = open('terminal');
+
+      expect(instanceId2).toBeDefined();
+      expect(instanceId2).not.toBe(instanceId1);
+
+      const processState = useProcessStore.getState();
+      expect(processState.processes.size).toBe(1);
+
+      const windowState = useWindowStore.getState();
+      expect(windowState.windows.size).toBe(1);
+      expect(windowState.windows.has(instanceId2!)).toBe(true);
+    });
+
     it('should allow multiple instances for non-singleton processes', () => {
       const { open } = useProcessStore.getState();
 
@@ -199,6 +218,21 @@ describe('processStore', () => {
 
       const processState = useProcessStore.getState();
       expect(processState.processes.size).toBe(0);
+    });
+  });
+
+  describe('closeByWindowId', () => {
+    it('should close process and window by window id', () => {
+      const { open, closeByWindowId } = useProcessStore.getState();
+
+      const instanceId = open('terminal');
+      closeByWindowId(instanceId!);
+
+      const processState = useProcessStore.getState();
+      expect(processState.processes.size).toBe(0);
+
+      const windowState = useWindowStore.getState();
+      expect(windowState.windows.size).toBe(0);
     });
   });
 

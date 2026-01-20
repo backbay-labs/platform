@@ -13,6 +13,7 @@ pub mod signing;
 pub mod hashing;
 pub mod canonical_json;
 pub mod merkle;
+pub mod ct_merkle;
 pub mod receipt;
 pub mod error;
 pub mod attestation;
@@ -24,6 +25,7 @@ pub use signing::{Keypair, PublicKey, Signature};
 pub use hashing::{Hash, sha256, sha256_hex, keccak256, keccak256_hex};
 pub use canonical_json::canonicalize as canonicalize_json;
 pub use merkle::{MerkleTree, MerkleProof};
+pub use ct_merkle::{CtMerkleTree, CtInclusionProof, ct_leaf_hash, ct_node_hash};
 pub use receipt::{
     RunReceipt,
     SignedRunReceipt,
@@ -47,6 +49,7 @@ pub mod prelude {
         Keypair, PublicKey, Signature,
         Hash, sha256, keccak256,
         MerkleTree, MerkleProof,
+        CtMerkleTree, CtInclusionProof,
         RunReceipt, SignedRunReceipt,
         PlaySession, PlayStream,
         AttestationRef, AttestationBundle,

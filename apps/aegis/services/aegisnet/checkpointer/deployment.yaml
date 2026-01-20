@@ -1,0 +1,45 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: aegisnet-checkpointer
+  labels:
+    app: aegisnet-checkpointer
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: aegisnet-checkpointer
+  template:
+    metadata:
+      labels:
+        app: aegisnet-checkpointer
+    spec:
+      serviceAccountName: aegisnet-checkpointer
+      nodeSelector:
+        workload: cpu
+      containers:
+        - name: checkpointer
+          image: ghcr.io/connorwhelan11/cyntra/aegisnet:main
+          imagePullPolicy: Always
+          command: ["/usr/local/bin/aegisnet-checkpointer"]
+          env:
+            - name: NATS_URL
+              value: nats://aegisnet-nats.aegisnet.svc.cluster.local:4222
+            - name: AEGISNET_LOG_SEED_HEX
+              valueFrom:
+                secretKeyRef:
+                  name: aegisnet-log-key
+                  key: seed_hex
+            - name: RUST_LOG
+              value: info
+          args:
+            - --checkpoint-every=10
+            - --checkpoint-interval-sec=5
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+

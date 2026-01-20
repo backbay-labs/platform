@@ -11,6 +11,8 @@ export interface VideoBackgroundProps {
   webmSrc?: string;
   /** Poster image shown during loading and as fallback */
   posterSrc: string;
+  /** Fallback CSS background (used behind poster/video, and if assets 404) */
+  fallbackBackground?: string;
   /** Additional CSS classes */
   className?: string;
   /** Duration of the crossfade animation in seconds (default: 0.8) */
@@ -39,6 +41,7 @@ export function VideoBackground({
   videoSrc,
   webmSrc,
   posterSrc,
+  fallbackBackground,
   className,
   crossfadeDuration = 0.8,
   preload = true,
@@ -153,15 +156,24 @@ export function VideoBackground({
     className
   );
 
+  const fallbackBg =
+    fallbackBackground ??
+    "radial-gradient(1200px 700px at 50% 30%, rgba(255,255,255,0.10), rgba(0,0,0,0) 60%), linear-gradient(180deg, rgba(255,255,255,0.06), rgba(0,0,0,0) 40%), #000";
+
+  // Use multiple backgrounds so if the poster 404s, the fallback still paints.
+  const posterBackgroundImage = posterSrc ? `url(${posterSrc}), ${fallbackBg}` : fallbackBg;
+  const posterBackgroundSize = posterSrc ? "cover, cover" : "cover";
+  const posterBackgroundPosition = posterSrc ? "center, center" : "center";
+
   // If user prefers reduced motion, just show the poster
   if (prefersReducedMotion) {
     return (
       <div
         className={mediaStyles}
         style={{
-          backgroundImage: `url(${posterSrc})`,
-          backgroundSize: "cover",
-          backgroundPosition: "center",
+          backgroundImage: posterBackgroundImage,
+          backgroundSize: posterBackgroundSize,
+          backgroundPosition: posterBackgroundPosition,
         }}
         role="img"
         aria-label="Background image"
@@ -175,9 +187,9 @@ export function VideoBackground({
       <div
         className={cn(mediaStyles, "z-0")}
         style={{
-          backgroundImage: `url(${posterSrc})`,
-          backgroundSize: "cover",
-          backgroundPosition: "center",
+          backgroundImage: posterBackgroundImage,
+          backgroundSize: posterBackgroundSize,
+          backgroundPosition: posterBackgroundPosition,
         }}
         role="img"
         aria-hidden={isVideoReady && !hasError}

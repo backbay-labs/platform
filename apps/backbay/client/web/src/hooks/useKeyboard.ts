@@ -10,7 +10,6 @@ import { desktopIcons } from '@/state/processRegistry';
 
 export function useKeyboardShortcuts() {
   const focusedWindowId = useWindowStore((state) => state.focusedWindowId);
-  const closeWindow = useWindowStore((state) => state.closeWindow);
   const minimizeWindow = useWindowStore((state) => state.minimizeWindow);
   const maximizeWindow = useWindowStore((state) => state.maximizeWindow);
   const restoreWindow = useWindowStore((state) => state.restoreWindow);
@@ -21,6 +20,7 @@ export function useKeyboardShortcuts() {
   const cycleFocusNext = useWindowStore((state) => state.cycleFocusNext);
 
   const openProcess = useProcessStore((state) => state.open);
+  const closeByWindowId = useProcessStore((state) => state.closeByWindowId);
 
   const contextMenu = useUiStore((state) => state.contextMenu);
   const closeContextMenu = useUiStore((state) => state.closeContextMenu);
@@ -63,7 +63,7 @@ export function useKeyboardShortcuts() {
         }
         if (focusedWindowId) {
           e.preventDefault();
-          closeWindow(focusedWindowId);
+          closeByWindowId(focusedWindowId);
           return;
         }
         return;
@@ -125,7 +125,7 @@ export function useKeyboardShortcuts() {
       // Meta + Q - close focused window
       if (e.metaKey && !e.ctrlKey && !e.altKey && e.key === 'q' && focusedWindowId) {
         e.preventDefault();
-        closeWindow(focusedWindowId);
+        closeByWindowId(focusedWindowId);
         return;
       }
 
@@ -228,7 +228,7 @@ export function useKeyboardShortcuts() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [
     focusedWindowId,
-    closeWindow,
+    closeByWindowId,
     minimizeWindow,
     maximizeWindow,
     restoreWindow,

@@ -165,6 +165,7 @@ class SentinelsConfig:
     security: dict[str, Any] = field(default_factory=dict)
     memory_gardener: dict[str, Any] = field(default_factory=dict)
     shield_ingest: dict[str, Any] = field(default_factory=dict)
+    range_raids: dict[str, Any] = field(default_factory=dict)
 
     # Global sentinel settings
     dry_run: bool = False  # All sentinels run in dry-run mode
@@ -733,6 +734,7 @@ class KernelConfig:
             "security",
             "memory_gardener",
             "shield_ingest",
+            "range_raids",
         ):
             sentinel_cfg = sentinels_data.get(sentinel_name)
             if isinstance(sentinel_cfg, dict):

@@ -109,7 +109,15 @@ def _render_hashes(
     code, stdout, stderr = _run(blender_cmd, env=env, cwd=REPO_ROOT)
     if code != 0:
         tail = (stderr or "")[-4000:]
-        raise RuntimeError(f"Blender snapshot render failed (code {code}).\n{tail}")
+        hint = ""
+        if code == 139:
+            hint = (
+                "\nHint: Blender segfaulted. Try `--use-docker`, or run the render in an existing "
+                "Blender session and re-run this script with `--hashes <out_dir>/hashes.json`."
+            )
+        raise RuntimeError(
+            f"Blender snapshot render failed (code {code}).\n{tail}{hint}"
+        )
 
     hashes_path = out_dir / "hashes.json"
     if not hashes_path.exists():
@@ -122,6 +130,12 @@ def main() -> None:
     parser.add_argument("--blend", type=Path, default=DEFAULT_BLEND)
     parser.add_argument("--spec", type=Path, default=DEFAULT_SPEC)
     parser.add_argument("--baseline", type=Path, default=DEFAULT_BASELINE)
+    parser.add_argument(
+        "--hashes",
+        type=Path,
+        default=None,
+        help="Use a precomputed hashes.json (skip Blender render)",
+    )
     parser.add_argument("--out", type=Path, default=None)
     parser.add_argument("--use-docker", action="store_true")
     parser.add_argument("--docker-image", default=None)
@@ -140,20 +154,29 @@ def main() -> None:
     if not spec_path.exists():
         raise SystemExit(f"Missing spec file: {spec_path}")
 
-    tmp_root = REPO_ROOT / ".cyntra"
-    tmp_root.mkdir(parents=True, exist_ok=True)
-    out_dir = args.out or Path(tempfile.mkdtemp(prefix="glyph-snapshots-", dir=str(tmp_root)))
-    out_dir.mkdir(parents=True, exist_ok=True)
+    if args.hashes is not None:
+        hashes_path = Path(args.hashes)
+        if not hashes_path.exists():
+            raise SystemExit(f"Missing hashes file: {hashes_path}")
+        out_dir = hashes_path.parent
+        computed = json.loads(hashes_path.read_text(encoding="utf-8"))
+    else:
+        tmp_root = REPO_ROOT / ".cyntra"
+        tmp_root.mkdir(parents=True, exist_ok=True)
+        out_dir = args.out or Path(
+            tempfile.mkdtemp(prefix="glyph-snapshots-", dir=str(tmp_root))
+        )
+        out_dir.mkdir(parents=True, exist_ok=True)
 
-    hashes_path = _render_hashes(
-        blend_file=blend_file,
-        spec_path=spec_path,
-        out_dir=out_dir,
-        use_docker=bool(args.use_docker),
-        docker_image=args.docker_image,
-    )
+        hashes_path = _render_hashes(
+            blend_file=blend_file,
+            spec_path=spec_path,
+            out_dir=out_dir,
+            use_docker=bool(args.use_docker),
+            docker_image=args.docker_image,
+        )
 
-    computed = json.loads(hashes_path.read_text(encoding="utf-8"))
+        computed = json.loads(hashes_path.read_text(encoding="utf-8"))
     computed_snaps: dict[str, Any] = dict(computed.get("snapshots") or {})
 
     if args.update_baseline:

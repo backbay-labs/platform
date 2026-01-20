@@ -1,0 +1,49 @@
+[package]
+name = "aegisnet"
+description = "AegisNet Plane B services (checkpointer, witness, proofs API) and CLI"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "aegisnet-checkpointer"
+path = "src/bin/checkpointer.rs"
+
+[[bin]]
+name = "aegisnet-witness"
+path = "src/bin/witness.rs"
+
+[[bin]]
+name = "aegisnet-proofs-api"
+path = "src/bin/proofs_api.rs"
+
+[[bin]]
+name = "aegisctl"
+path = "src/bin/aegisctl.rs"
+
+[dependencies]
+anyhow.workspace = true
+chrono.workspace = true
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+uuid.workspace = true
+futures.workspace = true
+
+cyntra-trust = { path = "../cyntra-trust" }
+
+# NATS + JetStream
+async-nats = { version = "0.39" }
+
+# Proofs API HTTP server
+axum = { version = "0.7", features = ["macros"] }
+tower-http = { version = "0.6", features = ["trace"] }
+
+# CLI HTTP client (proof verification)
+reqwest = { version = "0.12", features = ["json", "rustls-tls"], default-features = false }
+urlencoding = "2"

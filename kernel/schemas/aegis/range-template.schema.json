@@ -77,6 +77,7 @@
           "minimum": 1,
           "description": "Maximum number of emitted events"
         },
+        "runtime": { "$ref": "#/$defs/runtime" },
         "policy_envelope": { "$ref": "#/$defs/policy_envelope" }
       }
     },
@@ -100,6 +101,11 @@
           "items": { "$ref": "#/$defs/attack_event" },
           "minItems": 1,
           "description": "Ground-truth events emitted by the range"
+        },
+        "event_delay_seconds": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Optional delay between events (seconds)"
         }
       }
     },
@@ -206,6 +212,70 @@
           "items": { "type": "string" },
           "description": "Event IDs that satisfy the objective"
         }
+      }
+    },
+    "runtime": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "backend": {
+          "type": "string",
+          "enum": ["process", "container", "microvm"],
+          "description": "Runtime backend"
+        },
+        "image": {
+          "type": "string",
+          "description": "Container image (container backend)"
+        },
+        "command": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Command to execute in the runtime"
+        },
+        "env": {
+          "type": "object",
+          "description": "Environment variables"
+        },
+        "network_mode": {
+          "type": "string",
+          "enum": ["none", "bridge", "isolated"],
+          "description": "Runtime network mode"
+        },
+        "workdir": {
+          "type": "string",
+          "description": "Working directory inside runtime"
+        },
+        "cpu_limit": {
+          "type": "number",
+          "description": "CPU limit (if supported)"
+        },
+        "memory_mb": {
+          "type": "integer",
+          "description": "Memory limit MB (if supported)"
+        },
+        "runtime_bin": {
+          "type": "string",
+          "description": "Explicit runtime binary (docker/podman)"
+        },
+        "name_prefix": {
+          "type": "string",
+          "description": "Name prefix for runtime instance"
+        },
+        "mounts": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/mount" },
+          "description": "Host mounts"
+        }
+      }
+    },
+    "mount": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["host_path", "container_path"],
+      "properties": {
+        "host_path": { "type": "string" },
+        "container_path": { "type": "string" },
+        "mode": { "type": "string", "enum": ["ro", "rw"] }
       }
     },
     "attack_event": {

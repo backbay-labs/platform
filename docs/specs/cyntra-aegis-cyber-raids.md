@@ -45,10 +45,11 @@ These assets already exist and should be reused:
 - **Marketplace API**: `docs/specs/openapi/aegis-marketplace.yaml`.
 
 Gaps:
-- No Attack Range provider/orchestrator.
-- No Ghidra workbench provider or challenge manifest.
-- No tournament/season/match schemas or scorecards.
-- No standardized DefensePack or DetectorPack artifacts.
+- AttackRangeProvider implemented (process/container runtime) in `kernel/src/cyntra/core/providers/range/provider.py`.
+- WorkbenchProvider implemented (headless/gui) in `kernel/src/cyntra/core/providers/workbench/provider.py`.
+- Range Raids sentinel added for continuous scheduling in `kernel/src/cyntra/core/sentinel/range_raids.py`.
+- DefensePack/DetectorPack JSON artifacts generated under `.cyntra/runs/` (see `kernel/src/cyntra/trust/primitives/defense_pack.py`).
+- Tournament/season/match schemas remain TODO.
 - No realm UI flow tied to scoring + proof bundles.
 
 ---
@@ -144,6 +145,7 @@ Each team's environment is a small corporate network with realistic segmentation
 - Emits ground truth events into ledger.
 - Attaches `ground_truth.json` and `detections.json` to run artifacts.
 - Enforces policy envelope (deny egress, secret scoping).
+- Optional Splunk HEC export for SIEM interoperability (non-mandatory).
 
 ### 6.2 WorkbenchProvider
 - Spins up controlled Ghidra workbench sessions.
@@ -594,15 +596,15 @@ Real-time polling endpoint:
 
 ### Phase 1: Raid Night (MVP)
 - Single range template + drill spec
-- AttackRangeProvider stub + `drill-score` gate
+- AttackRangeProvider (process/container runtime) + `drill-score` gate
 - Scorecard + ProofBundle output
-- **Status:** ✅ Implemented
+- **Status:** ✅ Implemented (range runtime + scorecard/proof artifacts)
 
 ### Phase 2: RE Ladder
-- WorkbenchProvider using Ghidra container
+- WorkbenchProvider using isolated runtime (headless/gui)
 - `workbench-score` gate
 - Mint DefensePack draft artifacts
-- **Status:** ✅ Implemented (workbench-score gate)
+- **Status:** ✅ Implemented (provider + scoring + pack artifacts)
 
 ### Phase 3: Attack/Defend MVP
 - [ ] `AttackDefendMatchManifest` JSON schema

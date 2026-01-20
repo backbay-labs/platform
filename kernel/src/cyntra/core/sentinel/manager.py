@@ -297,6 +297,7 @@ def create_sentinel_scheduler_from_config(
         ShieldIngestConfig,
         ShieldIngestSentinel,
     )
+    from cyntra.core.sentinel.range_raids import RangeRaidConfig, RangeRaidsSentinel
     from cyntra.core.manifests.schema import ShieldSpec
 
     scheduler = SentinelScheduler(repo_root=repo_root)
@@ -426,6 +427,29 @@ def create_sentinel_scheduler_from_config(
                 ingest_config=ingest_config,
                 schedule=_build_schedule(shield_ingest_data),
                 repo_root=repo_root,
+            )
+        )
+
+    # RangeRaids
+    range_raids_data = sentinels_config.range_raids or {}
+    if range_raids_data.get("enabled", False):
+        raid_cfg_data = range_raids_data.get("raid_config", {})
+        raid_config = RangeRaidConfig(
+            targets=raid_cfg_data.get("targets", []),
+            runs_dir=raid_cfg_data.get("runs_dir", ".cyntra/runs"),
+            run_id_prefix=raid_cfg_data.get("run_id_prefix", "range"),
+            max_runs_per_cycle=raid_cfg_data.get("max_runs_per_cycle", 1),
+            emit_defense_packs=raid_cfg_data.get("emit_defense_packs", True),
+            emit_detector_packs=raid_cfg_data.get("emit_detector_packs", True),
+            provider_config=raid_cfg_data.get("provider_config", {}),
+            splunk_hec=raid_cfg_data.get("splunk_hec"),
+        )
+        scheduler.register(
+            RangeRaidsSentinel(
+                config=_build_sentinel_config(range_raids_data),
+                schedule=_build_schedule(range_raids_data),
+                repo_root=repo_root,
+                raid_config=raid_config,
             )
         )
 

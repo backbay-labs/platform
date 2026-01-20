@@ -114,6 +114,20 @@ kubectl -n spire-system get pods
 infra/scripts/aegisnet_smoketest.sh
 ```
 
+### AegisNet services + E2E smoke test
+
+Bootstrap dev keys (required for checkpointer + witness):
+
+```bash
+infra/scripts/aegisnet_bootstrap_keys.sh
+```
+
+Run the end-to-end smoke test (publish → checkpoint → proof verify):
+
+```bash
+infra/scripts/aegisnet_smoketest_v2.sh
+```
+
 ## Quotas + capacity (AWS)
 
 ### Quick quota check
@@ -141,3 +155,26 @@ To add email alerts:
 - What runs in a cluster (app-of-apps): `infra/gitops/clusters/<env>/<region>/<cluster>/kustomization.yaml`
 - Platform addons: `infra/gitops/apps/platform/`
 - Workloads: `infra/gitops/apps/workloads/` + `infra/gitops/workloads/`
+
+## Monitoring + alerts
+
+The dev cluster installs `kube-prometheus-stack` in the `monitoring` namespace via Argo CD.
+
+```bash
+kubectl -n monitoring get pods
+kubectl -n monitoring get svc
+```
+
+Port-forward Grafana (service name depends on Helm release; list services first):
+
+```bash
+kubectl -n monitoring get svc | rg grafana
+kubectl -n monitoring port-forward svc/<grafana-service> 3000:80
+```
+
+### AegisNet alerts
+
+Alert rules + a synthetic SPIRE issuance probe live in:
+
+- `apps/aegis/services/aegisnet/observability/prometheusrule.yaml`
+- `apps/aegis/services/aegisnet/observability/cronjob-spire-probe.yaml`

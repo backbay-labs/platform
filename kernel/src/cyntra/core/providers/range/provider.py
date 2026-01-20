@@ -28,6 +28,11 @@ from typing import Any
 
 from cyntra.core.providers.base import ExecutionContext, ExecutionResult, SandboxProvider
 from cyntra.core.providers.capabilities import ExecutionCapabilities
+from cyntra.core.providers.sandbox.runtime import (
+    SandboxMount,
+    SandboxRuntimeConfig,
+    SandboxRuntimeFactory,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +55,9 @@ class RangeTemplate:
     
     # Ground truth configuration
     ground_truth: dict[str, Any] = field(default_factory=dict)
+
+    # Runtime configuration (container/microvm/process)
+    runtime: dict[str, Any] = field(default_factory=dict)
     
     # Attack events to emit
     attack_events: list[dict[str, Any]] = field(default_factory=list)
@@ -67,6 +75,7 @@ class RangeTemplate:
             environment=data.get("environment", {}),
             scenario=data.get("scenario", {}),
             ground_truth=data.get("ground_truth", {}),
+            runtime=data.get("environment", {}).get("runtime", {}),
             attack_events=events,
         )
     
@@ -74,6 +83,22 @@ class RangeTemplate:
     def from_file(cls, path: Path) -> RangeTemplate:
         """Load from JSON file."""
         return cls.from_dict(json.loads(path.read_text()))
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize to dictionary."""
+        environment = dict(self.environment or {})
+        if self.runtime:
+            environment["runtime"] = dict(self.runtime)
+        return {
+            "schema_version": self.schema_version,
+            "template_id": self.template_id,
+            "name": self.name,
+            "version": self.version,
+            "description": self.description,
+            "environment": environment,
+            "scenario": self.scenario,
+            "ground_truth": self.ground_truth,
+        }
 
 
 @dataclass
@@ -116,6 +141,19 @@ class DrillSpec:
         """Load from JSON file."""
         return cls.from_dict(json.loads(path.read_text()))
 
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize to dictionary."""
+        return {
+            "schema_version": self.schema_version,
+            "drill_id": self.drill_id,
+            "name": self.name,
+            "version": self.version,
+            "range_template_ref": self.range_template_ref,
+            "objective": self.objective,
+            "scoring": self.scoring,
+            "outputs": self.outputs,
+        }
+
 
 @dataclass
 class RangeInstance:
@@ -137,6 +175,8 @@ class RangeInstance:
     
     # Artifacts
     artifacts_dir: Path | None = None
+    runtime_handle: Any | None = None
+    runtime_backend: str | None = None
 
 
 class AttackRangeProvider(SandboxProvider):
@@ -169,11 +209,15 @@ class AttackRangeProvider(SandboxProvider):
         self.range_root = Path(self.config.get("range_root", ".cyntra/ranges"))
         self.range_root.mkdir(parents=True, exist_ok=True)
         self._instances: dict[str, RangeInstance] = {}
+        self._runtime_factory = self.config.get("runtime_factory") or SandboxRuntimeFactory(
+            default_backend=self.config.get("runtime_backend", "process")
+        )
     
     async def execute(self, ctx: ExecutionContext) -> ExecutionResult:
         """Execute a range raid or drill."""
         start_time = datetime.utcnow()
         ctx.ensure_shields()
+        owned_ledger_writer = False
         
         # Emit step started event
         if ctx.ledger_writer or ctx.shield_manager:
@@ -196,6 +240,19 @@ class AttackRangeProvider(SandboxProvider):
             if instance:
                 instance.template = template
                 instance.drill_spec = drill_spec
+                if not ctx.ledger_writer:
+                    from cyntra.trust.ledger.writer import JSONLSink, LedgerWriter
+
+                    ledger_path_value = ctx.metadata.get("ledger_path")
+                    if not ledger_path_value and instance.artifacts_dir:
+                        ledger_path_value = str(instance.artifacts_dir / "ledger.jsonl")
+                    if ledger_path_value:
+                        ledger_path = Path(ledger_path_value)
+                        ctx.ledger_writer = LedgerWriter([JSONLSink(ledger_path)])
+                        owned_ledger_writer = True
+                self._write_run_artifacts(ctx, instance)
+                self._write_range_template(instance)
+                self._write_drill_spec_artifact(instance)
             
             # Start range environment
             await self._start_range(ctx, instance)
@@ -211,6 +268,10 @@ class AttackRangeProvider(SandboxProvider):
             score_result = None
             if drill_spec and instance:
                 score_result = await self._run_drill_score(ctx, instance)
+
+            scorecard_path = None
+            if instance:
+                scorecard_path = self._write_scorecard(ctx, instance, score_result)
             
             # Stop range
             await self._stop_range(ctx, instance)
@@ -223,6 +284,8 @@ class AttackRangeProvider(SandboxProvider):
                 artifacts["detections"] = detections_path
             if score_result:
                 artifacts["drill_score"] = score_result
+            if scorecard_path and scorecard_path.exists():
+                artifacts["scorecard"] = scorecard_path
             
             status = "success"
             exit_code = 0
@@ -234,6 +297,9 @@ class AttackRangeProvider(SandboxProvider):
                 if not score_data.get("passed", True):
                     status = "failed"
                     exit_code = 1
+
+            if instance:
+                self._write_proof(ctx, instance, status, score_result)
             
         except Exception as e:
             logger.exception("Range execution failed")
@@ -252,6 +318,9 @@ class AttackRangeProvider(SandboxProvider):
                 duration_ms=int((datetime.utcnow() - start_time).total_seconds() * 1000),
                 exit_code=exit_code,
             ))
+
+        if owned_ledger_writer and ctx.ledger_writer:
+            await ctx.ledger_writer.flush()
         
         return ExecutionResult(
             status=status,
@@ -298,16 +367,28 @@ class AttackRangeProvider(SandboxProvider):
         if instance:
             instance.status = "starting"
             instance.started_at = datetime.utcnow()
-        
+
         logger.info(f"Starting range for run {ctx.run_id}")
-        
-        # TODO: Spawn microVM or container for range
-        # For now, we run in-process simulation
-        
-        await asyncio.sleep(0.1)  # Simulate startup
-        
+
         if instance:
+            runtime = self._build_runtime(ctx, instance)
+            if runtime:
+                handle = await runtime.start(workdir=instance.artifacts_dir or Path.cwd())
+                instance.runtime_handle = handle
+                instance.runtime_backend = handle.backend
+                ctx.metadata["runtime_handle"] = handle.metadata if hasattr(handle, "metadata") else {}
+
             instance.status = "running"
+
+        if ctx.ledger_writer or ctx.shield_manager:
+            from cyntra.trust.ledger.events import RangeStartedEvent
+            await ctx.emit_event(
+                RangeStartedEvent(
+                    run_id=ctx.run_id,
+                    template_id=instance.template.template_id if instance else "",
+                    drill_id=instance.drill_spec.drill_id if instance and instance.drill_spec else "",
+                )
+            )
     
     async def _run_scenario(
         self,
@@ -320,14 +401,16 @@ class AttackRangeProvider(SandboxProvider):
         if not instance or not instance.template:
             return detections
         
-        events = instance.template.attack_events
+        events = self._ordered_events(instance.template.attack_events)
         logger.info(f"Running scenario with {len(events)} attack events")
-        
+
+        delay_seconds = self._event_delay_seconds(ctx, instance)
+
         for event in events:
             # Emit attack event to ledger
             if ctx.ledger_writer or ctx.shield_manager:
                 from cyntra.trust.ledger.events import AttackSimulationEvent
-                
+
                 attack_event = AttackSimulationEvent(
                     run_id=ctx.run_id,
                     event_id=event.get("event_id", ""),
@@ -347,19 +430,20 @@ class AttackRangeProvider(SandboxProvider):
                 instance.emitted_events.append(event)
                 
                 # Check for shield detections
+                event_timestamp = event.get("timestamp")
                 for action in actions:
                     if action.action == "alert":
                         detection = {
                             "detection_id": str(action.event_id) if hasattr(action, "event_id") else "",
                             "attack_event_id": event.get("event_id", ""),
-                            "timestamp": datetime.utcnow().isoformat() + "Z",
+                            "timestamp": event_timestamp or datetime.utcnow().isoformat() + "Z",
                             "shield": getattr(action, "shield_name", "unknown"),
                         }
                         detections.append(detection)
                         instance.detections.append(detection)
-            
-            # Small delay between events for realism
-            await asyncio.sleep(0.01)
+
+            if delay_seconds > 0:
+                await asyncio.sleep(delay_seconds)
         
         return detections
     
@@ -376,8 +460,8 @@ class AttackRangeProvider(SandboxProvider):
             "schema_version": "1.0",
             "run_id": ctx.run_id,
             "template_id": instance.template.template_id if instance.template else "",
-            "events": instance.emitted_events,
-            "generated_at": datetime.utcnow().isoformat() + "Z",
+            "events": self._ordered_events(instance.emitted_events),
+            "generated_at": self._generated_at(ctx, instance),
         }
         
         path = instance.artifacts_dir / "ground_truth.json"
@@ -399,7 +483,7 @@ class AttackRangeProvider(SandboxProvider):
             "run_id": ctx.run_id,
             "detections": detections,
             "policy_violations": 0,  # TODO: count from ledger
-            "generated_at": datetime.utcnow().isoformat() + "Z",
+            "generated_at": self._generated_at(ctx, instance),
         }
         
         path = instance.artifacts_dir / "detections.json"
@@ -414,19 +498,11 @@ class AttackRangeProvider(SandboxProvider):
         """Run the drill-score gate on the results."""
         if not instance.artifacts_dir or not instance.drill_spec:
             return None
-        
-        # Write drill spec for the gate
+
+        # Write drill spec for the gate (if missing)
         spec_path = instance.artifacts_dir / "drill_spec.json"
-        spec_path.write_text(json.dumps({
-            "schema_version": instance.drill_spec.schema_version,
-            "drill_id": instance.drill_spec.drill_id,
-            "name": instance.drill_spec.name,
-            "version": instance.drill_spec.version,
-            "range_template_ref": instance.drill_spec.range_template_ref,
-            "objective": instance.drill_spec.objective,
-            "scoring": instance.drill_spec.scoring,
-            "outputs": instance.drill_spec.outputs,
-        }, indent=2))
+        if not spec_path.exists():
+            spec_path.write_text(json.dumps(instance.drill_spec.to_dict(), indent=2))
         
         # Run drill_score gate
         try:
@@ -458,11 +534,284 @@ class AttackRangeProvider(SandboxProvider):
         if instance:
             instance.status = "completed"
             instance.completed_at = datetime.utcnow()
-        
+
         logger.info(f"Stopping range for run {ctx.run_id}")
-        
-        # TODO: Terminate microVM or container
-    
+        if instance and instance.runtime_handle:
+            runtime = self._build_runtime(ctx, instance)
+            if runtime:
+                await runtime.stop(instance.runtime_handle)
+
+        if ctx.ledger_writer or ctx.shield_manager:
+            from cyntra.trust.ledger.events import RangeCompletedEvent
+            await ctx.emit_event(
+                RangeCompletedEvent(
+                    run_id=ctx.run_id,
+                    template_id=instance.template.template_id if instance else "",
+                    status=instance.status if instance else "completed",
+                    duration_ms=int(
+                        (instance.completed_at - instance.started_at).total_seconds() * 1000
+                    )
+                    if instance and instance.started_at and instance.completed_at
+                    else 0,
+                    events_emitted=len(instance.emitted_events) if instance else 0,
+                    detections=len(instance.detections) if instance else 0,
+                )
+            )
+
+    def _resolve_artifacts_dir(self, ctx: ExecutionContext, sandbox_id: str) -> Path:
+        """Resolve the artifacts directory for a run."""
+        run_dir = ctx.metadata.get("run_dir") or ctx.metadata.get("artifacts_dir")
+        if run_dir:
+            path = Path(run_dir)
+        else:
+            path = self.range_root / sandbox_id
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+
+    def _write_run_artifacts(self, ctx: ExecutionContext, instance: RangeInstance) -> None:
+        """Write run-level artifacts for receipts."""
+        if not instance.artifacts_dir:
+            return
+        if ctx.metadata.get("write_run_artifacts") is False:
+            return
+
+        run_dir = instance.artifacts_dir
+
+        # Manifest
+        if ctx.manifest:
+            (run_dir / "manifest.json").write_text(
+                json.dumps(ctx.manifest.to_dict(), indent=2)
+            )
+
+            if ctx.manifest.security:
+                (run_dir / "security_policy.json").write_text(
+                    json.dumps(ctx.manifest.security.to_dict(), indent=2)
+                )
+
+        # Context
+        context: dict[str, Any] = {
+            "universe_id": ctx.metadata.get("universe_id", "aegis-cyber-raids"),
+            "universe_name": ctx.metadata.get("universe_name", "Aegis Cyber Raids"),
+            "world_id": ctx.metadata.get("world_id", instance.template.template_id),
+            "world_name": ctx.metadata.get("world_name", instance.template.name),
+            "world_version": ctx.metadata.get("world_version", instance.template.version),
+            "toolchain": ctx.manifest.toolchain if ctx.manifest else "attack_range",
+            "provider": self.name,
+            "git_sha": ctx.metadata.get("git_sha"),
+            "receipt_id": ctx.metadata.get("receipt_id"),
+        }
+        extra_context = ctx.metadata.get("run_context")
+        if isinstance(extra_context, dict):
+            context.update(extra_context)
+
+        (run_dir / "context.json").write_text(json.dumps(context, indent=2))
+
+    def _write_range_template(self, instance: RangeInstance) -> None:
+        if not instance.artifacts_dir:
+            return
+        payload = instance.template.to_dict()
+        (instance.artifacts_dir / "range_template.json").write_text(
+            json.dumps(payload, indent=2)
+        )
+
+    def _write_drill_spec_artifact(self, instance: RangeInstance) -> None:
+        if not instance.artifacts_dir or not instance.drill_spec:
+            return
+        payload = instance.drill_spec.to_dict()
+        (instance.artifacts_dir / "drill_spec.json").write_text(
+            json.dumps(payload, indent=2)
+        )
+
+    def _write_scorecard(
+        self,
+        ctx: ExecutionContext,
+        instance: RangeInstance,
+        score_path: Path | None,
+    ) -> Path | None:
+        """Write a normalized scorecard summary."""
+        if not instance.artifacts_dir:
+            return None
+        score_data: dict[str, Any] = {}
+        if score_path and score_path.exists():
+            try:
+                score_data = json.loads(score_path.read_text())
+            except json.JSONDecodeError:
+                score_data = {}
+
+        scorecard = {
+            "schema_version": "1.0",
+            "run_id": ctx.run_id,
+            "template_id": instance.template.template_id,
+            "drill_id": instance.drill_spec.drill_id if instance.drill_spec else "",
+            "events_emitted": len(instance.emitted_events),
+            "detections": len(instance.detections),
+            "passed": score_data.get("passed", True),
+            "score": score_data.get("score"),
+            "metrics": score_data.get("metrics", {}),
+            "generated_at": self._generated_at(ctx, instance),
+        }
+
+        path = instance.artifacts_dir / "scorecard.json"
+        path.write_text(json.dumps(scorecard, indent=2))
+        return path
+
+    def _write_proof(
+        self,
+        ctx: ExecutionContext,
+        instance: RangeInstance,
+        status: str,
+        score_path: Path | None,
+    ) -> None:
+        """Write proof.json for receipts."""
+        if not instance.artifacts_dir:
+            return
+
+        score_data: dict[str, Any] = {}
+        if score_path and score_path.exists():
+            try:
+                score_data = json.loads(score_path.read_text())
+            except json.JSONDecodeError:
+                score_data = {}
+
+        verdict = {
+            "passed": score_data.get("passed", status == "success"),
+            "gate_id": score_data.get("gate_id", "drill-score"),
+            "scores": {"overall": score_data.get("score")},
+            "threshold": score_data.get("thresholds", {}).get("overall_threshold"),
+        }
+
+        proof = {
+            "schema_version": "1.0",
+            "run_id": ctx.run_id,
+            "provider": self.name,
+            "status": status,
+            "verdict": verdict,
+            "artifacts": {
+                "ground_truth": "ground_truth.json",
+                "detections": "detections.json",
+                "scorecard": "scorecard.json",
+                "drill_score": score_path.name if score_path else None,
+            },
+            "completed_at": self._generated_at(ctx, instance),
+        }
+        (instance.artifacts_dir / "proof.json").write_text(json.dumps(proof, indent=2))
+
+    def _ordered_events(self, events: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Deterministically order events by timestamp (fallback to original index)."""
+        def _parse_ts(value: str | None) -> datetime | None:
+            if not value:
+                return None
+            try:
+                if value.endswith("Z"):
+                    value = value[:-1] + "+00:00"
+                return datetime.fromisoformat(value)
+            except ValueError:
+                return None
+
+        indexed = list(enumerate(events))
+        indexed.sort(
+            key=lambda item: (
+                _parse_ts(item[1].get("timestamp")) or datetime.min,
+                item[0],
+            )
+        )
+        return [event for _, event in indexed]
+
+    def _event_delay_seconds(self, ctx: ExecutionContext, instance: RangeInstance) -> float:
+        delay = ctx.metadata.get("event_delay_seconds")
+        if delay is None:
+            delay = instance.template.scenario.get("event_delay_seconds")
+        if delay is None:
+            delay = self.config.get("event_delay_seconds", 0.0)
+        try:
+            return float(delay)
+        except (TypeError, ValueError):
+            return 0.0
+
+    def _generated_at(self, ctx: ExecutionContext, instance: RangeInstance) -> str:
+        deterministic = ctx.metadata.get("deterministic")
+        if deterministic is None:
+            deterministic = bool(instance.template.environment.get("seed"))
+        if deterministic:
+            events = self._ordered_events(instance.emitted_events or instance.template.attack_events)
+            first_ts = events[0].get("timestamp") if events else None
+            if first_ts:
+                return first_ts
+            if instance.started_at:
+                return instance.started_at.isoformat() + "Z"
+        return datetime.utcnow().isoformat() + "Z"
+
+    def _build_runtime(self, ctx: ExecutionContext, instance: RangeInstance) -> Any | None:
+        """Build a sandbox runtime for the range."""
+        runtime_cfg: dict[str, Any] = {}
+        if isinstance(self.config.get("runtime"), dict):
+            runtime_cfg.update(self.config.get("runtime", {}))
+        if isinstance(instance.template.runtime, dict):
+            runtime_cfg.update(instance.template.runtime)
+        if isinstance(ctx.metadata.get("runtime"), dict):
+            runtime_cfg.update(ctx.metadata.get("runtime", {}))
+
+        backend = runtime_cfg.get("backend") or self.config.get("runtime_backend", "process")
+        image = runtime_cfg.get("image") or self.config.get("container_image")
+        command = runtime_cfg.get("command") or self.config.get("runtime_command")
+        if isinstance(command, str):
+            import shlex
+            command = shlex.split(command)
+        env = {}
+        if isinstance(runtime_cfg.get("env"), dict):
+            env.update(runtime_cfg.get("env", {}))
+        if isinstance(ctx.metadata.get("runtime_env"), dict):
+            env.update(ctx.metadata.get("runtime_env", {}))
+
+        env.setdefault("CYNTRA_RUN_ID", ctx.run_id)
+        if instance.artifacts_dir:
+            env.setdefault("CYNTRA_RUN_DIR", str(instance.artifacts_dir))
+        env.setdefault("RANGE_TEMPLATE_ID", instance.template.template_id)
+
+        mounts: list[SandboxMount] = []
+        raw_mounts = runtime_cfg.get("mounts") or []
+        if isinstance(raw_mounts, list):
+            for mount in raw_mounts:
+                if not isinstance(mount, dict):
+                    continue
+                host = mount.get("host_path")
+                container = mount.get("container_path")
+                if not host or not container:
+                    continue
+                mounts.append(
+                    SandboxMount(
+                        host_path=Path(host),
+                        container_path=str(container),
+                        mode=str(mount.get("mode", "rw")),
+                    )
+                )
+
+        backend_value = str(backend)
+        if backend_value == "container":
+            if not image:
+                logger.warning("Container backend selected without image; falling back to process")
+                backend_value = "process"
+            else:
+                import shutil
+                runtime_bin = runtime_cfg.get("runtime_bin")
+                if not runtime_bin and not (shutil.which("docker") or shutil.which("podman")):
+                    logger.warning("Container backend selected without runtime; falling back to process")
+                    backend_value = "process"
+        config = SandboxRuntimeConfig(
+            backend=backend_value,
+            image=str(image) if image else None,
+            command=command if isinstance(command, list) else None,
+            env=env,
+            mounts=mounts,
+            network_mode=str(runtime_cfg.get("network_mode", "none")),
+            workdir=runtime_cfg.get("workdir"),
+            cpu_limit=runtime_cfg.get("cpu_limit"),
+            memory_mb=runtime_cfg.get("memory_mb"),
+            runtime_bin=runtime_cfg.get("runtime_bin"),
+            name_prefix=str(runtime_cfg.get("name_prefix", "cyntra-range")),
+        )
+        return self._runtime_factory.build(config)
+
     async def stream_logs(self, ctx: ExecutionContext) -> AsyncIterator[str]:
         """Stream logs from a running range."""
         instance = self._instances.get(f"range-{ctx.run_id}")
@@ -498,8 +847,7 @@ class AttackRangeProvider(SandboxProvider):
     async def create_sandbox(self, ctx: ExecutionContext) -> str:
         """Create a sandbox for the range."""
         sandbox_id = f"range-{ctx.run_id}"
-        sandbox_path = self.range_root / sandbox_id
-        sandbox_path.mkdir(parents=True, exist_ok=True)
+        sandbox_path = self._resolve_artifacts_dir(ctx, sandbox_id)
         
         instance = RangeInstance(
             instance_id=sandbox_id,

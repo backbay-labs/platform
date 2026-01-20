@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useId } from "react";
+import { useEffect, useMemo, useRef, useId, useState } from "react";
 import {
   motion,
   useMotionValue,
@@ -29,6 +29,17 @@ export function SigilMonument({
 }: SigilMonumentProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const styleId = useId();
+  const [sigilFailed, setSigilFailed] = useState(false);
+
+  const initials = useMemo(() => {
+    const parts = name.trim().split(/\s+/).filter(Boolean);
+    const letters = parts.map((p) => p[0] ?? "").join("");
+    return letters.slice(0, 2).toUpperCase() || name.slice(0, 2).toUpperCase();
+  }, [name]);
+
+  useEffect(() => {
+    setSigilFailed(false);
+  }, [sigilSrc]);
 
   // Mouse position tracking for parallax
   const mouseX = useMotionValue(0);
@@ -124,14 +135,35 @@ export function SigilMonument({
         </div>
 
         {/* Sigil Image */}
-        <img
-          src={sigilSrc}
-          alt={`${name} sigil`}
-          className="h-[35vh] min-h-[280px] max-h-[45vh] w-auto object-contain drop-shadow-2xl"
-          style={{
-            filter: `drop-shadow(0 0 60px ${accentColor}40)`,
-          }}
-        />
+        {!sigilFailed && sigilSrc ? (
+          <img
+            src={sigilSrc}
+            alt={`${name} sigil`}
+            className="h-[35vh] min-h-[280px] max-h-[45vh] w-auto object-contain drop-shadow-2xl"
+            style={{
+              filter: `drop-shadow(0 0 60px ${accentColor}40)`,
+            }}
+            onError={() => setSigilFailed(true)}
+          />
+        ) : (
+          <div
+            className="h-[35vh] min-h-[280px] max-h-[45vh] aspect-square rounded-full flex items-center justify-center"
+            style={{
+              background: `radial-gradient(circle at 30% 30%, ${accentColor}35, transparent 65%), radial-gradient(circle at 70% 80%, ${accentColor}18, transparent 60%), rgba(255,255,255,0.02)`,
+              border: `1px solid ${accentColor}40`,
+              boxShadow: `0 0 60px ${accentColor}30, inset 0 0 40px rgba(255,255,255,0.08)`,
+              filter: `drop-shadow(0 0 60px ${accentColor}40)`,
+            }}
+            aria-hidden="true"
+          >
+            <div
+              className="font-serif text-6xl text-white/70 tracking-[0.18em]"
+              style={{ textShadow: `0 0 30px ${accentColor}30` }}
+            >
+              {initials}
+            </div>
+          </div>
+        )}
       </motion.div>
 
       {/* Plaque */}

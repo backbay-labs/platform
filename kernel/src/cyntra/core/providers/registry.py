@@ -204,6 +204,12 @@ def discover_providers() -> None:
     except ImportError as e:
         logger.debug(f"Workbench provider not available: {e}")
 
+    try:
+        from cyntra.core.providers.range import AttackRangeProvider
+        register_provider("attack_range", AttackRangeProvider, override=True)
+    except ImportError as e:
+        logger.debug(f"Attack range provider not available: {e}")
+
 
 class ProviderRegistry:
     """

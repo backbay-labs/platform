@@ -87,8 +87,7 @@ export function ContextMenu() {
   const clearSelection = useUiStore((s) => s.clearSelection);
 
   const openProcess = useProcessStore((s) => s.open);
-  const closeByProcessId = useProcessStore((s) => s.closeByProcessId);
-  const closeWindow = useWindowStore((s) => s.closeWindow);
+  const closeByWindowId = useProcessStore((s) => s.closeByWindowId);
   const minimizeWindow = useWindowStore((s) => s.minimizeWindow);
 
   const items = useMemo<MenuItem[]>(() => {
@@ -174,7 +173,7 @@ export function ContextMenu() {
           {
             icon: '✕',
             label: 'Close',
-            action: () => cm.id && closeWindow(cm.id),
+            action: () => cm.id && closeByWindowId(cm.id),
             destructive: true,
           },
         ];
@@ -200,7 +199,7 @@ export function ContextMenu() {
     cm,
     selectedIconIds,
     openProcess,
-    closeWindow,
+    closeByWindowId,
     minimizeWindow,
     clearSelection,
   ]);

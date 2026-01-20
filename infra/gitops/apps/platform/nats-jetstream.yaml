@@ -23,6 +23,10 @@ spec:
             fileStore:
               pvc:
                 size: 50Gi
+        promExporter:
+          enabled: true
+          podMonitor:
+            enabled: true
         podTemplate:
           merge:
             spec:

@@ -6,7 +6,7 @@ import type {
   SpeechSynthesisRequest,
   VoiceCatalog,
 } from './types.js';
-import { clamp01, createTraceId } from './types.js';
+import { clamp01, createTraceId, DEFAULT_TARGET_AVO } from './types.js';
 
 // =============================================================================
 // Types
@@ -166,8 +166,12 @@ export function planSpeech(input: AudioPlannerInput): SpeechSynthesisRequest {
     text: plannedText,
     language,
     voiceId,
-    targetAffect,
+    targetAffect: targetAffect ?? DEFAULT_TARGET_AVO,
     controls,
+    policy: {
+      safetyMode: policy.safetyMode,
+      trustTier: policy.trustTier,
+      voiceCloningAllowed: policy.voiceCloningAllowed,
+    },
   };
 }
-

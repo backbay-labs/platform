@@ -33,18 +33,20 @@ export function DesktopSurface() {
     const handleStorage = (event: StorageEvent) => {
       if (event.key !== 'backbay-purse') return;
       if (!event.newValue) {
-        usePurseStore.setState({ connections: {}, balances: {} });
+        usePurseStore.setState({ isOpen: false, connections: {}, balances: {} });
         return;
       }
       try {
         const payload = JSON.parse(event.newValue) as {
           state?: {
+            isOpen?: boolean;
             connections?: Partial<Record<PurseChain, ChainConnection>>;
             balances?: Partial<Record<PurseChain, ChainBalance>>;
           };
         };
         if (!payload.state) return;
         usePurseStore.setState({
+          isOpen: payload.state.isOpen ?? usePurseStore.getState().isOpen,
           connections: payload.state.connections ?? {},
           balances: payload.state.balances ?? {},
         });

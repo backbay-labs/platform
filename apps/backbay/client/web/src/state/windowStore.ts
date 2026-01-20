@@ -219,8 +219,17 @@ export const useWindowStore = create<WindowStore>((set, get) => ({
   },
 
   closeWindow: (id) => {
-    const { windows, groups } = get();
+    const { windows, groups, fullscreenWindowId } = get();
     const window = windows.get(id);
+    const wasFullscreen = fullscreenWindowId === id || window?.isFullscreen;
+
+    if (wasFullscreen) {
+      if (typeof document !== 'undefined' && document.exitFullscreen && document.fullscreenElement) {
+        document.exitFullscreen().catch(() => {
+          // Best-effort exit; continue closing regardless.
+        });
+      }
+    }
 
     // Handle group cleanup when closing a grouped window
     if (window?.groupId) {
@@ -257,7 +266,16 @@ export const useWindowStore = create<WindowStore>((set, get) => ({
         }
       }
 
-      return { windows: newWindows, focusedWindowId: newFocusedId };
+      let nextFullscreenId = state.fullscreenWindowId;
+      if (wasFullscreen || (nextFullscreenId && !newWindows.has(nextFullscreenId))) {
+        nextFullscreenId = null;
+      }
+
+      return {
+        windows: newWindows,
+        focusedWindowId: newFocusedId,
+        fullscreenWindowId: nextFullscreenId,
+      };
     });
   },
 

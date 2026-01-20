@@ -44,6 +44,23 @@ Core principle: **kernel-level enforcement is necessary, but custom ring‑0 log
 
 - Protecting against a fully privileged host administrator (root) intent on bypassing controls.
 - Stealth/tamper-proofing the platform against the owner (we want **tamper evidence** and **policy governance**, not hiding).
+ - Eliminating exploitable bugs across the public internet or third-party software stacks.
+
+### 1.4 Macro Problem Stance (Industrialized Exploit Generation)
+
+We cannot “solve” the ecosystem-wide macro problem where attackers can buy tokens
+and generate exploits at scale. That requires upstream shifts (memory safety,
+rapid patching, secure-by-default deployments) well beyond any single platform.
+
+What we **can** do inside Cyntra/Aegis:
+- **Harden our execution surfaces** (Aegis OS + workcells) to remove ambient authority.
+- **Run continuous verifier loops** (ranges/raids) against our own stacks and curated targets.
+- **Propagate incident + policy state quickly** (Spine + revocations + ledger events).
+- **Validate patches fast** with deterministic gates and rapid rollback/LKG safety.
+- **Package defenses** (Detector/Defense packs) with receipts so improvements travel.
+
+This is the actionable response to an industrialized offensive loop: make every step
+expensive, contain by default, and turn defense into a verifiable, repeatable pipeline.
 
 ### 1.3 “Living off the land” in this spec
 

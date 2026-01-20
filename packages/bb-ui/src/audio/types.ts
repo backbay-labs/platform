@@ -8,6 +8,13 @@ export type AudioFormat = 'wav' | 'pcm_s16le' | 'opus' | 'mp3' | 'flac';
 
 export type VoiceLicenseCategory = 'cc0' | 'cc-by' | 'cc-by-nc' | 'custom' | 'unknown';
 
+export const DEFAULT_TARGET_AVO: AVO = {
+  // Match the emotion system's "idle" anchor for a stable neutral baseline.
+  arousal: 0.25,
+  valence: 0.6,
+  openness: 0.35,
+};
+
 export interface VoiceCatalogEntry {
   voiceId: string;
   displayName?: string;
@@ -83,8 +90,18 @@ export interface SpeechSynthesisRequest {
   language?: string;
 
   voiceId: string;
-  targetAffect?: AVO;
+  targetAffect: AVO;
   controls?: SpeechControls;
+
+  /**
+   * Optional client policy context. Including this enables the server to emit a more accurate
+   * `AudioProof.manifest.policy` without having to guess.
+   */
+  policy?: {
+    safetyMode: boolean;
+    trustTier?: string;
+    voiceCloningAllowed: boolean;
+  };
 }
 
 export interface AudioArtifact {
@@ -227,4 +244,3 @@ export function createTraceId(): string {
   }
   return `trace_${Date.now()}_${Math.random().toString(16).slice(2)}`;
 }
-

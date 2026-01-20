@@ -11,32 +11,32 @@
   "schema_version": "glyph.snapshot.baseline.v1",
   "snapshots": {
     "error_f001": {
-      "ahash": "10403c3c3c3c4000",
-      "dhash": "2a40020302042502"
+      "ahash": "30003c3c3d3c5400",
+      "dhash": "0c41061203062502"
     },
     "error_f010": {
-      "ahash": "00403cbfbc3e1000",
-      "dhash": "0601058282042302"
+      "ahash": "18423cbdbc3c0400",
+      "dhash": "2800048282052302"
     },
     "error_f030": {
-      "ahash": "10403c3c3c3c4000",
-      "dhash": "2a40020302042502"
+      "ahash": "30003c3c3d3c5400",
+      "dhash": "0c41061203062502"
     },
     "idle_f001": {
-      "ahash": "00003c3c3c3c0000",
-      "dhash": "0001020202066102"
+      "ahash": "00263c3c3c3c0000",
+      "dhash": "0800060322046102"
     },
     "idle_f030": {
-      "ahash": "00003c3c3c3c4000",
-      "dhash": "0000020202066102"
+      "ahash": "00263c3c3c3c0000",
+      "dhash": "0800020322046102"
     },
     "idle_f060": {
-      "ahash": "00003c3c3c3c4000",
-      "dhash": "0000020202022102"
+      "ahash": "00023c3d3c3c0000",
+      "dhash": "0000020322026102"
     },
     "idle_f090": {
-      "ahash": "00003c3c3c3c4000",
-      "dhash": "0000020202066102"
+      "ahash": "00263c3c3c3c0000",
+      "dhash": "0800020322066102"
     },
     "listening_f001": {
       "ahash": "0800bc7ebc3c0200",
@@ -55,60 +55,60 @@
       "dhash": "3200120202022102"
     },
     "responding_f001": {
-      "ahash": "00007c7c3d3c0400",
-      "dhash": "0200020322052102"
+      "ahash": "00003c7c3d3e0000",
+      "dhash": "2000160202142102"
     },
     "responding_f012": {
-      "ahash": "40803c3cbd3f0000",
-      "dhash": "4080020282832102"
+      "ahash": "42803c3ebdbd0618",
+      "dhash": "008003028282611a"
     },
     "responding_f030": {
-      "ahash": "00007c7c3d3c0400",
-      "dhash": "0200020322052102"
+      "ahash": "00003c7c3d3e0000",
+      "dhash": "2000160202142102"
     },
     "sleep_f001": {
-      "ahash": "2444bc3d3dbc0000",
-      "dhash": "1401820302845702"
+      "ahash": "1802bc3c3dbc0000",
+      "dhash": "1202861203862502"
     },
     "sleep_f030": {
-      "ahash": "2444bc3d3dbc0000",
-      "dhash": "1401820302846702"
+      "ahash": "1842bc3c3dbc0000",
+      "dhash": "1a02860202862502"
     },
     "sleep_f060": {
-      "ahash": "2c44bc3d3dbc0000",
-      "dhash": "1401820302846302"
+      "ahash": "1842bc3e3dbc1000",
+      "dhash": "0800860202862502"
     },
     "sleep_f090": {
-      "ahash": "2444bc3d3dbc0000",
-      "dhash": "1401820302846702"
+      "ahash": "1842bc3c3dbc0000",
+      "dhash": "1a02860202862502"
     },
     "success_f001": {
-      "ahash": "00003c3c3dbe4000",
-      "dhash": "2200020202852302"
+      "ahash": "00003c7c3d3c0000",
+      "dhash": "2000060202042502"
     },
     "success_f020": {
-      "ahash": "0200bcfe7e3c1802",
-      "dhash": "1044838301022906"
+      "ahash": "0024fcfe7e3c1800",
+      "dhash": "214882820102290a"
     },
     "success_f045": {
-      "ahash": "00003c3c3dbe4000",
-      "dhash": "2200020202852302"
+      "ahash": "00003c7c3d3c0000",
+      "dhash": "2000060202042502"
     },
     "thinking_f001": {
-      "ahash": "08247c7d3c3c0000",
-      "dhash": "2800440202542102"
+      "ahash": "08407e7d3d3c0000",
+      "dhash": "0800060202062502"
     },
     "thinking_f030": {
-      "ahash": "00003c3c7c3e0000",
-      "dhash": "0000020222022102"
+      "ahash": "00303e3c3c3c0000",
+      "dhash": "0018020212026502"
     },
     "thinking_f060": {
-      "ahash": "004c7c3c3c7c4000",
-      "dhash": "2c0b060202042102"
+      "ahash": "18467e3c3d3c5400",
+      "dhash": "3841060202042902"
     },
     "thinking_f090": {
-      "ahash": "00103c3c3c3c2000",
-      "dhash": "0000020a22026502"
+      "ahash": "00203c3e3c3c4800",
+      "dhash": "0000030202026102"
     }
   },
   "spec": "fab/library/assets/blender/glyph_snapshots/spec.json",

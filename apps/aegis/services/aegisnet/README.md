@@ -15,6 +15,24 @@ Today, the deployable pieces are wired into the EKS GitOps scaffold:
 Run the reproducible k8s smoke test:
 
 - `apps/aegis/services/aegisnet/smoketest/README.md`
+- `apps/aegis/services/aegisnet/smoketest-v2/README.md` (end-to-end)
+
+## Services (MVP)
+
+These are the minimal Plane‑B services needed to make the Spine log verifiable in-cluster:
+
+- `apps/aegis/services/aegisnet/checkpointer/` (build Merkle roots + publish checkpoints)
+- `apps/aegis/services/aegisnet/witness/` (co-sign checkpoint statements)
+- `apps/aegis/services/aegisnet/proofs-api/` (serve inclusion proofs)
+- `apps/aegis/services/aegisnet/observability/` (alerts + synthetic SPIRE probe)
+
+### Bootstrap keys (dev)
+
+The checkpointer and witness require Ed25519 seeds stored as Kubernetes Secrets.
+
+```bash
+infra/scripts/aegisnet_bootstrap_keys.sh
+```
 
 ## What’s missing (needs code)
 

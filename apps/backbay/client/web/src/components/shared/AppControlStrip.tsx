@@ -3,6 +3,7 @@
 import { useCallback, memo } from 'react';
 import styled, { keyframes, css } from 'styled-components';
 import { useShallow } from 'zustand/shallow';
+import { useProcessStore } from '@/state/processStore';
 import { useWindowStore, type WindowId } from '@/state/windowStore';
 
 // ============================================================================
@@ -221,14 +222,14 @@ function AppControlStripInner({
   onKernelClick,
   children,
 }: AppControlStripProps) {
-  const { closeWindow, minimizeWindow, maximizeWindow, restoreWindow } = useWindowStore(
+  const { minimizeWindow, maximizeWindow, restoreWindow } = useWindowStore(
     useShallow((state) => ({
-      closeWindow: state.closeWindow,
       minimizeWindow: state.minimizeWindow,
       maximizeWindow: state.maximizeWindow,
       restoreWindow: state.restoreWindow,
     }))
   );
+  const closeByWindowId = useProcessStore((state) => state.closeByWindowId);
 
   const window = useWindowStore((state) => state.windows.get(windowId));
   const isMaximized = window?.isMaximized ?? false;
@@ -236,9 +237,9 @@ function AppControlStripInner({
   const handleClose = useCallback(
     (e: React.MouseEvent) => {
       e.stopPropagation();
-      closeWindow(windowId);
+      closeByWindowId(windowId);
     },
-    [windowId, closeWindow]
+    [windowId, closeByWindowId]
   );
 
   const handleMinimize = useCallback(

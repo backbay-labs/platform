@@ -6,8 +6,13 @@ kind: Kustomization
 # so this overlay can reference shared app definitions under `infra/gitops/apps/...`.
 
 resources:
+  - ../../../../apps/platform/monitoring.yaml
   - ../../../../apps/platform/nvidia-device-plugin.yaml
   - ../../../../apps/platform/kuberay-operator.yaml
   - ../../../../apps/platform/spire.yaml
   - ../../../../apps/platform/nats-jetstream.yaml
   - ../../../../apps/workloads/ray-verl.yaml
+  - ../../../../apps/workloads/aegisnet-witness.yaml
+  - ../../../../apps/workloads/aegisnet-checkpointer.yaml
+  - ../../../../apps/workloads/aegisnet-proofs-api.yaml
+  - ../../../../apps/workloads/aegisnet-observability.yaml

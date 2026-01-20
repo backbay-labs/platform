@@ -18,6 +18,11 @@ spec:
           spire:
             trustDomain: aegis.local
             clusterName: cluster
+          telemetry:
+            prometheus:
+              enabled: true
+              podMonitor:
+                enabled: true
           installAndUpgradeHooks:
             enabled: false
           deleteHooks:

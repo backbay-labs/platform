@@ -1,0 +1,24 @@
+# Workload: AegisNet observability (alerts + synthetic SPIRE issuance probe).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: aegisnet-observability
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/ConnorWhelan11/cyntra.git
+    targetRevision: main
+    path: apps/aegis/services/aegisnet/observability
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: aegisnet
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+

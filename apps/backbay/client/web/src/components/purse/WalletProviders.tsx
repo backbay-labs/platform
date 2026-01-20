@@ -18,7 +18,7 @@ export function WalletProviders({ children }: { children: ReactNode }) {
 
   return (
     <ConnectionProvider endpoint={DEFAULT_SOLANA_RPC}>
-      <WalletProvider wallets={wallets} autoConnect>
+      <WalletProvider wallets={wallets} autoConnect={false}>
         {children}
       </WalletProvider>
     </ConnectionProvider>

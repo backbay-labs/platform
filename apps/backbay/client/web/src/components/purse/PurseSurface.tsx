@@ -1,7 +1,14 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import styled, { keyframes } from 'styled-components';
+import * as QRCode from 'qrcode';
+import { PublicKey, SystemProgram, Transaction } from '@solana/web3.js';
+import {
+  createTransferInstruction,
+  getAssociatedTokenAddress,
+  TOKEN_PROGRAM_ID,
+} from '@solana/spl-token';
 import { useAuthStore } from '@/state/authStore';
 import { usePurseStore, type PurseChain } from '@/state/purseStore';
 import { setWalletSessionToken } from '@/lib/api/client';
@@ -12,16 +19,34 @@ import {
   getEvmBalance,
   getEvmChainId,
   subscribeEvmEvents,
+  estimateEvmFee,
+  sendEvmTransaction,
+  readErc20Balance,
+  getEvmBlockNumber,
+  getEvmBlockTimestamp,
+  getEvmTokenTransferLogs,
 } from '@/lib/wallet/evmWallet';
 import {
   connectStarknetController,
   disconnectController,
+  executeControllerCalls,
   getControllerSession,
+  getControllerTransactions,
   getStarknetBalance,
+  getStarknetTokenBalance,
+  getStarknetTransferEvents,
 } from '@/lib/wallet/starknetController';
-import { formatUnits, toNumberSafe } from '@/lib/wallet/format';
-import { PublicKey } from '@solana/web3.js';
+import { formatUnits, parseUnits, toNumberSafe } from '@/lib/wallet/format';
+import {
+  getChainTokens,
+  getEvmChainMeta,
+  type TokenDescriptor,
+} from '@/lib/wallet/tokenRegistry';
 import { useSolanaWallet } from '@/hooks/useSolanaWallet';
+
+const BALANCE_TTL_MS = 60_000;
+const HISTORY_BLOCK_RANGE = 5_000;
+const STARKNET_EVENT_RANGE = 1_000;
 
 const reveal = keyframes`
   from {
@@ -254,13 +279,14 @@ const BalanceBreakdown = styled.div`
   margin-top: 14px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
 `;
 
 const BalanceRow = styled.div`
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 10px;
   font-family: ${({ theme }) => theme.fonts.mono};
   font-size: 11px;
   color: ${({ theme }) => theme.colors.textDim};
@@ -273,6 +299,18 @@ const BalanceChain = styled.span`
 
 const BalanceAmount = styled.span`
   color: ${({ theme }) => theme.colors.textBright};
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+`;
+
+const StalePill = styled.span`
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(212, 168, 75, 0.15);
+  color: ${({ theme }) => theme.colors.gold};
+  font-size: 9px;
+  letter-spacing: 0.1em;
 `;
 
 const ConnectionsPanel = styled(Panel)`
@@ -325,6 +363,24 @@ const ChainAddress = styled.div`
   font-size: 11px;
   color: ${({ theme }) => theme.colors.gold};
   word-break: break-all;
+`;
+
+const ChainSelect = styled.select`
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid ${({ theme }) => theme.colors.borderSubtle};
+  background: rgba(8, 9, 12, 0.85);
+  color: ${({ theme }) => theme.colors.textBright};
+  font-family: ${({ theme }) => theme.fonts.body};
+  font-size: 11px;
+`;
+
+const ChainHint = styled.div`
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: ${({ theme }) => theme.colors.textMuted};
 `;
 
 const ChainAction = styled.button<{ $connected: boolean }>`
@@ -440,6 +496,46 @@ const TransferButton = styled.button`
   }
 `;
 
+const TransferMeta = styled.div`
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: ${({ theme }) => theme.colors.textMuted};
+`;
+
+const TransferActionRow = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 8px;
+`;
+
+const CopyButton = styled.button`
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid ${({ theme }) => theme.colors.borderSubtle};
+  background: rgba(8, 9, 12, 0.65);
+  color: ${({ theme }) => theme.colors.textDim};
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+
+  &:hover {
+    border-color: ${({ theme }) => theme.colors.gold};
+    color: ${({ theme }) => theme.colors.textBright};
+  }
+`;
+
+const QRPreview = styled.img`
+  width: 140px;
+  height: 140px;
+  border-radius: 12px;
+  border: 1px solid ${({ theme }) => theme.colors.borderSubtle};
+  background: rgba(8, 9, 12, 0.8);
+`;
+
 const HistoryPanel = styled(Panel)`
   grid-area: history;
 `;
@@ -483,20 +579,133 @@ const EmptyState = styled.div`
   color: ${({ theme }) => theme.colors.textDim};
 `;
 
+const ChainPill = styled.span`
+  padding: 2px 6px;
+  border-radius: 999px;
+  border: 1px solid ${({ theme }) => theme.colors.borderSubtle};
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: ${({ theme }) => theme.colors.textMuted};
+`;
+
+const SwapAction = styled.button`
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid ${({ theme }) => theme.colors.borderSubtle};
+  background: rgba(8, 9, 12, 0.65);
+  color: ${({ theme }) => theme.colors.textDim};
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+
+  &:hover {
+    border-color: ${({ theme }) => theme.colors.gold};
+    color: ${({ theme }) => theme.colors.textBright};
+  }
+`;
+
 const CHAIN_CONFIG: Array<{
   chain: PurseChain;
   label: string;
   provider: string;
-  symbol: string;
 }> = [
-  { chain: 'evm', label: 'EVM', provider: 'WalletConnect', symbol: 'ETH' },
-  { chain: 'starknet', label: 'Starknet', provider: 'Cartridge', symbol: 'ETH' },
-  { chain: 'solana', label: 'Solana', provider: 'Solana Wallet', symbol: 'SOL' },
+  { chain: 'evm', label: 'EVM', provider: 'WalletConnect' },
+  { chain: 'starknet', label: 'Starknet', provider: 'Cartridge' },
+  { chain: 'solana', label: 'Solana', provider: 'Solana Wallet' },
 ];
+
+interface AssetItem {
+  id: string;
+  chain: PurseChain;
+  symbol: string;
+  label: string;
+  amount: string;
+  meta?: string;
+}
+
+interface HistoryItem {
+  id: string;
+  chain: PurseChain;
+  title: string;
+  meta: string;
+  timestamp: number;
+}
+
+interface SwapQuote {
+  provider: string;
+  amountOut?: string;
+  link: string;
+}
 
 function formatAddress(address: string) {
   if (address.length <= 12) return address;
   return `${address.slice(0, 6)}...${address.slice(-6)}`;
+}
+
+function normalizeChainId(chainId?: string | null) {
+  if (!chainId) return null;
+  if (chainId.startsWith('0x')) {
+    return String(parseInt(chainId, 16));
+  }
+  return chainId;
+}
+
+function isValidEvmAddress(address: string) {
+  return /^0x[a-fA-F0-9]{40}$/.test(address);
+}
+
+function isValidStarknetAddress(address: string) {
+  return /^0x[0-9a-fA-F]{1,64}$/.test(address);
+}
+
+function isValidSolanaAddress(address: string) {
+  try {
+    new PublicKey(address);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function buildErc20TransferData(recipient: string, amount: bigint) {
+  const method = 'a9059cbb';
+  const recipientPadded = recipient.replace(/^0x/, '').padStart(64, '0');
+  const amountHex = amount.toString(16).padStart(64, '0');
+  return `0x${method}${recipientPadded}${amountHex}`;
+}
+
+function buildSwapLink(chain: PurseChain, fromToken: TokenDescriptor, toToken: TokenDescriptor, chainId?: string | null) {
+  if (chain === 'solana') {
+    return {
+      provider: 'Jupiter',
+      link: `https://jup.ag/swap/${fromToken.symbol}-${toToken.symbol}`,
+    };
+  }
+  if (chain === 'starknet') {
+    const from = fromToken.address ?? '';
+    const to = toToken.address ?? '';
+    return {
+      provider: 'AVNU',
+      link: `https://app.avnu.fi/#/swap?tokenFrom=${from}&tokenTo=${to}`,
+    };
+  }
+  const chainSlugMap: Record<string, string> = {
+    '1': 'mainnet',
+    '8453': 'base',
+    '137': 'polygon',
+  };
+  const chainMeta = getEvmChainMeta(chainId);
+  const input = fromToken.isNative ? chainMeta.symbol : fromToken.address ?? chainMeta.symbol;
+  const output = toToken.isNative ? chainMeta.symbol : toToken.address ?? chainMeta.symbol;
+  const chainParam = chainId ? chainSlugMap[chainId] ?? 'mainnet' : 'mainnet';
+  return {
+    provider: 'Uniswap',
+    link: `https://app.uniswap.org/#/swap?inputCurrency=${input}&outputCurrency=${output}&chain=${chainParam}`,
+  };
 }
 
 export function PurseSurface() {
@@ -511,15 +720,51 @@ export function PurseSurface() {
 
   const {
     address: solanaAddress,
+    publicKey: solanaPublicKey,
     connection: solanaConnection,
     connectWallet: connectSolanaWallet,
     disconnectWallet: disconnectSolanaWallet,
+    sendTransaction: solanaSendTransaction,
     connected: solanaConnected,
+    wallets: solanaWallets,
+    selectedWalletName: selectedSolanaWallet,
+    selectWallet: selectSolanaWallet,
   } = useSolanaWallet();
 
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [starknetPending, setStarknetPending] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [balanceErrors, setBalanceErrors] = useState<Partial<Record<PurseChain, string>>>({});
+  const [assetItems, setAssetItems] = useState<AssetItem[]>([]);
+  const [historyItems, setHistoryItems] = useState<HistoryItem[]>([]);
+  const [swapQuote, setSwapQuote] = useState<SwapQuote | null>(null);
+
+  const [sendChain, setSendChain] = useState<PurseChain>('evm');
+  const [sendAssetId, setSendAssetId] = useState<string>('');
+  const [sendAmount, setSendAmount] = useState('');
+  const [sendRecipient, setSendRecipient] = useState('');
+  const [sendFee, setSendFee] = useState<string | null>(null);
+  const [sendStatus, setSendStatus] = useState<string | null>(null);
+
+  const [receiveChain, setReceiveChain] = useState<PurseChain>('evm');
+  const [receiveQr, setReceiveQr] = useState<string | null>(null);
+  const [showQr, setShowQr] = useState(false);
+  const [copyStatus, setCopyStatus] = useState<string | null>(null);
+
+  const [swapChain, setSwapChain] = useState<PurseChain>('evm');
+  const [swapFromId, setSwapFromId] = useState<string>('');
+  const [swapToId, setSwapToId] = useState<string>('');
+  const [swapAmount, setSwapAmount] = useState('');
+
+  const starknetTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (!selectedSolanaWallet && solanaWallets.length === 1) {
+      selectSolanaWallet(solanaWallets[0]!.adapter.name);
+    }
+  }, [selectedSolanaWallet, selectSolanaWallet, solanaWallets]);
+
+  const isSending = sendStatus === 'Sending...';
 
   const connectedChains = useMemo(
     () =>
@@ -529,8 +774,8 @@ export function PurseSurface() {
   );
 
   const hasConnections = connectedChains.length > 0;
-  const primaryAddress =
-    connections.evm?.address || connections.starknet?.address || connections.solana?.address || null;
+  const evmChainId = normalizeChainId(connections.evm?.chainId ?? null);
+  const evmMeta = getEvmChainMeta(evmChainId);
 
   const totalBalance = useMemo(() => {
     return connectedChains.reduce((sum, chain) => {
@@ -548,27 +793,68 @@ export function PurseSurface() {
     return new Date(Math.max(...stamps));
   }, [balances]);
 
+  const sendTokens = useMemo(
+    () => getChainTokens(sendChain, evmChainId),
+    [sendChain, evmChainId]
+  );
+  const selectedSendToken = useMemo(() => {
+    if (!sendTokens.length) return null;
+    return sendTokens.find((token) => token.id === sendAssetId) ?? sendTokens[0];
+  }, [sendAssetId, sendTokens]);
+
+  const receiveAddress = useMemo(() => {
+    if (receiveChain === 'evm') return connections.evm?.address ?? null;
+    if (receiveChain === 'starknet') return connections.starknet?.address ?? null;
+    if (receiveChain === 'solana') return connections.solana?.address ?? null;
+    return null;
+  }, [connections, receiveChain]);
+
+  const swapTokens = useMemo(
+    () => getChainTokens(swapChain, evmChainId),
+    [swapChain, evmChainId]
+  );
+  const swapFromToken = useMemo(
+    () => swapTokens.find((token) => token.id === swapFromId) ?? swapTokens[0] ?? null,
+    [swapFromId, swapTokens]
+  );
+  const swapToToken = useMemo(
+    () => swapTokens.find((token) => token.id === swapToId) ?? swapTokens[1] ?? swapTokens[0] ?? null,
+    [swapToId, swapTokens]
+  );
+
+  const syncAuthFromConnections = useCallback(() => {
+    const active = Object.values(usePurseStore.getState().connections).filter(Boolean);
+    if (active.length > 0) {
+      connectWallet(active[0]!.address);
+    } else {
+      disconnectWallet();
+    }
+  }, [connectWallet, disconnectWallet]);
+
   const refreshEvmBalance = useCallback(
-    async (address: string) => {
+    async (address: string, chainIdOverride?: string | null) => {
       try {
+        setBalanceErrors((prev) => ({ ...prev, evm: undefined }));
         const balance = await getEvmBalance(address);
-        const amount = formatUnits(balance, 18);
+        const meta = getEvmChainMeta(chainIdOverride ?? evmChainId);
+        const amount = formatUnits(balance, meta.decimals);
         setBalance('evm', {
           chain: 'evm',
           amount,
-          symbol: 'ETH',
+          symbol: meta.symbol,
           updatedAt: Date.now(),
         });
       } catch (error) {
-        setBalance('evm', null);
+        setBalanceErrors((prev) => ({ ...prev, evm: 'Balance fetch failed' }));
       }
     },
-    [setBalance]
+    [evmChainId, setBalance]
   );
 
   const refreshStarknetBalance = useCallback(
     async (address: string) => {
       try {
+        setBalanceErrors((prev) => ({ ...prev, starknet: undefined }));
         const balance = await getStarknetBalance(address);
         const amount = formatUnits(balance, 18);
         setBalance('starknet', {
@@ -578,7 +864,7 @@ export function PurseSurface() {
           updatedAt: Date.now(),
         });
       } catch (error) {
-        setBalance('starknet', null);
+        setBalanceErrors((prev) => ({ ...prev, starknet: 'Balance fetch failed' }));
       }
     },
     [setBalance]
@@ -587,6 +873,7 @@ export function PurseSurface() {
   const refreshSolanaBalance = useCallback(
     async (address: string) => {
       try {
+        setBalanceErrors((prev) => ({ ...prev, solana: undefined }));
         const lamports = await solanaConnection.getBalance(new PublicKey(address));
         const amount = formatUnits(BigInt(lamports), 9);
         setBalance('solana', {
@@ -596,7 +883,7 @@ export function PurseSurface() {
           updatedAt: Date.now(),
         });
       } catch (error) {
-        setBalance('solana', null);
+        setBalanceErrors((prev) => ({ ...prev, solana: 'Balance fetch failed' }));
       }
     },
     [setBalance, solanaConnection]
@@ -612,7 +899,7 @@ export function PurseSurface() {
       const solana = connections.solana;
 
       if (evm?.address) {
-        tasks.push(refreshEvmBalance(evm.address));
+        tasks.push(refreshEvmBalance(evm.address, normalizeChainId(evm.chainId)));
       }
       if (starknet?.address) {
         tasks.push(refreshStarknetBalance(starknet.address));
@@ -627,6 +914,207 @@ export function PurseSurface() {
     }
   }, [connections, hasConnections, refreshEvmBalance, refreshSolanaBalance, refreshStarknetBalance]);
 
+  const refreshAssets = useCallback(async () => {
+    const nextAssets: AssetItem[] = [];
+    if (connections.evm?.address) {
+      try {
+        const tokens = getChainTokens('evm', evmChainId);
+        for (const token of tokens) {
+          if (token.isNative) {
+            const balance = await getEvmBalance(connections.evm.address);
+            nextAssets.push({
+              id: `${token.id}-${connections.evm.address}`,
+              chain: 'evm',
+              symbol: token.symbol,
+              label: token.name,
+              amount: formatUnits(balance, token.decimals),
+              meta: evmMeta.name,
+            });
+          } else if (token.address) {
+            const balance = await readErc20Balance(connections.evm.address, token.address);
+            nextAssets.push({
+              id: `${token.id}-${connections.evm.address}`,
+              chain: 'evm',
+              symbol: token.symbol,
+              label: token.name,
+              amount: formatUnits(balance, token.decimals),
+              meta: evmMeta.name,
+            });
+          }
+        }
+      } catch {
+        // ignore EVM asset failures
+      }
+    }
+
+    if (connections.starknet?.address) {
+      try {
+        const tokens = getChainTokens('starknet');
+        for (const token of tokens) {
+          if (token.address) {
+            const balance = await getStarknetTokenBalance(
+              connections.starknet.address,
+              token.address
+            );
+            nextAssets.push({
+              id: `${token.id}-${connections.starknet.address}`,
+              chain: 'starknet',
+              symbol: token.symbol,
+              label: token.name,
+              amount: formatUnits(balance, token.decimals),
+              meta: 'Starknet',
+            });
+          }
+        }
+      } catch {
+        // ignore Starknet asset failures
+      }
+    }
+
+    if (connections.solana?.address && solanaPublicKey) {
+      try {
+        const solTokens = getChainTokens('solana');
+        const solBalance = await solanaConnection.getBalance(solanaPublicKey);
+        nextAssets.push({
+          id: `solana-native-${connections.solana.address}`,
+          chain: 'solana',
+          symbol: 'SOL',
+          label: 'Solana',
+          amount: formatUnits(BigInt(solBalance), 9),
+          meta: 'Solana',
+        });
+
+        const tokenAccounts = await solanaConnection.getParsedTokenAccountsByOwner(
+          solanaPublicKey,
+          { programId: TOKEN_PROGRAM_ID }
+        );
+        tokenAccounts.value.forEach((account) => {
+          const info = account.account.data.parsed.info;
+          const mint = info.mint as string;
+          const amount = info.tokenAmount?.uiAmountString ?? '0';
+          const known = solTokens.find((token) => token.mint === mint);
+          nextAssets.push({
+            id: `${mint}-${connections.solana?.address}`,
+            chain: 'solana',
+            symbol: known?.symbol ?? 'SPL',
+            label: known?.name ?? `Token ${mint.slice(0, 6)}`,
+            amount,
+            meta: 'SPL Token',
+          });
+        });
+      } catch {
+        // ignore Solana asset failures
+      }
+    }
+
+    setAssetItems(nextAssets);
+  }, [connections, evmChainId, evmMeta.name, solanaConnection, solanaPublicKey]);
+
+  const refreshHistory = useCallback(async () => {
+    const nextHistory: HistoryItem[] = [];
+
+    if (connections.evm?.address) {
+      try {
+        const tokens = getChainTokens('evm', evmChainId).filter((token) => token.address);
+        const latestBlock = await getEvmBlockNumber();
+        const fromBlock = Math.max(latestBlock - HISTORY_BLOCK_RANGE, 0);
+        const timestampCache = new Map<number, number>();
+
+        for (const token of tokens) {
+          if (!token.address) continue;
+          const logs = await getEvmTokenTransferLogs({
+            tokenAddress: token.address,
+            address: connections.evm.address,
+            fromBlock,
+            toBlock: latestBlock,
+          });
+
+          for (const log of logs) {
+            if (!timestampCache.has(log.blockNumber)) {
+              const ts = await getEvmBlockTimestamp(log.blockNumber);
+              timestampCache.set(log.blockNumber, ts || Date.now());
+            }
+            const timestamp = timestampCache.get(log.blockNumber) ?? Date.now();
+            const direction =
+              log.to.replace(/^0x/, '') ===
+              connections.evm.address.replace(/^0x/, '').toLowerCase()
+                ? 'Received'
+                : 'Sent';
+            nextHistory.push({
+              id: `${log.transactionHash}-${token.symbol}`,
+              chain: 'evm',
+              title: `${direction} ${token.symbol}`,
+              meta: `${formatUnits(log.value, token.decimals)} ${token.symbol}`,
+              timestamp,
+            });
+          }
+        }
+      } catch {
+        // ignore EVM history failures
+      }
+    }
+
+    if (connections.starknet?.address) {
+      try {
+        const sessionId = connections.starknet.sessionId;
+        if (sessionId) {
+          const controllerTxs = await getControllerTransactions(sessionId, 8);
+          controllerTxs.forEach((tx) => {
+            nextHistory.push({
+              id: `starknet-${tx.id}`,
+              chain: 'starknet',
+              title: `Controller Tx ${tx.status}`,
+              meta: tx.transactionHash ? tx.transactionHash.slice(0, 12) : 'Pending',
+              timestamp: new Date(tx.createdAt).getTime(),
+            });
+          });
+        }
+
+        const tokens = getChainTokens('starknet');
+        for (const token of tokens) {
+          if (!token.address) continue;
+          const events = await getStarknetTransferEvents({
+            address: connections.starknet.address,
+            tokenAddress: token.address,
+            maxBlockRange: STARKNET_EVENT_RANGE,
+          });
+          events.forEach((event) => {
+            const incoming = event.to === connections.starknet.address.toLowerCase();
+            nextHistory.push({
+              id: `starknet-${event.transactionHash}-${token.symbol}`,
+              chain: 'starknet',
+              title: `${incoming ? 'Received' : 'Sent'} ${token.symbol}`,
+              meta: `${formatUnits(event.value, token.decimals)} ${token.symbol}`,
+              timestamp: Date.now(),
+            });
+          });
+        }
+      } catch {
+        // ignore Starknet history failures
+      }
+    }
+
+    if (connections.solana?.address && solanaPublicKey) {
+      try {
+        const signatures = await solanaConnection.getSignaturesForAddress(solanaPublicKey, { limit: 8 });
+        signatures.forEach((sig) => {
+          nextHistory.push({
+            id: sig.signature,
+            chain: 'solana',
+            title: sig.err ? 'Failed Tx' : 'Confirmed Tx',
+            meta: sig.signature.slice(0, 12),
+            timestamp: (sig.blockTime ?? Math.floor(Date.now() / 1000)) * 1000,
+          });
+        });
+      } catch {
+        // ignore Solana history failures
+      }
+    }
+
+    nextHistory.sort((a, b) => b.timestamp - a.timestamp);
+    setHistoryItems(nextHistory.slice(0, 12));
+  }, [connections, evmChainId, solanaConnection, solanaPublicKey]);
+
   const handleConnect = useCallback(
     async (chain: PurseChain) => {
       setErrorMessage(null);
@@ -635,7 +1123,7 @@ export function PurseSurface() {
           const { address, chainId } = await connectEvmWallet();
           connectChain(chain, address, { chainId, provider: 'WalletConnect' });
           connectWallet(address);
-          await refreshEvmBalance(address);
+          await refreshEvmBalance(address, normalizeChainId(chainId));
         } catch (error) {
           setErrorMessage('EVM connection failed');
         }
@@ -643,15 +1131,22 @@ export function PurseSurface() {
       }
       if (chain === 'solana') {
         try {
-          await connectSolanaWallet();
+          if (!selectedSolanaWallet) {
+            setErrorMessage('Select a Solana wallet');
+            return;
+          }
+          await connectSolanaWallet(selectedSolanaWallet);
         } catch (error) {
           setErrorMessage('Solana connection failed');
         }
         return;
       }
       if (chain === 'starknet') {
+        if (starknetTimeoutRef.current) {
+          clearTimeout(starknetTimeoutRef.current);
+        }
         setStarknetPending(true);
-        setTimeout(() => setStarknetPending(false), 120000);
+        starknetTimeoutRef.current = setTimeout(() => setStarknetPending(false), 120000);
         try {
           const redirectUrl = `${window.location.origin}/purse/callback`;
           const response = await connectStarknetController({
@@ -665,12 +1160,7 @@ export function PurseSurface() {
         }
       }
     },
-    [
-      connectChain,
-      connectWallet,
-      refreshEvmBalance,
-      connectSolanaWallet,
-    ]
+    [connectChain, connectWallet, refreshEvmBalance, connectSolanaWallet, selectedSolanaWallet]
   );
 
   const handleDisconnect = useCallback(
@@ -692,24 +1182,163 @@ export function PurseSurface() {
         setWalletSessionToken(null, null);
       }
 
-      const remaining = CHAIN_CONFIG
-        .map((config) => (config.chain === chain ? undefined : connections[config.chain]))
-        .filter(Boolean);
-      const nextAddress = remaining[0]?.address;
-      if (nextAddress) {
-        connectWallet(nextAddress);
-      } else {
-        disconnectWallet();
-      }
+      setBalanceErrors((prev) => ({ ...prev, [chain]: undefined }));
+      syncAuthFromConnections();
     },
     [
       connections,
-      connectWallet,
-      disconnectWallet,
       disconnectChain,
       disconnectSolanaWallet,
+      syncAuthFromConnections,
     ]
   );
+
+  const handleSend = useCallback(async () => {
+    if (!selectedSendToken) {
+      setSendStatus('Select an asset');
+      return;
+    }
+
+    if (!sendAmount || Number(sendAmount) <= 0) {
+      setSendStatus('Enter a valid amount');
+      return;
+    }
+
+    if (!sendRecipient) {
+      setSendStatus('Enter a recipient address');
+      return;
+    }
+
+    if (sendChain === 'evm' && !isValidEvmAddress(sendRecipient)) {
+      setSendStatus('Invalid EVM address');
+      return;
+    }
+    if (sendChain === 'starknet' && !isValidStarknetAddress(sendRecipient)) {
+      setSendStatus('Invalid Starknet address');
+      return;
+    }
+    if (sendChain === 'solana' && !isValidSolanaAddress(sendRecipient)) {
+      setSendStatus('Invalid Solana address');
+      return;
+    }
+
+    setSendStatus('Sending...');
+    try {
+      if (sendChain === 'evm') {
+        if (!connections.evm?.address) {
+          throw new Error('EVM wallet not connected');
+        }
+        const amount = parseUnits(sendAmount, selectedSendToken.decimals);
+        if (selectedSendToken.isNative) {
+          await sendEvmTransaction({
+            from: connections.evm.address,
+            to: sendRecipient,
+            value: amount,
+          });
+        } else if (selectedSendToken.address) {
+          await sendEvmTransaction({
+            from: connections.evm.address,
+            to: selectedSendToken.address,
+            value: 0n,
+            data: buildErc20TransferData(sendRecipient, amount),
+          });
+        }
+      }
+
+      if (sendChain === 'starknet') {
+        if (!connections.starknet?.sessionId) {
+          throw new Error('Starknet session missing');
+        }
+        const amount = parseUnits(sendAmount, selectedSendToken.decimals);
+        const low = (amount & ((1n << 128n) - 1n)).toString();
+        const high = (amount >> 128n).toString();
+        if (!selectedSendToken.address) {
+          throw new Error('Missing token address');
+        }
+        await executeControllerCalls({
+          sessionId: connections.starknet.sessionId,
+          calls: [
+            {
+              contractAddress: selectedSendToken.address,
+              entrypoint: 'transfer',
+              calldata: [sendRecipient, low, high],
+            },
+          ],
+        });
+      }
+
+      if (sendChain === 'solana') {
+        if (!solanaPublicKey || !solanaSendTransaction) {
+          throw new Error('Solana wallet not connected');
+        }
+        const amount = parseUnits(sendAmount, selectedSendToken.decimals);
+        const transaction = new Transaction();
+        if (selectedSendToken.isNative) {
+          if (amount > BigInt(Number.MAX_SAFE_INTEGER)) {
+            throw new Error('Amount too large');
+          }
+          transaction.add(
+            SystemProgram.transfer({
+              fromPubkey: solanaPublicKey,
+              toPubkey: new PublicKey(sendRecipient),
+              lamports: Number(amount),
+            })
+          );
+        } else if (selectedSendToken.mint) {
+          const mint = new PublicKey(selectedSendToken.mint);
+          const sourceAta = await getAssociatedTokenAddress(mint, solanaPublicKey);
+          const destinationAta = await getAssociatedTokenAddress(
+            mint,
+            new PublicKey(sendRecipient)
+          );
+          transaction.add(
+            createTransferInstruction(
+              sourceAta,
+              destinationAta,
+              solanaPublicKey,
+              amount,
+              [],
+              TOKEN_PROGRAM_ID
+            )
+          );
+        }
+        await solanaSendTransaction(transaction, solanaConnection);
+      }
+
+      setSendStatus('Transfer submitted');
+      setSendAmount('');
+      setSendRecipient('');
+      refreshAllBalances().catch(() => undefined);
+      refreshAssets().catch(() => undefined);
+      refreshHistory().catch(() => undefined);
+    } catch (error) {
+      setSendStatus(error instanceof Error ? error.message : 'Transfer failed');
+    }
+  }, [
+    connections,
+    refreshAllBalances,
+    refreshAssets,
+    refreshHistory,
+    selectedSendToken,
+    sendAmount,
+    sendChain,
+    sendRecipient,
+    solanaConnection,
+    solanaPublicKey,
+    solanaSendTransaction,
+  ]);
+
+  const handleCopyAddress = useCallback(async () => {
+    if (!receiveAddress) return;
+    try {
+      await navigator.clipboard.writeText(receiveAddress);
+      setCopyStatus('Copied');
+      setTimeout(() => setCopyStatus(null), 1200);
+    } catch {
+      setCopyStatus('Copy failed');
+      setTimeout(() => setCopyStatus(null), 1200);
+    }
+  }, [receiveAddress]);
 
   useEffect(() => {
     if (!solanaConnected || !solanaAddress) return;
@@ -734,16 +1363,31 @@ export function PurseSurface() {
       onAccountsChanged: async (accounts) => {
         if (!accounts.length) {
           disconnectChain('evm');
+          setBalanceErrors((prev) => ({ ...prev, evm: undefined }));
+          syncAuthFromConnections();
           return;
         }
         const address = accounts[0];
         const chainId = await getEvmChainId();
         connectChain('evm', address, { chainId, provider: 'WalletConnect' });
         connectWallet(address);
-        await refreshEvmBalance(address);
+        await refreshEvmBalance(address, normalizeChainId(chainId));
+        refreshAssets().catch(() => undefined);
+        refreshHistory().catch(() => undefined);
       },
       onDisconnect: () => {
         disconnectChain('evm');
+        setBalanceErrors((prev) => ({ ...prev, evm: undefined }));
+        syncAuthFromConnections();
+      },
+      onChainChanged: async (chainId) => {
+        const address = connections.evm?.address;
+        if (!address) return;
+        const normalized = normalizeChainId(chainId) ?? chainId;
+        connectChain('evm', address, { chainId: normalized, provider: 'WalletConnect' });
+        await refreshEvmBalance(address, normalized);
+        refreshAssets().catch(() => undefined);
+        refreshHistory().catch(() => undefined);
       },
     })
       .then((unsubscribeFn) => {
@@ -754,7 +1398,16 @@ export function PurseSurface() {
     return () => {
       if (unsubscribe) unsubscribe();
     };
-  }, [connectChain, connectWallet, disconnectChain, refreshEvmBalance]);
+  }, [
+    connectChain,
+    connectWallet,
+    connections.evm?.address,
+    disconnectChain,
+    refreshAssets,
+    refreshEvmBalance,
+    refreshHistory,
+    syncAuthFromConnections,
+  ]);
 
   useEffect(() => {
     getEvmAccounts()
@@ -764,10 +1417,12 @@ export function PurseSurface() {
         const chainId = await getEvmChainId();
         connectChain('evm', address, { chainId, provider: 'WalletConnect' });
         connectWallet(address);
-        await refreshEvmBalance(address);
+        await refreshEvmBalance(address, normalizeChainId(chainId));
+        refreshAssets().catch(() => undefined);
+        refreshHistory().catch(() => undefined);
       })
       .catch(() => undefined);
-  }, [connectChain, connectWallet, refreshEvmBalance]);
+  }, [connectChain, connectWallet, refreshAssets, refreshEvmBalance, refreshHistory]);
 
   useEffect(() => {
     const sessionId = connections.starknet?.sessionId;
@@ -803,41 +1458,228 @@ export function PurseSurface() {
         disconnectChain('starknet');
         setWalletSessionToken(null, null);
       })
-      .finally(() => setStarknetPending(false));
+      .finally(() => {
+        if (starknetTimeoutRef.current) {
+          clearTimeout(starknetTimeoutRef.current);
+          starknetTimeoutRef.current = null;
+        }
+        setStarknetPending(false);
+      });
   }, [connections.starknet, disconnectChain, refreshStarknetBalance, setConnection]);
 
   useEffect(() => {
-    if (hasConnections) {
-      refreshAllBalances().catch(() => undefined);
+    if (!hasConnections) return;
+    refreshAllBalances().catch(() => undefined);
+    refreshAssets().catch(() => undefined);
+    refreshHistory().catch(() => undefined);
+  }, [hasConnections, refreshAllBalances, refreshAssets, refreshHistory]);
+
+  useEffect(() => {
+    if (connections.evm?.address) {
+      refreshAssets().catch(() => undefined);
     }
-  }, [hasConnections, refreshAllBalances]);
+  }, [connections.evm?.address, connections.evm?.chainId, refreshAssets]);
 
-  const historyItems = useMemo(() => {
-    if (!hasConnections) return [];
-    return connectedChains.slice(0, 3).map((chain) => ({
-      chain,
-      label: `${chain.toUpperCase()} activity feed`,
-      meta: 'No transactions yet',
-    }));
-  }, [connectedChains, hasConnections]);
+  useEffect(() => {
+    syncAuthFromConnections();
+  }, [connections, syncAuthFromConnections]);
 
-  const swapItems = useMemo(() => {
-    if (!hasConnections) return [];
-    return connectedChains.map((chain) => ({
-      chain,
-      label: `${chain.toUpperCase()} swap rail`,
-      meta: 'Routing offline',
-    }));
-  }, [connectedChains, hasConnections]);
+  useEffect(() => {
+    if (!hasConnections) return;
+    const interval = setInterval(() => {
+      const now = Date.now();
+      const isStale = connectedChains.some((chain) => {
+        const balance = balances[chain];
+        return !balance || now - balance.updatedAt > BALANCE_TTL_MS;
+      });
+      if (isStale) {
+        refreshAllBalances().catch(() => undefined);
+        refreshAssets().catch(() => undefined);
+      }
+    }, BALANCE_TTL_MS);
+    return () => clearInterval(interval);
+  }, [balances, connectedChains, hasConnections, refreshAllBalances, refreshAssets]);
 
-  const assetItems = useMemo(() => {
-    if (!hasConnections) return [];
-    return connectedChains.map((chain) => ({
-      chain,
-      label: `${chain.toUpperCase()} holdings`,
-      meta: 'Asset index pending',
-    }));
-  }, [connectedChains, hasConnections]);
+  useEffect(() => {
+    if (!hasConnections) return;
+    if (!connectedChains.includes(sendChain)) {
+      setSendChain(connectedChains[0]);
+    }
+    if (!connectedChains.includes(receiveChain)) {
+      setReceiveChain(connectedChains[0]);
+    }
+    if (!connectedChains.includes(swapChain)) {
+      setSwapChain(connectedChains[0]);
+    }
+  }, [connectedChains, hasConnections, receiveChain, sendChain, swapChain]);
+
+  useEffect(() => {
+    if (sendTokens.length && !sendTokens.find((token) => token.id === sendAssetId)) {
+      setSendAssetId(sendTokens[0]?.id ?? '');
+    }
+  }, [sendAssetId, sendTokens]);
+
+
+  useEffect(() => {
+    if (swapTokens.length && !swapTokens.find((token) => token.id === swapFromId)) {
+      setSwapFromId(swapTokens[0]?.id ?? '');
+    }
+    if (swapTokens.length && !swapTokens.find((token) => token.id === swapToId)) {
+      setSwapToId(swapTokens[1]?.id ?? swapTokens[0]?.id ?? '');
+    }
+  }, [swapFromId, swapToId, swapTokens]);
+
+  useEffect(() => {
+    if (!receiveAddress || !showQr) {
+      setReceiveQr(null);
+      return;
+    }
+    QRCode.toDataURL(receiveAddress, { width: 140, margin: 1 })
+      .then((url) => setReceiveQr(url))
+      .catch(() => setReceiveQr(null));
+  }, [receiveAddress, showQr]);
+
+  useEffect(() => {
+    if (!selectedSendToken || !sendRecipient || !sendAmount) {
+      setSendFee(null);
+      return;
+    }
+    let active = true;
+    const estimate = async () => {
+      try {
+        if (sendChain === 'evm' && connections.evm?.address) {
+          const amount = parseUnits(sendAmount, selectedSendToken.decimals);
+          const baseParams = selectedSendToken.isNative
+            ? {
+                from: connections.evm.address,
+                to: sendRecipient,
+                value: amount,
+              }
+            : {
+                from: connections.evm.address,
+                to: selectedSendToken.address ?? sendRecipient,
+                value: 0n,
+                data: selectedSendToken.address
+                  ? buildErc20TransferData(sendRecipient, amount)
+                  : undefined,
+              };
+          const { fee } = await estimateEvmFee(baseParams);
+          if (active) {
+            setSendFee(`${formatUnits(fee, 18)} ${evmMeta.symbol}`);
+          }
+        } else if (sendChain === 'solana' && solanaPublicKey) {
+          const amount = parseUnits(sendAmount, selectedSendToken.decimals);
+          const transaction = new Transaction();
+          if (selectedSendToken.isNative) {
+            if (amount > BigInt(Number.MAX_SAFE_INTEGER)) {
+              throw new Error('Amount too large');
+            }
+            transaction.add(
+              SystemProgram.transfer({
+                fromPubkey: solanaPublicKey,
+                toPubkey: new PublicKey(sendRecipient),
+                lamports: Number(amount),
+              })
+            );
+          } else if (selectedSendToken.mint) {
+            const mint = new PublicKey(selectedSendToken.mint);
+            const sourceAta = await getAssociatedTokenAddress(mint, solanaPublicKey);
+            const destinationAta = await getAssociatedTokenAddress(
+              mint,
+              new PublicKey(sendRecipient)
+            );
+            transaction.add(
+              createTransferInstruction(
+                sourceAta,
+                destinationAta,
+                solanaPublicKey,
+                amount,
+                [],
+                TOKEN_PROGRAM_ID
+              )
+            );
+          }
+          const message = transaction.compileMessage();
+          const fee = await solanaConnection.getFeeForMessage(message);
+          if (active && fee?.value != null) {
+            setSendFee(`${formatUnits(BigInt(fee.value), 9)} SOL`);
+          }
+        } else {
+          setSendFee(null);
+        }
+      } catch {
+        if (active) setSendFee(null);
+      }
+    };
+
+    estimate();
+    return () => {
+      active = false;
+    };
+  }, [
+    connections.evm?.address,
+    evmMeta.symbol,
+    estimateEvmFee,
+    selectedSendToken,
+    sendAmount,
+    sendChain,
+    sendRecipient,
+    solanaConnection,
+    solanaPublicKey,
+  ]);
+
+  useEffect(() => {
+    if (!hasConnections) {
+      setSwapQuote(null);
+      return;
+    }
+    if (!swapFromToken || !swapToToken) {
+      setSwapQuote(null);
+      return;
+    }
+    const link = buildSwapLink(swapChain, swapFromToken, swapToToken, evmChainId);
+    setSwapQuote({ provider: link.provider, link: link.link });
+
+    if (swapChain !== 'solana' || !swapFromToken.mint || !swapToToken.mint || !swapAmount) {
+      return;
+    }
+
+    let active = true;
+    const fetchQuote = async () => {
+      try {
+        const amount = parseUnits(swapAmount, swapFromToken.decimals).toString();
+        const response = await fetch(
+          `https://quote-api.jup.ag/v6/quote?inputMint=${swapFromToken.mint}&outputMint=${swapToToken.mint}&amount=${amount}`
+        );
+        if (!response.ok) return;
+        const data = await response.json();
+        const outAmount = data?.data?.[0]?.outAmount;
+        if (active && outAmount) {
+          const formatted = formatUnits(BigInt(outAmount), swapToToken.decimals);
+          setSwapQuote({
+            provider: 'Jupiter',
+            link: link.link,
+            amountOut: `${formatted} ${swapToToken.symbol}`,
+          });
+        }
+      } catch {
+        // ignore quote failures
+      }
+    };
+
+    fetchQuote();
+    return () => {
+      active = false;
+    };
+  }, [hasConnections, swapAmount, swapChain, swapFromToken, swapToToken, evmChainId]);
+
+  useEffect(() => {
+    return () => {
+      if (starknetTimeoutRef.current) {
+        clearTimeout(starknetTimeoutRef.current);
+      }
+    };
+  }, []);
 
   return (
     <PurseRoot data-shell-target="purse">
@@ -870,23 +1712,45 @@ export function PurseSurface() {
             <BalanceTimestamp>
               {latestUpdated ? `Updated ${latestUpdated.toLocaleTimeString()}` : 'No sync yet'}
             </BalanceTimestamp>
-            <BalanceRefresh disabled={!hasConnections || isRefreshing} onClick={refreshAllBalances}>
+            <BalanceRefresh
+              disabled={!hasConnections || isRefreshing}
+              onClick={() => {
+                refreshAllBalances();
+                refreshAssets();
+                refreshHistory();
+              }}
+            >
               {isRefreshing ? 'Syncing' : 'Refresh'}
             </BalanceRefresh>
           </BalanceMeta>
           <BalanceBreakdown>
-            {CHAIN_CONFIG.map(({ chain, label, symbol }) => {
+            {CHAIN_CONFIG.map(({ chain, label }) => {
               const connection = connections[chain];
               const balance = balances[chain];
+              const error = balanceErrors[chain];
+              const symbol =
+                chain === 'evm'
+                  ? evmMeta.symbol
+                  : chain === 'solana'
+                  ? 'SOL'
+                  : 'ETH';
+              const chainLabel =
+                chain === 'evm' && evmMeta.name !== 'EVM'
+                  ? `${label} · ${evmMeta.name}`
+                  : label;
+              const isStale = balance ? Date.now() - balance.updatedAt > BALANCE_TTL_MS : false;
               return (
                 <BalanceRow key={chain}>
-                  <BalanceChain>{label}</BalanceChain>
+                  <BalanceChain>{chainLabel}</BalanceChain>
                   <BalanceAmount>
-                    {connection && balance
+                    {error
+                      ? error
+                      : connection && balance
                       ? `${balance.amount} ${symbol}`
                       : connection
                       ? 'Syncing...'
                       : 'Connect to view'}
+                    {isStale && <StalePill>Stale</StalePill>}
                   </BalanceAmount>
                 </BalanceRow>
               );
@@ -900,42 +1764,107 @@ export function PurseSurface() {
           <TransferSection>
             <TransferTitle>Send</TransferTitle>
             <TransferRow>
+              Network
+              <TransferSelect
+                disabled={!hasConnections}
+                value={hasConnections ? sendChain : ''}
+                onChange={(event) => {
+                  setSendChain(event.target.value as PurseChain);
+                  setSendStatus(null);
+                }}
+              >
+                {connectedChains.map((chain) => (
+                  <option key={chain} value={chain}>
+                    {chain.toUpperCase()}
+                  </option>
+                ))}
+              </TransferSelect>
+            </TransferRow>
+            <TransferRow>
               Asset
-              <TransferSelect disabled={!hasConnections} defaultValue="ETH">
-                <option value="ETH">ETH</option>
-                <option value="USDC">USDC</option>
-                <option value="SOL">SOL</option>
+              <TransferSelect
+                disabled={!hasConnections || !sendTokens.length}
+                value={selectedSendToken?.id ?? ''}
+                onChange={(event) => {
+                  setSendAssetId(event.target.value);
+                  setSendStatus(null);
+                }}
+              >
+                {sendTokens.map((token) => (
+                  <option key={token.id} value={token.id}>
+                    {token.symbol}
+                  </option>
+                ))}
               </TransferSelect>
             </TransferRow>
             <TransferRow>
               Amount
-              <TransferInput disabled={!hasConnections} placeholder="0.00" />
+              <TransferInput
+                disabled={!hasConnections}
+                placeholder="0.00"
+                value={sendAmount}
+                onChange={(event) => {
+                  setSendAmount(event.target.value);
+                  setSendStatus(null);
+                }}
+              />
             </TransferRow>
             <TransferRow>
               Recipient
-              <TransferInput disabled={!hasConnections} placeholder="0x / stark / sol" />
+              <TransferInput
+                disabled={!hasConnections}
+                placeholder="0x / stark / sol"
+                value={sendRecipient}
+                onChange={(event) => {
+                  setSendRecipient(event.target.value);
+                  setSendStatus(null);
+                }}
+              />
             </TransferRow>
-            <TransferButton disabled={!hasConnections}>Initiate Transfer</TransferButton>
+            {sendFee && <TransferMeta>Estimated fee: {sendFee}</TransferMeta>}
+            {sendStatus && <TransferMeta>{sendStatus}</TransferMeta>}
+            <TransferButton disabled={!hasConnections || isSending} onClick={handleSend}>
+              {isSending ? 'Sending...' : 'Initiate Transfer'}
+            </TransferButton>
           </TransferSection>
 
           <TransferSection>
             <TransferTitle>Receive</TransferTitle>
             <TransferRow>
               Network
-              <TransferSelect disabled={!hasConnections} defaultValue="evm">
-                <option value="evm">EVM</option>
-                <option value="starknet">Starknet</option>
-                <option value="solana">Solana</option>
+              <TransferSelect
+                disabled={!hasConnections}
+                value={hasConnections ? receiveChain : ''}
+                onChange={(event) => setReceiveChain(event.target.value as PurseChain)}
+              >
+                {connectedChains.map((chain) => (
+                  <option key={chain} value={chain}>
+                    {chain.toUpperCase()}
+                  </option>
+                ))}
               </TransferSelect>
             </TransferRow>
             <TransferRow>
               Deposit Address
               <TransferInput
                 disabled={!hasConnections}
-                placeholder={primaryAddress ? formatAddress(primaryAddress) : 'Connect wallet'}
+                value={receiveAddress ?? ''}
+                readOnly
+                placeholder="Connect wallet"
               />
             </TransferRow>
-            <TransferButton disabled={!hasConnections}>Generate Deposit Code</TransferButton>
+            <TransferActionRow>
+              <CopyButton disabled={!receiveAddress} onClick={handleCopyAddress}>
+                {copyStatus ?? 'Copy'}
+              </CopyButton>
+              <CopyButton
+                disabled={!receiveAddress}
+                onClick={() => setShowQr((prev) => !prev)}
+              >
+                {showQr ? 'Hide QR' : 'Show QR'}
+              </CopyButton>
+            </TransferActionRow>
+            {receiveQr && <QRPreview src={receiveQr} alt="QR code" />}
           </TransferSection>
         </TransferPanel>
 
@@ -945,18 +1874,54 @@ export function PurseSurface() {
             {CHAIN_CONFIG.map(({ chain, label, provider }) => {
               const connection = connections[chain];
               const connected = Boolean(connection);
+              const providerLabel =
+                chain === 'evm' && connection?.chainId
+                  ? `${provider} · ${evmMeta.name}`
+                  : provider;
+              const solanaNeedsSelection =
+                chain === 'solana' &&
+                !connected &&
+                solanaWallets.length > 1 &&
+                !selectedSolanaWallet;
+              const solanaUnavailable =
+                chain === 'solana' && !connected && solanaWallets.length === 0;
+              const disableAction =
+                (chain === 'starknet' && starknetPending) ||
+                (chain === 'solana' && (solanaNeedsSelection || solanaUnavailable));
               return (
                 <ChainCard key={chain} $connected={connected}>
                   <ChainHeader>
                     <ChainName>{label}</ChainName>
-                    <ChainProvider>{provider}</ChainProvider>
+                    <ChainProvider>{providerLabel}</ChainProvider>
                   </ChainHeader>
                   <ChainAddress>
                     {connection ? formatAddress(connection.address) : 'Not linked'}
                   </ChainAddress>
+                  {chain === 'solana' && !connected ? (
+                    solanaWallets.length ? (
+                      <ChainSelect
+                        value={selectedSolanaWallet ?? ''}
+                        onChange={(event) => {
+                          const value = event.target.value;
+                          if (value) {
+                            selectSolanaWallet(value);
+                          }
+                        }}
+                      >
+                        <option value="">Select wallet</option>
+                        {solanaWallets.map((wallet) => (
+                          <option key={wallet.adapter.name} value={wallet.adapter.name}>
+                            {wallet.adapter.name}
+                          </option>
+                        ))}
+                      </ChainSelect>
+                    ) : (
+                      <ChainHint>No Solana wallets detected</ChainHint>
+                    )
+                  ) : null}
                   <ChainAction
                     $connected={connected}
-                    disabled={chain === 'starknet' && starknetPending}
+                    disabled={disableAction}
                     onClick={() =>
                       connected ? handleDisconnect(chain) : handleConnect(chain)
                     }
@@ -978,9 +1943,11 @@ export function PurseSurface() {
           {historyItems.length ? (
             <PanelList>
               {historyItems.map((item) => (
-                <PanelRow key={item.chain}>
-                  <span>{item.label}</span>
-                  <PanelMeta>{item.meta}</PanelMeta>
+                <PanelRow key={item.id}>
+                  <span>{item.title}</span>
+                  <PanelMeta>
+                    {item.chain.toUpperCase()} · {item.meta} · {new Date(item.timestamp).toLocaleTimeString()}
+                  </PanelMeta>
                 </PanelRow>
               ))}
             </PanelList>
@@ -991,18 +1958,69 @@ export function PurseSurface() {
 
         <SwapsPanel>
           <PanelTitle>Swaps</PanelTitle>
-          {swapItems.length ? (
-            <PanelList>
-              {swapItems.map((item) => (
-                <PanelRow key={item.chain}>
-                  <span>{item.label}</span>
-                  <PanelMeta>{item.meta}</PanelMeta>
-                </PanelRow>
-              ))}
-            </PanelList>
-          ) : (
-            <EmptyState>No swap routes available yet.</EmptyState>
-          )}
+          <PanelList>
+            <TransferRow>
+              Network
+              <TransferSelect
+                disabled={!hasConnections}
+                value={hasConnections ? swapChain : ''}
+                onChange={(event) => setSwapChain(event.target.value as PurseChain)}
+              >
+                {connectedChains.map((chain) => (
+                  <option key={chain} value={chain}>
+                    {chain.toUpperCase()}
+                  </option>
+                ))}
+              </TransferSelect>
+            </TransferRow>
+            <TransferRow>
+              From
+              <TransferSelect
+                disabled={!swapTokens.length}
+                value={swapFromToken?.id ?? ''}
+                onChange={(event) => setSwapFromId(event.target.value)}
+              >
+                {swapTokens.map((token) => (
+                  <option key={token.id} value={token.id}>
+                    {token.symbol}
+                  </option>
+                ))}
+              </TransferSelect>
+            </TransferRow>
+            <TransferRow>
+              To
+              <TransferSelect
+                disabled={!swapTokens.length}
+                value={swapToToken?.id ?? ''}
+                onChange={(event) => setSwapToId(event.target.value)}
+              >
+                {swapTokens.map((token) => (
+                  <option key={token.id} value={token.id}>
+                    {token.symbol}
+                  </option>
+                ))}
+              </TransferSelect>
+            </TransferRow>
+            <TransferRow>
+              Amount
+              <TransferInput
+                placeholder="0.00"
+                value={swapAmount}
+                onChange={(event) => setSwapAmount(event.target.value)}
+              />
+            </TransferRow>
+            {swapQuote && (
+              <PanelRow>
+                <ChainPill>{swapQuote.provider}</ChainPill>
+                <PanelMeta>
+                  {swapQuote.amountOut ? `Quote: ${swapQuote.amountOut}` : 'External swap'}
+                </PanelMeta>
+                <SwapAction onClick={() => window.open(swapQuote.link, '_blank', 'noopener,noreferrer')}>
+                  Open Swap
+                </SwapAction>
+              </PanelRow>
+            )}
+          </PanelList>
         </SwapsPanel>
 
         <AssetsPanel>
@@ -1010,9 +2028,13 @@ export function PurseSurface() {
           {assetItems.length ? (
             <PanelList>
               {assetItems.map((item) => (
-                <PanelRow key={item.chain}>
-                  <span>{item.label}</span>
-                  <PanelMeta>{item.meta}</PanelMeta>
+                <PanelRow key={item.id}>
+                  <span>
+                    {item.symbol} · {item.label}
+                  </span>
+                  <PanelMeta>
+                    {item.amount} {item.symbol} {item.meta ? `· ${item.meta}` : ''}
+                  </PanelMeta>
                 </PanelRow>
               ))}
             </PanelList>

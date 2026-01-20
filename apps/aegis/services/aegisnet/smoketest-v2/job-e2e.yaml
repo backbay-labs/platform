@@ -1,0 +1,34 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: aegisnet-e2e-smoketest
+  labels:
+    app: aegisnet-smoketest-v2
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 180
+  template:
+    metadata:
+      labels:
+        app: aegisnet-smoketest-v2
+    spec:
+      restartPolicy: Never
+      nodeSelector:
+        workload: cpu
+      containers:
+        - name: e2e
+          image: ghcr.io/connorwhelan11/cyntra/aegisnet:main
+          imagePullPolicy: Always
+          command: ["/usr/local/bin/aegisctl"]
+          args:
+            - e2e
+            - --count=10
+            - --wait-sec=120
+          env:
+            - name: NATS_URL
+              value: nats://aegisnet-nats.aegisnet.svc.cluster.local:4222
+            - name: AEGISNET_PROOFS_URL
+              value: http://aegisnet-proofs-api.aegisnet.svc.cluster.local:8080
+            - name: RUST_LOG
+              value: info
+

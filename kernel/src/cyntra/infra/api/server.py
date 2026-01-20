@@ -121,13 +121,14 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
             "http://127.0.0.1:*",
             "https://*.anthropic.com",
         ],
+        allow_origin_regex=r"^https?://(localhost|127\\.0\\.0\\.1)(:\\d+)?$|^https://.*\\.anthropic\\.com$",
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
     )
 
     # Import and register routes
-    from cyntra.infra.api.routes import dispatch, issues, marketplace, runs, status
+    from cyntra.infra.api.routes import audio, dispatch, issues, marketplace, runs, status
 
     # Public endpoints (no auth required)
     app.include_router(
@@ -153,6 +154,14 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
         runs.router,
         prefix="/api/runs",
         tags=["runs"],
+        dependencies=[Depends(verify_api_key)],
+    )
+
+    # Audio endpoints (bb-audio service)
+    app.include_router(
+        audio.router,
+        prefix="/v1",
+        tags=["audio"],
         dependencies=[Depends(verify_api_key)],
     )
     

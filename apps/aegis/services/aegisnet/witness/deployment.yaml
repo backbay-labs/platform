@@ -1,0 +1,42 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: aegisnet-witness
+  labels:
+    app: aegisnet-witness
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: aegisnet-witness
+  template:
+    metadata:
+      labels:
+        app: aegisnet-witness
+    spec:
+      serviceAccountName: aegisnet-witness
+      nodeSelector:
+        workload: cpu
+      containers:
+        - name: witness
+          image: ghcr.io/connorwhelan11/cyntra/aegisnet:main
+          imagePullPolicy: Always
+          command: ["/usr/local/bin/aegisnet-witness"]
+          env:
+            - name: NATS_URL
+              value: nats://aegisnet-nats.aegisnet.svc.cluster.local:4222
+            - name: AEGISNET_WITNESS_SEED_HEX
+              valueFrom:
+                secretKeyRef:
+                  name: aegisnet-witness-key
+                  key: seed_hex
+            - name: RUST_LOG
+              value: info
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "250m"
+              memory: "256Mi"
+

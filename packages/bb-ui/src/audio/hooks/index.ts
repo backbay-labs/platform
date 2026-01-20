@@ -13,3 +13,5 @@ export type { UseAudioOverlayOptions, UseAudioOverlayReturn, OverlaySpeakOptions
 export { useHybridSpeech } from './useHybridSpeech.js';
 export type { UseHybridSpeechOptions, UseHybridSpeechReturn } from './useHybridSpeech.js';
 
+export { useRunSpeechCues, DEFAULT_RUN_SPEECH_CUES } from './useRunSpeechCues.js';
+export type { UseRunSpeechCuesOptions, RunSpeechCueMap } from './useRunSpeechCues.js';

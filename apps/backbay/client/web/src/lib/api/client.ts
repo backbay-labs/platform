@@ -31,6 +31,9 @@ export function isNetworkError(error: unknown): error is ApiRequestError {
 }
 
 let authToken: string | null = null;
+let membraneToken: string | null = null;
+let controllerToken: string | null = null;
+let walletSessionToken: string | null = null;
 
 /**
  * Set the auth token for API requests.
@@ -44,21 +47,21 @@ export function setAuthToken(token: string | null): void {
  * Set a Membrane SIWE session token for API requests.
  */
 export function setMembraneSessionToken(token: string | null): void {
-  authToken = token ? `membrane:${token}` : null;
+  membraneToken = token ? `membrane:${token}` : null;
 }
 
 /**
  * Set a Membrane Controller session token for API requests.
  */
 export function setControllerSessionToken(sessionId: string | null): void {
-  authToken = sessionId ? `controller:${sessionId}` : null;
+  controllerToken = sessionId ? `controller:${sessionId}` : null;
 }
 
 /**
  * Set a wallet session token for API requests.
  */
 export function setWalletSessionToken(address: string | null, sessionId: string | null): void {
-  authToken = address && sessionId ? `wallet:${address}:${sessionId}` : null;
+  walletSessionToken = address && sessionId ? `wallet:${address}:${sessionId}` : null;
 }
 
 /**
@@ -85,8 +88,19 @@ export async function fetchApi<T>(
     ...options?.headers,
   };
 
-  if (authToken) {
-    (headers as Record<string, string>)['Authorization'] = `Bearer ${authToken}`;
+  const primaryToken =
+    authToken ?? walletSessionToken ?? controllerToken ?? membraneToken ?? null;
+  if (primaryToken) {
+    (headers as Record<string, string>)['Authorization'] = `Bearer ${primaryToken}`;
+  }
+  if (authToken && walletSessionToken) {
+    (headers as Record<string, string>)['X-Wallet-Session'] = walletSessionToken;
+  }
+  if (authToken && controllerToken) {
+    (headers as Record<string, string>)['X-Controller-Session'] = controllerToken;
+  }
+  if (authToken && membraneToken) {
+    (headers as Record<string, string>)['X-Membrane-Session'] = membraneToken;
   }
 
   let response: Response;

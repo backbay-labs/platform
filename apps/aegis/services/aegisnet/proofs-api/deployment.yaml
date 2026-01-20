@@ -1,0 +1,52 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: aegisnet-proofs-api
+  labels:
+    app: aegisnet-proofs-api
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: aegisnet-proofs-api
+  template:
+    metadata:
+      labels:
+        app: aegisnet-proofs-api
+    spec:
+      serviceAccountName: aegisnet-proofs-api
+      nodeSelector:
+        workload: cpu
+      containers:
+        - name: api
+          image: ghcr.io/connorwhelan11/cyntra/aegisnet:main
+          imagePullPolicy: Always
+          command: ["/usr/local/bin/aegisnet-proofs-api"]
+          env:
+            - name: NATS_URL
+              value: nats://aegisnet-nats.aegisnet.svc.cluster.local:4222
+            - name: RUST_LOG
+              value: info
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+

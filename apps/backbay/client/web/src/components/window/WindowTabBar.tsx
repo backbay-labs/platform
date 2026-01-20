@@ -3,6 +3,7 @@
 import React, { useCallback, useRef, useState } from 'react';
 import styled from 'styled-components';
 import { motion, AnimatePresence } from 'motion/react';
+import { useProcessStore } from '@/state/processStore';
 import {
   useWindowStore,
   useWindowGroup,
@@ -133,7 +134,7 @@ export function WindowTabBar({ groupId }: WindowTabBarProps) {
   const group = useWindowGroup(groupId);
   const windows = useWindowStore((state) => state.windows);
   const setActiveTab = useWindowStore((state) => state.setActiveTab);
-  const closeWindow = useWindowStore((state) => state.closeWindow);
+  const closeByWindowId = useProcessStore((state) => state.closeByWindowId);
   const removeFromGroup = useWindowStore((state) => state.removeFromGroup);
 
   // Drag state for tab reordering and ungrouping
@@ -149,8 +150,8 @@ export function WindowTabBar({ groupId }: WindowTabBarProps) {
 
   const handleTabClose = useCallback((e: React.MouseEvent, windowId: WindowId) => {
     e.stopPropagation();
-    closeWindow(windowId);
-  }, [closeWindow]);
+    closeByWindowId(windowId);
+  }, [closeByWindowId]);
 
   // Tab drag handling for ungrouping
   const handleTabMouseDown = useCallback((e: React.MouseEvent, windowId: WindowId) => {

@@ -86,6 +86,7 @@ PROVIDER_COSTS = {
     "mcp": 0.0,  # Tool calls only
     "gpu-pool": 0.04,  # Depends on pool backend
     "workbench": 0.02,
+    "attack_range": 0.03,
     "dagster": 0.0,  # Self-hosted
     "airflow": 0.0,  # Self-hosted
     "ray": 0.05,  # Varies by cluster
@@ -99,6 +100,7 @@ PROVIDER_LATENCIES = {
     "mcp": 0.5,  # Connection overhead
     "gpu-pool": 2.5,  # Lease allocation + worker warmup
     "workbench": 1.0,
+    "attack_range": 1.5,
     "dagster": 5.0,  # Job scheduling
     "airflow": 10.0,  # DAG scheduling
     "ray": 3.0,  # Worker allocation
@@ -151,6 +153,7 @@ class ProviderRouter:
         }
 
         self.workbench_tags = {"workbench", "artifact-arena", "ghidra"}
+        self.range_tags = {"range-raid", "attack-range", "cyber-raid"}
 
     def route(
         self,
@@ -351,6 +354,11 @@ class ProviderRouter:
         # Prefer workbench provider for explicit workbench-tagged tasks
         if name == "workbench" and manifest.task.tags:
             if self.workbench_tags.intersection(set(manifest.task.tags)):
+                score += 0.7
+
+        # Prefer attack range provider for explicit range-tagged tasks
+        if name == "attack_range" and manifest.task.tags:
+            if self.range_tags.intersection(set(manifest.task.tags)):
                 score += 0.7
 
         # Check prefer_local hint

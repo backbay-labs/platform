@@ -95,6 +95,7 @@ export const usePurseStore = create<PurseState>()(
     {
       name: 'backbay-purse',
       partialize: (state) => ({
+        isOpen: state.isOpen,
         connections: state.connections,
         balances: state.balances,
       }),

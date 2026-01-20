@@ -39,7 +39,15 @@ chmod +x "$PI_GEN_ROOT/stage2/02-overlay/00-run.sh"
 
 echo "Building pi-gen image..."
 pushd "$PI_GEN_ROOT" >/dev/null
-sudo ./build.sh
+if sudo -n true 2>/dev/null; then
+  sudo ./build.sh
+elif command -v docker >/dev/null 2>&1; then
+  ./build-docker.sh
+else
+  echo "No passwordless sudo and docker not available. Cannot build pi-gen image."
+  popd >/dev/null
+  exit 1
+fi
 popd >/dev/null
 
 echo "Copying output image(s) to $OUT_DIR"

@@ -341,19 +341,29 @@ Deliverable: a calibration report + an allowlisted voice catalog, so the system�
 
 ---
 
-## 11) Proposed bb-ui surface (future)
+## 11) bb-ui surface (implemented)
 
-Add an optional entrypoint:
+Audio entrypoint:
 
 - `@backbay/bb-ui/audio`
 
-Core interfaces:
+Key interfaces:
 
 - `SpeechSynthesisProvider` (generate/stream speech)
 - `AudioVerifier` (quality + ASR + SER; produces `AudioProof`)
 - `VoiceCatalog` (license-aware allowlist)
 
-The cognition module should be able to output:
+Architecture A (modular “truth lane”) hooks:
+
+- `useSpeechSynthesis` (plan → synthesize → optional verify → play, with barge-in cancel)
+
+Architecture C (hybrid overlay) hooks:
+
+- `useAudioOverlay` (short overlay speech tokens: `ack/hold/done/error/warning`)
+- `useHybridSpeech` (runs overlay + main lanes; includes `speakWithAck`)
+- `useRunSpeechCues` (optional convenience: map run status → overlay cues)
+
+Cognition integration output (conceptual):
 
 - `speechPlan` (voice + params + target AVO + evidence)
 - `audioTokens` (earcons, ambience, music parameters)

@@ -1,0 +1,46 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: aegisnet-spire-svid-probe
+  labels:
+    app: aegisnet-spire-svid-probe
+spec:
+  schedule: "*/5 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      template:
+        metadata:
+          labels:
+            app: aegisnet-spire-svid-probe
+        spec:
+          serviceAccountName: aegisnet-spire-svid-probe
+          restartPolicy: Never
+          nodeSelector:
+            workload: cpu
+          containers:
+            - name: spire
+              image: ghcr.io/spiffe/spire-agent:1.7.2
+              imagePullPolicy: IfNotPresent
+              command: ["/opt/spire/bin/spire-agent"]
+              args:
+                - api
+                - fetch
+                - x509
+                - -socketPath
+                - /spiffe/spire-agent.sock
+                - -timeout
+                - 10s
+              volumeMounts:
+                - name: spiffe
+                  mountPath: /spiffe
+                  readOnly: true
+          volumes:
+            - name: spiffe
+              csi:
+                driver: csi.spiffe.io
+                readOnly: true
+

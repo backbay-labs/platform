@@ -21,7 +21,7 @@ export type {
   AudioProof,
 } from './types.js';
 
-export { clamp01, createTraceId } from './types.js';
+export { clamp01, createTraceId, DEFAULT_TARGET_AVO } from './types.js';
 
 // =============================================================================
 // Schemas
@@ -62,4 +62,3 @@ export type { HttpSpeechSynthesisProviderOptions, HttpSynthesisResponse } from '
 // =============================================================================
 
 export * from './hooks/index.js';
-

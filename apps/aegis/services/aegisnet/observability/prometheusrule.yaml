@@ -1,0 +1,66 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: aegisnet-alerts
+  labels:
+    app: aegisnet-alerts
+spec:
+  groups:
+    - name: aegisnet.nats
+      rules:
+        - alert: AegisNetNatsUnhealthy
+          expr: gnatsd_healthz_status_value{namespace="aegisnet",value="ok"} == 0
+          for: 2m
+          labels:
+            severity: page
+          annotations:
+            summary: "NATS health check failing"
+            description: "NATS health endpoint is not reporting ok (server_id={{ $labels.server_id }})"
+
+        - alert: AegisNetJetStreamStorageHigh
+          expr: (gnatsd_varz_jetstream_stats_storage{namespace="aegisnet"} / gnatsd_varz_jetstream_config_max_storage{namespace="aegisnet"}) > 0.80
+          for: 10m
+          labels:
+            severity: page
+          annotations:
+            summary: "JetStream storage > 80%"
+            description: "JetStream storage usage high (server_id={{ $labels.server_id }})"
+
+        - alert: AegisNetJetStreamMemoryHigh
+          expr: (gnatsd_varz_jetstream_stats_memory{namespace="aegisnet"} / gnatsd_varz_jetstream_config_max_memory{namespace="aegisnet"}) > 0.80
+          for: 10m
+          labels:
+            severity: page
+          annotations:
+            summary: "JetStream memory > 80%"
+            description: "JetStream memory usage high (server_id={{ $labels.server_id }})"
+
+        - alert: AegisNetJetStreamApiErrors
+          expr: increase(gnatsd_varz_jetstream_stats_api_errors{namespace="aegisnet"}[10m]) > 0
+          for: 5m
+          labels:
+            severity: warn
+          annotations:
+            summary: "JetStream API errors increasing"
+            description: "JetStream API errors observed in last 10m (server_id={{ $labels.server_id }})"
+
+        - alert: AegisNetNatsSlowConsumers
+          expr: gnatsd_varz_slow_consumers{namespace="aegisnet"} > 0
+          for: 5m
+          labels:
+            severity: warn
+          annotations:
+            summary: "NATS slow consumers detected"
+            description: "Slow consumers present (server_id={{ $labels.server_id }})"
+
+    - name: aegisnet.spire
+      rules:
+        - alert: AegisNetSpireIssuanceProbeFailed
+          expr: kube_job_status_failed{namespace="aegisnet",job_name=~"aegisnet-spire-svid-probe-.*"} > 0
+          for: 5m
+          labels:
+            severity: page
+          annotations:
+            summary: "SPIRE SVID issuance probe failing"
+            description: "CronJob-based probe failed; workload identities may not be issuing correctly."
+

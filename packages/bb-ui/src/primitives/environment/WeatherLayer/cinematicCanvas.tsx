@@ -65,6 +65,7 @@ type SnowParticle = {
   driftFreq: number;
   phase: number;
   spriteColor: string;
+  spriteIndex: number;
   alpha: number;
   size: number; // px
 };
@@ -88,9 +89,10 @@ type LeafParticle = {
 
 type SpriteCache = Map<string, HTMLCanvasElement>;
 
-const LEAF_SPRITE_VARIANTS = 7;
+const SNOW_SPRITE_VARIANTS = 4;
+const LEAF_SPRITE_VARIANTS = 11;
 
-function makeSnowSprite(color: string): HTMLCanvasElement {
+function makeSnowSprite(color: string, variant: number): HTMLCanvasElement {
   const size = 64;
   const canvas = document.createElement("canvas");
   canvas.width = size;
@@ -100,13 +102,19 @@ function makeSnowSprite(color: string): HTMLCanvasElement {
 
   ctx.clearRect(0, 0, size, size);
 
+  const v = ((variant % SNOW_SPRITE_VARIANTS) + SNOW_SPRITE_VARIANTS) % SNOW_SPRITE_VARIANTS;
+
   const cx = size / 2;
   const cy = size / 2;
   const r = size * 0.46;
 
-  const g = ctx.createRadialGradient(cx - r * 0.12, cy - r * 0.12, 0, cx, cy, r);
+  const highlightX = cx - r * (0.16 + v * 0.04);
+  const highlightY = cy - r * (0.18 - v * 0.03);
+  const softness = v === 3 ? 0.62 : v === 2 ? 0.56 : v === 1 ? 0.5 : 0.46;
+
+  const g = ctx.createRadialGradient(cx - r * 0.1, cy - r * 0.1, 0, cx, cy, r);
   g.addColorStop(0, "rgba(255,255,255,0.95)");
-  g.addColorStop(0.45, "rgba(255,255,255,0.42)");
+  g.addColorStop(0.45, `rgba(255,255,255,${0.38 + v * 0.02})`);
   g.addColorStop(1, "rgba(255,255,255,0)");
 
   ctx.fillStyle = g;
@@ -115,8 +123,8 @@ function makeSnowSprite(color: string): HTMLCanvasElement {
   ctx.fill();
 
   // Subtle specular "sparkle" highlight.
-  const h = ctx.createRadialGradient(cx - r * 0.22, cy - r * 0.22, 0, cx - r * 0.22, cy - r * 0.22, r * 0.42);
-  h.addColorStop(0, "rgba(255,255,255,0.35)");
+  const h = ctx.createRadialGradient(highlightX, highlightY, 0, highlightX, highlightY, r * softness);
+  h.addColorStop(0, `rgba(255,255,255,${0.26 + v * 0.05})`);
   h.addColorStop(1, "rgba(255,255,255,0)");
   ctx.fillStyle = h;
   ctx.beginPath();
@@ -128,6 +136,15 @@ function makeSnowSprite(color: string): HTMLCanvasElement {
   ctx.fillStyle = color;
   ctx.fillRect(0, 0, size, size);
   ctx.globalCompositeOperation = "source-over";
+
+  // Re-add a tiny white specular so tinted snow still reads as "ice".
+  const s = ctx.createRadialGradient(highlightX, highlightY, 0, highlightX, highlightY, r * 0.34);
+  s.addColorStop(0, `rgba(255,255,255,${0.18 + v * 0.04})`);
+  s.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = s;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fill();
 
   return canvas;
 }
@@ -178,7 +195,7 @@ function makeLeafSprite(color: string, variant: number): HTMLCanvasElement {
     ctx.closePath();
   };
 
-  type LeafDrawKind = "ovate" | "radial" | "ginkgo" | "heart" | "willow";
+  type LeafDrawKind = "ovate" | "radial" | "ginkgo" | "heart" | "willow" | "deltoid";
 
   let w = 56;
   let h = 78;
@@ -231,12 +248,44 @@ function makeLeafSprite(color: string, variant: number): HTMLCanvasElement {
       skew = 0.08;
       drawKind = "willow";
       break;
-    default:
+    case 6:
+      // Birch / poplar-ish (triangular)
+      w = 54;
+      h = 76;
+      drawKind = "deltoid";
+      break;
+    case 7:
+      // Plane tree / sycamore (broad 5-lobe, smoother than maple)
+      w = 74;
+      h = 78;
+      drawKind = "radial";
+      radialRadii = [1, 0.74, 0.96, 0.72, 0.92, 0.72, 0.96, 0.74, 1, 0.74];
+      break;
+    case 8:
+      // Beech (smooth oval)
+      w = 50;
+      h = 74;
+      skew = 0.02;
+      drawKind = "ovate";
+      break;
+    case 9:
+      // Linden (rounder heart)
+      w = 66;
+      h = 74;
+      drawKind = "heart";
+      break;
+    case 10:
       // Serrated / elm-like (subtle teeth)
       w = 56;
       h = 80;
       drawKind = "radial";
       radialRadii = [1, 0.92, 0.99, 0.91, 0.98, 0.9, 0.97, 0.9, 0.98, 0.91, 0.99, 0.92];
+      break;
+    default:
+      w = 52;
+      h = 78;
+      skew = -0.04;
+      drawKind = "ovate";
       break;
   }
 
@@ -284,6 +333,14 @@ function makeLeafSprite(color: string, variant: number): HTMLCanvasElement {
         ctx.bezierCurveTo(cx - w, cy + h * 0.05, cx - w * 0.95, cy + h * 0.45, cx, cy + h);
         ctx.closePath();
         return;
+      case "deltoid":
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - h);
+        ctx.quadraticCurveTo(cx + w * 1.05, cy - h * 0.15, cx + w * 0.36, cy + h);
+        ctx.quadraticCurveTo(cx, cy + h * 0.78, cx - w * 0.36, cy + h);
+        ctx.quadraticCurveTo(cx - w * 1.05, cy - h * 0.15, cx, cy - h);
+        ctx.closePath();
+        return;
       case "willow":
         ctx.beginPath();
         ctx.moveTo(cx, cy - h);
@@ -316,6 +373,17 @@ function makeLeafSprite(color: string, variant: number): HTMLCanvasElement {
   ctx.strokeStyle = rgba(rim, 0.55);
   ctx.lineWidth = 2;
   ctx.stroke();
+
+  // Stem (adds a lot of realism for very little cost).
+  ctx.save();
+  ctx.strokeStyle = rgba(dark, 0.5);
+  ctx.lineWidth = 3;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(cx, cy + h * 0.95);
+  ctx.quadraticCurveTo(cx + w * 0.18, cy + h * 1.08, cx + w * 0.1, cy + h * 1.22);
+  ctx.stroke();
+  ctx.restore();
 
   // Texture + veins (subtle but helps "photoreal").
   ctx.save();
@@ -407,11 +475,17 @@ function createSnowParticles(
     options?.colorsOverride && options.colorsOverride.length > 0 ? options.colorsOverride : config.colors;
   for (let i = 0; i < count; i++) {
     const z = Math.pow(Math.random(), 0.55); // bias toward far
-    const size = 1.2 + (1 - z) * 4.2 + Math.random() * 0.6;
-    const speed = 18 + (1 - z) * 70 + Math.random() * 10;
-    const driftAmp = 8 + z * 18 + Math.random() * 10;
-    const driftFreq = 0.8 + Math.random() * 1.6;
-    const alpha = 0.25 + (1 - z) * 0.55 + Math.random() * 0.1;
+    let size = 1.1 + (1 - z) * 4.4 + Math.random() * 0.8;
+    const speed = 16 + (1 - z) * 68 + Math.random() * 12;
+    const driftAmp = 6 + (1 - z) * 24 + Math.random() * 10;
+    const driftFreq = 0.7 + Math.random() * 1.6;
+    const alpha = 0.24 + (1 - z) * 0.56 + Math.random() * 0.1;
+    const spriteIndex = Math.floor(Math.random() * SNOW_SPRITE_VARIANTS);
+
+    // Rare large "bokeh" flakes near camera.
+    if (z < 0.22 && Math.random() < 0.06) {
+      size *= 1.8;
+    }
     const spriteColor =
       options?.colorOverride ??
       (palette.length > 0 ? palette[Math.floor(Math.random() * palette.length)] : "#ffffff");
@@ -424,6 +498,7 @@ function createSnowParticles(
       driftFreq,
       phase: Math.random() * Math.PI * 2,
       spriteColor,
+      spriteIndex,
       alpha,
       size,
     });
@@ -442,8 +517,8 @@ function createLeafParticles(
     options?.colorsOverride && options.colorsOverride.length > 0 ? options.colorsOverride : config.colors;
   for (let i = 0; i < count; i++) {
     const z = Math.pow(Math.random(), 0.6); // bias toward far
-    const size = 8 + (1 - z) * 16 + Math.random() * 2.5;
-    const speed = 22 + (1 - z) * 55 + Math.random() * 10;
+    const size = 6.5 + (1 - z) * 13.5 + Math.random() * 2.2;
+    const speed = 18 + (1 - z) * 48 + Math.random() * 9;
     const alpha = 0.55 + (1 - z) * 0.35;
     const rotation = Math.random() * Math.PI * 2;
     const rotationSpeed = (Math.random() * 0.9 + 0.4) * (Math.random() > 0.5 ? 1 : -1);
@@ -538,7 +613,11 @@ function drawSnow(
   spriteCache: SpriteCache
 ) {
   for (const p of particles) {
-    const sprite = getSprite(spriteCache, `snow:${p.spriteColor}`, () => makeSnowSprite(p.spriteColor));
+    const sprite = getSprite(
+      spriteCache,
+      `snow:${p.spriteColor}:${p.spriteIndex}`,
+      () => makeSnowSprite(p.spriteColor, p.spriteIndex)
+    );
 
     const alpha = clamp(0, p.alpha * opacity, 1);
     ctx.globalAlpha = alpha;
@@ -548,6 +627,12 @@ function drawSnow(
     const baseX = p.x - s / 2;
     const baseY = p.y - s / 2;
     ctx.drawImage(sprite, baseX, baseY, s, s);
+
+    if (p.z < 0.2 && s > 6) {
+      // Soft bokeh halo for very near flakes.
+      ctx.globalAlpha = alpha * 0.14;
+      ctx.drawImage(sprite, baseX - s * 0.25, baseY - s * 0.25, s * 1.5, s * 1.5);
+    }
 
     if (p.z < 0.25 && s > 3.2) {
       // Tiny motion trail for near flakes (cinematic depth).
@@ -574,7 +659,7 @@ function drawLeaves(
     const flutter = Math.sin(tMs * 0.001 * p.flutterSpeed + p.flutterPhase);
     const tilt = flutter * 0.35;
 
-    const scale = (p.size / 40) * (0.85 + (1 - p.z) * 0.35);
+    const scale = (p.size / 52) * (0.78 + (1 - p.z) * 0.34);
     const squash = 0.75 + Math.abs(flutter) * 0.25;
 
     ctx.save();

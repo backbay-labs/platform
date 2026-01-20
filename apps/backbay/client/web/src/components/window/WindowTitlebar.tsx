@@ -3,6 +3,7 @@
 import { useCallback, memo } from 'react';
 import styled from 'styled-components';
 import { useShallow } from 'zustand/shallow';
+import { useProcessStore } from '@/state/processStore';
 import { useWindowStore, type WindowId, type TilePosition } from '@/state/windowStore';
 
 const TitlebarContainer = styled.div<{ $focused: boolean }>`
@@ -95,7 +96,6 @@ function WindowTitlebarInner({
   // OPTIMIZATION: Get all actions with a single shallow selector
   // Actions never change, so this selector will never cause re-renders
   const {
-    closeWindow,
     minimizeWindow,
     maximizeWindow,
     restoreWindow,
@@ -104,7 +104,6 @@ function WindowTitlebarInner({
     exitFullscreen,
   } = useWindowStore(
     useShallow((state) => ({
-      closeWindow: state.closeWindow,
       minimizeWindow: state.minimizeWindow,
       maximizeWindow: state.maximizeWindow,
       restoreWindow: state.restoreWindow,
@@ -113,12 +112,13 @@ function WindowTitlebarInner({
       exitFullscreen: state.exitFullscreen,
     }))
   );
+  const closeByWindowId = useProcessStore((state) => state.closeByWindowId);
 
   // OPTIMIZATION: Memoize handlers to prevent recreation on each render
   const handleClose = useCallback((e: React.MouseEvent) => {
     e.stopPropagation();
-    closeWindow(id);
-  }, [id, closeWindow]);
+    closeByWindowId(id);
+  }, [id, closeByWindowId]);
 
   const handleMinimize = useCallback((e: React.MouseEvent) => {
     e.stopPropagation();

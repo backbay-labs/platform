@@ -33,6 +33,7 @@ import { useVideoPreload } from "./useVideoPreload.js";
  */
 export function ClusterHero({ cluster, className }: ClusterHeroProps) {
   const config = getClusterConfig(cluster);
+  const fallbackBackground = `radial-gradient(900px 600px at 65% 25%, rgba(${config.accentColorRGB}, 0.22), rgba(0,0,0,0) 62%), radial-gradient(700px 520px at 25% 78%, rgba(${config.accentColorRGB}, 0.10), rgba(0,0,0,0) 58%), #000`;
 
   // Preload video and poster assets for faster loading
   useVideoPreload({
@@ -53,6 +54,7 @@ export function ClusterHero({ cluster, className }: ClusterHeroProps) {
         videoSrc={config.videoSrc}
         posterSrc={config.videoPoster}
         preload={true}
+        fallbackBackground={fallbackBackground}
         className="z-0"
       />
       <StructuralElements
