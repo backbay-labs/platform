@@ -3,6 +3,8 @@
 import { useState, useCallback, useEffect, useRef, useMemo, Fragment } from 'react';
 import styled from 'styled-components';
 import dynamic from 'next/dynamic';
+import { useIsWindowFocused } from '@/state/windowStore';
+import { AppControlStrip } from '@/components/shared/AppControlStrip';
 import {
   useNexusStore,
   useNexusItems,
@@ -532,7 +534,7 @@ const FeedToggle = styled.button<{ $active: boolean }>`
 // Component
 // =============================================================================
 
-export function Console({ id: _id }: ConsoleProps) {
+export function Console({ id }: ConsoleProps) {
   const [viewMode, setViewMode] = useState<ViewMode>('galaxy');
   const [fieldVisible, setFieldVisible] = useState(true); // Quantum field visibility
   const [searchOpen, setSearchOpen] = useState(false);
@@ -544,6 +546,9 @@ export function Console({ id: _id }: ConsoleProps) {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const layoutSwitcherRef = useRef<HTMLDivElement>(null);
   const breadcrumbHoverTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Get window focus state for AppControlStrip
+  const isFocused = useIsWindowFocused(id);
 
   // Nexus store state - using Record<string, T> structure
   const itemsRecord = useNexusItems();
@@ -572,6 +577,7 @@ export function Console({ id: _id }: ConsoleProps) {
   const activeClusterId = useActiveClusterId();
   const setCarouselFocused = useNexusStore((s) => s.setCarouselFocused);
   const navigateCarousel = useNexusStore((s) => s.navigateCarousel);
+  const confirmKeyboardSelection = useNexusStore((s) => s.confirmKeyboardSelection);
 
   // Open detail panel when an item is focused
   useEffect(() => {
@@ -649,10 +655,10 @@ export function Console({ id: _id }: ConsoleProps) {
         return;
       }
 
-      // Enter: When carousel is focused, sprawl the active cluster
-      if (carouselFocused && e.key === 'Enter' && activeClusterId) {
+      // Enter: When carousel is focused, confirm keyboard selection or toggle sprawl on active
+      if (carouselFocused && e.key === 'Enter') {
         e.preventDefault();
-        sprawlCluster(activeClusterId);
+        confirmKeyboardSelection();
         return;
       }
 
@@ -759,6 +765,7 @@ export function Console({ id: _id }: ConsoleProps) {
     carouselFocused,
     setCarouselFocused,
     navigateCarousel,
+    confirmKeyboardSelection,
     activeClusterId,
   ]);
 
@@ -959,6 +966,12 @@ export function Console({ id: _id }: ConsoleProps) {
 
   return (
     <Container>
+      <AppControlStrip
+        windowId={id}
+        glyph="◈"
+        connectionStatus="live"
+        isFocused={isFocused}
+      />
       <Header>
         <HeaderLeft>
           {sprawlStack.length === 0 ? (

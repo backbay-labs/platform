@@ -27,6 +27,7 @@ import {
   useNexusStore,
   useCarouselClusters,
   useActiveClusterId,
+  useKeyboardHighlightedId,
   useCarouselFocused,
   useNexusItems,
   usePinnedClusters,
@@ -67,6 +68,10 @@ const VELOCITY_THRESHOLD = 0.0001; // Minimum velocity before snapping
 
 // Reorder interaction
 const LONG_PRESS_DELAY = 300; // ms before entering reorder mode
+const REORDER_SLOT_HEIGHT = 80; // Approximate visual height per slot for reorder calculations
+
+// Hover tooltip
+const HOVER_TOOLTIP_DELAY = 500; // ms before showing tooltip
 
 // -----------------------------------------------------------------------------
 // Types
@@ -215,11 +220,74 @@ const ReorderIndicator = styled(motion.div)`
   pointer-events: none;
 `;
 
-const ClusterWrapper = styled.div<{ $isReordering: boolean; $isBeingDragged: boolean }>`
+const ClusterWrapper = styled.div<{ $isReordering: boolean; $isBeingDragged: boolean; $isKeyboardHighlighted: boolean }>`
   position: relative;
   transition: ${({ $isReordering, $isBeingDragged }) =>
     $isReordering && !$isBeingDragged ? 'transform 0.2s ease' : 'none'};
   opacity: ${({ $isBeingDragged }) => ($isBeingDragged ? 0.8 : 1)};
+
+  /* Keyboard navigation highlight - dotted border per spec */
+  ${({ $isKeyboardHighlighted }) =>
+    $isKeyboardHighlighted &&
+    `
+    &::after {
+      content: '';
+      position: absolute;
+      inset: -4px;
+      border: 2px dotted #d4af37;
+      border-radius: 8px;
+      pointer-events: none;
+      animation: pulse-highlight 1.5s ease-in-out infinite;
+    }
+
+    @keyframes pulse-highlight {
+      0%, 100% { opacity: 0.6; }
+      50% { opacity: 1; }
+    }
+  `}
+`;
+
+const TooltipContainer = styled(motion.div)`
+  position: absolute;
+  left: 100%;
+  top: 50%;
+  margin-left: 12px;
+  transform: translateY(-50%);
+  background: rgba(18, 18, 18, 0.95);
+  border: 1px solid rgba(212, 168, 75, 0.3);
+  border-radius: 6px;
+  padding: 8px 12px;
+  backdrop-filter: blur(12px);
+  white-space: nowrap;
+  z-index: 1000;
+  pointer-events: none;
+`;
+
+const TooltipTitle = styled.div`
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  font-weight: 600;
+  color: #f0f0f0;
+  letter-spacing: 0.02em;
+`;
+
+const TooltipSubtitle = styled.div`
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  color: rgba(212, 168, 75, 0.8);
+  margin-top: 2px;
+`;
+
+const ScreenReaderOnly = styled.div`
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 `;
 
 // -----------------------------------------------------------------------------
@@ -229,6 +297,7 @@ const ClusterWrapper = styled.div<{ $isReordering: boolean; $isBeingDragged: boo
 export function ClusterCarousel({ onClusterClick }: ClusterCarouselProps) {
   const clusters = useCarouselClusters();
   const activeClusterId = useActiveClusterId();
+  const keyboardHighlightedId = useKeyboardHighlightedId();
   const carouselFocused = useCarouselFocused();
   const items = useNexusItems();
   const selectedIds = useNexusStore((s) => s.selectedIds);
@@ -242,6 +311,9 @@ export function ClusterCarousel({ onClusterClick }: ClusterCarouselProps) {
     unpinCluster,
     reorderClusters,
   } = useNexusStore();
+
+  // Screen reader announcement state
+  const [announcement, setAnnouncement] = useState('');
 
   // Get canvas for pointer capture
   const { gl } = useThree();
@@ -288,6 +360,24 @@ export function ClusterCarousel({ onClusterClick }: ClusterCarouselProps) {
     targetIndex: 0,
   });
 
+  // Refs for stable values in event listeners (avoids stale closures)
+  const reorderStateRef = useRef(reorderState);
+  const clustersLengthRef = useRef(clusters.length);
+
+  // Keep refs in sync with state
+  useEffect(() => {
+    reorderStateRef.current = reorderState;
+  }, [reorderState]);
+
+  useEffect(() => {
+    clustersLengthRef.current = clusters.length;
+  }, [clusters.length]);
+
+  // Hover tooltip state
+  const [hoveredClusterId, setHoveredClusterId] = useState<string | null>(null);
+  const [tooltipVisible, setTooltipVisible] = useState(false);
+  const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   // Long press timer ref
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressStartPosRef = useRef<{ x: number; y: number; clusterId: string; index: number } | null>(null);
@@ -305,7 +395,7 @@ export function ClusterCarousel({ onClusterClick }: ClusterCarouselProps) {
   }, [clusters.length]);
 
   // Update target offset when active cluster changes
-  useMemo(() => {
+  useEffect(() => {
     targetOffsetRef.current = activeIndex * anglePerCluster;
   }, [activeIndex, anglePerCluster]);
 
@@ -412,6 +502,46 @@ export function ClusterCarousel({ onClusterClick }: ClusterCarouselProps) {
     setContextMenu((prev) => ({ ...prev, isOpen: false }));
   }, []);
 
+  // Handle hover enter - start tooltip timer
+  const handleClusterHoverEnter = useCallback((clusterId: string) => {
+    setHoveredClusterId(clusterId);
+    setTooltipVisible(false);
+
+    // Clear any existing timer
+    if (hoverTimerRef.current) {
+      clearTimeout(hoverTimerRef.current);
+    }
+
+    // Start new timer for tooltip
+    hoverTimerRef.current = setTimeout(() => {
+      setTooltipVisible(true);
+    }, HOVER_TOOLTIP_DELAY);
+  }, []);
+
+  // Handle hover leave - clear tooltip
+  const handleClusterHoverLeave = useCallback(() => {
+    if (hoverTimerRef.current) {
+      clearTimeout(hoverTimerRef.current);
+      hoverTimerRef.current = null;
+    }
+    setHoveredClusterId(null);
+    setTooltipVisible(false);
+  }, []);
+
+  // Update screen reader announcement when keyboard highlight changes
+  useEffect(() => {
+    if (keyboardHighlightedId && carouselFocused) {
+      const cluster = clusters.find((c) => c.id === keyboardHighlightedId);
+      if (cluster) {
+        const index = clusterOrder.indexOf(keyboardHighlightedId);
+        const itemCount = cluster.items.length;
+        setAnnouncement(
+          `${cluster.name}, ${itemCount} item${itemCount !== 1 ? 's' : ''}, ${index + 1} of ${clusterOrder.length}`
+        );
+      }
+    }
+  }, [keyboardHighlightedId, carouselFocused, clusters, clusterOrder]);
+
   // Handle pin to top
   const handlePinTop = useCallback(() => {
     if (contextMenu.clusterId) {
@@ -509,10 +639,9 @@ export function ClusterCarousel({ onClusterClick }: ClusterCarouselProps) {
       // Handle reorder drag
       if (reorderState.isReordering && reorderState.draggedClusterId) {
         const deltaY = e.clientY - reorderState.startY;
-        const slotHeight = 80; // Approximate visual height per slot
 
         // Calculate target index based on drag distance
-        let newTargetIndex = reorderState.originalIndex + Math.round(deltaY / slotHeight);
+        let newTargetIndex = reorderState.originalIndex + Math.round(deltaY / REORDER_SLOT_HEIGHT);
         newTargetIndex = Math.max(0, Math.min(clusters.length - 1, newTargetIndex));
 
         setReorderState((prev) => ({
@@ -555,33 +684,43 @@ export function ClusterCarousel({ onClusterClick }: ClusterCarouselProps) {
     }
   }, [reorderState, clusterOrder, reorderClusters]);
 
-  // Global pointer up listener for reorder
+  // Ref for pointer up handler to avoid recreating on each render
+  const handleClusterPointerUpRef = useRef(handleClusterPointerUp);
   useEffect(() => {
-    if (reorderState.isReordering) {
-      const handleGlobalPointerUp = () => handleClusterPointerUp();
-      const handleGlobalPointerMove = (e: PointerEvent) => {
-        if (reorderState.isReordering && reorderState.draggedClusterId) {
-          const deltaY = e.clientY - reorderState.startY;
-          const slotHeight = 80;
-          let newTargetIndex = reorderState.originalIndex + Math.round(deltaY / slotHeight);
-          newTargetIndex = Math.max(0, Math.min(clusters.length - 1, newTargetIndex));
+    handleClusterPointerUpRef.current = handleClusterPointerUp;
+  }, [handleClusterPointerUp]);
 
-          setReorderState((prev) => ({
-            ...prev,
-            currentY: e.clientY,
-            targetIndex: newTargetIndex,
-          }));
-        }
-      };
+  // Global pointer up listener for reorder - only depends on isReordering boolean
+  useEffect(() => {
+    if (!reorderState.isReordering) return;
 
-      window.addEventListener('pointerup', handleGlobalPointerUp);
-      window.addEventListener('pointermove', handleGlobalPointerMove);
-      return () => {
-        window.removeEventListener('pointerup', handleGlobalPointerUp);
-        window.removeEventListener('pointermove', handleGlobalPointerMove);
-      };
-    }
-  }, [reorderState.isReordering, reorderState.draggedClusterId, reorderState.startY, reorderState.originalIndex, clusters.length, handleClusterPointerUp]);
+    const handleGlobalPointerUp = () => {
+      handleClusterPointerUpRef.current();
+    };
+
+    const handleGlobalPointerMove = (e: PointerEvent) => {
+      // Use refs to avoid stale closure values
+      const state = reorderStateRef.current;
+      if (state.isReordering && state.draggedClusterId) {
+        const deltaY = e.clientY - state.startY;
+        let newTargetIndex = state.originalIndex + Math.round(deltaY / REORDER_SLOT_HEIGHT);
+        newTargetIndex = Math.max(0, Math.min(clustersLengthRef.current - 1, newTargetIndex));
+
+        setReorderState((prev) => ({
+          ...prev,
+          currentY: e.clientY,
+          targetIndex: newTargetIndex,
+        }));
+      }
+    };
+
+    window.addEventListener('pointerup', handleGlobalPointerUp);
+    window.addEventListener('pointermove', handleGlobalPointerMove);
+    return () => {
+      window.removeEventListener('pointerup', handleGlobalPointerUp);
+      window.removeEventListener('pointermove', handleGlobalPointerMove);
+    };
+  }, [reorderState.isReordering]);
 
   // Calculate display order based on reorder state
   const getDisplayIndex = useCallback(
@@ -822,6 +961,51 @@ export function ClusterCarousel({ onClusterClick }: ClusterCarouselProps) {
         </group>
       )}
 
+      {/* Connection beam from active cluster to sprawl area */}
+      {activeClusterId && (() => {
+        const activeSlot = slots.find((s) => s.clusterId === activeClusterId);
+        const activeCluster = clusters.find((c) => c.id === activeClusterId);
+        if (!activeSlot || !activeCluster?.sprawled) return null;
+
+        // Beam goes from active cluster position to sprawl area center (right side)
+        const startX = activeSlot.position.x + 1; // Slightly right of cluster
+        const endX = 4; // Sprawl area center X
+        const beamLength = endX - startX;
+
+        return (
+          <group position={[startX + beamLength / 2, activeSlot.position.y, activeSlot.position.z]}>
+            <mesh>
+              <planeGeometry args={[beamLength, 0.15]} />
+              <meshBasicMaterial
+                color={activeCluster.color || '#d4af37'}
+                transparent
+                opacity={0.3}
+              />
+            </mesh>
+            {/* Animated pulse on beam */}
+            <mesh>
+              <planeGeometry args={[beamLength * 0.3, 0.08]} />
+              <meshBasicMaterial
+                color={activeCluster.color || '#d4af37'}
+                transparent
+                opacity={0.6}
+              />
+            </mesh>
+          </group>
+        );
+      })()}
+
+      {/* Screen reader announcements */}
+      <Html>
+        <ScreenReaderOnly
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+        >
+          {announcement && `Cluster carousel: ${announcement}`}
+        </ScreenReaderOnly>
+      </Html>
+
       {/* Render clusters at their calculated positions */}
       {slots.map((slot, index) => {
         const cluster = clusters.find((c) => c.id === slot.clusterId);
@@ -852,6 +1036,12 @@ export function ClusterCarousel({ onClusterClick }: ClusterCarouselProps) {
 
         // Check if this cluster is being dragged during reorder
         const isBeingDragged = reorderState.draggedClusterId === slot.clusterId;
+
+        // Check if this cluster is keyboard highlighted
+        const isKeyboardHighlighted = keyboardHighlightedId === slot.clusterId;
+
+        // Check if this cluster has tooltip visible
+        const showTooltip = hoveredClusterId === slot.clusterId && tooltipVisible;
 
         // Calculate position adjustment during reorder
         const displayIndex = getDisplayIndex(index);
@@ -891,10 +1081,13 @@ export function ClusterCarousel({ onClusterClick }: ClusterCarouselProps) {
                 <ClusterWrapper
                   $isReordering={reorderState.isReordering}
                   $isBeingDragged={isBeingDragged}
+                  $isKeyboardHighlighted={isKeyboardHighlighted}
                   onContextMenu={(e) => handleClusterContextMenu(e, cluster.id)}
                   onPointerDown={(e) => handleClusterPointerDown(e, cluster.id, index)}
                   onPointerMove={handleClusterPointerMove}
                   onPointerUp={handleClusterPointerUp}
+                  onPointerEnter={() => handleClusterHoverEnter(cluster.id)}
+                  onPointerLeave={handleClusterHoverLeave}
                   style={{
                     transform: isBeingDragged
                       ? `translateY(${reorderState.currentY - reorderState.startY}px)`
@@ -918,6 +1111,23 @@ export function ClusterCarousel({ onClusterClick }: ClusterCarouselProps) {
                       >
                         {'\u2195'}
                       </ReorderIndicator>
+                    )}
+                  </AnimatePresence>
+
+                  {/* Hover tooltip */}
+                  <AnimatePresence>
+                    {showTooltip && (
+                      <TooltipContainer
+                        initial={{ opacity: 0, x: -4 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        exit={{ opacity: 0, x: -4 }}
+                        transition={{ duration: 0.15 }}
+                      >
+                        <TooltipTitle>{cluster.name}</TooltipTitle>
+                        <TooltipSubtitle>
+                          {clusterItems.length} item{clusterItems.length !== 1 ? 's' : ''}
+                        </TooltipSubtitle>
+                      </TooltipContainer>
                     )}
                   </AnimatePresence>
                 </ClusterWrapper>

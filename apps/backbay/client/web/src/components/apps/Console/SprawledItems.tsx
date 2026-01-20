@@ -28,6 +28,38 @@ const easeOutCubic = (t: number): number => {
   return 1 - Math.pow(1 - t, 3);
 };
 
+// Quadratic bezier curve for emergence animation (curved path, not straight line)
+const quadraticBezier = (
+  start: THREE.Vector3,
+  control: THREE.Vector3,
+  end: THREE.Vector3,
+  t: number
+): THREE.Vector3 => {
+  const oneMinusT = 1 - t;
+  return new THREE.Vector3(
+    oneMinusT * oneMinusT * start.x + 2 * oneMinusT * t * control.x + t * t * end.x,
+    oneMinusT * oneMinusT * start.y + 2 * oneMinusT * t * control.y + t * t * end.y,
+    oneMinusT * oneMinusT * start.z + 2 * oneMinusT * t * control.z + t * t * end.z
+  );
+};
+
+// Calculate control point for bezier curve (creates arc toward camera)
+const calculateBezierControlPoint = (
+  start: THREE.Vector3,
+  end: THREE.Vector3,
+): THREE.Vector3 => {
+  // Control point is midpoint + offset toward camera (positive Y) and slightly outward
+  const midpoint = start.clone().add(end).multiplyScalar(0.5);
+  // Arc height proportional to distance
+  const distance = start.distanceTo(end);
+  const arcHeight = Math.min(distance * 0.3, 2); // Cap the arc height
+  return new THREE.Vector3(
+    midpoint.x,
+    midpoint.y + arcHeight, // Lift toward camera
+    midpoint.z
+  );
+};
+
 // Smooth damp for layout transitions
 const smoothDamp = (current: number, target: number, velocity: number, smoothTime: number, deltaTime: number): { value: number; velocity: number } => {
   const omega = 2 / smoothTime;
@@ -45,6 +77,11 @@ const LAYER_STACK_DURATION = 300; // ms
 const LAYER_Y_OFFSET = 4; // units per layer
 const INACTIVE_LAYER_OPACITY = 0.7;
 const INACTIVE_LAYER_SCALE = 0.9;
+
+// Emergence animation constants (from spec Section 4)
+const EMERGENCE_STAGGER_DELAY = 30; // ms between each item
+const EMERGENCE_ITEM_DURATION = 350; // ms per item animation (total ~500ms for all)
+const EMERGENCE_START_DELAY = 100; // ms before first item starts
 
 // Layout transition constants
 const LAYOUT_TRANSITION_SMOOTH_TIME = 0.3; // seconds
@@ -87,6 +124,10 @@ interface AnimatedItemState {
   position: THREE.Vector3;
   // Target position from layout
   targetPosition: THREE.Vector3;
+  // Start position for animation
+  startPosition: THREE.Vector3;
+  // Bezier control point for curved path
+  bezierControl: THREE.Vector3;
   // Velocity for smooth transitions
   velocity: THREE.Vector3;
   // Visual scale and opacity
@@ -96,6 +137,8 @@ interface AnimatedItemState {
   appearProgress: number;
   // Whether initial appear animation is complete
   hasAppeared: boolean;
+  // Stagger index (used for delay calculation)
+  staggerIndex: number;
 }
 
 export function SprawledItems({
@@ -158,7 +201,7 @@ export function SprawledItems({
     const existingStates = itemStatesRef.current;
     const newStates = new Map<string, AnimatedItemState>();
 
-    items.forEach((item) => {
+    items.forEach((item, index) => {
       const gridPos = gridPositions.get(item.id);
       const existing = existingStates.get(item.id);
 
@@ -176,14 +219,20 @@ export function SprawledItems({
           ? new THREE.Vector3(gridPos.x, gridPos.y, gridPos.z)
           : clusterCenter.clone();
 
+        // Calculate bezier control point for curved emergence path
+        const bezierControl = calculateBezierControlPoint(clusterCenter, targetPos);
+
         newStates.set(item.id, {
           position: clusterCenter.clone(),
           targetPosition: targetPos,
+          startPosition: clusterCenter.clone(),
+          bezierControl,
           velocity: new THREE.Vector3(0, 0, 0),
           scale: 0,
           opacity: 0,
           appearProgress: 0,
           hasAppeared: false,
+          staggerIndex: index,
         });
       }
     });
@@ -262,9 +311,8 @@ export function SprawledItems({
       state.targetPosition.set(gridPos.x, gridPos.y, gridPos.z);
 
       if (!state.hasAppeared) {
-        // Initial appear animation (staggered)
-        const itemStart = 150 + delay;
-        const itemDuration = 250; // ms
+        // Initial appear animation with staggered 30ms delays per spec
+        const itemStart = EMERGENCE_START_DELAY + state.staggerIndex * EMERGENCE_STAGGER_DELAY;
         const itemElapsed = elapsed - itemStart;
 
         if (itemElapsed < 0) {
@@ -273,17 +321,23 @@ export function SprawledItems({
           state.scale = 0;
           state.opacity = 0;
           allInitialComplete = false;
-        } else if (itemElapsed < itemDuration) {
-          // Animating appear
-          const rawProgress = itemElapsed / itemDuration;
+        } else if (itemElapsed < EMERGENCE_ITEM_DURATION) {
+          // Animating appear with bezier curve path
+          const rawProgress = itemElapsed / EMERGENCE_ITEM_DURATION;
           const easedProgress = easeOutCubic(rawProgress);
           state.appearProgress = easedProgress;
           state.scale = easedProgress;
           state.opacity = easedProgress;
           allInitialComplete = false;
 
-          // Lerp position from cluster center to target
-          state.position.lerpVectors(clusterCenter, state.targetPosition, easedProgress);
+          // Follow bezier curve from start to target (curved arc per spec)
+          const bezierPos = quadraticBezier(
+            state.startPosition,
+            state.bezierControl,
+            state.targetPosition,
+            easedProgress
+          );
+          state.position.copy(bezierPos);
         } else {
           // Appear complete
           state.appearProgress = 1;

@@ -90,6 +90,7 @@ interface NexusState {
   // Carousel state
   carouselRotation: number; // Current rotation angle in radians
   activeClusterId: string | null; // Cluster at 9 o'clock position
+  keyboardHighlightedId: string | null; // Cluster highlighted during keyboard nav (before selection)
   pinnedClusters: { top?: string; bottom?: string };
   clusterOrder: string[]; // User-defined order of clusters
   carouselFocused: boolean; // Has keyboard focus
@@ -130,6 +131,9 @@ interface NexusActions {
   reorderClusters: (newOrder: string[]) => void;
   setCarouselFocused: (focused: boolean) => void;
   navigateCarousel: (direction: 'up' | 'down') => void;
+  setKeyboardHighlighted: (id: string | null) => void;
+  confirmKeyboardSelection: () => void;
+  toggleActiveClusterSprawl: () => void;
 }
 
 // -----------------------------------------------------------------------------
@@ -506,6 +510,7 @@ const initialState: NexusState = {
   // Carousel initial state
   carouselRotation: 0,
   activeClusterId: 'cluster-backbay', // Start with backbay active
+  keyboardHighlightedId: null, // No keyboard highlight initially
   pinnedClusters: {},
   clusterOrder: initialClusterOrder,
   carouselFocused: false,
@@ -809,8 +814,19 @@ export const useNexusStore = create<NexusState & NexusActions>()(
       },
 
       setActiveCluster: (id) => {
-        const { clusters, clusterOrder } = get();
+        const { clusters, clusterOrder, activeClusterId } = get();
         if (!clusters[id]) return;
+
+        // Click-to-collapse: if clicking the already-active cluster, toggle its sprawl
+        if (id === activeClusterId) {
+          const cluster = clusters[id];
+          if (cluster.sprawled) {
+            get().collapseCluster(id);
+          } else {
+            get().sprawlCluster(id);
+          }
+          return;
+        }
 
         // Calculate rotation needed to bring this cluster to 9 o'clock (active position)
         const index = clusterOrder.indexOf(id);
@@ -825,6 +841,7 @@ export const useNexusStore = create<NexusState & NexusActions>()(
           activeClusterId: id,
           carouselRotation: targetRotation,
           focusedClusterId: id,
+          keyboardHighlightedId: null, // Clear keyboard highlight when selecting
         });
 
         // Auto-sprawl the active cluster
@@ -874,12 +891,12 @@ export const useNexusStore = create<NexusState & NexusActions>()(
       },
 
       navigateCarousel: (direction) => {
-        const { clusterOrder, activeClusterId } = get();
+        const { clusterOrder, activeClusterId, keyboardHighlightedId } = get();
         if (clusterOrder.length === 0) return;
 
-        const currentIndex = activeClusterId
-          ? clusterOrder.indexOf(activeClusterId)
-          : 0;
+        // Use keyboard highlight position if set, otherwise use active cluster
+        const currentId = keyboardHighlightedId || activeClusterId;
+        const currentIndex = currentId ? clusterOrder.indexOf(currentId) : 0;
 
         let newIndex: number;
         if (direction === 'up') {
@@ -889,7 +906,34 @@ export const useNexusStore = create<NexusState & NexusActions>()(
         }
 
         const newClusterId = clusterOrder[newIndex];
-        get().setActiveCluster(newClusterId);
+        // Just highlight, don't select yet - Enter will confirm
+        set({ keyboardHighlightedId: newClusterId });
+      },
+
+      setKeyboardHighlighted: (id) => {
+        set({ keyboardHighlightedId: id });
+      },
+
+      confirmKeyboardSelection: () => {
+        const { keyboardHighlightedId } = get();
+        if (keyboardHighlightedId) {
+          get().setActiveCluster(keyboardHighlightedId);
+          set({ keyboardHighlightedId: null });
+        }
+      },
+
+      toggleActiveClusterSprawl: () => {
+        const { activeClusterId, clusters } = get();
+        if (!activeClusterId) return;
+
+        const cluster = clusters[activeClusterId];
+        if (!cluster) return;
+
+        if (cluster.sprawled) {
+          get().collapseCluster(activeClusterId);
+        } else {
+          get().sprawlCluster(activeClusterId);
+        }
       },
     }),
     { name: 'nexus-store' }
@@ -1045,6 +1089,7 @@ export const useOrderedClusterIds = () => {
 // Carousel selectors
 export const useCarouselRotation = () => useNexusStore((s) => s.carouselRotation);
 export const useActiveClusterId = () => useNexusStore((s) => s.activeClusterId);
+export const useKeyboardHighlightedId = () => useNexusStore((s) => s.keyboardHighlightedId);
 export const usePinnedClusters = () => useNexusStore((s) => s.pinnedClusters);
 export const useClusterOrder = () => useNexusStore((s) => s.clusterOrder);
 export const useCarouselFocused = () => useNexusStore((s) => s.carouselFocused);
