@@ -9,7 +9,16 @@ import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 
 import type { LatticeEdgeProps } from "./types";
-import { EDGE_STYLES, ORGANISM_COLORS } from "./constants";
+import { EDGE_STYLES, CRYSTALLINE_CONFIG } from "./constants";
+
+// Edge colors for different connection types
+const EDGE_COLORS = {
+  hierarchy: "#00f0ff",     // Cyan - structural
+  "data-flow": "#d4a84b",   // Gold - data flow
+  dependency: "#ffaa00",    // Amber - dependency
+  communication: "#00ff88", // Green - communication
+  speculative: "#c4a0ff",   // Purple - speculative
+};
 
 export function LatticeEdge({
   edge,
@@ -32,20 +41,7 @@ export function LatticeEdge({
 
   // Get color based on edge type
   const color = useMemo(() => {
-    switch (edge.type) {
-      case "hierarchy":
-        return ORGANISM_COLORS.kernel;
-      case "data-flow":
-        return ORGANISM_COLORS.task;
-      case "dependency":
-        return "#ffaa00";
-      case "communication":
-        return ORGANISM_COLORS.relay;
-      case "speculative":
-        return "#ffffff";
-      default:
-        return "#666666";
-    }
+    return EDGE_COLORS[edge.type] ?? "#666666";
   }, [edge.type]);
 
   // Animate pulse for communication edges

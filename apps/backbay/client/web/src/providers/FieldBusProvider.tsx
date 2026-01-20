@@ -230,6 +230,31 @@ export function useFieldEmitters() {
   return { emitHover, emitHoverLeave, emitBurst, emitLatch };
 }
 
+// No-op functions for when provider isn't available
+const noopEmit = () => {};
+
+/**
+ * Safe version of useFieldEmitters that returns no-ops when outside provider.
+ * Use this in components that may be rendered without FieldBusProvider.
+ */
+export function useFieldEmittersSafe() {
+  const context = useContext(FieldBusContext);
+  if (!context) {
+    return {
+      emitHover: noopEmit,
+      emitHoverLeave: noopEmit,
+      emitBurst: noopEmit,
+      emitLatch: noopEmit,
+    };
+  }
+  return {
+    emitHover: context.emitHover,
+    emitHoverLeave: context.emitHoverLeave,
+    emitBurst: context.emitBurst,
+    emitLatch: context.emitLatch,
+  };
+}
+
 /**
  * Hook to get the raw bus (for FieldLayer integration)
  */

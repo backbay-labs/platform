@@ -1,11 +1,42 @@
 'use client';
 
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import type { PanelConfig, PanelType, AtlasLayout, PanelPosition } from '../types';
 import { PANEL_DEFAULTS } from '../types';
 
 const STORAGE_KEY = 'atlas-layouts';
 const ACTIVE_LAYOUT_KEY = 'atlas-active-layout';
+const PERSIST_DEBOUNCE_MS = 500;
+
+/**
+ * Creates a debounced function that delays invoking fn until after wait ms
+ * have elapsed since the last time the debounced function was invoked.
+ */
+function debounce<T extends (...args: Parameters<T>) => void>(
+  fn: T,
+  wait: number
+): { (...args: Parameters<T>): void; cancel: () => void } {
+  let timeoutId: ReturnType<typeof setTimeout> | null = null;
+
+  const debounced = (...args: Parameters<T>) => {
+    if (timeoutId) {
+      clearTimeout(timeoutId);
+    }
+    timeoutId = setTimeout(() => {
+      fn(...args);
+      timeoutId = null;
+    }, wait);
+  };
+
+  debounced.cancel = () => {
+    if (timeoutId) {
+      clearTimeout(timeoutId);
+      timeoutId = null;
+    }
+  };
+
+  return debounced;
+}
 
 function generateId(): string {
   return `panel-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -27,16 +58,38 @@ const DEFAULT_LAYOUT: AtlasLayout = {
   id: 'default',
   name: 'Default',
   panels: [
+    // Left column: Watch + Quote
     {
       id: 'watch-default',
       type: 'watch',
-      position: { x: 20, y: 20, w: 300, h: 350 },
+      position: { x: 16, y: 16, w: 320, h: 320 },
       props: {},
     },
     {
+      id: 'quote-default',
+      type: 'quote',
+      position: { x: 16, y: 352, w: 320, h: 280 },
+      props: { symbol: 'BTCUSDT' },
+    },
+    // Center: Chart
+    {
+      id: 'chart-default',
+      type: 'chart',
+      position: { x: 352, y: 16, w: 520, h: 340 },
+      props: { symbol: 'BTCUSDT' },
+    },
+    // Right column: News
+    {
       id: 'news-default',
       type: 'news',
-      position: { x: 340, y: 20, w: 350, h: 350 },
+      position: { x: 888, y: 16, w: 340, h: 340 },
+      props: {},
+    },
+    // Bottom: Matrix
+    {
+      id: 'matrix-default',
+      type: 'matrix',
+      position: { x: 352, y: 372, w: 876, h: 260 },
       props: {},
     },
   ],
@@ -47,6 +100,38 @@ export function useAtlasLayout() {
   const [savedLayouts, setSavedLayouts] = useState<AtlasLayout[]>([]);
   const [activeLayoutName, setActiveLayoutName] = useState<string>('Default');
   const [focusedPanelId, setFocusedPanelId] = useState<string | null>(null);
+
+  // O(1) panel lookup map - derived from panels array
+  const panelMap = useMemo(() => {
+    const map = new Map<string, PanelConfig>();
+    for (const panel of panels) {
+      map.set(panel.id, panel);
+    }
+    return map;
+  }, [panels]);
+
+  // Create debounced persist function with stable reference
+  const debouncedPersistRef = useRef<ReturnType<typeof debounce<(layoutPanels: PanelConfig[], name: string) => void>> | null>(null);
+
+  if (!debouncedPersistRef.current) {
+    debouncedPersistRef.current = debounce((layoutPanels: PanelConfig[], name: string) => {
+      try {
+        const layout: AtlasLayout = { id: name.toLowerCase().replace(/\s+/g, '-'), name, panels: layoutPanels };
+        localStorage.setItem(ACTIVE_LAYOUT_KEY, JSON.stringify(layout));
+      } catch (e) {
+        console.warn('Failed to persist layout:', e);
+      }
+    }, PERSIST_DEBOUNCE_MS);
+  }
+
+  const debouncedPersist = debouncedPersistRef.current;
+
+  // Cleanup debounce on unmount
+  useEffect(() => {
+    return () => {
+      debouncedPersistRef.current?.cancel();
+    };
+  }, []);
 
   // Load layouts from localStorage on mount
   useEffect(() => {
@@ -68,15 +153,10 @@ export function useAtlasLayout() {
     }
   }, []);
 
-  // Persist active layout
+  // Persist active layout (debounced wrapper for external use)
   const persistLayout = useCallback((layoutPanels: PanelConfig[], name: string) => {
-    try {
-      const layout: AtlasLayout = { id: name.toLowerCase().replace(/\s+/g, '-'), name, panels: layoutPanels };
-      localStorage.setItem(ACTIVE_LAYOUT_KEY, JSON.stringify(layout));
-    } catch (e) {
-      console.warn('Failed to persist layout:', e);
-    }
-  }, []);
+    debouncedPersist(layoutPanels, name);
+  }, [debouncedPersist]);
 
   const addPanel = useCallback((type: PanelType, props: Record<string, unknown> = {}) => {
     setPanels((prev) => {
@@ -125,14 +205,17 @@ export function useAtlasLayout() {
   }, [activeLayoutName, persistLayout]);
 
   const bringToFront = useCallback((panelId: string) => {
+    // Use panelMap for O(1) existence check
+    if (!panelMap.has(panelId)) return;
+
     setPanels((prev) => {
-      const panel = prev.find((p) => p.id === panelId);
+      const panel = panelMap.get(panelId);
       if (!panel) return prev;
       const others = prev.filter((p) => p.id !== panelId);
       return [...others, panel];
     });
     setFocusedPanelId(panelId);
-  }, []);
+  }, [panelMap]);
 
   const saveLayout = useCallback((name: string) => {
     const layout: AtlasLayout = {
@@ -171,17 +254,21 @@ export function useAtlasLayout() {
 
   const cycleFocus = useCallback(() => {
     if (panels.length === 0) return;
-    const currentIndex = focusedPanelId ? panels.findIndex((p) => p.id === focusedPanelId) : -1;
+    // Use panelMap for O(1) validation of focusedPanelId
+    const currentIndex = (focusedPanelId && panelMap.has(focusedPanelId))
+      ? panels.findIndex((p) => p.id === focusedPanelId)
+      : -1;
     const nextIndex = (currentIndex + 1) % panels.length;
     const nextPanel = panels[nextIndex];
     if (nextPanel) {
       setFocusedPanelId(nextPanel.id);
       bringToFront(nextPanel.id);
     }
-  }, [panels, focusedPanelId, bringToFront]);
+  }, [panels, panelMap, focusedPanelId, bringToFront]);
 
   return {
     panels,
+    panelMap,
     savedLayouts,
     activeLayoutName,
     focusedPanelId,

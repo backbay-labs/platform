@@ -1,0 +1,41 @@
+name: alexandria-hero-video
+version: 1.0.0
+
+stages:
+  - id: scene_setup
+    type: blender
+    script: stages/setup_scene.py
+    outputs:
+      - scene/alexandria_scene.blend
+
+  - id: render_temporal
+    type: blender
+    script: ../../library/shared/blender/stages/render_temporal.py
+    depends_on: [scene_setup]
+    inputs:
+      - scene/alexandria_scene.blend
+    params:
+      frames: 720
+      resolution: [1920, 1080]
+      fps: 24
+      camera_mode: trajectory
+      trajectory: ../shared/camera_paths/slow_drift.jsonl
+    outputs:
+      - render/temporal/frames/*.png
+      - render/temporal/video.mp4
+
+  - id: ai_enhance
+    type: runpod
+    adapter: ltx2
+    depends_on: [render_temporal]
+    inputs:
+      - render/temporal/video.mp4
+    params:
+      task: video_to_video
+      prompt: "Cinematic grand library interior, volumetric golden light rays, floating dust particles, warm amber atmosphere, 4K quality, photorealistic"
+      strength: 0.25
+    outputs:
+      - enhanced/alexandria_hero.mp4
+
+gates:
+  - hero_video_quality

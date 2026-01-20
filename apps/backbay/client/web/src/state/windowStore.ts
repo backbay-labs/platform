@@ -20,11 +20,14 @@ export interface WindowState {
   minHeight?: number;
   isMinimized: boolean;
   isMaximized: boolean;
+  isFullscreen: boolean;   // True fullscreen mode (hides taskbar, uses browser Fullscreen API)
   zIndex: number;
   // Hyprland-style window behavior
   windowType: WindowType;
   // Store pre-maximize position for restore
   preMaximize?: { x: number; y: number; width: number; height: number };
+  // Store pre-fullscreen position for restore
+  preFullscreen?: { x: number; y: number; width: number; height: number };
   // Hyprland-style tile state
   isTiled?: TilePosition;
   // Store pre-tile position for restore
@@ -93,6 +96,7 @@ interface WindowStore {
   windows: Map<WindowId, WindowState>;
   groups: Map<string, WindowGroup>;
   focusedWindowId: WindowId | null;
+  fullscreenWindowId: WindowId | null;  // Track which window is in fullscreen
   nextZIndex: number;
 
   // Actions
@@ -120,6 +124,9 @@ interface WindowStore {
   // Virtual workspace management
   moveWindowToWorkspace: (windowId: WindowId, workspaceId: string) => void;
   getWindowsByWorkspace: (workspaceId: string) => WindowState[];
+  // Fullscreen mode (true fullscreen, hides taskbar)
+  fullscreenWindow: (id: WindowId) => void;
+  exitFullscreen: () => void;
 
   // Tab grouping actions
   createGroup: (windowId1: WindowId, windowId2: WindowId) => string | null;
@@ -134,6 +141,7 @@ export const useWindowStore = create<WindowStore>((set, get) => ({
   windows: new Map(),
   groups: new Map(),
   focusedWindowId: null,
+  fullscreenWindowId: null,
   nextZIndex: 1,
 
   openWindow: (id, appId, title, options = {}) => {
@@ -193,6 +201,7 @@ export const useWindowStore = create<WindowStore>((set, get) => ({
       minHeight: options.minHeight ?? 240,
       isMinimized: false,
       isMaximized: false,
+      isFullscreen: false,
       zIndex: nextZIndex,
       windowType,
       workspaceId: activeWorkspaceId,
@@ -639,6 +648,105 @@ export const useWindowStore = create<WindowStore>((set, get) => ({
     Array.from(get().windows.values()).filter((w) => w.workspaceId === workspaceId),
 
   // ═══════════════════════════════════════════════════════════════════════════
+  // Fullscreen Mode Implementation
+  // True fullscreen that hides the taskbar and fills the entire viewport
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  fullscreenWindow: (id) => {
+    const { windows, fullscreenWindowId } = get();
+    const window = windows.get(id);
+    if (!window) return;
+
+    // Already in fullscreen? Exit first
+    if (fullscreenWindowId && fullscreenWindowId !== id) {
+      get().exitFullscreen();
+    }
+
+    // Already fullscreen for this window
+    if (window.isFullscreen) return;
+
+    // Request browser fullscreen
+    if (typeof document !== 'undefined' && document.documentElement.requestFullscreen) {
+      document.documentElement.requestFullscreen().catch(() => {
+        // Fullscreen request may fail (user gesture required, etc.)
+        // Continue with window-level fullscreen anyway
+      });
+    }
+
+    const screenWidth = typeof globalThis.innerWidth !== 'undefined' ? globalThis.innerWidth : 1920;
+    const screenHeight = typeof globalThis.innerHeight !== 'undefined' ? globalThis.innerHeight : 1080;
+
+    set((state) => {
+      const newWindows = new Map(state.windows);
+      const w = newWindows.get(id);
+      if (!w) return state;
+
+      newWindows.set(id, {
+        ...w,
+        isFullscreen: true,
+        isMaximized: false,
+        isTiled: undefined,
+        preFullscreen: {
+          x: w.x,
+          y: w.y,
+          width: w.width,
+          height: w.height,
+        },
+        x: 0,
+        y: 0,
+        width: screenWidth,
+        height: screenHeight,
+        zIndex: 10000, // Above everything including taskbar
+      });
+
+      return {
+        windows: newWindows,
+        fullscreenWindowId: id,
+        focusedWindowId: id,
+      };
+    });
+  },
+
+  exitFullscreen: () => {
+    const { windows, fullscreenWindowId } = get();
+    if (!fullscreenWindowId) return;
+
+    const window = windows.get(fullscreenWindowId);
+    if (!window) return;
+
+    // Exit browser fullscreen
+    if (typeof document !== 'undefined' && document.exitFullscreen && document.fullscreenElement) {
+      document.exitFullscreen().catch(() => {
+        // May fail but we still update our state
+      });
+    }
+
+    set((state) => {
+      const newWindows = new Map(state.windows);
+      const w = newWindows.get(fullscreenWindowId);
+      if (!w) return state;
+
+      const pre = w.preFullscreen;
+      newWindows.set(fullscreenWindowId, {
+        ...w,
+        isFullscreen: false,
+        x: pre?.x ?? 100,
+        y: pre?.y ?? 100,
+        width: pre?.width ?? 800,
+        height: pre?.height ?? 600,
+        preFullscreen: undefined,
+        zIndex: state.nextZIndex,
+      });
+
+      return {
+        windows: newWindows,
+        fullscreenWindowId: null,
+        nextZIndex: state.nextZIndex + 1,
+      };
+    });
+  },
+
+  // ═══════════════════════════════════════════════════════════════════════════
   // Tab Grouping Implementation
   // ═══════════════════════════════════════════════════════════════════════════
 
@@ -957,6 +1065,28 @@ export function useIsWindowFocused(id: WindowId): boolean {
 }
 
 /**
+ * Check if any window is in fullscreen mode
+ * OPTIMIZATION: Primitive comparison, only re-renders when fullscreen state changes
+ */
+export function useIsFullscreenActive(): boolean {
+  return useWindowStore((state) => state.fullscreenWindowId !== null);
+}
+
+/**
+ * Get the ID of the fullscreen window (if any)
+ */
+export function useFullscreenWindowId(): WindowId | null {
+  return useWindowStore((state) => state.fullscreenWindowId);
+}
+
+/**
+ * Check if a specific window is in fullscreen mode
+ */
+export function useIsWindowFullscreen(id: WindowId): boolean {
+  return useWindowStore((state) => state.fullscreenWindowId === id);
+}
+
+/**
  * Get all window actions in one selector - memoized reference
  * OPTIMIZATION: Actions don't change, prevents re-subscription
  */
@@ -973,6 +1103,8 @@ export function useWindowActions() {
       updateWindowSize: state.updateWindowSize,
       tileWindow: state.tileWindow,
       untileWindow: state.untileWindow,
+      fullscreenWindow: state.fullscreenWindow,
+      exitFullscreen: state.exitFullscreen,
     }))
   );
 }

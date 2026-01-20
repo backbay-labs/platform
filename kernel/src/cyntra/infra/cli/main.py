@@ -6754,6 +6754,118 @@ def keys_revoke(name: str) -> None:
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
+# Aegis Spine Commands (Truth Log Replication)
+# ═══════════════════════════════════════════════════════════════════════════════
+
+
+@main.group()
+def spine() -> None:
+    """Aegis Spine operations - signed envelopes, heads, and sync."""
+    pass
+
+
+@spine.group()
+def reticulum() -> None:
+    """Reticulum transport adapter for the Aegis Spine."""
+    pass
+
+
+@reticulum.command(name="start")
+@click.option(
+    "--mode",
+    type=click.Choice(["inproc", "reticulum"]),
+    default="inproc",
+    show_default=True,
+    help="Transport mode (inproc is for tests/demos; reticulum requires RNS + implementation).",
+)
+@click.option("--peer", "peers", multiple=True, help="Peer address (transport-specific)")
+@click.option("--data-dir", type=Path, default=None, help="Data directory")
+def spine_reticulum_start(mode: str, peers: tuple[str, ...], data_dir: Path | None) -> None:
+    """Start the Spine Reticulum adapter.
+
+    Notes:
+    - `--mode inproc` does not communicate across processes; it is intended for tests/demos.
+    - `--mode reticulum` currently requires a Reticulum host implementation (see code TODOs).
+    """
+    import asyncio
+
+    from cyntra.trust.spine.reticulum.node import ReticulumAdapter, ReticulumAdapterConfig
+
+    config = ReticulumAdapterConfig(
+        data_dir=data_dir or Path(".cyntra/spine"),
+        peers=list(peers),
+        host_mode=mode,
+    )
+
+    async def run_adapter() -> None:
+        adapter = ReticulumAdapter(config)
+        await adapter.start()
+
+        console.print("[green]Spine adapter started[/green]")
+        console.print(f"[dim]Issuer: {adapter.issuer}[/dim]")
+        console.print(f"[dim]Address: {adapter.address}[/dim]")
+        console.print(f"[dim]Data dir: {config.data_dir}[/dim]")
+        console.print("[dim]Press Ctrl+C to stop[/dim]")
+
+        try:
+            while True:
+                await asyncio.sleep(60)
+        finally:
+            await adapter.stop()
+
+    try:
+        asyncio.run(run_adapter())
+    except KeyboardInterrupt:
+        console.print("\n[yellow]Shutting down...[/yellow]")
+
+
+@reticulum.command(name="demo")
+@click.option("--data-dir", type=Path, default=None, help="Base data directory (two subdirs are created)")
+def spine_reticulum_demo(data_dir: Path | None) -> None:
+    """Run an in-process demo: two adapters exchange a signed envelope."""
+    import asyncio
+
+    from cyntra.trust.spine.reticulum.node import ReticulumAdapter, ReticulumAdapterConfig
+
+    base = data_dir or Path(".cyntra/spine-demo")
+
+    async def run_demo() -> None:
+        a = ReticulumAdapter(ReticulumAdapterConfig(data_dir=base / "a", host_mode="inproc"))
+        b = ReticulumAdapter(ReticulumAdapterConfig(data_dir=base / "b", host_mode="inproc"))
+
+        await a.start()
+        await b.start()
+
+        # Now that addresses exist, wire them together.
+        a.config.peers = [b.address]
+        b.config.peers = [a.address]
+
+        envelope = await a.publish_fact(
+            {
+                "schema": "aegis.spine.fact.heartbeat.v1",
+                "fact_id": "hb_demo",
+                "node_id": a.issuer,
+                "status": "healthy",
+                "sent_at": "demo",
+            }
+        )
+
+        await asyncio.sleep(0.1)
+        received = b.store.get(envelope.envelope_hash)
+
+        await a.stop()
+        await b.stop()
+
+        if received is None:
+            raise RuntimeError("Demo failed: B did not store the envelope")
+
+        console.print("[green]Demo OK[/green]")
+        console.print(f"[dim]Envelope hash: {envelope.envelope_hash}[/dim]")
+
+    asyncio.run(run_demo())
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
 # CNP Network Commands (Phase 1 - Gossip Layer)
 # ═══════════════════════════════════════════════════════════════════════════════
 

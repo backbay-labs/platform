@@ -470,8 +470,10 @@ export function DetailPanel({
 }: DetailPanelProps) {
   const focusedItem = useFocusedItem();
   const relatedItems = useItemRelations(focusedItem?.id ?? '');
-  const { toggleItemPinned, toggleItemArchived, closeItem, focusItem } =
-    useNexusStore();
+  const toggleItemPinned = useNexusStore((s) => s.toggleItemPinned);
+  const toggleItemArchived = useNexusStore((s) => s.toggleItemArchived);
+  const closeItem = useNexusStore((s) => s.closeItem);
+  const focusItem = useNexusStore((s) => s.focusItem);
 
   // Get item color
   const itemColor = useMemo(() => {

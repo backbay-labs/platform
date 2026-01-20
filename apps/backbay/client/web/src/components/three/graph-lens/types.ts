@@ -1,5 +1,11 @@
 import type { GlyphState } from '@/components/three/glyph/types';
-import type { GraphNodeId, GraphSnapshot, LayoutMode } from '@/components/three/graph/types';
+import type {
+  CameraPreset,
+  GraphNodeId,
+  GraphSnapshot,
+  LayoutMode,
+} from '@/components/three/graph/types';
+import type { LaneKey } from '@/components/three/graph/utils';
 
 export type GraphLensMode =
   | 'overview'
@@ -16,17 +22,31 @@ export interface GraphLensProps {
   highImpactNodeIds?: GraphNodeId[];
   distractionNodeIds?: GraphNodeId[];
   layout?: LayoutMode;
+  cameraPreset?: CameraPreset;
   className?: string;
   onFocusChange?: (nodeId: GraphNodeId | null) => void;
   onModeChange?: (mode: GraphLensMode) => void;
+  onLayoutChange?: (layout: LayoutMode) => void;
+  onLaneAnchors?: (anchors: LaneAnchor[]) => void;
+  onCompassChange?: (angle: number) => void;
   onPlanRequest?: (context: { focusNodeId: string; goalNodeId?: string }) => void;
   onLeaksRequest?: (distractionIds: string[]) => void;
   onNodeDoubleClick?: (nodeId: GraphNodeId) => void;
 }
 
 export interface GraphLensSceneProps
-  extends Omit<GraphLensProps, 'className' | 'onPlanRequest' | 'onLeaksRequest'> {
+  extends Omit<
+    GraphLensProps,
+    'className' | 'onPlanRequest' | 'onLeaksRequest' | 'onLayoutChange'
+  > {
   showHUD?: boolean;
+  laneHighlightNodeIds?: GraphNodeId[];
+}
+
+export interface LaneAnchor {
+  key: LaneKey;
+  x: number;
+  count: number;
 }
 
 export interface GraphLensModeConfig {

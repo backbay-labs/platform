@@ -69,3 +69,17 @@ export type {
 // CyntraWorkspace - visualize Cyntra kernel status
 export { CyntraWorkspace } from "./CyntraWorkspace";
 export type { CyntraWorkspaceProps } from "./CyntraWorkspace";
+
+// Nexus adapters - map NexusItems to CrystallineOrganism props
+export {
+  nexusAdapter,
+  nexusItemsToOrganisms,
+  getNexusOrganismScale,
+  canSprawlInto,
+} from "./nexusAdapter";
+
+export type {
+  NexusItem,
+  NexusItemType,
+  NexusItemStatus,
+} from "./nexusAdapter";

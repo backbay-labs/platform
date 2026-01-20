@@ -10,11 +10,12 @@ import {
   useWindow,
   useIsWindowFocused,
   useWindowGroup,
+  useIsWindowFullscreen,
   type WindowId
 } from '@/state/windowStore';
 import { useSnapZoneStore } from '@/state/snapZoneStore';
 import { useTaskbarStore } from '@/state/taskbarStore';
-import type { WindowType } from '@/state/processRegistry';
+import { processRegistry, type WindowType } from '@/state/processRegistry';
 import { WindowTitlebar } from './WindowTitlebar';
 import { WindowTabBar } from './WindowTabBar';
 
@@ -210,6 +211,7 @@ const WindowFrame = styled(motion.div)<{ $focused: boolean; $windowType: WindowT
 
 const WindowContent = styled.div`
   flex: 1;
+  min-height: 0; /* Critical: allows flex to constrain height for children using height: 100% */
   overflow: auto;
   position: relative;
 `;
@@ -266,6 +268,9 @@ function WindowInner({ id, children }: WindowProps) {
   // OPTIMIZATION: Primitive comparison - only re-renders when this window's focus changes
   const isFocused = useIsWindowFocused(id);
 
+  // Check if this window is fullscreen
+  const isFullscreen = useIsWindowFullscreen(id);
+
   // Get the window group if this window is grouped
   const group = useWindowGroup(window?.groupId);
 
@@ -278,6 +283,7 @@ function WindowInner({ id, children }: WindowProps) {
     untileWindow,
     maximizeWindow,
     createGroup,
+    exitFullscreen,
   } = useWindowStore(
     useShallow((state) => ({
       focusWindow: state.focusWindow,
@@ -287,6 +293,7 @@ function WindowInner({ id, children }: WindowProps) {
       untileWindow: state.untileWindow,
       maximizeWindow: state.maximizeWindow,
       createGroup: state.createGroup,
+      exitFullscreen: state.exitFullscreen,
     }))
   );
 
@@ -412,6 +419,33 @@ function WindowInner({ id, children }: WindowProps) {
     return () => globalThis.removeEventListener('mouseup', handleMouseUp);
   }, [draggingWindowId, id, showGroupDropZone, createGroup]);
 
+  // Get fullscreenWindow action for F11 shortcut
+  const fullscreenWindow = useWindowStore((state) => state.fullscreenWindow);
+
+  // Handle keyboard shortcuts for fullscreen (Escape to exit, Cmd+Shift+F to toggle)
+  useEffect(() => {
+    if (!isFocused) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Escape exits fullscreen
+      if (e.key === 'Escape' && isFullscreen) {
+        exitFullscreen();
+      }
+      // Cmd+Shift+F (Mac) or Ctrl+Shift+F (Windows/Linux) toggles fullscreen
+      if (e.key === 'f' && e.shiftKey && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault();
+        if (isFullscreen) {
+          exitFullscreen();
+        } else {
+          fullscreenWindow(id);
+        }
+      }
+    };
+
+    globalThis.addEventListener('keydown', handleKeyDown);
+    return () => globalThis.removeEventListener('keydown', handleKeyDown);
+  }, [isFocused, isFullscreen, exitFullscreen, fullscreenWindow, id]);
+
   // Get animation config based on window type
   const animations = useMemo(
     () => getWindowAnimations(window?.windowType ?? 'node'),
@@ -506,6 +540,10 @@ function WindowInner({ id, children }: WindowProps) {
   const windowType = window.windowType ?? 'node';
   const hasGroup = !!group && group.windowIds.length > 1;
 
+  // Check if app provides its own chrome (control strip)
+  const definition = processRegistry[window.appId];
+  const showTitlebar = !definition?.hideWindowTitlebar;
+
   // Smooth transition style for maximize/restore
   const transitionStyle = isTransitioning
     ? {
@@ -513,21 +551,27 @@ function WindowInner({ id, children }: WindowProps) {
       }
     : undefined;
 
-  // Disable dragging for maximized windows or during animations (tiled windows untile on drag start)
-  const disableDragging = window.isMaximized || isMinimizeAnimating;
+  // Disable dragging for maximized/fullscreen windows or during animations (tiled windows untile on drag start)
+  const disableDragging = window.isMaximized || isFullscreen || isMinimizeAnimating;
+
+  // Disable resizing for maximized/tiled/fullscreen windows
+  const enableResizing = !window.isMaximized && !window.isTiled && !isFullscreen && !isMinimizeAnimating;
 
   // Determine if we're using minimize animation
   const useMinimizeAnimation = isMinimizeAnimating && minimizeVariants;
+
+  // Hide chrome (titlebar/tabbar) in fullscreen mode
+  const hideChrome = isFullscreen;
 
   return (
     <Rnd
       ref={rndRef}
       position={{ x: window.x, y: window.y }}
       size={{ width: window.width, height: window.height }}
-      minWidth={window.minWidth}
-      minHeight={window.minHeight}
+      minWidth={isFullscreen ? undefined : window.minWidth}
+      minHeight={isFullscreen ? undefined : window.minHeight}
       disableDragging={disableDragging}
-      enableResizing={!window.isMaximized && !window.isTiled && !isMinimizeAnimating}
+      enableResizing={enableResizing}
       onDragStart={handleDragStart}
       onDrag={(_e, _d) => {
         // Get mouse position from the drag event
@@ -540,11 +584,22 @@ function WindowInner({ id, children }: WindowProps) {
       onResizeStop={handleResizeStop}
       onMouseDown={handleMouseDown}
       dragHandleClassName="window-drag-handle"
-      bounds="parent"
+      bounds={isFullscreen ? undefined : 'parent'}
       style={{
         zIndex: window.zIndex,
         display: 'flex',
         pointerEvents: isMinimizeAnimating && minimizeAnimationState === 'minimized' ? 'none' : 'auto',
+        // In fullscreen, use fixed positioning to cover entire viewport
+        ...(isFullscreen ? {
+          position: 'fixed' as const,
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          width: '100vw',
+          height: '100vh',
+          borderRadius: 0,
+        } : {}),
         ...transitionStyle,
       }}
     >
@@ -558,24 +613,34 @@ function WindowInner({ id, children }: WindowProps) {
         initial={useMinimizeAnimation ? undefined : animations.initial}
         animate={useMinimizeAnimation ? minimizeAnimationState : animations.animate}
         onAnimationComplete={useMinimizeAnimation ? handleMinimizeAnimationComplete : undefined}
-        style={{ width: '100%', height: '100%' }}
+        style={{
+          width: '100%',
+          height: '100%',
+          // In fullscreen, remove borders and rounded corners
+          ...(isFullscreen ? { border: 'none', borderRadius: 0 } : {}),
+        }}
         data-shell-target="window"
         data-id={id}
         data-window-type={windowType}
+        data-fullscreen={isFullscreen ? 'true' : undefined}
       >
-        {/* Tab bar for grouped windows */}
-        {hasGroup && window.groupId && (
+        {/* Tab bar for grouped windows - hidden in fullscreen */}
+        {!hideChrome && hasGroup && window.groupId && (
           <WindowTabBar groupId={window.groupId} />
         )}
 
-        <WindowTitlebar
-          id={id}
-          title={window.title}
-          isMaximized={window.isMaximized}
-          isTiled={window.isTiled}
-          isFocused={isFocused}
-          groupId={window.groupId}
-        />
+        {/* Titlebar - hidden in fullscreen */}
+        {!hideChrome && showTitlebar && (
+          <WindowTitlebar
+            id={id}
+            title={window.title}
+            isMaximized={window.isMaximized}
+            isFullscreen={isFullscreen}
+            isTiled={window.isTiled}
+            isFocused={isFocused}
+            groupId={window.groupId}
+          />
+        )}
         <WindowContent>{children}</WindowContent>
 
         {/* Group drop zone overlay */}

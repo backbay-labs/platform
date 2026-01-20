@@ -3,8 +3,9 @@
 > **Vision:** A unified trading terminal for the production arbitrage economy - where traditional financial assets and agent-economy assets (compute, artifacts, signals) are first-class instruments traded together.
 
 **Date:** 2026-01-19
-**Status:** Design Complete - Ready for Implementation
+**Status:** Research Complete - Ready for Implementation
 **Author:** Connor + Claude
+**Updated:** 2026-01-19 (Research findings integrated)
 
 ---
 
@@ -15,11 +16,12 @@
 3. [System Architecture](#3-system-architecture)
 4. [Panel Specifications](#4-panel-specifications)
 5. [Data Architecture](#5-data-architecture)
-6. [WebGL Chart System](#6-webgl-chart-system)
+6. [Chart System](#6-chart-system)
 7. [Pipeline Engine](#7-pipeline-engine)
 8. [Type Definitions](#8-type-definitions)
 9. [Implementation Phases](#9-implementation-phases)
-10. [Research Required](#10-research-required)
+10. [Research Findings](#10-research-findings)
+11. [Existing Codebase Integration](#11-existing-codebase-integration)
 
 ---
 
@@ -49,7 +51,7 @@ The insight is treating AI agent output as a tradeable asset class. A "position"
 | **Staged Orders** | Composite positions spanning both economies |
 | **Signals** | Real-time feed of agent outputs and market events |
 | **Alerts** | Configurable watchdogs with auto-actions |
-| **WebGL Charts** | Custom Three.js charts matching Backbay aesthetic |
+| **Charts** | TradingView Lightweight Charts + custom Three.js heatmap |
 
 ### Data Sources
 
@@ -172,16 +174,14 @@ src/components/apps/Atlas/
 │   └── MatrixPanel.tsx          # EXISTING - replace with Correlation
 │
 ├── charts/
-│   ├── WebGLChart.tsx           # NEW - Three.js chart container
-│   ├── CandlestickRenderer.ts   # NEW - Candle geometry + shaders
-│   ├── LineRenderer.ts          # NEW - Line/area charts
-│   ├── DepthRenderer.ts         # NEW - Order book visualization
-│   ├── HeatmapRenderer.ts       # NEW - Correlation heatmap
+│   ├── LightweightChart.tsx     # NEW - TradingView Lightweight Charts wrapper
+│   ├── ChartTheme.ts            # NEW - Backbay theme for LWC
+│   ├── CorrelationHeatmap.tsx   # NEW - Three.js custom heatmap
+│   ├── HeatmapRenderer.ts       # NEW - WebGL heatmap rendering
 │   ├── shaders/
-│   │   ├── candle.vert.glsl
-│   │   ├── candle.frag.glsl
-│   │   ├── glow.frag.glsl
-│   │   └── heatmap.frag.glsl
+│   │   ├── heatmap.vert.glsl
+│   │   ├── heatmap.frag.glsl
+│   │   └── glow.frag.glsl
 │   └── indicators/
 │       ├── SMA.ts
 │       ├── EMA.ts
@@ -189,14 +189,17 @@ src/components/apps/Atlas/
 │       └── Correlation.ts
 │
 ├── pipeline/
-│   ├── PipelineCanvas.tsx       # NEW - Node editor canvas
-│   ├── PipelineNode.tsx         # NEW - Individual node component
-│   ├── PipelineEdge.tsx         # NEW - Connection line
+│   ├── PipelineCanvas.tsx       # NEW - React Flow wrapper
+│   ├── PipelineControls.tsx     # NEW - Zoom/pan controls
 │   ├── nodes/
-│   │   ├── SourceNode.tsx       # Data source nodes
+│   │   ├── SourceNode.tsx       # Data source nodes (custom React Flow node)
 │   │   ├── AgentNode.tsx        # Compute agent nodes
 │   │   ├── TransformNode.tsx    # Filter/threshold nodes
 │   │   └── SinkNode.tsx         # Output nodes
+│   ├── edges/
+│   │   └── DataEdge.tsx         # Custom edge with data type indicators
+│   ├── validation/
+│   │   └── portTypes.ts         # Port type compatibility rules
 │   └── runner/
 │       ├── PipelineRunner.ts    # Execution engine
 │       └── NodeExecutors.ts     # Per-node-type executors
@@ -645,60 +648,118 @@ class CorrelationComputer {
 
 ---
 
-## 6. WebGL Chart System
+## 6. Chart System
 
-### 6.1 Architecture
+### 6.1 Strategy: Lightweight Charts + Custom Three.js
+
+**Decision:** Use TradingView Lightweight Charts for candlestick/line/area charts, custom Three.js only for correlation heatmap.
+
+**Rationale:**
+- Lightweight Charts is ~45KB, highly optimized for 10K+ candles
+- Already handles crosshair, time axis, zoom/pan, touch gestures
+- Plugin system for custom overlays
+- Custom WebGL for heatmap is justified - it's a novel visualization
+
+### 6.2 Lightweight Charts Integration
 
 ```typescript
-interface WebGLChartProps {
+import { createChart, CandlestickSeries, LineSeries } from 'lightweight-charts';
+
+// Backbay theme configuration
+const BACKBAY_CHART_THEME = {
+  layout: {
+    background: { color: '#0a0a0f' },
+    textColor: '#8a8a9a',
+  },
+  grid: {
+    vertLines: { color: 'rgba(138, 138, 154, 0.1)' },
+    horzLines: { color: 'rgba(138, 138, 154, 0.1)' },
+  },
+  crosshair: {
+    mode: 0, // Normal
+    vertLine: { color: '#d4a84b', width: 1, style: 2 },
+    horzLine: { color: '#d4a84b', width: 1, style: 2 },
+  },
+  rightPriceScale: {
+    borderColor: 'rgba(138, 138, 154, 0.2)',
+  },
+  timeScale: {
+    borderColor: 'rgba(138, 138, 154, 0.2)',
+    timeVisible: true,
+    secondsVisible: false,
+  },
+};
+
+const CANDLESTICK_OPTIONS = {
+  upColor: '#d4a84b',      // Gold for bull
+  downColor: '#ff6b6b',    // Red for bear
+  borderVisible: false,
+  wickUpColor: '#d4a84b',
+  wickDownColor: '#ff6b6b',
+};
+```
+
+### 6.3 LightweightChart Component
+
+```typescript
+interface LightweightChartProps {
   instrument: string;
   data: ChartDataPoint[];
-  type: 'candle' | 'line' | 'area' | 'depth' | 'heatmap';
+  type: 'candle' | 'line' | 'area';
   indicators?: Indicator[];
-  theme?: ChartTheme;
-  onHover?: (point: ChartDataPoint | null) => void;
-  onSelect?: (range: [number, number]) => void;
+  onCrosshairMove?: (point: ChartDataPoint | null) => void;
+  onVisibleRangeChange?: (range: TimeRange) => void;
 }
+
+// Usage
+<LightweightChart
+  instrument="BTCUSDT"
+  data={candleData}
+  type="candle"
+  indicators={[{ type: 'sma', period: 20 }, { type: 'bollinger', period: 20 }]}
+  onCrosshairMove={(point) => emitHover(point)}
+/>
 ```
 
-### 6.2 Visual Style
+### 6.4 Custom Three.js Heatmap (Correlation Matrix)
 
-- **Background:** Deep void (#0a0a0f)
-- **Bull candles:** Gold (#d4a84b), hollow
-- **Bear candles:** Red (#ff6b6b), filled
-- **Glow effects:** Subtle bloom on extremes
-- **Grid:** Barely visible, matches panel borders
+The correlation heatmap uses custom Three.js for animated cells with glow effects:
 
-### 6.3 Shaders
-
-**Candle glow (fragment):**
 ```glsl
-uniform vec3 uBullColor;
-uniform vec3 uBearColor;
-uniform float uGlowIntensity;
+// heatmap.frag.glsl
+uniform float uCorrelation;  // -1 to 1
+uniform float uIsAnomaly;
 uniform float uTime;
 
-varying float vIsBull;
-varying float vIsExtreme;
-
 void main() {
-  vec3 baseColor = mix(uBearColor, uBullColor, vIsBull);
-  float glow = vIsExtreme * uGlowIntensity * (0.8 + 0.2 * sin(uTime * 2.0));
-  vec3 finalColor = baseColor + baseColor * glow;
-  gl_FragColor = vec4(finalColor, 1.0);
+  // Map correlation to color: red (-1) → white (0) → green (+1)
+  vec3 negColor = vec3(1.0, 0.4, 0.4);  // Red
+  vec3 zeroColor = vec3(0.3, 0.3, 0.35); // Gray
+  vec3 posColor = vec3(0.4, 0.9, 0.5);  // Green
+
+  float t = (uCorrelation + 1.0) / 2.0; // Normalize to 0-1
+  vec3 color = t < 0.5
+    ? mix(negColor, zeroColor, t * 2.0)
+    : mix(zeroColor, posColor, (t - 0.5) * 2.0);
+
+  // Anomaly pulse
+  float pulse = uIsAnomaly * 0.3 * (0.5 + 0.5 * sin(uTime * 4.0));
+  color += vec3(1.0, 0.8, 0.2) * pulse;
+
+  gl_FragColor = vec4(color, 1.0);
 }
 ```
 
-### 6.4 Indicators
+### 6.5 Indicators (via Lightweight Charts plugins)
 
-| Indicator | Parameters | Visual |
-|-----------|------------|--------|
-| SMA | period | Line overlay |
-| EMA | period | Line overlay |
-| Bollinger | period, stdDev | Band + center line |
-| RSI | period | Separate pane below |
-| Volume | — | Bar chart below |
-| Correlation | compareWith, window | Line overlay (-1 to 1) |
+| Indicator | Parameters | Implementation |
+|-----------|------------|----------------|
+| SMA | period | LineSeries overlay |
+| EMA | period | LineSeries overlay |
+| Bollinger | period, stdDev | 3x LineSeries (upper, middle, lower) |
+| RSI | period | Separate chart pane |
+| Volume | — | HistogramSeries |
+| Correlation | compareWith, window | Custom LineSeries (-1 to 1 scale) |
 
 ---
 
@@ -770,124 +831,529 @@ See `src/components/apps/Atlas/types.ts` for complete definitions:
 
 ### Phase 1: Data Foundation (Week 1)
 
-- [ ] Market Data Adapter with Binance WebSocket
-- [ ] Yahoo Finance polling for equities
-- [ ] Unified Instrument schema and store
+**BFF Market Data Module** (Yahoo Finance must run server-side due to CORS):
+- [ ] `POST /api/v1/market/quote` → yahoo-finance2 quote endpoint
+- [ ] `GET /api/v1/market/chart` → yahoo-finance2 chart endpoint
+- [ ] `WS /api/v1/market/stream` → Binance WebSocket proxy
+
+**Client-Side:**
+- [ ] Binance WebSocket provider with reconnection logic
+- [ ] Unified Instrument schema and Zustand store (atlasStore.ts)
 - [ ] Basic correlation computer
-- [ ] FieldBus integration for cross-panel sync
+- [ ] FieldBus integration for cross-panel sync (wire up existing provider)
+
+**Key Files:**
+```
+apps/backbay/services/bff/src/modules/market/
+├── yahoo.ts          # yahoo-finance2 wrapper
+├── binanceProxy.ts   # WebSocket proxy for Binance
+└── routes.ts         # Market data endpoints
+
+apps/backbay/client/web/src/components/apps/Atlas/
+├── store/
+│   └── atlasStore.ts # Zustand store
+└── lib/marketData/
+    ├── binanceProvider.ts
+    └── normalizer.ts
+```
 
 ### Phase 2: Core Panels (Week 2)
 
-- [ ] Instruments Panel (unified watchlist)
-- [ ] Enhanced Quote Panel
-- [ ] Correlation Matrix Panel (heatmap mode)
-- [ ] Signals Panel (basic feed)
+- [ ] Instruments Panel (unified watchlist) - merge existing WatchPanel
+- [ ] Enhanced Quote Panel - connect to live data
+- [ ] Correlation Matrix Panel (heatmap mode) - Three.js custom renderer
+- [ ] Signals Panel - merge existing NewsPanel, connect to signal stream
+- [ ] Wire FieldBus emitters: burst on trade, hover on instrument
 
-### Phase 3: WebGL Charts (Week 3)
+**Preserve existing patterns:**
+- Command bar system (useAtlasCommands)
+- Panel lifecycle (useAtlasLayout)
+- Keyboard shortcuts (useAtlasKeyboard)
+- localStorage persistence
 
-- [ ] Three.js chart container
-- [ ] Candlestick renderer with shaders
-- [ ] Line/area renderer
-- [ ] Indicator overlays (SMA, Bollinger)
-- [ ] Cross-panel hover sync
+### Phase 3: Charts with Lightweight Charts (Week 3)
 
-### Phase 4: Pipeline System (Week 4)
+- [ ] Install `lightweight-charts` package
+- [ ] LightweightChart.tsx wrapper component with Backbay theme
+- [ ] ChartPanel.tsx - replace SVG with Lightweight Charts
+- [ ] Indicator overlays (SMA, Bollinger via LineSeries)
+- [ ] Cross-panel hover sync via FieldBus
+- [ ] Depth chart using Lightweight Charts histogram
 
-- [ ] Pipeline Canvas (node editor)
-- [ ] Source, Transform, Sink nodes
-- [ ] Edge connections
-- [ ] Pipeline Runner (simulated)
-- [ ] Agent node integration (stub)
+**Note:** Significantly faster than custom WebGL. Focus time on novel features.
+
+### Phase 4: Pipeline System with React Flow (Week 4)
+
+- [ ] Install `@xyflow/react` package
+- [ ] PipelineCanvas.tsx - React Flow wrapper with Backbay styling
+- [ ] Custom node types: SourceNode, AgentNode, TransformNode, SinkNode
+- [ ] Port type validation system (portTypes.ts)
+- [ ] Edge connections with data type indicators
+- [ ] Pipeline Runner (simulated execution)
+- [ ] Pipeline serialization/deserialization
+
+**Port Type System:**
+```typescript
+const PORT_TYPES = {
+  source: { outputs: ['price', 'volume', 'news', 'signal'] },
+  agent: { inputs: ['data'], outputs: ['processed', 'signal'] },
+  transform: { inputs: ['any'], outputs: ['filtered'] },
+  sink: { inputs: ['signal', 'trigger'], outputs: [] },
+};
+```
 
 ### Phase 5: Trading Features (Week 5)
 
 - [ ] Staged Orders Panel
-- [ ] Alerts Panel + expression DSL
-- [ ] Paper trading mode
-- [ ] P&L tracking
+- [ ] Alerts Panel + expression DSL parser
+- [ ] Paper trading mode (simulated execution)
+- [ ] P&L tracking and display
 
 ### Phase 6: Agent Economy Integration (Week 6)
 
 - [ ] Backbay BFF client for compute/artifacts
 - [ ] Real agent node execution
 - [ ] Signal publication
-- [ ] Compute billing
+- [ ] Compute billing display
 
 ### Phase 7: Polish (Week 7)
 
-- [ ] Correlation Graph mode
-- [ ] Depth chart (WebGL)
-- [ ] Performance optimization
+- [ ] Correlation Graph mode (force-directed layout)
+- [ ] Performance optimization (virtualization for large watchlists)
 - [ ] Mobile responsiveness
-- [ ] Keyboard shortcuts
+- [ ] Extended keyboard shortcuts
+- [ ] Error boundaries and loading states
 
 ---
 
-## 10. Research Required
+## 10. Research Findings
 
-Before implementation, research these areas:
+Research completed 2026-01-19. Key findings below.
 
-### 10.1 Data Source APIs
+### 10.1 Binance WebSocket API
 
-**Binance WebSocket:**
-- Documentation: https://binance-docs.github.io/apidocs/spot/en/#websocket-market-streams
-- Rate limits and connection management
-- Available streams: trade, kline, depth, ticker
+**Endpoints:**
+- Base: `wss://stream.binance.com:9443` or `:443`
+- Data-only: `wss://data-stream.binance.vision` (no user data)
 
-**Yahoo Finance:**
-- Unofficial API patterns (no official docs)
-- Libraries: `yahoo-finance2` npm package
-- Rate limits and reliability
+**Key Streams:**
 
-**CoinGecko:**
-- Documentation: https://www.coingecko.com/api/documentation
-- Free tier limits (10-50 calls/minute)
-- Available endpoints: /coins/markets, /simple/price
+| Stream | Format | Update Speed | Use Case |
+|--------|--------|--------------|----------|
+| `<symbol>@trade` | Real-time trades | ~1ms | Live price ticks |
+| `<symbol>@kline_<interval>` | OHLCV candles | 1-2s | Candlestick charts |
+| `<symbol>@ticker` | 24hr stats | 1s | Watchlist data |
+| `<symbol>@depth<levels>` | Order book | 100ms-1s | Depth panel |
+| `<symbol>@bookTicker` | Best bid/ask | Real-time | Quote panel |
 
-**Polygon.io (premium):**
-- Documentation: https://polygon.io/docs
-- Pricing tiers
-- WebSocket vs REST tradeoffs
+**Kline Intervals:** 1s, 1m, 3m, 5m, 15m, 30m, 1h, 2h, 4h, 6h, 8h, 12h, 1d, 3d, 1w, 1M
 
-### 10.2 WebGL Charting
+**Connection Constraints:**
+```typescript
+const BINANCE_LIMITS = {
+  maxConnectionDuration: 24 * 60 * 60 * 1000, // 24h auto-disconnect
+  pingInterval: 20_000,                        // Server sends ping every 20s
+  pongTimeout: 60_000,                         // Must respond within 60s
+  maxStreamsPerConnection: 1024,
+  maxConnectionsPerIP: 300,                    // per 5 minutes
+  maxMessagesPerSecond: 5,                     // subscribe/unsubscribe
+};
+```
 
-**Existing libraries to study:**
-- TradingView Lightweight Charts (MIT) - architecture patterns
-- uPlot - performance techniques
-- Deck.gl - WebGL rendering patterns
+**Subscription Pattern:**
+```typescript
+// Subscribe to multiple streams
+ws.send(JSON.stringify({
+  method: 'SUBSCRIBE',
+  params: ['btcusdt@trade', 'btcusdt@kline_1m', 'ethusdt@ticker'],
+  id: 1
+}));
 
-**Three.js specifics:**
-- InstancedMesh for thousands of candles
-- Custom shader materials
-- Post-processing (bloom) for glow effects
-- Performance on mobile
+// Kline payload structure
+interface KlineEvent {
+  e: 'kline';
+  E: number;        // Event time
+  s: string;        // Symbol
+  k: {
+    t: number;      // Kline start time
+    T: number;      // Kline close time
+    s: string;      // Symbol
+    i: string;      // Interval
+    o: string;      // Open price
+    c: string;      // Close price
+    h: string;      // High price
+    l: string;      // Low price
+    v: string;      // Base volume
+    n: number;      // Number of trades
+    x: boolean;     // Is kline closed?
+  };
+}
+```
 
-### 10.3 Node Editor Patterns
+**Reconnection Strategy:**
+```typescript
+class BinanceProvider {
+  private reconnectDelay = 1000;
+  private maxReconnectDelay = 30000;
 
-**Libraries to evaluate:**
-- React Flow - most mature, MIT license
-- Rete.js - visual programming focus
-- Custom implementation tradeoffs
+  private scheduleReconnect() {
+    setTimeout(() => this.connect(), this.reconnectDelay);
+    this.reconnectDelay = Math.min(this.reconnectDelay * 2, this.maxReconnectDelay);
+  }
 
-**UX patterns:**
-- Node auto-layout algorithms
-- Port type validation
-- Undo/redo for graph edits
+  private onOpen() {
+    this.reconnectDelay = 1000; // Reset on success
+    this.resubscribe();         // Re-subscribe to all streams
+  }
+}
+```
 
-### 10.4 Backbay BFF Integration
+### 10.2 Yahoo Finance (yahoo-finance2)
 
-**Questions to answer:**
-- Current BFF endpoints for Exchange listings
-- WebSocket support for real-time updates
-- Authentication for compute leasing
-- Signal publication protocol
+**Package:** `npm install yahoo-finance2` (v3.11.2)
 
-### 10.5 Signals Architecture
+**Critical:** Cannot run in browser due to CORS. Must proxy through BFF.
 
-**Review existing code:**
-- `src/lib/signals/` - current signal implementation
-- FieldBus integration patterns
-- Signal schema compatibility
+**Rate Limits:**
+- Unofficial: ~2,000-2,500 requests/hour per IP
+- Built-in concurrency limit: 4 parallel requests
+- 15-minute delay on free data
+
+**Available Modules:**
+- `quote` - Current price, bid/ask, volume, 52-week range
+- `quoteSummary` - Full company data (financials, profile, etc.)
+- `historical` - Historical OHLCV data
+- `chart` - Intraday chart data
+- `search` - Symbol lookup
+
+**BFF Integration:**
+```typescript
+// apps/backbay/services/bff/src/modules/market/yahoo.ts
+import YahooFinance from 'yahoo-finance2';
+
+const yf = new YahooFinance();
+
+export async function getQuote(symbol: string): Promise<Instrument> {
+  const quote = await yf.quote(symbol);
+  return {
+    id: `yahoo:${symbol}`,
+    symbol,
+    name: quote.shortName || quote.longName || symbol,
+    class: 'market',
+    subclass: quote.quoteType === 'EQUITY' ? 'equity' : 'forex',
+    price: quote.regularMarketPrice,
+    priceUnit: 'USD',
+    delta24h: quote.regularMarketChangePercent,
+    bid: quote.bid,
+    ask: quote.ask,
+    volume24h: quote.regularMarketVolume,
+    lastUpdate: Date.now(),
+    source: 'yahoo',
+  };
+}
+
+export async function getChart(symbol: string, period: string): Promise<ChartDataPoint[]> {
+  const result = await yf.chart(symbol, { period1: period, interval: '1d' });
+  return result.quotes.map(q => ({
+    timestamp: q.date.getTime(),
+    open: q.open,
+    high: q.high,
+    low: q.low,
+    close: q.close,
+    volume: q.volume,
+  }));
+}
+```
+
+### 10.3 TradingView Lightweight Charts
+
+**Package:** `npm install lightweight-charts` (v5.1.0)
+
+**Why chosen over custom WebGL:**
+- ~45KB minified (smaller than some static chart images)
+- Zero dependencies
+- Handles 10K+ candles efficiently
+- Built-in crosshair, time axis, price axis, zoom/pan
+- Touch gesture support for mobile
+- Plugin system for custom overlays
+- Apache 2.0 license (requires attribution link)
+
+**13.5k GitHub stars, used by 14.6k projects**
+
+**Integration:**
+```typescript
+import { createChart, CandlestickSeries } from 'lightweight-charts';
+
+const chart = createChart(container, {
+  width: 800,
+  height: 400,
+  layout: {
+    background: { color: '#0a0a0f' },
+    textColor: '#d4a84b',
+  },
+});
+
+const candleSeries = chart.addSeries(CandlestickSeries, {
+  upColor: '#d4a84b',
+  downColor: '#ff6b6b',
+  borderVisible: false,
+  wickUpColor: '#d4a84b',
+  wickDownColor: '#ff6b6b',
+});
+
+candleSeries.setData(ohlcData);
+
+// Real-time updates
+candleSeries.update(newCandle);
+```
+
+### 10.4 React Flow for Pipeline Composer
+
+**Package:** `npm install @xyflow/react` (latest)
+
+**Why chosen:**
+- Most mature React node editor
+- Handles drag/drop, connections, zoom/pan, minimap
+- Custom node and edge components
+- Built-in keyboard shortcuts
+- Good TypeScript support
+
+**Integration:**
+```typescript
+import { ReactFlow, applyNodeChanges, applyEdgeChanges, addEdge } from '@xyflow/react';
+import '@xyflow/react/dist/style.css';
+
+const nodeTypes = {
+  source: SourceNode,
+  agent: AgentNode,
+  transform: TransformNode,
+  sink: SinkNode,
+};
+
+function PipelineCanvas({ pipeline, onUpdate }) {
+  const [nodes, setNodes] = useState(pipeline.nodes);
+  const [edges, setEdges] = useState(pipeline.edges);
+
+  const onNodesChange = useCallback(
+    (changes) => setNodes(nds => applyNodeChanges(changes, nds)),
+    []
+  );
+  const onEdgesChange = useCallback(
+    (changes) => setEdges(eds => applyEdgeChanges(changes, eds)),
+    []
+  );
+  const onConnect = useCallback(
+    (params) => {
+      // Validate port types before connecting
+      if (validateConnection(params, nodes)) {
+        setEdges(eds => addEdge(params, eds));
+      }
+    },
+    [nodes]
+  );
+
+  return (
+    <ReactFlow
+      nodes={nodes}
+      edges={edges}
+      nodeTypes={nodeTypes}
+      onNodesChange={onNodesChange}
+      onEdgesChange={onEdgesChange}
+      onConnect={onConnect}
+      fitView
+    />
+  );
+}
+```
+
+---
+
+## 11. Existing Codebase Integration
+
+### 11.1 Current Atlas Structure
+
+The existing Atlas component is a Bloomberg-terminal-style interface with these patterns to preserve:
+
+**Existing Files:**
+```
+Atlas/
+├── Atlas.tsx              # Main container - KEEP
+├── AtlasCommandBar.tsx    # Bloomberg-style command input - KEEP
+├── AtlasPanel.tsx         # Draggable panel wrapper - KEEP
+├── AtlasHelp.tsx          # Help modal - KEEP
+├── terminalData.ts        # Mock data (REPLACE with live data)
+├── hooks/
+│   ├── useAtlasLayout.ts  # Panel state + localStorage - KEEP
+│   ├── useAtlasCommands.ts # Command parsing - EXTEND
+│   └── useAtlasKeyboard.ts # Shortcuts (F1-F8, Ctrl+1-6) - EXTEND
+└── panels/
+    ├── QuotePanel.tsx     # ENHANCE - connect to live data
+    ├── WatchPanel.tsx     # MERGE into InstrumentsPanel
+    ├── ChartPanel.tsx     # REPLACE with Lightweight Charts
+    ├── NewsPanel.tsx      # MERGE into SignalsPanel
+    ├── DepthPanel.tsx     # ENHANCE - connect to live depth
+    └── MatrixPanel.tsx    # REPLACE with CorrelationPanel
+```
+
+**Key Patterns to Preserve:**
+
+| Pattern | Location | Notes |
+|---------|----------|-------|
+| Command parsing | useAtlasCommands.ts | Extend with new commands (PIPELINE, CORRELATE, ALERT) |
+| Panel lifecycle | useAtlasLayout.ts | add/remove/focus/z-index works well |
+| Keyboard shortcuts | useAtlasKeyboard.ts | F-keys and Ctrl+1-6 for quick panel access |
+| localStorage persistence | useAtlasLayout.ts | Layout save/load system |
+| Cascading panel positions | useAtlasLayout.ts | New panels offset at (20+n*30, 20+n*30) |
+
+**Commands to Add:**
+```typescript
+// Extend COMMAND_DEFINITIONS in useAtlasCommands.ts
+{ cmd: 'PIPELINE', aliases: ['p', 'pipe'], args: 'optional', desc: 'Open Pipeline Composer' },
+{ cmd: 'INSTRUMENTS', aliases: ['i', 'inst'], args: 'none', desc: 'Open Instruments Panel' },
+{ cmd: 'CORRELATE', aliases: ['corr'], args: 'optional', desc: 'Open Correlation Matrix' },
+{ cmd: 'ALERT', aliases: ['a'], args: 'optional', desc: 'Create or view alerts' },
+{ cmd: 'STAGE', aliases: ['s'], args: 'required', desc: 'Stage an order' },
+```
+
+### 11.2 Signals System Integration
+
+The existing `src/lib/signals/` provides a sophisticated reactive signal system. We can reuse patterns:
+
+**Existing Signal Types:**
+
+| Signal | Range | Market Data Mapping |
+|--------|-------|---------------------|
+| `urgency` | 0-1 | Volatility spike (1h vol > threshold) |
+| `confidence` | 0-1 | Data freshness (time since last update) |
+| `drift` | 0-1 | Price vs moving average divergence |
+| `focus` | 0-1 | User attention (hover, selection) |
+| `cost` | 0-1 | Position risk / available capital |
+
+**Reusable Components:**
+- `useSignalStream()` - SSE + polling fallback pattern
+- `useOptimisticSignals()` - Instant UI feedback before server confirms
+- Signal → CSS token mapping (hue, opacity, pulse animation)
+
+**Signal Bus Pattern for Market Events:**
+```typescript
+// Extend existing signal infrastructure
+interface MarketSignal extends Signal {
+  type: 'price_alert' | 'correlation_anomaly' | 'agent_output' | 'order_trigger';
+  instrument: string;
+  value: number;
+  metadata: Record<string, unknown>;
+}
+```
+
+### 11.3 FieldBusProvider Integration
+
+**Currently NOT integrated with Atlas** but available in the codebase.
+
+**Available Emitters:**
+```typescript
+const { emitBurst, emitHover, emitHoverLeave, emitLatch } = useFieldEmitters();
+```
+
+**Integration Points for Atlas:**
+
+| Action | Emitter | Effect |
+|--------|---------|--------|
+| Panel drag start | `emitBurst(x, y, 0.3)` | Subtle pulse at grab point |
+| Trade execution | `emitBurst(x, y, 0.8)` | Strong pulse indicating activity |
+| Price alert trigger | `emitBurst(x, y, 1.0, 200)` | Large radius pulse |
+| Instrument hover | `emitHover(x, y, 'probe')` | Probe effect on 3D background |
+| Panel focus | `emitLatch(panelId, x, y, 'toggle')` | Persistent anchor point |
+
+**Implementation:**
+```typescript
+// In Atlas.tsx or a new useAtlasFieldBus hook
+const { emitBurst } = useFieldEmitters();
+
+// On successful trade
+const handleTradeExecuted = (trade: Trade) => {
+  const panelRect = tradePanel.getBoundingClientRect();
+  emitBurst(panelRect.left + panelRect.width / 2, panelRect.top, 0.8);
+};
+
+// On price alert
+const handlePriceAlert = (alert: Alert) => {
+  emitBurst(window.innerWidth / 2, window.innerHeight / 2, 1.0, 300);
+};
+```
+
+### 11.4 Zustand Store Pattern
+
+Match the existing signals store pattern for atlasStore:
+
+```typescript
+// src/components/apps/Atlas/store/atlasStore.ts
+import { create } from 'zustand';
+import { subscribeWithSelector } from 'zustand/middleware';
+
+interface AtlasState {
+  // Instruments
+  instruments: Map<string, Instrument>;
+  watchlist: string[];
+
+  // Correlations
+  correlationMatrix: CorrelationMatrix | null;
+  anomalies: Anomaly[];
+
+  // Signals feed
+  signals: MarketSignal[];
+  maxSignals: number;
+
+  // Pipelines
+  pipelines: Pipeline[];
+  activePipelineId: string | null;
+
+  // Staged orders
+  staged: StagedOrder[];
+
+  // Connection status
+  binanceConnected: boolean;
+  yahooLastUpdate: number | null;
+
+  // Actions
+  updateInstrument: (id: string, update: Partial<Instrument>) => void;
+  addToWatchlist: (symbol: string) => void;
+  removeFromWatchlist: (symbol: string) => void;
+  pushSignal: (signal: MarketSignal) => void;
+  setCorrelationMatrix: (matrix: CorrelationMatrix) => void;
+  // ... etc
+}
+
+export const useAtlasStore = create<AtlasState>()(
+  subscribeWithSelector((set, get) => ({
+    instruments: new Map(),
+    watchlist: [],
+    correlationMatrix: null,
+    anomalies: [],
+    signals: [],
+    maxSignals: 100,
+    pipelines: [],
+    activePipelineId: null,
+    staged: [],
+    binanceConnected: false,
+    yahooLastUpdate: null,
+
+    updateInstrument: (id, update) => set((state) => {
+      const instruments = new Map(state.instruments);
+      const existing = instruments.get(id);
+      if (existing) {
+        instruments.set(id, { ...existing, ...update, lastUpdate: Date.now() });
+      }
+      return { instruments };
+    }),
+
+    pushSignal: (signal) => set((state) => ({
+      signals: [signal, ...state.signals].slice(0, state.maxSignals),
+    })),
+
+    // ... other actions
+  }))
+);
+```
 
 ---
 
@@ -922,5 +1388,6 @@ Revenue: ◈0.5/sig input → ◈1.2/sig output (gold tier)
 
 ---
 
-*Document version: 1.0.0*
-*Ready for implementation*
+*Document version: 1.1.0*
+*Research complete - Ready for implementation*
+*Last updated: 2026-01-19*

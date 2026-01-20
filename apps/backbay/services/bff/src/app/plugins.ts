@@ -11,8 +11,13 @@ import { env } from "../lib/env";
 import { scrubUrl } from "../core/logging";
 
 function parseCorsOrigin(): NonNullable<Parameters<typeof cors>[0]>["origin"] {
-  const raw = (env.CORS_ORIGIN || "*").trim();
+  const raw = (env.CORS_ORIGIN || "").trim();
+
+  // In development, allow localhost origins
   if (raw === "*" || raw.length === 0) {
+    if (env.NODE_ENV !== "production") {
+      return ["http://localhost:3000", "http://localhost:3001", "http://127.0.0.1:3000"];
+    }
     return true;
   }
 
@@ -25,12 +30,13 @@ function parseCorsOrigin(): NonNullable<Parameters<typeof cors>[0]>["origin"] {
 }
 
 const corsOrigin = parseCorsOrigin();
+const useCredentials = Array.isArray(corsOrigin) || typeof corsOrigin === "string";
 
 export const plugins = new Elysia({ name: "global-plugins" })
   .use(
     cors({
       origin: corsOrigin,
-      credentials: corsOrigin !== true,
+      credentials: useCredentials,
       methods: ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
       allowedHeaders: [
         "Content-Type",

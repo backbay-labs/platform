@@ -2,6 +2,7 @@
 
 import React, { useState, useRef, useEffect, forwardRef, useImperativeHandle } from 'react';
 import styled from 'styled-components';
+import { classifyQuery, type ClassifiedQuery, type QueryMode } from './lib/queryClassifier';
 
 const Container = styled.div`
   display: flex;
@@ -99,9 +100,59 @@ const ErrorMessage = styled.span`
   margin-left: 8px;
 `;
 
+// Mode badge colors for different query modes
+const MODE_COLORS: Record<QueryMode, string> = {
+  data: '#4b8cd4',      // Blue
+  calculation: '#d4a84b', // Gold
+  tutor: '#8cd44b',     // Green
+  visualization: '#d44b8c', // Pink
+  scenario: '#d4754b',  // Orange
+  action: '#4bd4a8',    // Teal
+};
+
+const ModeBadgeContainer = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+`;
+
+const ModeBadge = styled.span<{ $mode: QueryMode }>`
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  padding: 3px 8px;
+  border-radius: 2px;
+  background: ${({ $mode }) => MODE_COLORS[$mode]}22;
+  color: ${({ $mode }) => MODE_COLORS[$mode]};
+  border: 1px solid ${({ $mode }) => MODE_COLORS[$mode]}44;
+  text-transform: uppercase;
+`;
+
+const PackGlyph = styled.span`
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: 12px;
+  opacity: 0.7;
+`;
+
+/**
+ * Get a glyph for the suggested pack
+ */
+function getPackGlyph(pack: string): string {
+  const packGlyphs: Record<string, string> = {
+    'bs-engine': '\u0394', // Delta
+    'greeks': '\u03B3',    // Gamma
+    'monte-carlo': '\u221E', // Infinity
+    'correlation': '\u03C1', // Rho
+  };
+  return packGlyphs[pack] || '\u25CF'; // Default circle
+}
+
 export interface AtlasCommandBarRef {
   focus: () => void;
   clear: () => void;
+  setInput: (value: string) => void;
 }
 
 interface AtlasCommandBarProps {
@@ -109,15 +160,17 @@ interface AtlasCommandBarProps {
   onHistoryPrev: () => string | null;
   onHistoryNext: () => string | null;
   getSuggestions: (input: string) => string[];
+  onInputChange?: (value: string) => void;
 }
 
 export const AtlasCommandBar = forwardRef<AtlasCommandBarRef, AtlasCommandBarProps>(
-  function AtlasCommandBar({ onExecute, onHistoryPrev, onHistoryNext, getSuggestions }, ref) {
+  function AtlasCommandBar({ onExecute, onHistoryPrev, onHistoryNext, getSuggestions, onInputChange }, ref) {
     const [value, setValue] = useState('');
     const [error, setError] = useState<string | null>(null);
     const [suggestions, setSuggestions] = useState<string[]>([]);
     const [activeSuggestion, setActiveSuggestion] = useState(0);
     const [showSuggestions, setShowSuggestions] = useState(false);
+    const [liveClassification, setLiveClassification] = useState<ClassifiedQuery | null>(null);
     const inputRef = useRef<HTMLInputElement>(null);
 
     useImperativeHandle(ref, () => ({
@@ -126,6 +179,11 @@ export const AtlasCommandBar = forwardRef<AtlasCommandBarRef, AtlasCommandBarPro
         setValue('');
         setError(null);
         setSuggestions([]);
+        setLiveClassification(null);
+      },
+      setInput: (val: string) => {
+        setValue(val);
+        setError(null);
       },
     }));
 
@@ -140,6 +198,26 @@ export const AtlasCommandBar = forwardRef<AtlasCommandBarRef, AtlasCommandBarPro
         setShowSuggestions(false);
       }
     }, [value, getSuggestions]);
+
+    // Notify parent of input changes (for anticipation engine)
+    useEffect(() => {
+      onInputChange?.(value);
+    }, [value, onInputChange]);
+
+    // Debounced live classification as user types
+    useEffect(() => {
+      if (value.length < 2) {
+        setLiveClassification(null);
+        return;
+      }
+
+      const timeout = setTimeout(() => {
+        const classified = classifyQuery(value);
+        setLiveClassification(classified);
+      }, 150);
+
+      return () => clearTimeout(timeout);
+    }, [value]);
 
     const handleSubmit = () => {
       if (!value.trim()) return;
@@ -230,7 +308,7 @@ export const AtlasCommandBar = forwardRef<AtlasCommandBarRef, AtlasCommandBarPro
             }}
             onKeyDown={handleKeyDown}
             onBlur={() => setTimeout(() => setShowSuggestions(false), 150)}
-            placeholder="Enter command... (QUOTE, WATCH, CHART, NEWS, DEPTH, MATRIX)"
+            placeholder="Enter command... (QUOTE AAPL, WATCH, CHART BTCUSDT, NEWS, MATRIX)"
             autoComplete="off"
             spellCheck={false}
           />
@@ -258,6 +336,16 @@ export const AtlasCommandBar = forwardRef<AtlasCommandBarRef, AtlasCommandBarPro
           )}
         </InputWrapper>
         {error && <ErrorMessage>{error}</ErrorMessage>}
+        {liveClassification && (
+          <ModeBadgeContainer>
+            {liveClassification.suggestedPack && (
+              <PackGlyph>{getPackGlyph(liveClassification.suggestedPack)}</PackGlyph>
+            )}
+            <ModeBadge $mode={liveClassification.mode}>
+              {liveClassification.mode}
+            </ModeBadge>
+          </ModeBadgeContainer>
+        )}
         <FunctionKeys>
           <FKey><strong>F1</strong>:HELP</FKey>
           <FKey><strong>F2</strong>:CMD</FKey>

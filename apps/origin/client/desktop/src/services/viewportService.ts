@@ -8,6 +8,9 @@ import type {
   CloseViewportPayload,
   ShutdownPayload,
   LoadScenePayload,
+  SetCameraPayload,
+  SetRenderOptionsPayload,
+  CaptureScreenshotPayload,
 } from "@/types/viewport";
 
 const SCHEMA_VERSION = "1.0.0";
@@ -85,6 +88,48 @@ export async function loadScene(
       {
         message_type: "LoadScene",
         payload: { source, options },
+      },
+      requestId
+    )
+  );
+  return requestId;
+}
+
+export async function setViewportCamera(payload: SetCameraPayload): Promise<string> {
+  const requestId = uuidV4();
+  await sendViewportCommand(
+    createViewportCommandEnvelope(
+      {
+        message_type: "SetCamera",
+        payload,
+      },
+      requestId
+    )
+  );
+  return requestId;
+}
+
+export async function setViewportRenderOptions(payload: SetRenderOptionsPayload): Promise<string> {
+  const requestId = uuidV4();
+  await sendViewportCommand(
+    createViewportCommandEnvelope(
+      {
+        message_type: "SetRenderOptions",
+        payload,
+      },
+      requestId
+    )
+  );
+  return requestId;
+}
+
+export async function captureViewportScreenshot(payload: CaptureScreenshotPayload): Promise<string> {
+  const requestId = uuidV4();
+  await sendViewportCommand(
+    createViewportCommandEnvelope(
+      {
+        message_type: "CaptureScreenshot",
+        payload,
       },
       requestId
     )

@@ -22,6 +22,7 @@ import {
   type NexusItem as StoreNexusItem,
   type LayoutMode,
 } from '@/state/nexusStore';
+import { LAYER_Y_OFFSET } from './constants';
 
 // Animation easing: cubic-bezier(0.4, 0, 0.2, 1) approximation
 const easeOutCubic = (t: number): number => {
@@ -43,19 +44,20 @@ const quadraticBezier = (
   );
 };
 
-// Calculate control point for bezier curve (creates arc toward camera)
+// Calculate control point for bezier curve (creates upward arc from shelf to workspace)
 const calculateBezierControlPoint = (
   start: THREE.Vector3,
   end: THREE.Vector3,
 ): THREE.Vector3 => {
-  // Control point is midpoint + offset toward camera (positive Y) and slightly outward
+  // Control point creates an upward arc: items rise from shelf into workspace above
+  // The arc peaks above the end position for a natural emergence feel
   const midpoint = start.clone().add(end).multiplyScalar(0.5);
-  // Arc height proportional to distance
-  const distance = start.distanceTo(end);
-  const arcHeight = Math.min(distance * 0.3, 2); // Cap the arc height
+  // Arc height proportional to vertical distance, peaks above end position
+  const verticalDistance = Math.abs(end.y - start.y);
+  const arcHeight = Math.max(verticalDistance * 0.5, 1.5); // Minimum arc for visual impact
   return new THREE.Vector3(
     midpoint.x,
-    midpoint.y + arcHeight, // Lift toward camera
+    Math.max(start.y, end.y) + arcHeight, // Peak above highest point
     midpoint.z
   );
 };
@@ -72,15 +74,14 @@ const smoothDamp = (current: number, target: number, velocity: number, smoothTim
   return { value: newValue, velocity: newVelocity };
 };
 
-// Layer stacking constants (from design spec lines 412-423)
+// Layer stacking constants - layers stack vertically (Y axis)
 const LAYER_STACK_DURATION = 300; // ms
-const LAYER_Y_OFFSET = 4; // units per layer
 const INACTIVE_LAYER_OPACITY = 0.7;
 const INACTIVE_LAYER_SCALE = 0.9;
 
 // Emergence animation constants (from spec Section 4)
 const EMERGENCE_STAGGER_DELAY = 30; // ms between each item
-const EMERGENCE_ITEM_DURATION = 350; // ms per item animation (total ~500ms for all)
+const EMERGENCE_ITEM_DURATION = 400; // ms per item animation (400ms per spec)
 const EMERGENCE_START_DELAY = 100; // ms before first item starts
 
 // Layout transition constants
@@ -156,7 +157,7 @@ export function SprawledItems({
   onItemDoubleClick,
 }: SprawledItemsProps) {
   const groupRef = useRef<THREE.Group>(null);
-  const { setHovered } = useNexusStore();
+  const setHovered = useNexusStore((s) => s.setHovered);
 
   // Animation start time for initial appear
   const animStartRef = useRef<number | null>(null);
@@ -184,12 +185,14 @@ export function SprawledItems({
   // Calculate layout positions using the unified layout system
   const layoutResult = useMemo(() => {
     const layoutItems = toLayoutItems(items);
-    return calculateLayout(layoutItems, layoutMode, layerIndex, {
+    // Layer stacking is handled by this component (group Y offset), so layouts run at base layerIndex=0.
+    return calculateLayout(layoutItems, layoutMode, 0, {
       spacing: 2.5,
       centerX: 0,
+      centerY: 0,
       centerZ: 0,
     });
-  }, [items, layoutMode, layerIndex]);
+  }, [items, layoutMode]);
 
   const { positions: gridPositions, staggerDelays } = layoutResult;
 
@@ -254,15 +257,14 @@ export function SprawledItems({
   }, [layoutMode, initialAnimComplete]);
 
   // Handle layer transition when isActive changes
+  // Layers stack vertically: layer 0 at base, layer 1 above, etc.
+  // Each layer gets layerIndex * LAYER_Y_OFFSET vertical position
   useEffect(() => {
     if (prevIsActiveRef.current !== isActive) {
       const transition = layerTransitionRef.current;
 
-      // Calculate how many layers are above this one
-      const layersAbove = totalLayers - 1 - layerIndex;
-
-      // Target values based on active state
-      transition.targetYOffset = isActive ? 0 : layersAbove * LAYER_Y_OFFSET;
+      // Layer Y offset based on layer index - higher layers are higher in Y
+      transition.targetYOffset = layerIndex * LAYER_Y_OFFSET;
       transition.targetScale = isActive ? 1 : INACTIVE_LAYER_SCALE;
       transition.targetOpacity = isActive ? 1 : INACTIVE_LAYER_OPACITY;
       transition.transitionStartTime = performance.now();
@@ -272,20 +274,17 @@ export function SprawledItems({
     }
   }, [isActive, layerIndex, totalLayers]);
 
-  // Update layer offset when new layers are added above
+  // Update layer offset when layer index changes
   useEffect(() => {
-    if (!isActive) {
-      const transition = layerTransitionRef.current;
-      const layersAbove = totalLayers - 1 - layerIndex;
-      const newTargetY = layersAbove * LAYER_Y_OFFSET;
+    const transition = layerTransitionRef.current;
+    const newTargetY = layerIndex * LAYER_Y_OFFSET;
 
-      if (transition.targetYOffset !== newTargetY) {
-        transition.targetYOffset = newTargetY;
-        transition.transitionStartTime = performance.now();
-        transition.isTransitioning = true;
-      }
+    if (transition.targetYOffset !== newTargetY) {
+      transition.targetYOffset = newTargetY;
+      transition.transitionStartTime = performance.now();
+      transition.isTransitioning = true;
     }
-  }, [totalLayers, layerIndex, isActive]);
+  }, [layerIndex]);
 
   // Animation frame
   useFrame(({ clock }, delta) => {

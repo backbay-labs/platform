@@ -85,6 +85,74 @@ export function layoutCustom(nodes: GraphNode[]): Map<string, THREE.Vector3> {
   return positions;
 }
 
+export type LaneKey = 'plan' | 'execute' | 'distract' | 'other';
+
+export const LANE_KEYS: LaneKey[] = ['plan', 'execute', 'distract', 'other'];
+
+export const LANE_LABELS: Record<LaneKey, string> = {
+  plan: 'Plan',
+  execute: 'Execute',
+  distract: 'Distract',
+  other: 'Other',
+};
+
+export function getLaneKey(category?: string): LaneKey {
+  const value = category ?? '';
+  if (value === 'Distraction') return 'distract';
+  if (value === 'Plan' || value.startsWith('Mission') || value === 'Doctrine') return 'plan';
+  if (
+    value === 'Systems' ||
+    value === 'Ritual' ||
+    value === 'Task' ||
+    value === 'Step' ||
+    value === 'Admin' ||
+    value === 'Rest'
+  ) {
+    return 'execute';
+  }
+  return 'other';
+}
+
+export function layoutLanes(
+  nodes: GraphNode[],
+  options: LayoutOptions = {}
+): Map<string, THREE.Vector3> {
+  const positions = new Map<string, THREE.Vector3>();
+  const laneSpacing = options.radius ?? 3.2;
+  const rowSpacing = options.spacing ?? 1.1;
+
+  const lanes: Record<LaneKey, GraphNode[]> = {
+    plan: [],
+    execute: [],
+    distract: [],
+    other: [],
+  };
+
+  nodes.forEach((node) => {
+    lanes[getLaneKey(node.category)].push(node);
+  });
+
+  const activeLanes = LANE_KEYS.filter((laneKey) => lanes[laneKey].length > 0);
+  const laneCount = activeLanes.length || 1;
+
+  activeLanes.forEach((laneKey, laneIndex) => {
+    const laneNodes = lanes[laneKey].sort((a, b) => {
+      const weightDelta = (b.weight ?? 0.5) - (a.weight ?? 0.5);
+      if (weightDelta !== 0) return weightDelta;
+      return a.label.localeCompare(b.label);
+    });
+    const offset = (laneNodes.length - 1) / 2;
+    const x = (laneIndex - (laneCount - 1) / 2) * laneSpacing;
+
+    laneNodes.forEach((node, idx) => {
+      const y = (offset - idx) * rowSpacing;
+      positions.set(node.id, new THREE.Vector3(x, y, 0));
+    });
+  });
+
+  return positions;
+}
+
 export function layoutForce(
   nodes: GraphNode[],
   edges: GraphEdge[],

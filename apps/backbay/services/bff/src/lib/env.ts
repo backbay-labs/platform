@@ -31,6 +31,11 @@ const envSchema = z.object({
   // Ingest auth (Kernel/agents → BFF)
   INGEST_TOKEN: z.string().optional(),
 
+  // Neural avatar rendering (RunPod or local service)
+  AVATAR_NEURAL_ENDPOINT: z.string().url().optional(),
+  AVATAR_NEURAL_TOKEN: z.string().optional(),
+  AVATAR_NEURAL_TIMEOUT_MS: z.coerce.number().optional(),
+
   PROMETHEUS_METRICS_ENABLED: z.coerce.boolean().default(true),
 });
 

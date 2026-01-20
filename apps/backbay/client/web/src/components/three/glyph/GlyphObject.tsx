@@ -1,10 +1,24 @@
-import { useAnimations, useGLTF } from '@react-three/drei';
+import { PointMaterial, Points, useAnimations, useGLTF } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import React, { useLayoutEffect, useMemo, useRef } from 'react';
+import * as THREE from 'three';
 import { Color, Group, Mesh, MeshStandardMaterial, Vector3 } from 'three';
 import type { GlyphObjectProps } from './types';
+import { useGlyphAudio } from './useGlyphAudio';
 import { useGlyphController } from './useGlyphController';
 import { useGlyphEmotion } from './useGlyphEmotion';
+import { useGlyphHaptics } from './useGlyphHaptics';
+
+/** Maximum particle count for buffer allocation */
+const MAX_PARTICLES = 100;
+/** Minimum radius particles spawn at */
+const PARTICLE_MIN_RADIUS = 1.2;
+/** Maximum radius particles spawn at */
+const PARTICLE_MAX_RADIUS = 1.7;
+/** Radius at which particles reset (too far) */
+const PARTICLE_OUTER_BOUND = 2.5;
+/** Radius at which particles reset (too close) */
+const PARTICLE_INNER_BOUND = 0.8;
 
 /** Linear interpolation helper */
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
@@ -31,11 +45,21 @@ export const GlyphObject: React.FC<GlyphObjectProps> = ({
   variant = 'sentinel',
   modelUrl,
   enableBlending = false,
+  enableParticles,
+  enableHaptics = false,
+  hapticIntensity = 0.8,
+  enableAudio = false,
+  audioVolume = 0.2,
 }) => {
+  // Default enableParticles based on variant (sentinel = true, others = false)
+  const showParticles = enableParticles ?? variant === 'sentinel';
   const rootRef = useRef<Group>(null);
   const timeOffset = useRef(Math.random() * Math.PI * 2);
   const coreMaterialsRef = useRef<MeshStandardMaterial[]>([]);
   const ringMeshesRef = useRef<Mesh[]>([]);
+
+  // Particle system refs
+  const particlesRef = useRef<THREE.Points>(null);
 
   // Face mesh refs for expression animation
   const browRef = useRef<Mesh | null>(null);
@@ -70,6 +94,20 @@ export const GlyphObject: React.FC<GlyphObjectProps> = ({
     arousal: emotionDimensions.arousal,
     dimensions: emotionDimensions,
     enableBlending,
+  });
+
+  // Haptic feedback: map arousal to controller vibration
+  // Returns pulse() for event-triggered feedback (e.g., state transitions)
+  const { pulse: hapticPulse } = useGlyphHaptics(emotionDimensions.arousal, {
+    enabled: enableHaptics,
+    intensity: hapticIntensity,
+  });
+
+  // Audio feedback: map AVO dimensions to ambient audio (hum pitch, volume, stereo)
+  // Audio must be initialized on user click due to browser autoplay policies
+  const { initAudio } = useGlyphAudio(emotionDimensions, {
+    enabled: enableAudio,
+    masterVolume: audioVolume,
   });
 
   // Convert hue to color (HSL to hex)
@@ -257,8 +295,86 @@ export const GlyphObject: React.FC<GlyphObjectProps> = ({
     return new Color().setHSL(hue, 0.6, 0.5);
   }, [visualState.coreHue]);
 
+  // Generate initial particle positions in a sphere around the glyph
+  const particlePositions = useMemo(() => {
+    const positions = new Float32Array(MAX_PARTICLES * 3);
+    for (let i = 0; i < MAX_PARTICLES; i++) {
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.acos(2 * Math.random() - 1);
+      const r = PARTICLE_MIN_RADIUS + Math.random() * (PARTICLE_MAX_RADIUS - PARTICLE_MIN_RADIUS);
+      positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+      positions[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
+      positions[i * 3 + 2] = r * Math.cos(phi);
+    }
+    return positions;
+  }, []);
+
+  // Animate particles: radial flow based on openness, velocity based on arousal
+  useFrame(() => {
+    if (!showParticles || !particlesRef.current) return;
+
+    const posAttr = particlesRef.current.geometry.attributes.position;
+    const positions = posAttr.array as Float32Array;
+    const flowDir = visualState.particleFlowDirection; // -1 (inward) to +1 (outward)
+    const velocity = visualState.particleVelocity;
+    const activeCount = visualState.particleCount;
+
+    for (let i = 0; i < MAX_PARTICLES; i++) {
+      const idx = i * 3;
+      const x = positions[idx];
+      const y = positions[idx + 1];
+      const z = positions[idx + 2];
+
+      // Calculate current radius
+      const r = Math.sqrt(x * x + y * y + z * z);
+
+      if (r < 0.001) continue; // Avoid division by zero
+
+      // Normalize direction
+      const nx = x / r;
+      const ny = y / r;
+      const nz = z / r;
+
+      // Move particle radially based on flow direction and velocity
+      // flowDir: -1 = inward, +1 = outward
+      const movement = flowDir * velocity * 0.08;
+      const newR = r + movement;
+
+      // Update position
+      positions[idx] = nx * newR;
+      positions[idx + 1] = ny * newR;
+      positions[idx + 2] = nz * newR;
+
+      // Reset particle if it goes out of bounds or is beyond active count
+      const shouldReset =
+        newR > PARTICLE_OUTER_BOUND ||
+        newR < PARTICLE_INNER_BOUND ||
+        i >= activeCount;
+
+      if (shouldReset) {
+        // Respawn at random position in the particle shell
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.acos(2 * Math.random() - 1);
+        const spawnR =
+          PARTICLE_MIN_RADIUS + Math.random() * (PARTICLE_MAX_RADIUS - PARTICLE_MIN_RADIUS);
+        positions[idx] = spawnR * Math.sin(phi) * Math.cos(theta);
+        positions[idx + 1] = spawnR * Math.sin(phi) * Math.sin(theta);
+        positions[idx + 2] = spawnR * Math.cos(phi);
+
+        // For particles beyond active count, move them far away to hide
+        if (i >= activeCount) {
+          positions[idx] = 0;
+          positions[idx + 1] = 0;
+          positions[idx + 2] = 1000; // Move off-screen
+        }
+      }
+    }
+
+    posAttr.needsUpdate = true;
+  });
+
   return (
-    <group ref={rootRef} position={position} scale={emotionScale}>
+    <group ref={rootRef} position={position} scale={emotionScale} onClick={initAudio}>
       <pointLight
         position={[0, 0, 0.4]}
         intensity={(variant === 'sentinel' ? 0.9 : 0.6) * visualState.overallIntensity}
@@ -281,6 +397,26 @@ export const GlyphObject: React.FC<GlyphObjectProps> = ({
           metalness={0}
         />
       </mesh>
+
+      {/* Particle system - responds to AVO dimensions */}
+      {showParticles && (
+        <Points
+          ref={particlesRef}
+          positions={particlePositions}
+          stride={3}
+          frustumCulled={false}
+        >
+          <PointMaterial
+            transparent
+            color={glowColor}
+            size={0.035}
+            sizeAttenuation={true}
+            depthWrite={false}
+            opacity={0.65 * visualState.overallIntensity}
+            toneMapped={false}
+          />
+        </Points>
+      )}
     </group>
   );
 };

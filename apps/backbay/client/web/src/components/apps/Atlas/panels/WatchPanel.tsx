@@ -1,9 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useMemo, useCallback, memo } from 'react';
 import styled from 'styled-components';
 import type { WatchlistItem } from '../types';
 import { getDefaultWatchlist } from '../terminalData';
+import { useTickerSubscription } from '@/hooks/useMarketSubscription';
+import { useAtlasConnectionStatus } from '@/providers/AtlasDataProvider';
+import type { MarketTick } from '@/state/marketStore';
 
 const Container = styled.div`
   display: flex;
@@ -145,46 +148,171 @@ const FooterText = styled.span`
   color: ${({ theme }) => theme.colors.textMuted};
 `;
 
+const LiveIndicator = styled.span`
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  font-size: 8px;
+  font-weight: 600;
+  background: rgba(46, 204, 113, 0.15);
+  border: 1px solid rgba(46, 204, 113, 0.3);
+  border-radius: 3px;
+  color: #2ecc71;
+
+  &::before {
+    content: '';
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: #2ecc71;
+    animation: pulse 1.5s ease-in-out infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 0.4; }
+    50% { opacity: 1; }
+  }
+`;
+
+const LoadingCell = styled.span`
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: 10px;
+  color: ${({ theme }) => theme.colors.textMuted};
+  opacity: 0.6;
+`;
+
+// =============================================================================
+// Helpers
+// =============================================================================
+
+function formatPrice(price: number): string {
+  if (price >= 1000) {
+    return price.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  }
+  if (price >= 1) {
+    return price.toFixed(2);
+  }
+  return price.toFixed(4);
+}
+
+function formatVolume(vol: number): string {
+  if (vol >= 1000000000) return `${(vol / 1000000000).toFixed(1)}B`;
+  if (vol >= 1000000) return `${(vol / 1000000).toFixed(1)}M`;
+  if (vol >= 1000) return `${(vol / 1000).toFixed(0)}K`;
+  return vol.toString();
+}
+
+// =============================================================================
+// Default Watchlist Symbols (for live data)
+// =============================================================================
+
+const DEFAULT_LIVE_SYMBOLS = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', 'XRPUSDT', 'ADAUSDT'];
+
+// =============================================================================
+// WatchRow Component (subscribes to individual symbol)
+// =============================================================================
+
+interface WatchRowProps {
+  symbol: string;
+  fallbackData?: WatchlistItem;
+  selected: boolean;
+  onClick: () => void;
+}
+
+const WatchRow = memo(function WatchRow({ symbol, fallbackData, selected, onClick }: WatchRowProps) {
+  // Subscribe to live data for this symbol
+  const { ticker, isSubscribed } = useTickerSubscription(symbol, true);
+
+  // Use live data if available, otherwise fall back to mock data
+  const hasLiveData = !!ticker;
+  const price = ticker?.last ?? fallbackData?.price ?? 0;
+  const delta = ticker?.changePercent24h ?? fallbackData?.delta ?? 0;
+  const volume = ticker?.volume24h ?? fallbackData?.volume ?? 0;
+
+  return (
+    <DataRow $selected={selected} onClick={onClick}>
+      <Symbol>{symbol}</Symbol>
+      {isSubscribed && !ticker ? (
+        <LoadingCell>...</LoadingCell>
+      ) : (
+        <Price>◈ {formatPrice(price)}</Price>
+      )}
+      <Delta $positive={delta >= 0}>
+        {delta >= 0 ? '▲' : '▼'}{delta >= 0 ? '+' : ''}{delta.toFixed(2)}
+      </Delta>
+      <Volume>{formatVolume(volume)}</Volume>
+    </DataRow>
+  );
+});
+
+// =============================================================================
+// WatchPanel Component
+// =============================================================================
+
 interface WatchPanelProps {
   onSelectSymbol?: (symbol: string) => void;
   onAddSymbol?: (symbol: string) => void;
 }
 
-export function WatchPanel({ onSelectSymbol, onAddSymbol }: WatchPanelProps) {
-  const [items, setItems] = useState<WatchlistItem[]>(getDefaultWatchlist);
+export const WatchPanel = memo(function WatchPanel({ onSelectSymbol, onAddSymbol }: WatchPanelProps) {
+  // Get connection status
+  const connectionStatus = useAtlasConnectionStatus();
+  const isLive = connectionStatus === 'connected';
+
+  // Get mock data for fallback
+  const mockItems = useMemo(() => getDefaultWatchlist(), []);
+
+  // Combine live symbols with any mock-only symbols
+  const [customSymbols, setCustomSymbols] = useState<string[]>([]);
   const [selectedSymbol, setSelectedSymbol] = useState<string | null>(null);
   const [addInput, setAddInput] = useState('');
+  const [lastUpdate, setLastUpdate] = useState<Date>(new Date());
 
-  const handleSelect = (symbol: string) => {
+  // Build the list of symbols to display
+  const displaySymbols = useMemo(() => {
+    const allSymbols = new Set<string>([
+      ...DEFAULT_LIVE_SYMBOLS,
+      ...customSymbols,
+    ]);
+    return Array.from(allSymbols);
+  }, [customSymbols]);
+
+  // Create fallback data map
+  const fallbackMap = useMemo(() => {
+    const map = new Map<string, WatchlistItem>();
+    for (const item of mockItems) {
+      map.set(item.symbol, item);
+    }
+    return map;
+  }, [mockItems]);
+
+  const handleSelect = useCallback((symbol: string) => {
     setSelectedSymbol(symbol);
     onSelectSymbol?.(symbol);
-  };
+  }, [onSelectSymbol]);
 
-  const handleAdd = () => {
+  const handleAdd = useCallback(() => {
     if (!addInput.trim()) return;
     const symbol = addInput.trim().toUpperCase();
-    if (items.some((item) => item.symbol === symbol)) {
+    if (displaySymbols.includes(symbol)) {
       setAddInput('');
       return;
     }
-    // In real app, would fetch data for the symbol
-    const newItem: WatchlistItem = {
-      symbol,
-      name: symbol.replace(/_/g, ' '),
-      price: 0,
-      delta: 0,
-      volume: 0,
-      category: 'asset',
-    };
-    setItems((prev) => [...prev, newItem]);
+    setCustomSymbols((prev) => [...prev, symbol]);
     onAddSymbol?.(symbol);
     setAddInput('');
-  };
+  }, [addInput, displaySymbols, onAddSymbol]);
 
-  const formatVolume = (vol: number) => {
-    if (vol >= 1000) return `${(vol / 1000).toFixed(0)}K`;
-    return vol.toString();
-  };
+  // Update timestamp periodically when live
+  useMemo(() => {
+    if (isLive) {
+      const interval = setInterval(() => {
+        setLastUpdate(new Date());
+      }, 1000);
+      return () => clearInterval(interval);
+    }
+  }, [isLive]);
 
   return (
     <Container>
@@ -195,19 +323,14 @@ export function WatchPanel({ onSelectSymbol, onAddSymbol }: WatchPanelProps) {
           <HeaderCell style={{ textAlign: 'right' }}>Δ%</HeaderCell>
           <HeaderCell style={{ textAlign: 'right' }}>VOL</HeaderCell>
         </HeaderRow>
-        {items.map((item) => (
-          <DataRow
-            key={item.symbol}
-            $selected={selectedSymbol === item.symbol}
-            onClick={() => handleSelect(item.symbol)}
-          >
-            <Symbol>{item.symbol}</Symbol>
-            <Price>◈ {item.price.toLocaleString()}</Price>
-            <Delta $positive={item.delta >= 0}>
-              {item.delta >= 0 ? '▲' : '▼'}{item.delta >= 0 ? '+' : ''}{item.delta.toFixed(1)}
-            </Delta>
-            <Volume>{formatVolume(item.volume)}</Volume>
-          </DataRow>
+        {displaySymbols.map((symbol) => (
+          <WatchRow
+            key={symbol}
+            symbol={symbol}
+            fallbackData={fallbackMap.get(symbol)}
+            selected={selectedSymbol === symbol}
+            onClick={() => handleSelect(symbol)}
+          />
         ))}
       </Table>
       <AddRow>
@@ -221,9 +344,14 @@ export function WatchPanel({ onSelectSymbol, onAddSymbol }: WatchPanelProps) {
         <AddButton onClick={handleAdd}>+</AddButton>
       </AddRow>
       <Footer>
-        <FooterText>{items.length} ITEMS</FooterText>
-        <FooterText>LAST UPD: {new Date().toLocaleTimeString()}</FooterText>
+        <FooterText>
+          {displaySymbols.length} ITEMS
+          {isLive && <LiveIndicator style={{ marginLeft: '8px' }}>LIVE</LiveIndicator>}
+        </FooterText>
+        <FooterText>
+          {isLive ? lastUpdate.toLocaleTimeString() : 'OFFLINE'}
+        </FooterText>
       </Footer>
     </Container>
   );
-}
+});

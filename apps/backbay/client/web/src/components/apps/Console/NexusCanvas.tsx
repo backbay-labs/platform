@@ -26,21 +26,24 @@ import {
   useSprawlStack,
   useGlobalLayoutMode,
   useFocusedItem,
-  useActiveClusterId,
+  useCameraResetRequested,
 } from '@/state/nexusStore';
-import { NexusCluster } from './NexusCluster';
 import { NexusNode } from './NexusNode';
 import { NexusConnections } from './NexusConnection';
 import { SprawledItems } from './SprawledItems';
 import { ClusterCarousel } from './ClusterCarousel';
-import { calculateSprawlPositions } from './layouts/gridSnap';
+import { CameraRelativeShelf } from './CameraRelativeShelf';
+import { calculateLayout, toLayoutItems } from './layouts';
+import { LAYER_Y_OFFSET } from './constants';
 
-// Layer stacking constants (must match SprawledItems.tsx)
-const LAYER_Y_OFFSET = 4;
-
-// Sprawl area offset - items sprawl to the right of the carousel
-const SPRAWL_CENTER_X = 4; // Center of sprawl area (right side of viewport)
+// Sprawl area - centered in world space at origin level
+// Items rise upward from Y=0 to stay visible with the camera angle
+const SPRAWL_CENTER_X = 0;  // Center of workspace
+const SPRAWL_CENTER_Y = 0;  // At origin level (items stack upward from here)
 const SPRAWL_CENTER_Z = 0;
+
+// Quantum field "floor" height (world units)
+const FIELD_FLOOR_Y = -6;
 
 // -----------------------------------------------------------------------------
 // Styled Components
@@ -117,15 +120,12 @@ function toVector3(pos?: { x: number; y: number; z: number }): THREE.Vector3 {
   return pos ? new THREE.Vector3(pos.x, pos.y, pos.z) : new THREE.Vector3(0, 0, 0);
 }
 
-function toTuple(pos?: { x: number; y: number; z: number }): [number, number, number] {
-  return pos ? [pos.x, pos.y, pos.z] : [0, 0, 0];
-}
-
 // -----------------------------------------------------------------------------
 // Scene Content (inside Canvas)
 // -----------------------------------------------------------------------------
 
 interface SceneContentProps {
+  viewMode: 'galaxy' | 'grid';
   onItemSelect?: (id: string | null, modifiers?: SelectionModifiers) => void;
   onItemDoubleClick?: (id: string) => void;
   onItemRightClick?: (id: string, event: MouseEvent) => void;
@@ -133,7 +133,7 @@ interface SceneContentProps {
   controlsRef: { current: { target: THREE.Vector3; update: () => void } | null };
 }
 
-function SceneContent({ onItemSelect, onItemDoubleClick, onItemRightClick, controlsRef }: SceneContentProps) {
+function SceneContent({ viewMode, onItemSelect, onItemDoubleClick, onItemRightClick, controlsRef }: SceneContentProps) {
   const items = useNexusItems();
   const clusters = useNexusClusters();
   const selectedIds = useNexusStore((s) => s.selectedIds);
@@ -141,39 +141,11 @@ function SceneContent({ onItemSelect, onItemDoubleClick, onItemRightClick, contr
   const focusedItemId = useNexusStore((s) => s.focusedItemId);
   const sprawlStack = useSprawlStack();
   const layoutMode = useGlobalLayoutMode();
-  const activeClusterId = useActiveClusterId();
-  const { setHovered, setSelected, toggleClusterExpanded, sprawlCluster, collapseCluster, focusItem, setActiveCluster } = useNexusStore();
+  const setHovered = useNexusStore((s) => s.setHovered);
+  const setSelected = useNexusStore((s) => s.setSelected);
+  const focusItem = useNexusStore((s) => s.focusItem);
 
   const itemsArray = useMemo(() => Object.values(items), [items]);
-  const clustersArray = useMemo(() => Object.values(clusters), [clusters]);
-
-  // Whether we're in sprawl view (at least one cluster is sprawled)
-  const isSprawlView = sprawlStack.length > 0;
-
-  // Calculate dimmed positions for non-sprawled clusters
-  // They move to edges based on their original position
-  const dimmedPositions = useMemo(() => {
-    const positions: Record<string, [number, number, number]> = {};
-
-    if (!isSprawlView) return positions;
-
-    clustersArray.forEach((cluster) => {
-      if (sprawlStack.includes(cluster.id)) return; // Skip sprawled clusters
-
-      const origX = cluster.position?.x ?? 0;
-      const origZ = cluster.position?.z ?? 0;
-
-      // Move to edge based on original position
-      // Left clusters go further left, right clusters go further right
-      const edgeX = origX < 0 ? -16 : 16;
-      const edgeY = 0;
-      const edgeZ = origZ < 0 ? -6 : 6;
-
-      positions[cluster.id] = [edgeX, edgeY, edgeZ];
-    });
-
-    return positions;
-  }, [clustersArray, isSprawlView, sprawlStack]);
 
   // Get items not in any cluster (floating)
   const floatingItems = useMemo(() => {
@@ -181,6 +153,7 @@ function SceneContent({ onItemSelect, onItemDoubleClick, onItemRightClick, contr
   }, [itemsArray]);
 
   // Calculate sprawled item positions for each layer
+  // Layer stacking: each layer is at layerIndex * LAYER_Y_OFFSET
   const sprawledItemPositions = useMemo(() => {
     const positions = new Map<string, THREE.Vector3>();
 
@@ -188,32 +161,38 @@ function SceneContent({ onItemSelect, onItemDoubleClick, onItemRightClick, contr
       const cluster = clusters[clusterId];
       if (!cluster) return;
 
-      // Calculate grid positions for this layer's items (offset to right side)
-      const gridPositions = calculateSprawlPositions(
-        cluster.items,
-        layerIndex,
-        { spacing: 2.5, centerX: SPRAWL_CENTER_X, centerZ: SPRAWL_CENTER_Z }
+      const clusterItems = cluster.items
+        .map((id) => items[id])
+        .filter(Boolean);
+
+      // Calculate positions using the same layout system as SprawledItems.
+      // Layout runs at base layerIndex=0; stacking is applied separately.
+      const layoutResult = calculateLayout(
+        toLayoutItems(clusterItems),
+        cluster.layoutMode || layoutMode,
+        0,
+        { spacing: 2.5, centerX: SPRAWL_CENTER_X, centerY: SPRAWL_CENTER_Y, centerZ: SPRAWL_CENTER_Z }
       );
+      const layoutPositions = layoutResult.positions;
 
-      // Calculate Y offset based on layers above this one
-      const totalLayers = sprawlStack.length;
-      const layersAbove = totalLayers - 1 - layerIndex;
-      const yOffset = layersAbove * LAYER_Y_OFFSET;
+      // Layer Y offset - each layer stacks vertically
+      // Layer 0 at base, layer 1 above, etc.
+      const yOffset = layerIndex * LAYER_Y_OFFSET;
 
-      // Store positions with layer offset applied
+      // Store positions with layer offset applied (for connections)
       cluster.items.forEach((itemId) => {
-        const gridPos = gridPositions.get(itemId);
-        if (gridPos) {
+        const pos = layoutPositions.get(itemId);
+        if (pos) {
           positions.set(
             itemId,
-            new THREE.Vector3(gridPos.x, gridPos.y + yOffset, gridPos.z)
+            new THREE.Vector3(pos.x, pos.y + yOffset, pos.z)
           );
         }
       });
     });
 
     return positions;
-  }, [sprawlStack, clusters]);
+  }, [sprawlStack, clusters, items, layoutMode]);
 
   // Build connections data for rendering
   const connectionsData = useMemo(() => {
@@ -275,21 +254,15 @@ function SceneContent({ onItemSelect, onItemDoubleClick, onItemRightClick, contr
   }, [itemsArray, items, sprawledItemPositions, sprawlStack]);
 
   const handleNodeClick = useCallback((id: string, modifiers?: SelectionModifiers) => {
-    const item = items[id];
-
     // Pass modifiers to parent for multi-select handling
     onItemSelect?.(id, modifiers);
-
-    // Only focus on simple click (no modifiers) for leaf nodes
-    const hasModifiers = modifiers && (modifiers.shiftKey || modifiers.metaKey || modifiers.ctrlKey);
-    if (!hasModifiers && item && (item.isLeaf !== false)) {
-      focusItem(id);
-    }
-  }, [onItemSelect, items, focusItem]);
+  }, [onItemSelect]);
 
   const handleNodeDoubleClick = useCallback((id: string) => {
+    // Double click focuses (snaps camera + opens detail panel)
+    focusItem(id);
     onItemDoubleClick?.(id);
-  }, [onItemDoubleClick]);
+  }, [focusItem, onItemDoubleClick]);
 
   const handleNodeContextMenu = useCallback((id: string, e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation();
@@ -300,26 +273,6 @@ function SceneContent({ onItemSelect, onItemDoubleClick, onItemRightClick, contr
     setSelected([]);
     onItemSelect?.(null);
   }, [setSelected, onItemSelect]);
-
-  // Handle cluster click - sprawl if not sprawled, collapse if sprawled
-  const handleClusterClick = useCallback(
-    (clusterId: string) => {
-      const cluster = clusters[clusterId];
-      if (!cluster) return;
-
-      if (cluster.sprawled) {
-        // If clicking the sprawled cluster, collapse it
-        collapseCluster(clusterId);
-      } else if (sprawlStack.length > 0 && !sprawlStack.includes(clusterId)) {
-        // Clicking a dimmed cluster adds it as a new layer
-        sprawlCluster(clusterId);
-      } else {
-        // Normal click - sprawl the cluster
-        sprawlCluster(clusterId);
-      }
-    },
-    [clusters, sprawlStack, sprawlCluster, collapseCluster]
-  );
 
   // Handle carousel cluster selection
   const handleCarouselClusterClick = useCallback(
@@ -335,8 +288,10 @@ function SceneContent({ onItemSelect, onItemDoubleClick, onItemRightClick, contr
       {/* Background plane for deselection */}
       <BackgroundPlane onClick={handleBackgroundClick} />
 
-      {/* Cluster Carousel on left side */}
-      <ClusterCarousel onClusterClick={handleCarouselClusterClick} />
+      {/* Cluster Carousel - camera-relative left-edge semicircle (kept out of the main workspace) */}
+      <CameraRelativeShelf xOffset={-7} yOffset={-0.5} zOffset={-18}>
+        <ClusterCarousel onClusterClick={handleCarouselClusterClick} />
+      </CameraRelativeShelf>
 
       {/* Render sprawled items for each sprawled cluster */}
       {sprawlStack.map((clusterId, layerIndex) => {
@@ -348,8 +303,8 @@ function SceneContent({ onItemSelect, onItemDoubleClick, onItemRightClick, contr
           .filter(Boolean);
 
         const isTopLayer = layerIndex === sprawlStack.length - 1;
-        // Sprawl area center (right side of viewport, away from carousel)
-        const clusterCenter = new THREE.Vector3(SPRAWL_CENTER_X, 0, SPRAWL_CENTER_Z);
+        // Sprawl area center (centered in workspace, above shelf)
+        const clusterCenter = new THREE.Vector3(SPRAWL_CENTER_X, SPRAWL_CENTER_Y, SPRAWL_CENTER_Z);
 
         return (
           <SprawledItems
@@ -365,7 +320,7 @@ function SceneContent({ onItemSelect, onItemDoubleClick, onItemRightClick, contr
             clusterCenter={clusterCenter}
             layoutMode={cluster.layoutMode || layoutMode}
             onItemClick={(id, modifiers) => handleNodeClick(id, modifiers)}
-            onItemDoubleClick={(id) => onItemDoubleClick?.(id)}
+            onItemDoubleClick={(id) => handleNodeDoubleClick(id)}
           />
         );
       })}
@@ -405,10 +360,11 @@ function SceneContent({ onItemSelect, onItemDoubleClick, onItemRightClick, contr
 
       {/* Camera controller for animating to focused items */}
       <CameraController
+        viewMode={viewMode}
         controlsRef={controlsRef}
         sprawledItemPositions={sprawledItemPositions}
         animationDuration={0.5}
-        focusDistance={5}
+        focusDistance={12}
       />
     </>
   );
@@ -440,10 +396,41 @@ function BackgroundPlane({ onClick }: BackgroundPlaneProps) {
 }
 
 // -----------------------------------------------------------------------------
+// Quantum Field Floor (always visible)
+// -----------------------------------------------------------------------------
+
+interface FieldFloorProps {
+  bus: QuantumField.FieldBus;
+  config: QuantumField.FieldConfig;
+  controlsRef: { current: { target: THREE.Vector3; update: () => void } | null };
+}
+
+function FieldFloor({ bus, config, controlsRef }: FieldFloorProps) {
+  const groupRef = useRef<THREE.Group>(null);
+
+  // Keep the field centered under the current camera target so it stays in view
+  // even when the camera focuses different items/clusters.
+  useFrame(() => {
+    const group = groupRef.current;
+    if (!group) return;
+
+    const target = controlsRef.current?.target;
+    group.position.set(target?.x ?? 0, FIELD_FLOOR_Y, target?.z ?? 0);
+  });
+
+  return (
+    <group ref={groupRef} rotation={[-Math.PI / 2, 0, 0]} scale={[30, 30, 1]}>
+      <QuantumField.PcbField bus={bus} config={config} />
+    </group>
+  );
+}
+
+// -----------------------------------------------------------------------------
 // Camera Controller - Animates camera to focused item
 // -----------------------------------------------------------------------------
 
 interface CameraControllerProps {
+  viewMode: 'galaxy' | 'grid';
   /** Reference to OrbitControls for target manipulation */
   controlsRef: { current: { target: THREE.Vector3; update: () => void } | null };
   /** Map of item IDs to their sprawled positions */
@@ -454,7 +441,17 @@ interface CameraControllerProps {
   focusDistance?: number;
 }
 
+// Default camera position and target for reset
+// Elevated for a guided overview angle
+const GALAXY_CAMERA_POSITION = new THREE.Vector3(0, 9, 24);
+const GALAXY_CAMERA_TARGET = new THREE.Vector3(0, 0, 0);
+// Grid view is near top-down; small Z offset avoids lookAt/up colinearity.
+// Keep Z comfortably positive to avoid QuantumField plane-size degeneracy.
+const GRID_CAMERA_POSITION = new THREE.Vector3(0, 30, 16);
+const GRID_CAMERA_TARGET = new THREE.Vector3(0, 0, 0);
+
 function CameraController({
+  viewMode,
   controlsRef,
   sprawledItemPositions,
   animationDuration = 0.5,
@@ -463,6 +460,8 @@ function CameraController({
   const { camera } = useThree();
   const focusedItem = useFocusedItem();
   const items = useNexusItems();
+  const cameraResetRequested = useCameraResetRequested();
+  const clearCameraReset = useNexusStore((s) => s.clearCameraReset);
 
   // Animation state
   const animatingRef = useRef(false);
@@ -472,6 +471,50 @@ function CameraController({
   const endPositionRef = useRef(new THREE.Vector3());
   const endTargetRef = useRef(new THREE.Vector3());
   const prevFocusedIdRef = useRef<string | null>(null);
+  const prevViewModeRef = useRef<'galaxy' | 'grid'>(viewMode);
+
+  const getViewPreset = useCallback((mode: 'galaxy' | 'grid') => {
+    return mode === 'grid'
+      ? { position: GRID_CAMERA_POSITION, target: GRID_CAMERA_TARGET }
+      : { position: GALAXY_CAMERA_POSITION, target: GALAXY_CAMERA_TARGET };
+  }, []);
+
+  // Handle camera reset request
+  useEffect(() => {
+    if (cameraResetRequested && controlsRef.current) {
+      // Start animation to default position
+      animatingRef.current = true;
+      animationStartTimeRef.current = -1;
+
+      startPositionRef.current.copy(camera.position);
+      startTargetRef.current.copy(controlsRef.current.target);
+
+      const preset = getViewPreset(viewMode);
+      endPositionRef.current.copy(preset.position);
+      endTargetRef.current.copy(preset.target);
+
+      // Clear the request
+      clearCameraReset();
+    }
+  }, [cameraResetRequested, camera, controlsRef, clearCameraReset, getViewPreset, viewMode]);
+
+  // Animate when view mode changes (Galaxy ↔ Grid)
+  useEffect(() => {
+    if (!controlsRef.current) return;
+    if (prevViewModeRef.current === viewMode) return;
+
+    prevViewModeRef.current = viewMode;
+
+    animatingRef.current = true;
+    animationStartTimeRef.current = -1;
+
+    startPositionRef.current.copy(camera.position);
+    startTargetRef.current.copy(controlsRef.current.target);
+
+    const preset = getViewPreset(viewMode);
+    endPositionRef.current.copy(preset.position);
+    endTargetRef.current.copy(preset.target);
+  }, [camera, controlsRef, getViewPreset, viewMode]);
 
   // Calculate target position for an item
   const getItemWorldPosition = useCallback(
@@ -581,6 +624,8 @@ export interface SelectionModifiers {
 }
 
 export interface NexusCanvasProps {
+  /** Camera preset / interaction mode */
+  viewMode?: 'galaxy' | 'grid';
   /** Whether the quantum field is visible (true = always visible, false = hover only) */
   fieldVisible?: boolean;
   onItemSelect?: (id: string | null, modifiers?: SelectionModifiers) => void;
@@ -595,6 +640,7 @@ export interface NexusCanvasProps {
 // -----------------------------------------------------------------------------
 
 export function NexusCanvas({
+  viewMode = 'galaxy',
   fieldVisible = true,
   onItemSelect,
   onItemDoubleClick,
@@ -702,7 +748,10 @@ export function NexusCanvas({
       <CanvasWrapper>
         <Canvas
           camera={{
-            position: [0, 12, 22], // Above and back for angled desk view
+            position:
+              viewMode === 'grid'
+                ? [GRID_CAMERA_POSITION.x, GRID_CAMERA_POSITION.y, GRID_CAMERA_POSITION.z]
+                : [GALAXY_CAMERA_POSITION.x, GALAXY_CAMERA_POSITION.y, GALAXY_CAMERA_POSITION.z],
             fov: 45,
             near: 0.1,
             far: 1000
@@ -712,23 +761,13 @@ export function NexusCanvas({
           style={{ background: '#030308' }}
         >
           <Suspense fallback={null}>
-            {/* Tilted quantum field - floor surface receding into distance */}
-            {/* Negative X rotation tilts far edge up, like looking at a floor from above */}
-            <group
-              rotation={[-1.2, 0, 0]}
-              position={[0, -6, -15]}
-              scale={[5, 5, 1]}
-            >
-              {/* Ambient energy substrate - infinite floor surface */}
-              <QuantumField.PcbField
-                bus={getFieldBus()}
-                config={fieldConfig}
-              />
-            </group>
+            {/* Quantum field floor (large + always under camera target) */}
+            <FieldFloor bus={getFieldBus()} config={fieldConfig} controlsRef={controlsRef} />
 
             {/* Scene content with clusters, nodes, connections - floating above the field */}
             <group position={[0, 0, 0]}>
               <SceneContent
+                viewMode={viewMode}
                 onItemSelect={onItemSelect}
                 onItemDoubleClick={onItemDoubleClick}
                 onItemRightClick={onItemRightClick}
@@ -736,17 +775,23 @@ export function NexusCanvas({
               />
             </group>
 
-            {/* Camera controls - locked to maintain angled desk perspective */}
+            {/* Camera controls - orbit enabled with pitch constraints */}
             <OrbitControls
               // eslint-disable-next-line @typescript-eslint/no-explicit-any
               ref={controlsRef as unknown as React.RefObject<any>}
-              enablePan={true}
+              enablePan={false}
               enableZoom={true}
-              enableRotate={false} // Lock rotation to maintain shelf view
-              minDistance={15}
-              maxDistance={45}
+              enableRotate={viewMode === 'galaxy'}
+              minDistance={14}
+              maxDistance={42}
+              // Guided vision constraints (no 360 orbit)
+              minAzimuthAngle={viewMode === 'galaxy' ? -Math.PI * 0.35 : undefined}
+              maxAzimuthAngle={viewMode === 'galaxy' ? Math.PI * 0.35 : undefined}
+              // Pitch constraints to prevent disorienting angles
+              minPolarAngle={viewMode === 'grid' ? Math.PI * 0.15 : Math.PI * 0.28}
+              maxPolarAngle={viewMode === 'grid' ? Math.PI * 0.35 : Math.PI * 0.5}
               zoomSpeed={0.5}
-              panSpeed={0.8}
+              rotateSpeed={0.5}
               target={[0, 0, 0]} // Look at center of shelf
             />
           </Suspense>

@@ -5,8 +5,15 @@ import * as THREE from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import { GraphEdge } from './GraphEdge';
 import { GraphNode } from './GraphNode';
-import type { Graph3DHandle, GraphNodeId, GraphSnapshot, LayoutMode, LayoutOptions } from './types';
-import { layoutCustom, layoutFibonacci, layoutForce, layoutRing } from './utils';
+import type {
+  CameraPreset,
+  Graph3DHandle,
+  GraphNodeId,
+  GraphSnapshot,
+  LayoutMode,
+  LayoutOptions,
+} from './types';
+import { layoutCustom, layoutFibonacci, layoutForce, layoutLanes, layoutRing } from './utils';
 
 const DEFAULT_LAYOUT_OPTIONS: LayoutOptions = {};
 
@@ -18,6 +25,7 @@ export interface Graph3DProps {
   dimUnhighlighted?: boolean;
   layout?: LayoutMode;
   layoutOptions?: LayoutOptions;
+  navigationMode?: 'orbit' | 'plan';
   agentActivity?: {
     mode: 'idle' | 'weaving' | 'updating' | 'explaining';
     activeNodeIds?: GraphNodeId[];
@@ -43,6 +51,7 @@ export const Graph3D = forwardRef<Graph3DHandle, Graph3DProps>(
       dimUnhighlighted,
       layout = 'fibonacci',
       layoutOptions = DEFAULT_LAYOUT_OPTIONS,
+      navigationMode = 'orbit',
       agentActivity = { mode: 'idle' },
       onNodeClick,
       onNodeDoubleClick,
@@ -71,6 +80,9 @@ export const Graph3D = forwardRef<Graph3DHandle, Graph3DProps>(
         case 'ring':
           newPositions = layoutRing(graph.nodes, currentLayoutOptions);
           break;
+        case 'lanes':
+          newPositions = layoutLanes(graph.nodes, currentLayoutOptions);
+          break;
         case 'custom':
           newPositions = layoutCustom(graph.nodes);
           break;
@@ -97,7 +109,42 @@ export const Graph3D = forwardRef<Graph3DHandle, Graph3DProps>(
             const offset = new THREE.Vector3(0, 2, 6);
             camera.position.copy(pos).add(offset);
           }
+
+          controlsRef.current.update();
         }
+      },
+      setCameraPreset: (preset: CameraPreset, options) => {
+        if (!controlsRef.current) return;
+
+        if (preset === 'focus' && options?.focusNodeId) {
+          const focusPos = positions.get(options.focusNodeId);
+          if (focusPos) {
+            controlsRef.current.target.copy(focusPos);
+            camera.position.copy(focusPos).add(new THREE.Vector3(0, 2.5, 6));
+            controlsRef.current.update();
+            return;
+          }
+        }
+
+        const target = new THREE.Vector3(0, 0, 0);
+        const bounds = new THREE.Box3();
+        positions.forEach((pos) => bounds.expandByPoint(pos));
+
+        if (!bounds.isEmpty()) {
+          bounds.getCenter(target);
+        }
+
+        const size = bounds.isEmpty()
+          ? new THREE.Vector3(6, 6, 6)
+          : bounds.getSize(new THREE.Vector3());
+        const radius = Math.max(size.x, size.y, size.z, 3);
+        const planOffset = new THREE.Vector3(0, radius * 1.85, radius * 0.9);
+        const orbitOffset = new THREE.Vector3(0, radius * 0.9, radius * 2.2);
+        const cameraPosition = preset === 'plan' ? planOffset : orbitOffset;
+
+        controlsRef.current.target.copy(target);
+        camera.position.copy(target).add(cameraPosition);
+        controlsRef.current.update();
       },
       pulseNode: (_id, _options) => {},
       highlightPath: (_ids, _options) => {},
@@ -112,7 +159,12 @@ export const Graph3D = forwardRef<Graph3DHandle, Graph3DProps>(
     }));
 
     useFrame((_state, delta) => {
-      if (groupRef.current && agentActivity.mode === 'idle' && !selectedNodeId) {
+      if (
+        groupRef.current &&
+        agentActivity.mode === 'idle' &&
+        !selectedNodeId &&
+        currentLayout !== 'lanes'
+      ) {
         groupRef.current.rotation.y += delta * 0.02;
       }
     });
@@ -148,6 +200,10 @@ export const Graph3D = forwardRef<Graph3DHandle, Graph3DProps>(
           rotateSpeed={0.5}
           minDistance={3}
           maxDistance={16}
+          enableRotate={navigationMode === 'orbit'}
+          screenSpacePanning={navigationMode === 'plan'}
+          minPolarAngle={navigationMode === 'plan' ? Math.PI * 0.42 : Math.PI * 0.2}
+          maxPolarAngle={navigationMode === 'plan' ? Math.PI * 0.58 : Math.PI * 0.65}
         />
 
         <mesh visible={false} scale={[100, 100, 100]} onClick={() => onBackgroundClick?.()}>

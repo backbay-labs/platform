@@ -1,6 +1,10 @@
 /* Backbay Industries - Global Styles */
-
 @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700;900&family=Cinzel+Decorative:wght@400;700;900&family=Rajdhani:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+
+/* Tailwind CSS */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
 
 :root {
   /* Base */
@@ -38,6 +42,35 @@
   --taskbar-height: 48px;
   --window-border-width: 2px;
   --border-radius: 3px;
+
+  /* bb-ui Neon accent colors (HSL values for Tailwind opacity) */
+  --cyan-neon: 187 94% 53%;
+  --magenta-neon: 350 89% 60%;
+  --emerald-neon: 161 94% 40%;
+  --violet-neon: 263 70% 65%;
+  --yellow-warning: 48 96% 47%;
+
+  /* bb-ui Semantic colors */
+  --background: 220 20% 3%;
+  --foreground: 220 14% 90%;
+  --card: 220 18% 5%;
+  --card-foreground: 220 14% 90%;
+  --popover: 220 18% 4%;
+  --popover-foreground: 220 14% 90%;
+  --primary: 187 94% 53%;
+  --primary-foreground: 220 20% 3%;
+  --secondary: 350 89% 60%;
+  --secondary-foreground: 220 14% 96%;
+  --muted: 220 14% 12%;
+  --muted-foreground: 220 14% 60%;
+  --accent: 220 14% 12%;
+  --accent-foreground: 187 94% 53%;
+  --destructive: 350 89% 50%;
+  --destructive-foreground: 220 14% 96%;
+  --border: 187 30% 15%;
+  --input: 220 14% 15%;
+  --ring: 187 94% 53%;
+  --radius: 0.5rem;
 }
 
 * {

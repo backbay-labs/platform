@@ -1,0 +1,5 @@
+{"frame": 0, "position": [0, 1.6, 5], "look_at": [0, 1.2, 0], "fov": 50}
+{"frame": 180, "position": [0.5, 1.7, 4.8], "look_at": [0, 1.2, 0.2], "fov": 50}
+{"frame": 360, "position": [0.3, 1.65, 5.1], "look_at": [-0.2, 1.1, 0], "fov": 50}
+{"frame": 540, "position": [-0.2, 1.6, 4.9], "look_at": [0, 1.2, 0.1], "fov": 50}
+{"frame": 720, "position": [0, 1.6, 5], "look_at": [0, 1.2, 0], "fov": 50}

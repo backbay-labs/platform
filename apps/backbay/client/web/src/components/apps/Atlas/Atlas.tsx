@@ -41,7 +41,7 @@ import type { PanelConfig, PanelType, KernelId, KernelDefinition } from './types
 import { KERNEL_DEFINITIONS } from './types';
 
 // Sidebar integration
-import { AtlasSidebar, useSidebarStore, type WidgetDefinition } from './sidebar';
+import { AtlasSidebar, useSidebarStore, type WidgetDefinition, type CreativityLevel } from './sidebar';
 
 // AI integration
 import { AIOrb, AIStrip, useAIContextStore } from './ai';
@@ -780,9 +780,24 @@ export function Atlas({ id }: AtlasProps) {
     }
   }, [loadLayout]);
 
-  // Handle hyperaction trigger from sidebar
-  const handleHyperactionTrigger = useCallback((actionId: string) => {
-    runHyperaction(actionId.toUpperCase());
+  // Handle AI zone selection from sidebar
+  const handleAIZoneSelect = useCallback((zoneId: string) => {
+    if (zoneId === 'ai-orb') {
+      setShowAIOrb(true);
+    } else if (zoneId === 'ai-strip') {
+      setShowAIStrip(true);
+    } else if (zoneId === 'ai-region') {
+      // AI region claiming - future feature
+      console.log('AI region claiming not yet implemented');
+    }
+  }, []);
+
+  // Handle hyperaction trigger from sidebar (with creativity level)
+  const handleHyperactionSelect = useCallback((command: string, creativity: CreativityLevel) => {
+    // Pass creativity level to hyperaction engine for modifying prompts
+    console.log(`Running ${command} with creativity: ${creativity}`);
+    runHyperaction(command.toUpperCase());
+    // TODO: Pass creativity level to hyperaction engine once supported
   }, [runHyperaction]);
 
   // Handle DnD drag end for sidebar widgets
@@ -849,7 +864,8 @@ export function Atlas({ id }: AtlasProps) {
           <AtlasSidebar
             onWidgetAdd={handleWidgetAdd}
             onTemplateLoad={handleTemplateLoad}
-            onHyperaction={handleHyperactionTrigger}
+            onAIZoneSelect={handleAIZoneSelect}
+            onHyperactionSelect={handleHyperactionSelect}
           />
 
           <ContentArea>

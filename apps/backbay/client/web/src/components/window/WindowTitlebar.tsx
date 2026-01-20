@@ -69,6 +69,7 @@ interface WindowTitlebarProps {
   id: WindowId;
   title: string;
   isMaximized: boolean;
+  isFullscreen?: boolean;
   isTiled?: TilePosition;
   isFocused: boolean;
   groupId?: string;  // If window is part of a group
@@ -86,6 +87,7 @@ function WindowTitlebarInner({
   id,
   title,
   isMaximized,
+  isFullscreen,
   isTiled,
   isFocused,
   groupId,
@@ -98,6 +100,8 @@ function WindowTitlebarInner({
     maximizeWindow,
     restoreWindow,
     untileWindow,
+    fullscreenWindow,
+    exitFullscreen,
   } = useWindowStore(
     useShallow((state) => ({
       closeWindow: state.closeWindow,
@@ -105,6 +109,8 @@ function WindowTitlebarInner({
       maximizeWindow: state.maximizeWindow,
       restoreWindow: state.restoreWindow,
       untileWindow: state.untileWindow,
+      fullscreenWindow: state.fullscreenWindow,
+      exitFullscreen: state.exitFullscreen,
     }))
   );
 
@@ -129,6 +135,15 @@ function WindowTitlebarInner({
       maximizeWindow(id);
     }
   }, [id, isMaximized, isTiled, restoreWindow, untileWindow, maximizeWindow]);
+
+  const handleFullscreen = useCallback((e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (isFullscreen) {
+      exitFullscreen();
+    } else {
+      fullscreenWindow(id);
+    }
+  }, [id, isFullscreen, fullscreenWindow, exitFullscreen]);
 
   // Double-click titlebar to maximize/restore/untile (standard UX pattern)
   const handleDoubleClick = useCallback(() => {
@@ -166,6 +181,30 @@ function WindowTitlebarInner({
               </>
             ) : (
               <rect x="2" y="2" width="6" height="6" strokeWidth="1.5" />
+            )}
+          </svg>
+        </ControlButton>
+        <ControlButton
+          onClick={handleFullscreen}
+          title={isFullscreen ? 'Exit Fullscreen (Esc)' : 'Fullscreen (⌘⇧F)'}
+        >
+          <svg viewBox="0 0 10 10" fill="none" stroke="currentColor">
+            {isFullscreen ? (
+              // Exit fullscreen icon (corners pointing inward)
+              <>
+                <path d="M1 4H3V2" strokeWidth="1" />
+                <path d="M9 4H7V2" strokeWidth="1" />
+                <path d="M1 6H3V8" strokeWidth="1" />
+                <path d="M9 6H7V8" strokeWidth="1" />
+              </>
+            ) : (
+              // Enter fullscreen icon (corners pointing outward)
+              <>
+                <path d="M1 3V1H3" strokeWidth="1" />
+                <path d="M7 1H9V3" strokeWidth="1" />
+                <path d="M9 7V9H7" strokeWidth="1" />
+                <path d="M3 9H1V7" strokeWidth="1" />
+              </>
             )}
           </svg>
         </ControlButton>

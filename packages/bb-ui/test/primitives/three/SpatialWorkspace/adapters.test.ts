@@ -5,7 +5,7 @@
  * to CrystallineOrganism props.
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import {
   jobAdapter,
   nodeAdapter,
@@ -436,90 +436,57 @@ describe('disputeAdapter', () => {
   });
 
   describe('getPower (age-based)', () => {
-    beforeEach(() => {
-      vi.useFakeTimers();
-    });
-
-    afterEach(() => {
-      vi.useRealTimers();
-    });
+    /**
+     * Helper to create a dispute with opened_at set to hoursAgo before NOW
+     */
+    function createDisputeWithAge(hoursAgo: number): Dispute {
+      const now = Date.now();
+      const openedAt = new Date(now - hoursAgo * 60 * 60 * 1000);
+      return createMockDispute({
+        opened_at: openedAt.toISOString(),
+      });
+    }
 
     it('should return standard power for disputes less than 24 hours old', () => {
-      const now = new Date('2024-06-15T12:00:00Z');
-      vi.setSystemTime(now);
-
       // Dispute opened 12 hours ago
-      const dispute = createMockDispute({
-        opened_at: new Date('2024-06-15T00:00:00Z').toISOString(),
-      });
-
+      const dispute = createDisputeWithAge(12);
       expect(disputeAdapter.getPower(dispute)).toBe('standard');
     });
 
     it('should return elevated power for disputes between 24 and 72 hours old', () => {
-      const now = new Date('2024-06-15T12:00:00Z');
-      vi.setSystemTime(now);
-
       // Dispute opened 48 hours ago
-      const dispute = createMockDispute({
-        opened_at: new Date('2024-06-13T12:00:00Z').toISOString(),
-      });
-
+      const dispute = createDisputeWithAge(48);
       expect(disputeAdapter.getPower(dispute)).toBe('elevated');
     });
 
     it('should return intense power for disputes over 72 hours old', () => {
-      const now = new Date('2024-06-15T12:00:00Z');
-      vi.setSystemTime(now);
-
       // Dispute opened 100 hours ago
-      const dispute = createMockDispute({
-        opened_at: new Date('2024-06-11T08:00:00Z').toISOString(),
-      });
-
+      const dispute = createDisputeWithAge(100);
       expect(disputeAdapter.getPower(dispute)).toBe('intense');
     });
 
-    it('should return standard power for disputes exactly at 24 hour boundary', () => {
-      const now = new Date('2024-06-15T12:00:00Z');
-      vi.setSystemTime(now);
-
+    it('should return elevated power for disputes exactly at 24 hour boundary', () => {
       // Dispute opened exactly 24 hours ago
-      const dispute = createMockDispute({
-        opened_at: new Date('2024-06-14T12:00:00Z').toISOString(),
-      });
-
+      const dispute = createDisputeWithAge(24);
       expect(disputeAdapter.getPower(dispute)).toBe('elevated');
     });
 
-    it('should return elevated power for disputes exactly at 72 hour boundary', () => {
-      const now = new Date('2024-06-15T12:00:00Z');
-      vi.setSystemTime(now);
-
+    it('should return intense power for disputes exactly at 72 hour boundary', () => {
       // Dispute opened exactly 72 hours ago
-      const dispute = createMockDispute({
-        opened_at: new Date('2024-06-12T12:00:00Z').toISOString(),
-      });
-
+      const dispute = createDisputeWithAge(72);
       expect(disputeAdapter.getPower(dispute)).toBe('intense');
     });
   });
 
   describe('toOrganism', () => {
-    beforeEach(() => {
-      vi.useFakeTimers();
-      vi.setSystemTime(new Date('2024-06-15T12:00:00Z'));
-    });
-
-    afterEach(() => {
-      vi.useRealTimers();
-    });
-
     it('should create complete organism props with dispute prefix in label', () => {
+      // Dispute opened 12 hours ago (standard power)
+      const now = Date.now();
+      const openedAt = new Date(now - 12 * 60 * 60 * 1000);
       const dispute = createMockDispute({
         id: 'dispute-abc-123',
         status: 'pending',
-        opened_at: new Date('2024-06-15T00:00:00Z').toISOString(),
+        opened_at: openedAt.toISOString(),
       });
 
       const result = disputeAdapter.toOrganism(dispute);
@@ -888,15 +855,6 @@ describe('Batch Converters', () => {
   });
 
   describe('disputesToOrganisms', () => {
-    beforeEach(() => {
-      vi.useFakeTimers();
-      vi.setSystemTime(new Date('2024-06-15T12:00:00Z'));
-    });
-
-    afterEach(() => {
-      vi.useRealTimers();
-    });
-
     it('should convert an array of disputes to organisms', () => {
       const disputes = [
         createMockDispute({ id: 'dispute-1', status: 'pending' }),

@@ -18,6 +18,7 @@ import {
   useOrderedClusterIds,
   useCarouselFocused,
   useActiveClusterId,
+  nexusActions,
   type NexusItem,
   type NexusCluster,
   type LayoutMode,
@@ -197,6 +198,7 @@ const WindowControl = styled.div<{ $color: string }>`
 
 const CanvasContainer = styled.div`
   flex: 1;
+  min-height: 0; /* Critical: allows flex to constrain height for 3D canvas */
   position: relative;
   overflow: hidden;
 `;
@@ -555,10 +557,10 @@ export function Console({ id }: ConsoleProps) {
   const clustersRecord = useNexusClusters();
   const selectedIds = useNexusStore((s) => s.selectedIds);
   const setSelected = useNexusStore((s) => s.setSelected);
-  const focusCluster = useNexusStore((s) => s.focusCluster);
   const collapseCluster = useNexusStore((s) => s.collapseCluster);
   const collapseTopLayer = useNexusStore((s) => s.collapseTopLayer);
   const sprawlCluster = useNexusStore((s) => s.sprawlCluster);
+  const setActiveCluster = useNexusStore((s) => s.setActiveCluster);
   const setLayoutMode = useNexusStore((s) => s.setLayoutMode);
   const focusItem = useNexusStore((s) => s.focusItem);
   const selectAllInFocusedCluster = useNexusStore((s) => s.selectAllInFocusedCluster);
@@ -600,12 +602,40 @@ export function Console({ id }: ConsoleProps) {
     setSelected([]);
   }, [setSelected]);
 
+  // Keep carousel + sprawl stack in sync when navigating to a cluster from non-carousel controls.
+  const focusSprawlCluster = useCallback((clusterId: string) => {
+    const stackIndex = sprawlStack.indexOf(clusterId);
+    if (stackIndex >= 0) {
+      // Collapse everything above this cluster so it becomes the active (top) layer.
+      const toCollapse = sprawlStack.slice(stackIndex + 1);
+      [...toCollapse].reverse().forEach((id) => collapseCluster(id));
+    }
+
+    // If this cluster isn't the active carousel selection, activate it (rotates carousel + auto-sprawls).
+    if (clusterId !== activeClusterId) {
+      setActiveCluster(clusterId);
+      return;
+    }
+
+    // If already active, ensure it is sprawled (but don't toggle-collapse).
+    if (!clustersRecord[clusterId]?.sprawled) {
+      sprawlCluster(clusterId);
+    }
+  }, [activeClusterId, collapseCluster, clustersRecord, setActiveCluster, sprawlCluster, sprawlStack]);
+
   // Handle keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       // Skip if user is typing in an input
       const target = e.target as HTMLElement;
       if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') {
+        return;
+      }
+
+      // Home: Reset camera to default view
+      if (e.key === 'Home') {
+        e.preventDefault();
+        nexusActions.requestCameraReset();
         return;
       }
 
@@ -648,10 +678,14 @@ export function Console({ id }: ConsoleProps) {
         return;
       }
 
-      // Arrow keys: Navigate carousel when focused
-      if (carouselFocused && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+      // Arrow keys: Navigate carousel when focused (up/down for left-edge arc)
+      if (
+        carouselFocused &&
+        (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowRight')
+      ) {
         e.preventDefault();
-        navigateCarousel(e.key === 'ArrowUp' ? 'up' : 'down');
+        const isPrev = e.key === 'ArrowUp' || e.key === 'ArrowLeft';
+        navigateCarousel(isPrev ? 'left' : 'right');
         return;
       }
 
@@ -694,28 +728,15 @@ export function Console({ id }: ConsoleProps) {
         return;
       }
 
-      // Tab: Cycle through clusters (hold Shift for reverse)
+      // Tab: Focus the carousel (Shift+Tab unfocuses)
       if (e.key === 'Tab') {
         e.preventDefault();
-        if (orderedClusterIds.length === 0) return;
-
-        const currentFocusedClusterId = sprawlStack.length > 0
-          ? sprawlStack[sprawlStack.length - 1]
-          : null;
-
-        if (currentFocusedClusterId) {
-          // Cycle through sprawled clusters or move to next
-          const currentIndex = orderedClusterIds.indexOf(currentFocusedClusterId);
-          const nextIndex = e.shiftKey
-            ? (currentIndex - 1 + orderedClusterIds.length) % orderedClusterIds.length
-            : (currentIndex + 1) % orderedClusterIds.length;
-          const nextClusterId = orderedClusterIds[nextIndex];
-
-          // Sprawl the next cluster (adds to stack)
-          sprawlCluster(nextClusterId);
+        if (e.shiftKey) {
+          // Shift+Tab: Unfocus carousel
+          setCarouselFocused(false);
         } else {
-          // No cluster sprawled, sprawl the first one
-          sprawlCluster(orderedClusterIds[0]);
+          // Tab: Focus carousel for keyboard navigation
+          setCarouselFocused(true);
         }
         return;
       }
@@ -726,8 +747,7 @@ export function Console({ id }: ConsoleProps) {
         if (numKey >= 1 && numKey <= 4 && numKey <= orderedClusterIds.length) {
           e.preventDefault();
           const clusterId = orderedClusterIds[numKey - 1];
-          sprawlCluster(clusterId);
-          focusCluster(clusterId);
+          focusSprawlCluster(clusterId);
           return;
         }
 
@@ -760,8 +780,7 @@ export function Console({ id }: ConsoleProps) {
     archiveSelected,
     toggleFeedVisible,
     orderedClusterIds,
-    sprawlCluster,
-    focusCluster,
+    focusSprawlCluster,
     carouselFocused,
     setCarouselFocused,
     navigateCarousel,
@@ -838,13 +857,11 @@ export function Console({ id }: ConsoleProps) {
         return;
       }
 
-      // Collapse everything above this level
-      const toCollapse = sprawlStack.slice(index + 1);
-      [...toCollapse].reverse().forEach((id) => {
-        collapseCluster(id);
-      });
+      const clusterId = sprawlStack[index];
+      if (!clusterId) return;
+      focusSprawlCluster(clusterId);
     },
-    [sprawlStack, collapseCluster]
+    [sprawlStack, collapseCluster, focusSprawlCluster]
   );
 
   const handleContextMenu = useCallback((itemId: string, x: number, y: number) => {
@@ -894,8 +911,8 @@ export function Console({ id }: ConsoleProps) {
   // Handle clicking cluster header in breadcrumb graph - sprawl that cluster
   const handleBreadcrumbClusterClick = useCallback((clusterId: string) => {
     setHoveredBreadcrumbId(null);
-    sprawlCluster(clusterId);
-  }, [sprawlCluster]);
+    focusSprawlCluster(clusterId);
+  }, [focusSprawlCluster]);
 
   // Get the hovered cluster for breadcrumb graph
   const hoveredBreadcrumbCluster: NexusCluster | null = hoveredBreadcrumbId
@@ -1029,6 +1046,7 @@ export function Console({ id }: ConsoleProps) {
 
       <CanvasContainer>
         <NexusCanvas
+          viewMode={viewMode}
           fieldVisible={fieldVisible}
           onItemSelect={(id, modifiers) => {
             if (!id) {

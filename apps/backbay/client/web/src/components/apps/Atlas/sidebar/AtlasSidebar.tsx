@@ -4,11 +4,13 @@ import { memo, useMemo } from 'react';
 import styled from 'styled-components';
 import { useSidebarStore } from './sidebarStore';
 import { SidebarSection } from './SidebarSection';
+import { AIHyperactionsSection } from './AIHyperactionsSection';
 import {
   WIDGET_CATEGORIES,
   getWidgetsByCategory,
   type WidgetDefinition,
 } from './widgetRegistry';
+import type { CreativityLevel } from './creativityLevels';
 
 const Container = styled.aside<{ $state: 'expanded' | 'collapsed' | 'hidden' }>`
   display: ${({ $state }) => ($state === 'hidden' ? 'none' : 'flex')};
@@ -20,13 +22,22 @@ const Container = styled.aside<{ $state: 'expanded' | 'collapsed' | 'hidden' }>`
   transition: width 0.15s ease;
 `;
 
-const Header = styled.div<{ $collapsed: boolean }>`
+const Header = styled.div<{ $collapsed: boolean; $clickable: boolean }>`
   display: flex;
   align-items: center;
   justify-content: ${({ $collapsed }) =>
     $collapsed ? 'center' : 'space-between'};
   padding: 12px;
   border-bottom: 1px solid var(--color-border-subtle, #2a2a2a);
+  cursor: ${({ $clickable }) => ($clickable ? 'pointer' : 'default')};
+
+  ${({ $clickable }) =>
+    $clickable &&
+    `
+    &:hover {
+      background: var(--color-bg-raised, #1a1a1a);
+    }
+  `}
 `;
 
 const Logo = styled.span`
@@ -123,20 +134,30 @@ const TemplateItem = styled.button<{ $collapsed: boolean }>`
 interface AtlasSidebarProps {
   onWidgetAdd?: (widget: WidgetDefinition) => void;
   onTemplateLoad?: (templateId: string) => void;
-  onHyperaction?: (actionId: string) => void;
+  onAIZoneSelect?: (zoneId: string) => void;
+  onHyperactionSelect?: (command: string, creativity: CreativityLevel) => void;
 }
 
 export const AtlasSidebar = memo(function AtlasSidebar({
   onWidgetAdd,
   onTemplateLoad,
-  onHyperaction,
+  onAIZoneSelect,
+  onHyperactionSelect,
 }: AtlasSidebarProps) {
   const state = useSidebarStore((s) => s.state);
+  const setState = useSidebarStore((s) => s.setState);
   const toggle = useSidebarStore((s) => s.toggle);
   const searchQuery = useSidebarStore((s) => s.searchQuery);
   const setSearchQuery = useSidebarStore((s) => s.setSearchQuery);
 
   const isCollapsed = state === 'collapsed';
+
+  // Handle header click - expand when collapsed
+  const handleHeaderClick = () => {
+    if (isCollapsed) {
+      setState('expanded');
+    }
+  };
 
   const filteredCategories = useMemo(() => {
     if (!searchQuery) return WIDGET_CATEGORIES;
@@ -153,7 +174,12 @@ export const AtlasSidebar = memo(function AtlasSidebar({
 
   return (
     <Container $state={state}>
-      <Header $collapsed={isCollapsed}>
+      <Header
+        $collapsed={isCollapsed}
+        $clickable={isCollapsed}
+        onClick={handleHeaderClick}
+        title={isCollapsed ? 'Click to expand sidebar' : undefined}
+      >
         <div style={{ display: 'flex', alignItems: 'center' }}>
           <Logo>{'\u25AC'}</Logo>
           {!isCollapsed && <Title>ATLAS</Title>}
@@ -186,6 +212,14 @@ export const AtlasSidebar = memo(function AtlasSidebar({
           />
         ))}
 
+        {/* AI Hyperactions - Combined AI Zones + Hyperactions with Creativity Levels */}
+        <AIHyperactionsSection
+          collapsed={isCollapsed}
+          onAIZoneSelect={onAIZoneSelect}
+          onHyperactionSelect={onHyperactionSelect}
+        />
+
+        {/* Templates Section */}
         <TemplatesSection>
           <SectionLabel $collapsed={isCollapsed}>
             {isCollapsed ? '\u2630' : 'Templates'}
@@ -203,26 +237,6 @@ export const AtlasSidebar = memo(function AtlasSidebar({
           >
             {!isCollapsed && '@risk-check'}
             {isCollapsed && '\u26A0'}
-          </TemplateItem>
-        </TemplatesSection>
-
-        <TemplatesSection>
-          <SectionLabel $collapsed={isCollapsed}>
-            {isCollapsed ? '\u26A1' : 'Hyperactions'}
-          </SectionLabel>
-          <TemplateItem
-            $collapsed={isCollapsed}
-            onClick={() => onHyperaction?.('hyperisk')}
-          >
-            {!isCollapsed && '\u26A1 HYPERISK'}
-            {isCollapsed && '\u26A1'}
-          </TemplateItem>
-          <TemplateItem
-            $collapsed={isCollapsed}
-            onClick={() => onHyperaction?.('hyperscan')}
-          >
-            {!isCollapsed && '\u26A1 HYPERSCAN'}
-            {isCollapsed && '\u2316'}
           </TemplateItem>
         </TemplatesSection>
       </Sections>

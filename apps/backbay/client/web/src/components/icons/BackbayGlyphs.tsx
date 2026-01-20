@@ -308,6 +308,25 @@ export function CathedralGlyph(props: GlyphProps) {
   );
 }
 
+export function ConsoleGlyph(props: GlyphProps) {
+  return (
+    <GlyphBase {...props} title={props.title ?? 'Nexus'}>
+      {/* Central hub */}
+      <circle cx="12" cy="12" r="3" />
+      {/* Orbital nodes */}
+      <circle cx="6" cy="8" r="1.5" />
+      <circle cx="18" cy="8" r="1.5" />
+      <circle cx="6" cy="16" r="1.5" />
+      <circle cx="18" cy="16" r="1.5" />
+      {/* Connection lines */}
+      <path d="M9.5 10.5L7 8.5" />
+      <path d="M14.5 10.5L17 8.5" />
+      <path d="M9.5 13.5L7 15.5" />
+      <path d="M14.5 13.5L17 15.5" />
+    </GlyphBase>
+  );
+}
+
 export function GraphLensGlyph(props: GlyphProps) {
   return (
     <GlyphBase {...props} title={props.title ?? 'Graph Lens'}>

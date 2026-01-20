@@ -39,7 +39,9 @@ export interface AgentActivity {
   activeEdgeIds?: string[];
 }
 
-export type LayoutMode = 'fibonacci' | 'force' | 'ring' | 'custom';
+export type LayoutMode = 'fibonacci' | 'force' | 'ring' | 'custom' | 'lanes';
+
+export type CameraPreset = 'home' | 'plan' | 'focus';
 
 export interface LayoutOptions {
   spacing?: number;
@@ -53,6 +55,7 @@ export interface LayoutOptions {
 
 export interface Graph3DHandle {
   focusNode(id: GraphNodeId, options?: { animateCamera?: boolean }): void;
+  setCameraPreset(preset: CameraPreset, options?: { focusNodeId?: GraphNodeId }): void;
   pulseNode(id: GraphNodeId, options?: { duration?: number }): void;
   highlightPath(ids: GraphNodeId[], options?: { animate?: boolean }): void;
   showDiff(

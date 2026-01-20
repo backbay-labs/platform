@@ -6,3 +6,10 @@ export {
   getWidgetsByCategory,
 } from './widgetRegistry';
 export type { WidgetDefinition } from './widgetRegistry';
+export { AIHyperactionsSection } from './AIHyperactionsSection';
+export {
+  CREATIVITY_LEVELS,
+  getCreativityById,
+  getCreativityColor,
+} from './creativityLevels';
+export type { CreativityLevel, CreativityConfig } from './creativityLevels';

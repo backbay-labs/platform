@@ -2,7 +2,7 @@
 
 import { useState, useCallback, useEffect, useRef } from 'react';
 import styled, { keyframes } from 'styled-components';
-import { useWindowStore } from '@/state/windowStore';
+import { useWindowStore, useIsFullscreenActive } from '@/state/windowStore';
 import { useProcessStore } from '@/state/processStore';
 import { useAuthStore } from '@/state/authStore';
 import { processRegistry, taskbarApps } from '@/state/processRegistry';
@@ -11,6 +11,7 @@ import { TaskbarButton } from './TaskbarButton';
 import { StartMenu } from './StartMenu';
 import { WindowPreview } from './WindowPreview';
 import { WorkspaceIndicatorCompact } from './WorkspaceIndicator';
+import { AngelSentinel } from './AngelSentinel';
 import { BackbayIcon } from '@/components/icons/BackbayIcon';
 import { LedgerGlyph, VaultGlyph } from '@/components/icons/BackbayGlyphs';
 import type { AppIconName } from '@/types/iconography';
@@ -44,6 +45,15 @@ const TaskbarContainer = styled.div`
   padding: 0 8px;
   z-index: 9000;
   gap: 4px;
+`;
+
+const CenterSection = styled.div`
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  z-index: 1;
 `;
 
 const StartButton = styled.button<{ $active: boolean }>`
@@ -304,6 +314,9 @@ export function Taskbar() {
   const processesMap = useProcessStore((state) => state.processes);
   const { user, isAuthenticated, connectWallet, disconnectWallet } = useAuthStore();
 
+  // Hide taskbar when a window is in fullscreen mode
+  const isFullscreenActive = useIsFullscreenActive();
+
   const toggleStartMenu = useCallback(() => {
     setStartMenuOpen((prev) => !prev);
     setWalletPopoverOpen(false);
@@ -379,12 +392,22 @@ export function Taskbar() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [walletPopoverOpen]);
 
+  // Don't render taskbar in fullscreen mode (must be after all hooks)
+  if (isFullscreenActive) {
+    return null;
+  }
+
   return (
     <>
       <StartMenu isOpen={startMenuOpen} onClose={closeStartMenu} />
       <WindowPreview />
 
       <TaskbarContainer data-shell-target="taskbar">
+        {/* Sentinel Agent - Absolute Center */}
+        <CenterSection>
+          <AngelSentinel />
+        </CenterSection>
+
         <StartButton
           $active={startMenuOpen}
           onClick={toggleStartMenu}

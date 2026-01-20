@@ -33,13 +33,21 @@
     "./theme": {
       "types": "./dist/theme/index.d.ts",
       "import": "./dist/theme/index.js"
+    },
+    "./emotion": {
+      "types": "./dist/emotion/index.d.ts",
+      "import": "./dist/emotion/index.js"
+    },
+    "./vision": {
+      "types": "./dist/vision/index.d.ts",
+      "import": "./dist/vision/index.js"
     }
   },
   "files": [
     "dist"
   ],
   "scripts": {
-    "build": "bun build src/index.ts src/protocol/index.ts src/hooks/index.ts src/components/index.ts src/workspace/index.ts src/primitives/index.ts src/theme/index.ts --outdir dist --target browser && bunx tsc --emitDeclarationOnly --declaration --outDir dist",
+    "build": "bunx tsc",
     "test": "vitest run --config vitest.config.mjs",
     "test:watch": "vitest --config vitest.config.mjs",
     "typecheck": "bunx tsc --noEmit",
@@ -81,18 +89,20 @@
     "@react-three/drei": "10.7.7"
   },
   "devDependencies": {
-    "@storybook/react": "^10.1.11",
+        "@storybook/react": "^10.1.11",
     "@storybook/react-vite": "^10.1.11",
     "@testing-library/react": "^16.0.0",
     "@types/bun": "latest",
     "@types/react": "^19.0.0",
     "@types/three": "^0.170.0",
     "@vitejs/plugin-react": "^5.1.2",
-    "esbuild": "0.24.2",
+    "autoprefixer": "^10.4.20",
     "happy-dom": "^15.0.0",
+    "postcss": "^8.4.49",
     "react": "^19.1.1",
     "react-dom": "^19.1.1",
     "storybook": "^10.1.11",
+    "tailwindcss": "^3.4.17",
     "typescript": "^5.9.2",
     "vite": "^7.3.1",
     "vitest": "^2.0.0"

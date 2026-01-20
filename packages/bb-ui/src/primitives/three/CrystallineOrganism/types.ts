@@ -3,9 +3,16 @@
  *
  * Types for the crystalline organism 3D primitive - a unified visualization
  * for units of work (kernel, workcell, agent, task) in the Backbay Nexus.
+ *
+ * Uses the AVO emotion system for visual state, allowing organisms to share
+ * the same emotional intelligence as the Glyph.
  */
 
 import type { Vector3 } from "three";
+import type { AVO, VisualState, AnchorState } from "../../../emotion/types";
+
+// Re-export emotion types for convenience
+export type { AVO, VisualState, AnchorState };
 
 // -----------------------------------------------------------------------------
 // Organism Types
@@ -20,49 +27,20 @@ export type OrganismType =
   | "relay"     // Torus - router
   | "swarm";    // Collection boundary
 
-export type OrganismStatus =
-  | "healthy"     // Glass/transparent facets
-  | "degraded"    // Frosted facets
-  | "error"       // Cracked facets
-  | "offline"     // Solid/opaque facets
-  | "speculative"; // Iridescent facets
+/**
+ * Power level affects visual scale and particle count
+ */
+export type OrganismPower = "minimal" | "standard" | "elevated" | "intense";
 
-// -----------------------------------------------------------------------------
-// Activity System
-// -----------------------------------------------------------------------------
-
-export interface HeartbeatConfig {
-  /** Beats per minute: 60 = healthy, 120 = stressed, 0 = dead */
-  bpm: number;
-  /** Pulse brightness 0-1 */
-  intensity: number;
-  /** Pulse color, typically matches organism base color */
-  color: string;
-}
-
-export interface MetabolismConfig {
-  /** Number of particles in flow */
-  particleCount: number;
-  /** Particles per second throughput */
-  flowRate: number;
-  /** Flow pattern: radial from center, orbital around, or chaotic */
-  channels: "radial" | "orbital" | "chaotic";
-  /** Particle color, typically amber for tokens */
-  color: string;
-}
-
-export interface StressConfig {
-  /** Stress level 0-1 */
-  level: number;
-  /** Type of stress visualization */
-  type: "pressure" | "error" | "timeout";
-}
-
-export interface OrganismActivity {
-  heartbeat: HeartbeatConfig;
-  metabolism: MetabolismConfig;
-  stress: StressConfig;
-}
+/**
+ * Maps power levels to visual multipliers
+ */
+export const POWER_MULTIPLIERS: Record<OrganismPower, { scale: number; particles: number }> = {
+  minimal: { scale: 0.7, particles: 0.3 },
+  standard: { scale: 1.0, particles: 1.0 },
+  elevated: { scale: 1.3, particles: 1.5 },
+  intense: { scale: 1.6, particles: 2.0 },
+};
 
 // -----------------------------------------------------------------------------
 // Lattice Connections
@@ -89,17 +67,37 @@ export interface LatticeEdge {
 // Component Props
 // -----------------------------------------------------------------------------
 
+/**
+ * Legacy state names for backward compatibility (maps to AnchorState)
+ */
+export type OrganismState =
+  | "idle"
+  | "listening"
+  | "thinking"
+  | "responding"
+  | "success"
+  | "error"
+  | "sleep"
+  | "busy";
+
 export interface CrystallineOrganismProps {
   // Identity
   id: string;
   type: OrganismType;
   label?: string;
 
-  // Visual state
-  status: OrganismStatus;
-  activity: OrganismActivity;
+  // Emotion state - priority order: visualState > dimensions > state
+  /** Legacy state (will be converted to AVO) */
+  state?: OrganismState;
+  /** Direct AVO dimensions (overrides state) */
+  dimensions?: AVO;
+  /** Pre-computed visual state (overrides dimensions) */
+  visualState?: VisualState;
 
-  // Containment
+  // Power level (affects scale and particle density)
+  power?: OrganismPower;
+
+  // Containment (for nested/sprawl behavior)
   children?: CrystallineOrganismProps[];
   sprawled?: boolean;
 
@@ -114,32 +112,22 @@ export interface CrystallineOrganismProps {
 
   // Position (managed by layout algorithm)
   position?: [number, number, number];
-  scale?: number;
+
+  // Enable particle system (default true)
+  enableParticles?: boolean;
 }
 
 export interface OrganismShellProps {
   type: OrganismType;
-  status: OrganismStatus;
-  color: string;
+  visualState: VisualState;
   size: number;
   selected?: boolean;
   hovered?: boolean;
 }
 
-export interface HeartbeatProps {
-  config: HeartbeatConfig;
+export interface OrganismParticlesProps {
+  visualState: VisualState;
   shellRadius: number;
-}
-
-export interface MetabolismProps {
-  config: MetabolismConfig;
-  shellRadius: number;
-}
-
-export interface StressProps {
-  config: StressConfig;
-  shellRadius: number;
-  baseColor: string;
 }
 
 export interface LatticeEdgeProps {

@@ -1,6 +1,6 @@
 // Shared API client for BackBay BFF
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8081';
 
 export interface ApiResponse<T> {
   data: T;
@@ -164,3 +164,55 @@ export function put<T>(path: string, body?: unknown): Promise<T> {
 export function del<T>(path: string): Promise<T> {
   return fetchApi<T>(path, { method: 'DELETE' });
 }
+
+/**
+ * Client object for raw fetch-like API calls.
+ * Returns Response objects (not unwrapped data) for manual handling.
+ */
+export const client = {
+  async get(path: string): Promise<Response> {
+    const url = path.startsWith('http') ? path : `${API_BASE}${path}`;
+    const headers: HeadersInit = { 'Content-Type': 'application/json' };
+    if (authToken) {
+      (headers as Record<string, string>)['Authorization'] = `Bearer ${authToken}`;
+    }
+    return fetch(url, { method: 'GET', headers, credentials: 'include' });
+  },
+
+  async post(path: string, body?: unknown): Promise<Response> {
+    const url = path.startsWith('http') ? path : `${API_BASE}${path}`;
+    const headers: HeadersInit = { 'Content-Type': 'application/json' };
+    if (authToken) {
+      (headers as Record<string, string>)['Authorization'] = `Bearer ${authToken}`;
+    }
+    return fetch(url, {
+      method: 'POST',
+      headers,
+      credentials: 'include',
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  },
+
+  async patch(path: string, body?: unknown): Promise<Response> {
+    const url = path.startsWith('http') ? path : `${API_BASE}${path}`;
+    const headers: HeadersInit = { 'Content-Type': 'application/json' };
+    if (authToken) {
+      (headers as Record<string, string>)['Authorization'] = `Bearer ${authToken}`;
+    }
+    return fetch(url, {
+      method: 'PATCH',
+      headers,
+      credentials: 'include',
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  },
+
+  async delete(path: string): Promise<Response> {
+    const url = path.startsWith('http') ? path : `${API_BASE}${path}`;
+    const headers: HeadersInit = { 'Content-Type': 'application/json' };
+    if (authToken) {
+      (headers as Record<string, string>)['Authorization'] = `Bearer ${authToken}`;
+    }
+    return fetch(url, { method: 'DELETE', headers, credentials: 'include' });
+  },
+};

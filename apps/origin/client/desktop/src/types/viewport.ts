@@ -71,6 +71,15 @@ export interface CaptureScreenshotPayload {
   transparent_background?: boolean;
 }
 
+export interface ScreenshotCapturedPayload {
+  request_id: string;
+  width: number;
+  height: number;
+  format: string;
+  image_base64?: string;
+  image_path?: string;
+}
+
 export interface ShutdownPayload {
   deadline_ms?: number;
   reason?: string;
@@ -176,6 +185,7 @@ export type ViewportEventMessage =
   | { message_type: "CameraChanged"; payload: CameraChangedPayload }
   | { message_type: "SceneLoaded"; payload: SceneLoadedPayload }
   | { message_type: "PerfStats"; payload: PerfStatsPayload }
+  | { message_type: "ScreenshotCaptured"; payload: ScreenshotCapturedPayload }
   | { message_type: "Error"; payload: ErrorPayload }
   | { message_type: "DeviceLost"; payload: DeviceLostPayload }
   | { message_type: "ShutdownAck"; payload: ShutdownAckPayload };

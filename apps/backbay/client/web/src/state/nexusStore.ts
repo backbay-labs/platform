@@ -9,6 +9,7 @@
 import { create } from 'zustand';
 import { devtools } from 'zustand/middleware';
 import { useShallow } from 'zustand/shallow';
+import type { Job, Node, Receipt } from '@backbay/contract';
 
 // -----------------------------------------------------------------------------
 // Types
@@ -91,9 +92,22 @@ interface NexusState {
   carouselRotation: number; // Current rotation angle in radians
   activeClusterId: string | null; // Cluster at 9 o'clock position
   keyboardHighlightedId: string | null; // Cluster highlighted during keyboard nav (before selection)
-  pinnedClusters: { top?: string; bottom?: string };
+  pinnedClusters: { left?: string; right?: string };
   clusterOrder: string[]; // User-defined order of clusters
   carouselFocused: boolean; // Has keyboard focus
+  // Phase 7: Workspace drill-down state
+  sprawledWorkspace: {
+    clusterId: string;
+    jobs: Job[];
+    nodes: Node[];
+    receipts: Receipt[];
+  } | null;
+  // Camera reset state
+  cameraResetRequested: boolean;
+}
+
+interface SetActiveClusterOptions {
+  stack?: boolean; // If true, stack the cluster instead of replacing
 }
 
 interface NexusActions {
@@ -106,6 +120,7 @@ interface NexusActions {
   updateClusterPosition: (id: string, position: { x: number; y: number; z: number }) => void;
   // Sprawl actions
   sprawlCluster: (id: string) => void;
+  stackCluster: (id: string) => void;
   collapseCluster: (id: string) => void;
   collapseTopLayer: () => void;
   setLayoutMode: (mode: LayoutMode) => void;
@@ -124,16 +139,22 @@ interface NexusActions {
   toggleFeedVisible: () => void;
   // Carousel actions
   rotateCarousel: (angle: number) => void;
-  setActiveCluster: (id: string) => void;
+  setActiveCluster: (id: string, options?: SetActiveClusterOptions) => void;
   rotateToCluster: (id: string) => void;
-  pinCluster: (id: string, position: 'top' | 'bottom') => void;
+  pinCluster: (id: string, position: 'left' | 'right') => void;
   unpinCluster: (id: string) => void;
   reorderClusters: (newOrder: string[]) => void;
   setCarouselFocused: (focused: boolean) => void;
-  navigateCarousel: (direction: 'up' | 'down') => void;
+  navigateCarousel: (direction: 'left' | 'right') => void;
   setKeyboardHighlighted: (id: string | null) => void;
   confirmKeyboardSelection: () => void;
   toggleActiveClusterSprawl: () => void;
+  // Phase 7: Workspace drill-down actions
+  sprawlIntoWorkspace: (clusterId: string, jobs: Job[], nodes: Node[], receipts: Receipt[]) => void;
+  collapseWorkspace: () => void;
+  // Camera actions
+  requestCameraReset: () => void;
+  clearCameraReset: () => void;
 }
 
 // -----------------------------------------------------------------------------
@@ -514,6 +535,8 @@ const initialState: NexusState = {
   pinnedClusters: {},
   clusterOrder: initialClusterOrder,
   carouselFocused: false,
+  sprawledWorkspace: null,
+  cameraResetRequested: false,
 };
 
 export const useNexusStore = create<NexusState & NexusActions>()(
@@ -620,6 +643,37 @@ export const useNexusStore = create<NexusState & NexusActions>()(
         set({
           clusters: updatedClusters,
           sprawlStack: [...sprawlStack, id],
+          focusedClusterId: id,
+        });
+      },
+
+      stackCluster: (id) => {
+        const { clusters, sprawlStack, activeClusterId } = get();
+        const cluster = clusters[id];
+        if (!cluster) return;
+
+        // Can't stack the same cluster that's already active
+        if (id === activeClusterId) return;
+
+        // If cluster is already sprawled, don't re-add it
+        if (cluster.sprawled) return;
+
+        // Stack this cluster on top of existing sprawl
+        const newLayer = sprawlStack.length;
+
+        // Update the cluster to sprawled state
+        const updatedClusters = { ...clusters };
+        updatedClusters[id] = {
+          ...cluster,
+          sprawled: true,
+          sprawlLayer: newLayer,
+        };
+
+        set({
+          clusters: updatedClusters,
+          sprawlStack: [...sprawlStack, id],
+          // Keep the active cluster the same (don't switch rotation)
+          // but update focusedClusterId to the new stacked layer
           focusedClusterId: id,
         });
       },
@@ -813,9 +867,15 @@ export const useNexusStore = create<NexusState & NexusActions>()(
         set({ carouselRotation: angle });
       },
 
-      setActiveCluster: (id) => {
+      setActiveCluster: (id, options) => {
         const { clusters, clusterOrder, activeClusterId } = get();
         if (!clusters[id]) return;
+
+        // If stack option is true and clicking a non-active cluster, stack it
+        if (options?.stack && id !== activeClusterId) {
+          get().stackCluster(id);
+          return;
+        }
 
         // Click-to-collapse: if clicking the already-active cluster, toggle its sprawl
         if (id === activeClusterId) {
@@ -859,10 +919,10 @@ export const useNexusStore = create<NexusState & NexusActions>()(
 
         // Unpin existing cluster in this position
         const newPinned = { ...pinnedClusters };
-        if (position === 'top') {
-          newPinned.top = id;
+        if (position === 'left') {
+          newPinned.left = id;
         } else {
-          newPinned.bottom = id;
+          newPinned.right = id;
         }
 
         set({ pinnedClusters: newPinned });
@@ -872,11 +932,11 @@ export const useNexusStore = create<NexusState & NexusActions>()(
         const { pinnedClusters } = get();
         const newPinned = { ...pinnedClusters };
 
-        if (newPinned.top === id) {
-          delete newPinned.top;
+        if (newPinned.left === id) {
+          delete newPinned.left;
         }
-        if (newPinned.bottom === id) {
-          delete newPinned.bottom;
+        if (newPinned.right === id) {
+          delete newPinned.right;
         }
 
         set({ pinnedClusters: newPinned });
@@ -898,8 +958,9 @@ export const useNexusStore = create<NexusState & NexusActions>()(
         const currentId = keyboardHighlightedId || activeClusterId;
         const currentIndex = currentId ? clusterOrder.indexOf(currentId) : 0;
 
+        // Left = previous (lower index), Right = next (higher index)
         let newIndex: number;
-        if (direction === 'up') {
+        if (direction === 'left') {
           newIndex = currentIndex <= 0 ? clusterOrder.length - 1 : currentIndex - 1;
         } else {
           newIndex = currentIndex >= clusterOrder.length - 1 ? 0 : currentIndex + 1;
@@ -934,6 +995,52 @@ export const useNexusStore = create<NexusState & NexusActions>()(
         } else {
           get().sprawlCluster(activeClusterId);
         }
+      },
+
+      // -----------------------------------------------------------------------
+      // Phase 7: Workspace Drill-down Actions
+      // -----------------------------------------------------------------------
+
+      sprawlIntoWorkspace: (clusterId, jobs, nodes, receipts) => {
+        const { clusters, sprawlStack } = get();
+        const cluster = clusters[clusterId];
+        if (!cluster) return;
+
+        // First sprawl the cluster if not already sprawled
+        if (!cluster.sprawled) {
+          get().sprawlCluster(clusterId);
+        }
+
+        // Then set the workspace data
+        set({
+          sprawledWorkspace: {
+            clusterId,
+            jobs,
+            nodes,
+            receipts,
+          },
+        });
+      },
+
+      collapseWorkspace: () => {
+        const { sprawledWorkspace } = get();
+        if (!sprawledWorkspace) return;
+
+        // Collapse the cluster and clear workspace data
+        get().collapseCluster(sprawledWorkspace.clusterId);
+        set({ sprawledWorkspace: null });
+      },
+
+      // -----------------------------------------------------------------------
+      // Camera Actions
+      // -----------------------------------------------------------------------
+
+      requestCameraReset: () => {
+        set({ cameraResetRequested: true });
+      },
+
+      clearCameraReset: () => {
+        set({ cameraResetRequested: false });
       },
     }),
     { name: 'nexus-store' }
@@ -1094,6 +1201,13 @@ export const usePinnedClusters = () => useNexusStore((s) => s.pinnedClusters);
 export const useClusterOrder = () => useNexusStore((s) => s.clusterOrder);
 export const useCarouselFocused = () => useNexusStore((s) => s.carouselFocused);
 
+// Phase 7: Workspace drill-down selectors
+export const useSprawledWorkspace = () => useNexusStore((s) => s.sprawledWorkspace);
+export const useIsWorkspaceView = () => useNexusStore((s) => s.sprawledWorkspace !== null);
+
+// Camera selectors
+export const useCameraResetRequested = () => useNexusStore((s) => s.cameraResetRequested);
+
 export const useCarouselClusters = () => {
   return useNexusStore(
     useShallow((s) => {
@@ -1121,6 +1235,7 @@ export const nexusActions = {
     useNexusStore.getState().updateClusterPosition(id, position),
   // Sprawl actions
   sprawlCluster: (id: string) => useNexusStore.getState().sprawlCluster(id),
+  stackCluster: (id: string) => useNexusStore.getState().stackCluster(id),
   collapseCluster: (id: string) => useNexusStore.getState().collapseCluster(id),
   collapseTopLayer: () => useNexusStore.getState().collapseTopLayer(),
   setLayoutMode: (mode: LayoutMode) => useNexusStore.getState().setLayoutMode(mode),
@@ -1137,11 +1252,19 @@ export const nexusActions = {
   toggleFeedVisible: () => useNexusStore.getState().toggleFeedVisible(),
   // Carousel actions
   rotateCarousel: (angle: number) => useNexusStore.getState().rotateCarousel(angle),
-  setActiveCluster: (id: string) => useNexusStore.getState().setActiveCluster(id),
+  setActiveCluster: (id: string, options?: { stack?: boolean }) =>
+    useNexusStore.getState().setActiveCluster(id, options),
   rotateToCluster: (id: string) => useNexusStore.getState().rotateToCluster(id),
-  pinCluster: (id: string, position: 'top' | 'bottom') => useNexusStore.getState().pinCluster(id, position),
+  pinCluster: (id: string, position: 'left' | 'right') => useNexusStore.getState().pinCluster(id, position),
   unpinCluster: (id: string) => useNexusStore.getState().unpinCluster(id),
   reorderClusters: (newOrder: string[]) => useNexusStore.getState().reorderClusters(newOrder),
   setCarouselFocused: (focused: boolean) => useNexusStore.getState().setCarouselFocused(focused),
-  navigateCarousel: (direction: 'up' | 'down') => useNexusStore.getState().navigateCarousel(direction),
+  navigateCarousel: (direction: 'left' | 'right') => useNexusStore.getState().navigateCarousel(direction),
+  // Phase 7: Workspace drill-down actions
+  sprawlIntoWorkspace: (clusterId: string, jobs: Job[], nodes: Node[], receipts: Receipt[]) =>
+    useNexusStore.getState().sprawlIntoWorkspace(clusterId, jobs, nodes, receipts),
+  collapseWorkspace: () => useNexusStore.getState().collapseWorkspace(),
+  // Camera actions
+  requestCameraReset: () => useNexusStore.getState().requestCameraReset(),
+  clearCameraReset: () => useNexusStore.getState().clearCameraReset(),
 };

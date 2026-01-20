@@ -1,6 +1,12 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { clearTauriMocks, mockTauriEvent, mockTauriInvoke } from "@/test/mockTauri";
-import { listenViewportEvents, loadScene, openViewport } from "./viewportService";
+import {
+  captureViewportScreenshot,
+  listenViewportEvents,
+  loadScene,
+  openViewport,
+  setViewportCamera,
+} from "./viewportService";
 
 describe("viewportService", () => {
   beforeEach(() => {
@@ -12,6 +18,12 @@ describe("viewportService", () => {
 
     await openViewport({ fresh: true });
     await loadScene("/tmp/example.glb");
+    await setViewportCamera({
+      position: [0, 1, 2],
+      target: [0, 0, 0],
+      fov: 45,
+    });
+    await captureViewportScreenshot({ format: "png", width: 128, height: 128 });
 
     expect(invokeMock).toHaveBeenCalledWith(
       "viewport_command",
@@ -28,6 +40,8 @@ describe("viewportService", () => {
     const messageTypes = envelopes.map((env: any) => env?.message_type);
     expect(messageTypes).toContain("OpenViewport");
     expect(messageTypes).toContain("LoadScene");
+    expect(messageTypes).toContain("SetCamera");
+    expect(messageTypes).toContain("CaptureScreenshot");
   });
 
   it("listens for viewport:event envelopes", async () => {

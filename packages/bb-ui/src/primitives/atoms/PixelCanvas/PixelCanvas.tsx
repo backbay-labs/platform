@@ -2,6 +2,44 @@
 
 import * as React from "react";
 
+// Status-driven color presets
+const STATUS_COLORS: Record<string, string[]> = {
+  active: ['#00ff88', '#00cc6a', '#00994d'],
+  warning: ['#f2c96b', '#e5b84d', '#d4a42e'],
+  error: ['#dc143c', '#b01030', '#8a0c26'],
+};
+
+// Status-driven speed presets
+const STATUS_SPEEDS: Record<string, number> = {
+  selected: 35,
+  active: 50,
+  warning: 25,
+  error: 60,
+};
+
+/**
+ * Derive color tints from a hex color.
+ * Returns array of 3 colors: [base, darker, darkest]
+ */
+function deriveColorTints(hex: string): string[] {
+  // Remove # if present
+  const cleanHex = hex.replace(/^#/, '');
+
+  // Parse hex to RGB
+  const r = parseInt(cleanHex.substring(0, 2), 16);
+  const g = parseInt(cleanHex.substring(2, 4), 16);
+  const b = parseInt(cleanHex.substring(4, 6), 16);
+
+  // Create base + 2 darker variants (80% and 60% brightness)
+  const toHex = (val: number) => Math.round(val).toString(16).padStart(2, '0');
+
+  const base = `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+  const darker = `#${toHex(r * 0.8)}${toHex(g * 0.8)}${toHex(b * 0.8)}`;
+  const darkest = `#${toHex(r * 0.6)}${toHex(g * 0.6)}${toHex(b * 0.6)}`;
+
+  return [base, darker, darkest];
+}
+
 // Pixel class for the canvas animation
 class Pixel {
   width: number;
@@ -118,6 +156,12 @@ export interface PixelCanvasProps extends React.HTMLAttributes<HTMLDivElement> {
   colors?: string[];
   variant?: "default" | "icon";
   noFocus?: boolean;
+  /** Manual activation control (bypasses hover) */
+  active?: boolean;
+  /** Status-driven presets for colors and speed */
+  status?: 'selected' | 'active' | 'warning' | 'error';
+  /** Theme color (used when status='selected') */
+  themeColor?: string;
 }
 
 const PixelCanvas = React.forwardRef<HTMLDivElement, PixelCanvasProps>(
@@ -128,6 +172,9 @@ const PixelCanvas = React.forwardRef<HTMLDivElement, PixelCanvasProps>(
       colors = ["#f8fafc", "#f1f5f9", "#cbd5e1"],
       variant = "default",
       noFocus = false,
+      active,
+      status,
+      themeColor,
       className,
       ...props
     },
@@ -145,7 +192,26 @@ const PixelCanvas = React.forwardRef<HTMLDivElement, PixelCanvasProps>(
         ? window.matchMedia("(prefers-reduced-motion: reduce)").matches
         : false;
 
-    const actualSpeed = reducedMotion ? 0 : Math.max(0, Math.min(100, speed)) * 0.001;
+    // Resolve colors based on status
+    const resolvedColors = React.useMemo(() => {
+      if (status === 'selected' && themeColor) {
+        return deriveColorTints(themeColor);
+      }
+      if (status && STATUS_COLORS[status]) {
+        return STATUS_COLORS[status];
+      }
+      return colors;
+    }, [status, themeColor, colors]);
+
+    // Resolve speed based on status
+    const resolvedSpeed = React.useMemo(() => {
+      if (status && STATUS_SPEEDS[status] !== undefined) {
+        return STATUS_SPEEDS[status];
+      }
+      return speed;
+    }, [status, speed]);
+
+    const actualSpeed = reducedMotion ? 0 : Math.max(0, Math.min(100, resolvedSpeed)) * 0.001;
     const actualGap = Math.max(4, Math.min(50, gap));
 
     const getDistanceToCenter = React.useCallback(
@@ -172,7 +238,7 @@ const PixelCanvas = React.forwardRef<HTMLDivElement, PixelCanvasProps>(
 
       for (let x = 0; x < canvas.width; x += actualGap) {
         for (let y = 0; y < canvas.height; y += actualGap) {
-          const color = colors[Math.floor(Math.random() * colors.length)];
+          const color = resolvedColors[Math.floor(Math.random() * resolvedColors.length)];
           let delay = 0;
 
           if (variant === "icon") {
@@ -187,7 +253,7 @@ const PixelCanvas = React.forwardRef<HTMLDivElement, PixelCanvasProps>(
     }, [
       actualGap,
       actualSpeed,
-      colors,
+      resolvedColors,
       variant,
       reducedMotion,
       getDistanceToCenter,
@@ -299,7 +365,11 @@ const PixelCanvas = React.forwardRef<HTMLDivElement, PixelCanvasProps>(
       };
     }, [handleResize]);
 
+    // Handle hover/focus listeners (skip if active prop is provided)
     React.useEffect(() => {
+      // If active prop is provided, skip hover control
+      if (active !== undefined) return;
+
       const parent = containerRef.current?.parentElement;
       if (!parent) return;
       if (reducedMotion) return;
@@ -323,7 +393,17 @@ const PixelCanvas = React.forwardRef<HTMLDivElement, PixelCanvasProps>(
           parent.removeEventListener("blur", handleLeave, { capture: true });
         }
       };
-    }, [handleAnimation, noFocus, reducedMotion]);
+    }, [active, handleAnimation, noFocus, reducedMotion]);
+
+    // Handle active prop changes for manual activation
+    React.useEffect(() => {
+      if (active === undefined) return; // Let hover control it
+      if (active) {
+        handleAnimation("appear");
+      } else {
+        handleAnimation("disappear");
+      }
+    }, [active, handleAnimation]);
 
     return (
       <div

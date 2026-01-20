@@ -37,11 +37,21 @@ export const GraphNode = ({
 
   // Derived state flags
   const isHighlighted = isSelected || isHovered || isPathActive;
+  const isActiveStatus = node.status === "active";
+  const isDeployingStatus = node.status === "candidate"; // candidate = deploying in our model
+  const isBlockedStatus = node.status === "blocked"; // blocked = error
 
   // Emissive color logic: active path nodes shift slightly to cyan
-  const emissiveColor = isPathActive
-    ? new THREE.Color(color).lerp(new THREE.Color("#00f0ff"), 0.3)
-    : color;
+  const emissiveColor = useMemo(() => {
+    const baseColor = new THREE.Color(color);
+    if (isPathActive) {
+      return baseColor.lerp(new THREE.Color("#00f0ff"), 0.3);
+    }
+    if (isBlockedStatus) {
+      return baseColor.lerp(new THREE.Color("#ff4444"), 0.5);
+    }
+    return baseColor;
+  }, [color, isPathActive, isBlockedStatus]);
 
   const groupRef = useRef<THREE.Group>(null);
   const meshRef = useRef<THREE.Mesh>(null);
@@ -62,6 +72,18 @@ export const GraphNode = ({
       if (isHovered) return 1.1;
       if (isPathActive) {
         return 1 + 0.05 * Math.sin((t * Math.PI * 2) / 2.5);
+      }
+      // Active nodes pulse more prominently
+      if (isActiveStatus) {
+        return 1 + 0.06 * Math.sin((t * Math.PI * 2) / 2);
+      }
+      // Deploying nodes pulse faster
+      if (isDeployingStatus) {
+        return 1 + 0.08 * Math.sin((t * Math.PI * 2) / 0.8);
+      }
+      // Blocked/error nodes have a rapid flicker
+      if (isBlockedStatus) {
+        return 1 + 0.04 * Math.sin((t * Math.PI * 2) / 0.5);
       }
       return 1 + 0.02 * Math.sin((t * Math.PI * 2) / 10);
     };
@@ -106,7 +128,15 @@ export const GraphNode = ({
         <meshPhysicalMaterial
           color={color}
           emissive={emissiveColor}
-          emissiveIntensity={isSelected ? 0.8 : isHovered ? 0.6 : isPathActive ? 0.5 : 0.2}
+          emissiveIntensity={
+            isSelected ? 0.8 :
+            isHovered ? 0.6 :
+            isPathActive ? 0.5 :
+            isActiveStatus ? 0.45 :
+            isDeployingStatus ? 0.5 :
+            isBlockedStatus ? 0.6 :
+            0.2
+          }
           roughness={0.2}
           metalness={0.6}
           transparent
@@ -116,17 +146,31 @@ export const GraphNode = ({
         />
       </mesh>
 
-      {/* Halo / Outer Glow (only when highlighted or active) */}
-      {isHighlighted && (
+      {/* Halo / Outer Glow (when highlighted, active status, or deploying) */}
+      {(isHighlighted || isActiveStatus || isDeployingStatus) && (
         <mesh>
-          <sphereGeometry args={[baseSize * (isSelected ? 2 : 1.6), 32, 32]} />
+          <sphereGeometry args={[baseSize * (isSelected ? 2 : isActiveStatus ? 1.8 : 1.6), 32, 32]} />
           <meshBasicMaterial
-            color={emissiveColor}
+            color={isBlockedStatus ? "#ff4444" : emissiveColor}
             transparent
-            opacity={isSelected ? 0.15 : 0.1}
+            opacity={isSelected ? 0.15 : isActiveStatus ? 0.12 : isDeployingStatus ? 0.18 : 0.1}
             side={THREE.BackSide}
             blending={THREE.AdditiveBlending}
             depthWrite={false}
+          />
+        </mesh>
+      )}
+
+      {/* Extra glow ring for active status nodes */}
+      {isActiveStatus && !isSelected && (
+        <mesh rotation={[Math.PI / 2, 0, 0]}>
+          <ringGeometry args={[baseSize * 1.5, baseSize * 1.55, 64]} />
+          <meshBasicMaterial
+            color="#00ff88"
+            side={THREE.DoubleSide}
+            transparent
+            opacity={0.4}
+            blending={THREE.AdditiveBlending}
           />
         </mesh>
       )}

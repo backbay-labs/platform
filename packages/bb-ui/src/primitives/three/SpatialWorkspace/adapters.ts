@@ -266,7 +266,7 @@ export const cyntraWorkcellAdapter: EntityAdapter<CyntraWorkcellStatus> = {
     return {
       id: wc.id,
       type: this.getType(wc),
-      label: wc.branch.split("/").pop() ?? wc.id.slice(0, 8),
+      label: wc.branch.split("/").pop() || wc.id.slice(0, 8),
       state: this.getState(wc),
       power: this.getPower(wc),
     };

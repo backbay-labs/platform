@@ -1,7 +1,8 @@
 /**
- * OrganismShell
+ * OrganismShell - Emotion-Driven Crystalline Shell
  *
- * Renders the crystalline shell (platonic solid) with status-based materials.
+ * Renders faceted crystalline shells driven by the AVO emotion system.
+ * Visual properties (color, glow, rotation, breathing) all derive from VisualState.
  */
 
 import { useRef, useMemo } from "react";
@@ -11,25 +12,25 @@ import * as THREE from "three";
 import type { OrganismShellProps } from "./types";
 import {
   ORGANISM_GEOMETRY,
-  STATUS_MATERIALS,
   ANIMATION_CONFIG,
+  CRYSTALLINE_CONFIG,
 } from "./constants";
 
 // Geometry factory - creates the appropriate platonic solid
 function createGeometry(type: string, size: number): THREE.BufferGeometry {
   switch (type) {
     case "octahedron":
-      return new THREE.OctahedronGeometry(size);
+      return new THREE.OctahedronGeometry(size, 0);
     case "icosahedron":
       return new THREE.IcosahedronGeometry(size, 0);
     case "dodecahedron":
-      return new THREE.DodecahedronGeometry(size);
+      return new THREE.DodecahedronGeometry(size, 0);
     case "tetrahedron":
-      return new THREE.TetrahedronGeometry(size);
+      return new THREE.TetrahedronGeometry(size, 0);
     case "box":
       return new THREE.BoxGeometry(size * 1.4, size * 1.4, size * 1.4);
     case "torus":
-      return new THREE.TorusGeometry(size, size * 0.35, 16, 32);
+      return new THREE.TorusGeometry(size, size * 0.35, 8, 24);
     default:
       return new THREE.IcosahedronGeometry(size, 0);
   }
@@ -37,109 +38,219 @@ function createGeometry(type: string, size: number): THREE.BufferGeometry {
 
 export function OrganismShell({
   type,
-  status,
-  color,
+  visualState,
   size,
   selected = false,
   hovered = false,
 }: OrganismShellProps) {
-  const meshRef = useRef<THREE.Mesh>(null);
+  const groupRef = useRef<THREE.Group>(null);
+  const shellRef = useRef<THREE.Mesh>(null);
+  const edgesRef = useRef<THREE.LineSegments>(null);
+  const coreRef = useRef<THREE.Mesh>(null);
+  const lightRef = useRef<THREE.PointLight>(null);
   const targetScaleRef = useRef(new THREE.Vector3(1, 1, 1));
 
   const geometryType = ORGANISM_GEOMETRY[type];
-  const material = STATUS_MATERIALS[status];
 
-  const geometry = useMemo(
+  // Main shell geometry
+  const shellGeometry = useMemo(
     () => createGeometry(geometryType, size),
     [geometryType, size]
   );
 
-  // Emissive color - shifts based on status
-  const emissiveColor = useMemo(() => {
-    if (status === "error") return "#ff0055";
-    if (status === "speculative") return color; // Will shimmer via shader
-    return color;
-  }, [status, color]);
+  // Edges geometry for Tron-like glow
+  const edgesGeometry = useMemo(
+    () => new THREE.EdgesGeometry(shellGeometry, 15),
+    [shellGeometry]
+  );
+
+  // Derive colors from emotion state
+  const { coreColor, edgeColor, isError } = useMemo(() => {
+    const hue = visualState.coreHue / 360;
+    const sat = visualState.coreSaturation;
+
+    // Core color from emotion hue
+    const core = new THREE.Color().setHSL(hue, sat, 0.55);
+
+    // Edge color slightly lighter/more emissive
+    const edge = new THREE.Color().setHSL(hue, sat * 0.9, 0.6);
+
+    // Detect error state (low valence + high arousal typically = error zone)
+    // coreHue around 220 (blue) = negative valence area
+    const error = visualState.coreHue > 180 && visualState.emissiveIntensity > 0.6;
+
+    return { coreColor: core, edgeColor: edge, isError: error };
+  }, [visualState.coreHue, visualState.coreSaturation, visualState.emissiveIntensity]);
+
+  // Light intensity from emotion
+  const lightIntensity = useMemo(() => {
+    return CRYSTALLINE_CONFIG.baseLightIntensity * visualState.overallIntensity;
+  }, [visualState.overallIntensity]);
 
   useFrame(({ clock }, delta) => {
-    const mesh = meshRef.current;
-    if (!mesh) return;
+    const group = groupRef.current;
+    const edges = edgesRef.current;
+    const core = coreRef.current;
+    const light = lightRef.current;
+    if (!group) return;
 
     const t = clock.elapsedTime;
     const scaleAlpha = 1 - Math.exp(-delta * 12);
 
-    // Calculate target scale
-    let targetScale = 1;
+    // Base scale from emotion scaleFactor
+    let targetScale = visualState.scaleFactor;
+
+    // Interaction scale modifiers
     if (selected) {
-      targetScale = ANIMATION_CONFIG.select.scaleFactor;
+      targetScale *= ANIMATION_CONFIG.select.scaleFactor;
     } else if (hovered) {
-      targetScale = ANIMATION_CONFIG.hover.scaleFactor;
+      targetScale *= ANIMATION_CONFIG.hover.scaleFactor;
     }
 
-    // Add subtle breathing animation for healthy status
-    if (status === "healthy" && !selected && !hovered) {
-      targetScale += 0.02 * Math.sin(t * 0.5);
-    }
+    // Breathing animation from emotion breathingRate/Amplitude
+    const breathPhase = t * visualState.breathingRate + visualState.breathingPhaseBias;
+    targetScale += visualState.breathingAmplitude * Math.sin(breathPhase);
 
-    // Error status gets a rapid flicker
-    if (status === "error") {
-      targetScale += 0.03 * Math.sin(t * 8);
-    }
-
-    // Speculative status gets shimmering scale
-    if (status === "speculative") {
-      targetScale += 0.02 * Math.sin(t * 2) * Math.cos(t * 3);
+    // Motion noise for low valence (uncertainty)
+    if (visualState.motionNoise > 0) {
+      targetScale += visualState.motionNoise * Math.sin(t * 8) * Math.cos(t * 11);
     }
 
     targetScaleRef.current.setScalar(targetScale);
-    mesh.scale.lerp(targetScaleRef.current, scaleAlpha);
+    group.scale.lerp(targetScaleRef.current, scaleAlpha);
 
-    // Slow rotation for visual interest
-    mesh.rotation.y += delta * 0.1;
-    mesh.rotation.x += delta * 0.05;
+    // Rotation from ringRotationSpeed
+    group.rotation.y += delta * visualState.ringRotationSpeed * 0.15;
+    group.rotation.x += delta * visualState.ringRotationSpeed * 0.08;
+
+    // Edge glow pulsing from glowPulseRate
+    const pulse = 0.6 + 0.4 * Math.sin(t * visualState.glowPulseRate * Math.PI * 2);
+    if (edges?.material && "opacity" in edges.material) {
+      const mat = edges.material as THREE.LineBasicMaterial;
+      mat.opacity = 0.5 + pulse * 0.5 * visualState.emissiveIntensity;
+    }
+
+    // Core pulsing (faster than shell)
+    if (core) {
+      const coreScale = 0.9 + 0.2 * Math.sin(t * visualState.glowPulseRate * Math.PI * 3);
+      core.scale.setScalar(coreScale);
+    }
+
+    // Light intensity pulsing
+    if (light) {
+      light.intensity = lightIntensity * (0.7 + 0.3 * pulse);
+    }
   });
 
+  // Shell material properties from emotion
+  const shellOpacity = 0.3 + visualState.emissiveIntensity * 0.3;
+  const shellTransmission = 0.4 + (1 - visualState.emissiveIntensity) * 0.3;
+
   return (
-    <group>
-      {/* Main crystalline shell */}
-      <mesh ref={meshRef} geometry={geometry}>
-        <meshPhysicalMaterial
-          color={color}
-          emissive={emissiveColor}
-          emissiveIntensity={material.emissiveIntensity}
-          roughness={material.roughness}
-          metalness={material.metalness}
+    <group ref={groupRef}>
+      {/* Inner energy core */}
+      <mesh ref={coreRef}>
+        <sphereGeometry args={[size * 0.2, 16, 16]} />
+        <meshStandardMaterial
+          color={coreColor}
+          emissive={coreColor}
+          emissiveIntensity={1.2 + visualState.emissiveIntensity}
+          toneMapped={false}
           transparent
-          opacity={material.opacity}
-          transmission={material.transmission}
-          ior={material.ior}
-          thickness={size * 0.5}
-          side={THREE.DoubleSide}
+          opacity={0.9}
         />
       </mesh>
 
-      {/* Selection ring */}
+      {/* Point light at core */}
+      <pointLight
+        ref={lightRef}
+        position={[0, 0, 0]}
+        intensity={lightIntensity}
+        distance={size * CRYSTALLINE_CONFIG.coreGlowRadius}
+        decay={2}
+        color={coreColor}
+      />
+
+      {/* Main crystalline shell - translucent */}
+      <mesh ref={shellRef} geometry={shellGeometry}>
+        <meshPhysicalMaterial
+          color={edgeColor}
+          transparent
+          opacity={shellOpacity}
+          transmission={shellTransmission}
+          roughness={0.15}
+          metalness={0.2}
+          ior={1.5}
+          thickness={size * 0.3}
+          side={THREE.DoubleSide}
+          envMapIntensity={0.4}
+        />
+      </mesh>
+
+      {/* Glowing edge wireframe (Tron-like) */}
+      <lineSegments ref={edgesRef} geometry={edgesGeometry}>
+        <lineBasicMaterial
+          color={edgeColor}
+          transparent
+          opacity={0.8}
+          linewidth={2}
+          toneMapped={false}
+          blending={THREE.AdditiveBlending}
+          depthWrite={false}
+        />
+      </lineSegments>
+
+      {/* Outer aura - size from auraExpansion */}
+      <mesh scale={visualState.auraExpansion}>
+        <sphereGeometry args={[size * 1.1, 24, 24]} />
+        <meshStandardMaterial
+          color={edgeColor}
+          transparent
+          opacity={0.06 * visualState.overallIntensity + (selected ? 0.06 : 0) + (hovered ? 0.03 : 0)}
+          emissive={edgeColor}
+          emissiveIntensity={0.2}
+          side={THREE.BackSide}
+          depthWrite={false}
+        />
+      </mesh>
+
+      {/* Selection rings - orbital style like GlyphObject */}
       {selected && (
-        <mesh rotation={[Math.PI / 2, 0, 0]}>
-          <ringGeometry args={[size * 1.4, size * 1.5, 32]} />
-          <meshBasicMaterial
-            color={color}
-            transparent
-            opacity={0.6}
-            side={THREE.DoubleSide}
-            blending={THREE.AdditiveBlending}
-          />
-        </mesh>
+        <group rotation={[Math.PI / 2, 0, 0]}>
+          <mesh>
+            <torusGeometry args={[size * 1.4, size * 0.018, 8, 48]} />
+            <meshStandardMaterial
+              color={CRYSTALLINE_CONFIG.selectionRing}
+              emissive={CRYSTALLINE_CONFIG.selectionRing}
+              emissiveIntensity={1.5}
+              toneMapped={false}
+              transparent
+              opacity={0.9}
+            />
+          </mesh>
+          {/* Secondary tilted ring */}
+          <mesh rotation={[visualState.ringTilt * 0.02, 0, 0.4]}>
+            <torusGeometry args={[size * 1.25, size * 0.012, 8, 48]} />
+            <meshStandardMaterial
+              color={CRYSTALLINE_CONFIG.selectionRing}
+              emissive={CRYSTALLINE_CONFIG.selectionRing}
+              emissiveIntensity={1.0}
+              toneMapped={false}
+              transparent
+              opacity={0.6}
+            />
+          </mesh>
+        </group>
       )}
 
       {/* Hover glow */}
-      {(hovered || selected) && (
+      {hovered && !selected && (
         <mesh>
-          <sphereGeometry args={[size * 1.6, 32, 32]} />
+          <sphereGeometry args={[size * 1.25, 24, 24]} />
           <meshBasicMaterial
-            color={color}
+            color={edgeColor}
             transparent
-            opacity={selected ? 0.15 : 0.1}
+            opacity={0.12}
             side={THREE.BackSide}
             blending={THREE.AdditiveBlending}
             depthWrite={false}
@@ -147,14 +258,17 @@ export function OrganismShell({
         </mesh>
       )}
 
-      {/* Error crack overlay - rendered as wireframe with displacement */}
-      {status === "error" && (
-        <mesh geometry={geometry}>
+      {/* Error state overlay - extra glow when in error zone */}
+      {isError && (
+        <mesh>
+          <sphereGeometry args={[size * 1.3, 16, 16]} />
           <meshBasicMaterial
-            color="#ff0055"
-            wireframe
+            color={CRYSTALLINE_CONFIG.errorGlow}
             transparent
-            opacity={0.4}
+            opacity={0.08 + visualState.motionNoise * 0.15}
+            side={THREE.BackSide}
+            blending={THREE.AdditiveBlending}
+            depthWrite={false}
           />
         </mesh>
       )}

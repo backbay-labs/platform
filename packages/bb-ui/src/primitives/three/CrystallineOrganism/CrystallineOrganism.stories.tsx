@@ -1,27 +1,25 @@
 /**
  * CrystallineOrganism Stories
  *
- * Storybook stories for the crystalline organism 3D primitive.
+ * Storybook stories demonstrating emotion-driven crystalline organisms.
+ * Uses the same AVO emotion system as the Glyph.
  */
 
 import type { Meta, StoryObj } from "@storybook/react";
 import { Canvas } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 
 import { CrystallineOrganism } from "./CrystallineOrganism";
 import { OrganismShell } from "./OrganismShell";
 import { OrganismLattice } from "./OrganismLattice";
 import { Breadcrumb } from "./Breadcrumb";
-import {
-  ORGANISM_COLORS,
-  ORGANISM_BASE_SIZE,
-  ACTIVITY_PRESETS,
-  DEFAULT_ACTIVITY,
-} from "./constants";
+import { ORGANISM_BASE_SIZE } from "./constants";
+import { ANCHOR_STATES, computeVisualState } from "../../../emotion";
 import type {
   OrganismType,
-  OrganismStatus,
+  OrganismState,
+  OrganismPower,
   CrystallineOrganismProps,
   LatticeEdge as LatticeEdgeType,
 } from "./types";
@@ -39,9 +37,9 @@ const CanvasWrapper = ({ children }: { children: React.ReactNode }) => (
     }}
   >
     <Canvas camera={{ position: [0, 2, 5], fov: 50 }} dpr={[1, 2]}>
-      <ambientLight intensity={0.4} />
-      <directionalLight position={[5, 5, 5]} intensity={0.8} />
-      <directionalLight position={[-5, 3, -5]} intensity={0.4} />
+      <ambientLight intensity={0.3} />
+      <directionalLight position={[5, 5, 5]} intensity={0.6} />
+      <directionalLight position={[-5, 3, -5]} intensity={0.3} />
       <OrbitControls enablePan={false} />
       {children}
     </Canvas>
@@ -49,7 +47,7 @@ const CanvasWrapper = ({ children }: { children: React.ReactNode }) => (
 );
 
 // -----------------------------------------------------------------------------
-// Shell Stories
+// Shell Stories - Demonstrates geometry + emotion-driven visuals
 // -----------------------------------------------------------------------------
 
 const ShellMeta: Meta<typeof OrganismShell> = {
@@ -69,6 +67,7 @@ export default ShellMeta;
 type ShellStory = StoryObj<typeof OrganismShell>;
 
 export const AllGeometries: ShellStory = {
+  name: "Geometry Types",
   render: () => {
     const types: OrganismType[] = [
       "kernel",
@@ -78,14 +77,16 @@ export const AllGeometries: ShellStory = {
       "storage",
       "relay",
     ];
+    // All using idle state visual
+    const idleVisual = computeVisualState(ANCHOR_STATES.idle);
+
     return (
       <>
         {types.map((type, i) => (
           <group key={type} position={[(i - 2.5) * 1.5, 0, 0]}>
             <OrganismShell
               type={type}
-              status="healthy"
-              color={ORGANISM_COLORS[type]}
+              visualState={idleVisual}
               size={ORGANISM_BASE_SIZE[type]}
             />
           </group>
@@ -95,23 +96,24 @@ export const AllGeometries: ShellStory = {
   },
 };
 
-export const AllStatuses: ShellStory = {
+export const EmotionalStates: ShellStory = {
+  name: "Emotional States",
   render: () => {
-    const statuses: OrganismStatus[] = [
-      "healthy",
-      "degraded",
-      "error",
-      "offline",
-      "speculative",
+    const states: Array<{ name: string; avo: typeof ANCHOR_STATES.idle }> = [
+      { name: "idle", avo: ANCHOR_STATES.idle },
+      { name: "attentive", avo: ANCHOR_STATES.attentive },
+      { name: "thinking", avo: ANCHOR_STATES.thinking },
+      { name: "enthusiastic", avo: ANCHOR_STATES.enthusiastic },
+      { name: "error", avo: ANCHOR_STATES.error },
     ];
+
     return (
       <>
-        {statuses.map((status, i) => (
-          <group key={status} position={[(i - 2) * 1.8, 0, 0]}>
+        {states.map((state, i) => (
+          <group key={state.name} position={[(i - 2) * 1.8, 0, 0]}>
             <OrganismShell
               type="kernel"
-              status={status}
-              color={ORGANISM_COLORS.kernel}
+              visualState={computeVisualState(state.avo)}
               size={0.5}
             />
           </group>
@@ -122,52 +124,65 @@ export const AllStatuses: ShellStory = {
 };
 
 export const SelectionStates: ShellStory = {
-  render: () => (
-    <>
-      <group position={[-2, 0, 0]}>
-        <OrganismShell
-          type="agent"
-          status="healthy"
-          color={ORGANISM_COLORS.agent}
-          size={0.45}
-        />
-      </group>
-      <group position={[0, 0, 0]}>
-        <OrganismShell
-          type="agent"
-          status="healthy"
-          color={ORGANISM_COLORS.agent}
-          size={0.45}
-          hovered
-        />
-      </group>
-      <group position={[2, 0, 0]}>
-        <OrganismShell
-          type="agent"
-          status="healthy"
-          color={ORGANISM_COLORS.agent}
-          size={0.45}
-          selected
-        />
-      </group>
-    </>
-  ),
+  name: "Selection States",
+  render: () => {
+    const visualState = computeVisualState(ANCHOR_STATES.idle);
+    return (
+      <>
+        <group position={[-2, 0, 0]}>
+          <OrganismShell
+            type="agent"
+            visualState={visualState}
+            size={0.45}
+          />
+        </group>
+        <group position={[0, 0, 0]}>
+          <OrganismShell
+            type="agent"
+            visualState={visualState}
+            size={0.45}
+            hovered
+          />
+        </group>
+        <group position={[2, 0, 0]}>
+          <OrganismShell
+            type="agent"
+            visualState={visualState}
+            size={0.45}
+            selected
+          />
+        </group>
+      </>
+    );
+  },
 };
 
 // -----------------------------------------------------------------------------
-// Full Organism Stories
+// Full Organism Stories - Demonstrates the complete component with emotion
 // -----------------------------------------------------------------------------
 
 function SingleOrganismStory() {
   const [selected, setSelected] = useState<string | null>(null);
+  const [state, setState] = useState<OrganismState>("idle");
+
+  // Cycle through states for demo
+  useEffect(() => {
+    const states: OrganismState[] = ["idle", "listening", "thinking", "responding", "success"];
+    let i = 0;
+    const interval = setInterval(() => {
+      i = (i + 1) % states.length;
+      setState(states[i]);
+    }, 2000);
+    return () => clearInterval(interval);
+  }, []);
 
   return (
     <CrystallineOrganism
       id="kernel-01"
       type="kernel"
       label="Kernel-01"
-      status="healthy"
-      activity={ACTIVITY_PRESETS.active}
+      state={state}
+      power="elevated"
       selected={selected === "kernel-01"}
       onSelect={setSelected}
     />
@@ -175,77 +190,29 @@ function SingleOrganismStory() {
 }
 
 export const SingleOrganism: StoryObj<typeof CrystallineOrganism> = {
+  name: "Single Organism (Animated)",
   render: () => <SingleOrganismStory />,
 };
 
 function OrganismGridStory() {
   const [selected, setSelected] = useState<string | null>(null);
 
-  const organisms: CrystallineOrganismProps[] = [
-    {
-      id: "kernel",
-      type: "kernel",
-      label: "Kernel",
-      status: "healthy",
-      activity: ACTIVITY_PRESETS.active,
-      position: [-2, 0, -2],
-    },
-    {
-      id: "wc-01",
-      type: "workcell",
-      label: "WC-01",
-      status: "healthy",
-      activity: ACTIVITY_PRESETS.active,
-      position: [0, 0, -2],
-    },
-    {
-      id: "wc-02",
-      type: "workcell",
-      label: "WC-02",
-      status: "degraded",
-      activity: ACTIVITY_PRESETS.busy,
-      position: [2, 0, -2],
-    },
-    {
-      id: "agent-01",
-      type: "agent",
-      label: "Agent-01",
-      status: "healthy",
-      activity: ACTIVITY_PRESETS.active,
-      position: [-2, 0, 0],
-    },
-    {
-      id: "agent-02",
-      type: "agent",
-      label: "Agent-02",
-      status: "error",
-      activity: ACTIVITY_PRESETS.error,
-      position: [0, 0, 0],
-    },
-    {
-      id: "task-01",
-      type: "task",
-      label: "Task-01",
-      status: "healthy",
-      activity: ACTIVITY_PRESETS.idle,
-      position: [2, 0, 0],
-    },
-    {
-      id: "storage",
-      type: "storage",
-      label: "Storage",
-      status: "offline",
-      activity: ACTIVITY_PRESETS.offline,
-      position: [-1, 0, 2],
-    },
-    {
-      id: "relay",
-      type: "relay",
-      label: "Relay",
-      status: "speculative",
-      activity: ACTIVITY_PRESETS.idle,
-      position: [1, 0, 2],
-    },
+  const organisms: Array<{
+    id: string;
+    type: OrganismType;
+    label: string;
+    state: OrganismState;
+    power: OrganismPower;
+    position: [number, number, number];
+  }> = [
+    { id: "kernel", type: "kernel", label: "Kernel", state: "responding", power: "elevated", position: [-2, 0, -2] },
+    { id: "wc-01", type: "workcell", label: "WC-01", state: "busy", power: "standard", position: [0, 0, -2] },
+    { id: "wc-02", type: "workcell", label: "WC-02", state: "thinking", power: "standard", position: [2, 0, -2] },
+    { id: "agent-01", type: "agent", label: "Agent-01", state: "idle", power: "standard", position: [-2, 0, 0] },
+    { id: "agent-02", type: "agent", label: "Agent-02", state: "error", power: "standard", position: [0, 0, 0] },
+    { id: "task-01", type: "task", label: "Task-01", state: "success", power: "minimal", position: [2, 0, 0] },
+    { id: "storage", type: "storage", label: "Storage", state: "sleep", power: "standard", position: [-1, 0, 2] },
+    { id: "relay", type: "relay", label: "Relay", state: "listening", power: "standard", position: [1, 0, 2] },
   ];
 
   return (
@@ -253,7 +220,12 @@ function OrganismGridStory() {
       {organisms.map((org) => (
         <CrystallineOrganism
           key={org.id}
-          {...org}
+          id={org.id}
+          type={org.type}
+          label={org.label}
+          state={org.state}
+          power={org.power}
+          position={org.position}
           selected={selected === org.id}
           onSelect={setSelected}
         />
@@ -263,32 +235,40 @@ function OrganismGridStory() {
 }
 
 export const OrganismGrid: StoryObj<typeof CrystallineOrganism> = {
+  name: "Organism Grid",
   render: () => <OrganismGridStory />,
+};
+
+function PowerLevelsStory() {
+  const powers: OrganismPower[] = ["minimal", "standard", "elevated", "intense"];
+
+  return (
+    <>
+      {powers.map((power, i) => (
+        <CrystallineOrganism
+          key={power}
+          id={`kernel-${power}`}
+          type="kernel"
+          label={power}
+          state="responding"
+          power={power}
+          position={[(i - 1.5) * 2, 0, 0]}
+        />
+      ))}
+    </>
+  );
+}
+
+export const PowerLevels: StoryObj<typeof CrystallineOrganism> = {
+  name: "Power Levels",
+  render: () => <PowerLevelsStory />,
 };
 
 function WithChildrenStory() {
   const childOrganisms: CrystallineOrganismProps[] = [
-    {
-      id: "task-1",
-      type: "task",
-      label: "Task-1",
-      status: "healthy",
-      activity: DEFAULT_ACTIVITY,
-    },
-    {
-      id: "task-2",
-      type: "task",
-      label: "Task-2",
-      status: "healthy",
-      activity: DEFAULT_ACTIVITY,
-    },
-    {
-      id: "task-3",
-      type: "task",
-      label: "Task-3",
-      status: "error",
-      activity: ACTIVITY_PRESETS.error,
-    },
+    { id: "task-1", type: "task", label: "Task-1", state: "idle" },
+    { id: "task-2", type: "task", label: "Task-2", state: "thinking" },
+    { id: "task-3", type: "task", label: "Task-3", state: "error" },
   ];
 
   return (
@@ -296,8 +276,8 @@ function WithChildrenStory() {
       id="workcell-01"
       type="workcell"
       label="Workcell-01"
-      status="healthy"
-      activity={ACTIVITY_PRESETS.active}
+      state="busy"
+      power="elevated"
       children={childOrganisms}
       onSprawl={(id) => console.log("Sprawl:", id)}
     />
@@ -305,7 +285,96 @@ function WithChildrenStory() {
 }
 
 export const WithChildren: StoryObj<typeof CrystallineOrganism> = {
+  name: "With Children (Click to Sprawl)",
   render: () => <WithChildrenStory />,
+};
+
+// -----------------------------------------------------------------------------
+// Direct AVO Control Story
+// -----------------------------------------------------------------------------
+
+function DirectAVOStory() {
+  const [arousal, setArousal] = useState(0.5);
+  const [valence, setValence] = useState(0.7);
+  const [openness, setOpenness] = useState(0.5);
+
+  return (
+    <>
+      <CrystallineOrganism
+        id="direct-avo"
+        type="kernel"
+        label="Direct AVO Control"
+        dimensions={{ arousal, valence, openness }}
+        power="elevated"
+      />
+
+      {/* Controls overlay */}
+      <div
+        style={{
+          position: "absolute",
+          bottom: 20,
+          left: 20,
+          right: 20,
+          display: "flex",
+          gap: "20px",
+          background: "rgba(0,0,0,0.8)",
+          padding: "15px",
+          borderRadius: "8px",
+          fontFamily: "monospace",
+          fontSize: "12px",
+          color: "white",
+        }}
+      >
+        <label style={{ flex: 1 }}>
+          Arousal: {arousal.toFixed(2)}
+          <input
+            type="range"
+            min="0"
+            max="1"
+            step="0.01"
+            value={arousal}
+            onChange={(e) => setArousal(parseFloat(e.target.value))}
+            style={{ width: "100%", display: "block", marginTop: "5px" }}
+          />
+        </label>
+        <label style={{ flex: 1 }}>
+          Valence: {valence.toFixed(2)}
+          <input
+            type="range"
+            min="0"
+            max="1"
+            step="0.01"
+            value={valence}
+            onChange={(e) => setValence(parseFloat(e.target.value))}
+            style={{ width: "100%", display: "block", marginTop: "5px" }}
+          />
+        </label>
+        <label style={{ flex: 1 }}>
+          Openness: {openness.toFixed(2)}
+          <input
+            type="range"
+            min="0"
+            max="1"
+            step="0.01"
+            value={openness}
+            onChange={(e) => setOpenness(parseFloat(e.target.value))}
+            style={{ width: "100%", display: "block", marginTop: "5px" }}
+          />
+        </label>
+      </div>
+    </>
+  );
+}
+
+export const DirectAVOControl: StoryObj<typeof CrystallineOrganism> = {
+  name: "Direct AVO Control",
+  render: () => (
+    <div style={{ position: "relative" }}>
+      <CanvasWrapper>
+        <DirectAVOStory />
+      </CanvasWrapper>
+    </div>
+  ),
 };
 
 // -----------------------------------------------------------------------------
@@ -313,6 +382,7 @@ export const WithChildren: StoryObj<typeof CrystallineOrganism> = {
 // -----------------------------------------------------------------------------
 
 export const FullLattice: StoryObj<typeof OrganismLattice> = {
+  name: "Full Lattice",
   render: () => {
     const [sprawlStack, setSprawlStack] = useState<string[]>([]);
 
@@ -321,31 +391,29 @@ export const FullLattice: StoryObj<typeof OrganismLattice> = {
         id: "kernel-01",
         type: "kernel",
         label: "Kernel-01",
-        status: "healthy",
-        activity: ACTIVITY_PRESETS.active,
+        state: "responding",
+        power: "elevated",
         children: [
-          { id: "wc-01", type: "workcell", label: "WC-01", status: "healthy", activity: ACTIVITY_PRESETS.active },
-          { id: "wc-02", type: "workcell", label: "WC-02", status: "healthy", activity: ACTIVITY_PRESETS.busy },
-          { id: "wc-03", type: "workcell", label: "WC-03", status: "degraded", activity: ACTIVITY_PRESETS.idle },
+          { id: "wc-01", type: "workcell", label: "WC-01", state: "busy" },
+          { id: "wc-02", type: "workcell", label: "WC-02", state: "thinking" },
+          { id: "wc-03", type: "workcell", label: "WC-03", state: "idle" },
         ],
       },
       {
         id: "kernel-02",
         type: "kernel",
         label: "Kernel-02",
-        status: "healthy",
-        activity: ACTIVITY_PRESETS.idle,
+        state: "idle",
         children: [
-          { id: "agent-01", type: "agent", label: "Agent-01", status: "healthy", activity: ACTIVITY_PRESETS.active },
-          { id: "agent-02", type: "agent", label: "Agent-02", status: "error", activity: ACTIVITY_PRESETS.error },
+          { id: "agent-01", type: "agent", label: "Agent-01", state: "listening" },
+          { id: "agent-02", type: "agent", label: "Agent-02", state: "error" },
         ],
       },
       {
         id: "relay-01",
         type: "relay",
         label: "Relay-01",
-        status: "healthy",
-        activity: ACTIVITY_PRESETS.active,
+        state: "listening",
       },
     ];
 
@@ -392,15 +460,16 @@ export const FullLattice: StoryObj<typeof OrganismLattice> = {
 };
 
 export const KernelWithWorkcells: StoryObj<typeof OrganismLattice> = {
+  name: "Kernel With Workcells",
   render: () => {
     const [sprawlStack, setSprawlStack] = useState<string[]>(["kernel-01"]);
 
     const workcells: CrystallineOrganismProps[] = [
-      { id: "wc-01", type: "workcell", label: "WC-01", status: "healthy", activity: ACTIVITY_PRESETS.active },
-      { id: "wc-02", type: "workcell", label: "WC-02", status: "healthy", activity: ACTIVITY_PRESETS.busy },
-      { id: "wc-03", type: "workcell", label: "WC-03", status: "degraded", activity: ACTIVITY_PRESETS.idle },
-      { id: "wc-04", type: "workcell", label: "WC-04", status: "error", activity: ACTIVITY_PRESETS.error },
-      { id: "wc-05", type: "workcell", label: "WC-05", status: "offline", activity: ACTIVITY_PRESETS.offline },
+      { id: "wc-01", type: "workcell", label: "WC-01", state: "busy" },
+      { id: "wc-02", type: "workcell", label: "WC-02", state: "thinking" },
+      { id: "wc-03", type: "workcell", label: "WC-03", state: "idle" },
+      { id: "wc-04", type: "workcell", label: "WC-04", state: "error" },
+      { id: "wc-05", type: "workcell", label: "WC-05", state: "sleep" },
     ];
 
     const organisms: CrystallineOrganismProps[] = [
@@ -408,8 +477,8 @@ export const KernelWithWorkcells: StoryObj<typeof OrganismLattice> = {
         id: "kernel-01",
         type: "kernel",
         label: "Kernel-01",
-        status: "healthy",
-        activity: ACTIVITY_PRESETS.active,
+        state: "responding",
+        power: "elevated",
         children: workcells,
       },
     ];

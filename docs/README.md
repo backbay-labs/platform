@@ -26,6 +26,7 @@
 | `specs/cyntra-aegis-cyber-warfare-defense.md` | Aegis OS war-grade defensive architecture (agent swarm era) |
 | `specs/cyntra-aegis-kernel-enforcement.md` | Aegis OS kernel-level enforcement design |
 | `specs/cyntra-aegis-spine.md` | Aegis Net spine: identity mesh + truth log replication |
+| `specs/cyntra-aegis-spine-reticulum.md` | Reticulum transport profile for the Aegis Spine (off-grid / low-bandwidth Plane A lane) |
 | `specs/cyntra-aegis-trust-infrastructure.md` | Trust infrastructure: receipts, attestations (Rekor/EAS/Solana), and verifier economy |
 | `specs/aegis-agent-training.md` | Aegis agent interaction + training loop |
 | `specs/cyntra-aegis-defender-swarm.md` | Anchor + Satellites defender swarm architecture |

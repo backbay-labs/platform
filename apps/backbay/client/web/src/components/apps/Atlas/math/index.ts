@@ -1,0 +1,10 @@
+export { MathScene, default as MathSceneDefault } from './MathScene';
+export { VolatilitySurface } from './VolatilitySurface';
+export { MonteCarloViz } from './MonteCarloViz';
+export { GreeksSurface } from './GreeksSurface';
+export { Equation } from './Equation';
+export { AnimatedEquation } from './AnimatedEquation';
+export { DistributionPlot } from './DistributionPlot';
+export { ParameterSlider } from './ParameterSlider';
+export * from './utils';
+export * from './types';

@@ -219,7 +219,7 @@ export const processRegistry: Record<string, ProcessDefinition> = {
     minSize: { width: 600, height: 460 },
     singleton: true,
     backgroundColor: 'rgba(10, 10, 10, 0.95)',
-    windowType: 'node',
+    windowType: 'cluster',
     hideWindowTitlebar: true,
   },
   live: {

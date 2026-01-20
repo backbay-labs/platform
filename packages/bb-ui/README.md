@@ -147,6 +147,9 @@ import { GlowButton, GlassPanel, Graph3D } from '@backbay/bb-ui/primitives';
 
 // Theme system
 import { UiThemeProvider, useColorTokens } from '@backbay/bb-ui/theme';
+
+// Emotion system
+import { useEmotion, EmotionController, computeVisualState, ANCHOR_STATES } from '@backbay/bb-ui/emotion';
 ```
 
 ## Core Concepts
@@ -291,6 +294,136 @@ const spec: WorkspaceSpec = {
 
 <WorkspaceRenderer spec={spec} />
 ```
+
+## Emotion System
+
+The emotion system provides a psychologically-grounded dimensional model for AI agent emotional expression, based on Russell's Circumplex Model of Affect.
+
+### The AVO Model
+
+Three continuous dimensions (0-1 range):
+
+| Dimension | Low (0) | High (1) | Visual Effect |
+|-----------|---------|----------|---------------|
+| **Arousal** | Dormant | Intense | Animation speed, particles |
+| **Valence** | Distressed | Elated | Color warmth, stability |
+| **Openness** | Receptive | Expressive | Particle flow direction |
+
+### Quick Start
+
+```typescript
+import { useEmotion } from '@backbay/bb-ui';
+
+function MyAgent() {
+  const { dimensions, visualState, goTo, emit } = useEmotion({
+    initialAnchor: 'idle',
+  });
+
+  // Respond to events
+  const onUserInput = () => emit({ type: 'input_received' });
+  const onComplete = () => goTo('satisfied');
+
+  return <GlyphObject visualState={visualState} />;
+}
+```
+
+### Anchor States
+
+Pre-defined emotional configurations:
+- **Rest**: `dormant`, `idle`
+- **Receptive**: `attentive`, `curious`, `listening`
+- **Processing**: `thinking`, `contemplating`, `focused`
+- **Expressive**: `responding`, `explaining`, `enthusiastic`
+- **Completion**: `satisfied`, `proud`
+- **Negative**: `uncertain`, `concerned`, `struggling`, `alarmed`, `error`
+- **Recovery**: `recovering`, `relieved`
+
+### API Reference
+
+#### `useEmotion(options)`
+React hook for emotion state management.
+
+```tsx
+const { dimensions, visualState, goTo, emit } = useEmotion({
+  initialAnchor: 'idle',
+  transitionDuration: 800,
+});
+```
+
+#### `EmotionController`
+Class-based controller for non-React usage.
+
+```tsx
+import { EmotionController } from '@backbay/bb-ui';
+
+const controller = new EmotionController({ initialAnchor: 'idle' });
+controller.goTo('thinking');
+const state = controller.getVisualState();
+```
+
+#### `computeVisualState(avo)`
+Convert AVO dimensions to visual properties.
+
+```tsx
+import { computeVisualState } from '@backbay/bb-ui';
+
+const visual = computeVisualState({ arousal: 0.7, valence: 0.8, openness: 0.5 });
+// { animationSpeed, colorTemperature, particleIntensity, ... }
+```
+
+#### `ANCHOR_STATES`
+Predefined anchor state coordinates.
+
+```tsx
+import { ANCHOR_STATES } from '@backbay/bb-ui';
+
+console.log(ANCHOR_STATES.thinking);
+// { arousal: 0.6, valence: 0.5, openness: 0.3 }
+```
+
+See `docs/specs/glyph-emotion-system.md` for full specification.
+
+## ClusterHero
+
+A cinematic landing page component for cluster branding with video backgrounds, atmospheric effects, and scroll-triggered sections.
+
+### Basic Usage
+
+```tsx
+import { ClusterHero, ClusterHeroPage } from '@bb-ui';
+
+// Just the hero section (100vh)
+<ClusterHero cluster="alexandria" />
+
+// Full landing page with scroll sections
+<ClusterHeroPage clusterId="baia" />
+```
+
+### Available Clusters
+
+| Cluster | Accent Color | Tagline | Atmosphere |
+|---------|-------------|---------|------------|
+| `alexandria` | Gold (#C9A227) | "Where knowledge compounds" | Dust motes + godrays |
+| `alpha` | Silver (#E8E8E8) | "The origin of everything" | Volumetric fog |
+| `opus` | Copper (#B87333) | "Craft that endures" | Dust motes + bloom |
+| `baia` | Sun gold (#D4AF37) | "Where ambition rests" | Godrays + caustics |
+
+### Components
+
+- `ClusterHero` - Hero section only
+- `ClusterHeroPage` - Full page with sections
+- `FeatureCardsSection` - Feature grid
+- `ClusterStatsSection` - Animated stats
+- `CTASection` - Call to action
+
+### Customization
+
+The component uses existing bb-ui atmosphere primitives:
+- `DustMotesLayer`
+- `VolumetricLight`
+- `FogLayer`
+
+Video assets should be placed at paths defined in the cluster config.
 
 ## DOM Annotations Reference
 

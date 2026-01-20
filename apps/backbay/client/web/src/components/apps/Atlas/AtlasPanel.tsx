@@ -1,9 +1,60 @@
 'use client';
 
-import React, { useRef, useCallback, useState } from 'react';
+import React, { useRef, useCallback, useState, useMemo, useEffect } from 'react';
 import styled from 'styled-components';
+import { useFieldEmittersSafe } from '@/providers/FieldBusProvider';
 import type { PanelConfig, PanelPosition } from './types';
 import { PANEL_MIN_SIZE } from './types';
+
+// Simple throttle utility for ~60fps (16ms)
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function throttle<T extends (...args: any[]) => void>(
+  fn: T,
+  limit: number
+): T & { cancel: () => void } {
+  let lastCall = 0;
+  let timeoutId: ReturnType<typeof setTimeout> | null = null;
+  let lastArgs: Parameters<T> | null = null;
+
+  const throttled = ((...args: Parameters<T>) => {
+    const now = Date.now();
+    const remaining = limit - (now - lastCall);
+
+    if (remaining <= 0) {
+      if (timeoutId) {
+        clearTimeout(timeoutId);
+        timeoutId = null;
+      }
+      lastCall = now;
+      lastArgs = null;
+      fn(...args);
+    } else {
+      // Store latest args for trailing call
+      lastArgs = args;
+      if (!timeoutId) {
+        // Schedule trailing call to ensure final position is captured
+        timeoutId = setTimeout(() => {
+          lastCall = Date.now();
+          timeoutId = null;
+          if (lastArgs) {
+            fn(...lastArgs);
+            lastArgs = null;
+          }
+        }, remaining);
+      }
+    }
+  }) as T & { cancel: () => void };
+
+  throttled.cancel = () => {
+    if (timeoutId) {
+      clearTimeout(timeoutId);
+      timeoutId = null;
+    }
+    lastArgs = null;
+  };
+
+  return throttled;
+}
 
 const PanelContainer = styled.div<{ $focused: boolean }>`
   position: absolute;
@@ -129,12 +180,51 @@ export function AtlasPanel({
   const [isResizing, setIsResizing] = useState(false);
   const dragStartRef = useRef({ x: 0, y: 0, px: 0, py: 0 });
   const resizeStartRef = useRef({ x: 0, y: 0, w: 0, h: 0 });
+  const { emitBurst } = useFieldEmittersSafe();
+
+  // Refs to store active throttled handlers for cleanup
+  const activeDragThrottleRef = useRef<{ cancel: () => void } | null>(null);
+  const activeResizeThrottleRef = useRef<{ cancel: () => void } | null>(null);
+
+  // Cleanup any pending throttled calls on unmount
+  useEffect(() => {
+    return () => {
+      activeDragThrottleRef.current?.cancel();
+      activeResizeThrottleRef.current?.cancel();
+    };
+  }, []);
+
+  // Throttled drag position updater - memoized to maintain reference stability
+  const throttledDragMove = useMemo(
+    () =>
+      throttle((dx: number, dy: number) => {
+        onPositionChange({
+          x: Math.max(0, dragStartRef.current.px + dx),
+          y: Math.max(0, dragStartRef.current.py + dy),
+        });
+      }, 16),
+    [onPositionChange]
+  );
+
+  // Throttled resize updater - memoized to maintain reference stability
+  const throttledResizeMove = useMemo(
+    () =>
+      throttle((dx: number, dy: number) => {
+        onPositionChange({
+          w: Math.max(PANEL_MIN_SIZE.w, resizeStartRef.current.w + dx),
+          h: Math.max(PANEL_MIN_SIZE.h, resizeStartRef.current.h + dy),
+        });
+      }, 16),
+    [onPositionChange]
+  );
 
   const handleMouseDownHeader = useCallback((e: React.MouseEvent) => {
     if ((e.target as HTMLElement).closest('button')) return;
     e.preventDefault();
     onFocus();
     setIsDragging(true);
+    // FieldBus: subtle pulse at grab point
+    emitBurst(e.clientX, e.clientY, 0.3);
     dragStartRef.current = {
       x: e.clientX,
       y: e.clientY,
@@ -142,16 +232,19 @@ export function AtlasPanel({
       py: config.position.y,
     };
 
+    // Store reference to active throttle for cleanup
+    activeDragThrottleRef.current = throttledDragMove;
+
     const handleMouseMove = (e: MouseEvent) => {
       const dx = e.clientX - dragStartRef.current.x;
       const dy = e.clientY - dragStartRef.current.y;
-      onPositionChange({
-        x: Math.max(0, dragStartRef.current.px + dx),
-        y: Math.max(0, dragStartRef.current.py + dy),
-      });
+      throttledDragMove(dx, dy);
     };
 
     const handleMouseUp = () => {
+      // Cancel any pending throttled call and apply final position immediately
+      throttledDragMove.cancel();
+      activeDragThrottleRef.current = null;
       setIsDragging(false);
       window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('mouseup', handleMouseUp);
@@ -159,13 +252,15 @@ export function AtlasPanel({
 
     window.addEventListener('mousemove', handleMouseMove);
     window.addEventListener('mouseup', handleMouseUp);
-  }, [config.position, onFocus, onPositionChange]);
+  }, [config.position, onFocus, emitBurst, throttledDragMove]);
 
   const handleMouseDownResize = useCallback((e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
     onFocus();
     setIsResizing(true);
+    // FieldBus: subtle pulse at resize corner
+    emitBurst(e.clientX, e.clientY, 0.3);
     resizeStartRef.current = {
       x: e.clientX,
       y: e.clientY,
@@ -173,16 +268,19 @@ export function AtlasPanel({
       h: config.position.h,
     };
 
+    // Store reference to active throttle for cleanup
+    activeResizeThrottleRef.current = throttledResizeMove;
+
     const handleMouseMove = (e: MouseEvent) => {
       const dx = e.clientX - resizeStartRef.current.x;
       const dy = e.clientY - resizeStartRef.current.y;
-      onPositionChange({
-        w: Math.max(PANEL_MIN_SIZE.w, resizeStartRef.current.w + dx),
-        h: Math.max(PANEL_MIN_SIZE.h, resizeStartRef.current.h + dy),
-      });
+      throttledResizeMove(dx, dy);
     };
 
     const handleMouseUp = () => {
+      // Cancel any pending throttled call and apply final position immediately
+      throttledResizeMove.cancel();
+      activeResizeThrottleRef.current = null;
       setIsResizing(false);
       window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('mouseup', handleMouseUp);
@@ -190,7 +288,7 @@ export function AtlasPanel({
 
     window.addEventListener('mousemove', handleMouseMove);
     window.addEventListener('mouseup', handleMouseUp);
-  }, [config.position, onFocus, onPositionChange]);
+  }, [config.position, onFocus, emitBurst, throttledResizeMove]);
 
   return (
     <PanelContainer

@@ -4,6 +4,7 @@ export type AppIconName =
   | 'brief'
   | 'canon'
   | 'cathedral'
+  | 'console'
   | 'dossier'
   | 'exchange'
   | 'forge'

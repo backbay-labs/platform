@@ -3,9 +3,8 @@
 /**
  * ClusterCarousel
  *
- * A semicircle carousel on the left edge of the viewport for cluster navigation.
- * The arc bulges outward to the left (convex left), with the active cluster
- * at the 9 o'clock position (horizontal center, leftmost point).
+ * A left-edge semicircle carousel for cluster navigation.
+ * The arc bulges outward to the left (")"), with the active cluster at 9 o'clock.
  *
  * Features:
  * - Click any cluster to snap it to active position
@@ -13,7 +12,7 @@
  * - Smooth rotation animation (300ms)
  * - Visual hierarchy: active cluster full size, adjacent smaller, peripheral dimmed
  * - Keyboard navigation when focused (up/down arrows)
- * - Right-click context menu for pinning clusters to top/bottom
+ * - Right-click context menu for pinning clusters to left/right
  * - Long-press (300ms) or Cmd+drag to reorder clusters
  */
 
@@ -39,22 +38,20 @@ import { NexusCluster } from './NexusCluster';
 // Constants
 // -----------------------------------------------------------------------------
 
-// Arc configuration - semicircle on left side, bulging left
-const ARC_RADIUS = 6; // Distance from center to clusters (smaller for tighter grouping)
-const ARC_CENTER_X = -8; // X position of arc center (left side but visible)
-const ARC_CENTER_Z = 0; // Z position of arc center
-const ARC_CENTER_Y = 0; // Y position (vertical center)
-// Arc spans from top (-Z) to bottom (+Z), bulging left (-X)
-const ARC_START_ANGLE = -Math.PI / 2; // Top of arc (12 o'clock)
-const ARC_END_ANGLE = Math.PI / 2; // Bottom of arc (6 o'clock)
-const ARC_SPAN = ARC_END_ANGLE - ARC_START_ANGLE; // 180° = π radians
+// Left-edge semicircle configuration (per spec)
+const ARC_RADIUS = 6;
+const ARC_SPAN = Math.PI; // 180 degrees total span
+const ARC_DEPTH = 2.5; // Peripheral clusters recess into depth
+
+// Shelf is positioned by CameraRelativeShelf wrapper, these are local offsets
+const SHELF_LOCAL_Y = 0;  // Vertical position within shelf group
 
 // Visual hierarchy
 const ACTIVE_SCALE = 1.0;
 const ADJACENT_SCALE = 0.85;
 const PERIPHERAL_SCALE = 0.7;
 const ACTIVE_OPACITY = 1.0;
-const ADJACENT_OPACITY = 0.85;
+const ADJACENT_OPACITY = 0.9;
 const PERIPHERAL_OPACITY = 0.5;
 
 // Animation
@@ -85,7 +82,7 @@ interface CarouselSlot {
   opacity: number;
   isActive: boolean;
   isPinned: boolean;
-  pinnedPosition?: 'top' | 'bottom';
+  pinnedPosition?: 'left' | 'right';
   distanceFromActive: number;
 }
 
@@ -184,10 +181,10 @@ const MenuSeparator = styled.div`
   background: rgba(212, 168, 75, 0.15);
 `;
 
-const PinBadgeContainer = styled.div<{ $position: 'top' | 'bottom' }>`
+const PinBadgeContainer = styled.div<{ $position: 'left' | 'right' }>`
   position: absolute;
-  ${({ $position }) => ($position === 'top' ? 'top: -10px;' : 'bottom: -10px;')}
-  right: -10px;
+  top: -10px;
+  ${({ $position }) => ($position === 'left' ? 'left: -10px;' : 'right: -10px;')}
   width: 20px;
   height: 20px;
   background: rgba(212, 168, 75, 0.95);
@@ -304,13 +301,12 @@ export function ClusterCarousel({ onClusterClick }: ClusterCarouselProps) {
   const hoveredId = useNexusStore((s) => s.hoveredId);
   const pinnedClusters = usePinnedClusters();
   const clusterOrder = useClusterOrder();
-  const {
-    setActiveCluster,
-    setCarouselFocused,
-    pinCluster,
-    unpinCluster,
-    reorderClusters,
-  } = useNexusStore();
+  const setActiveCluster = useNexusStore((s) => s.setActiveCluster);
+  const setCarouselFocused = useNexusStore((s) => s.setCarouselFocused);
+  const pinCluster = useNexusStore((s) => s.pinCluster);
+  const unpinCluster = useNexusStore((s) => s.unpinCluster);
+  const reorderClusters = useNexusStore((s) => s.reorderClusters);
+  const navigateCarousel = useNexusStore((s) => s.navigateCarousel);
 
   // Screen reader announcement state
   const [announcement, setAnnouncement] = useState('');
@@ -322,8 +318,12 @@ export function ClusterCarousel({ onClusterClick }: ClusterCarouselProps) {
   const groupRef = useRef<THREE.Group>(null);
 
   // Animated rotation offset (smoothly interpolates toward target)
+  // Performance optimization: Use ref for frame-by-frame updates, state for render triggers
+  const animatedOffsetRef = useRef(0);
   const [animatedOffset, setAnimatedOffset] = useState(0);
   const targetOffsetRef = useRef(0);
+  // Track if animation is in progress (used to batch state updates)
+  const isAnimatingRef = useRef(false);
 
   // Drag state
   const dragStateRef = useRef<DragState>({
@@ -341,6 +341,12 @@ export function ClusterCarousel({ onClusterClick }: ClusterCarouselProps) {
 
   // Manual offset from drag (added to animated offset during drag/momentum)
   const manualOffsetRef = useRef(0);
+
+  // Tether beam fade-in animation state
+  const prevActiveClusterRef = useRef<string | null>(null);
+  const beamFadeStartTimeRef = useRef<number | null>(null);
+  const [beamOpacity, setBeamOpacity] = useState(0);
+  const BEAM_FADE_DURATION = 400; // ms
 
   // Context menu state
   const [contextMenu, setContextMenu] = useState<ContextMenuState>({
@@ -408,33 +414,43 @@ export function ClusterCarousel({ onClusterClick }: ClusterCarouselProps) {
     targetOffsetRef.current = activeIndex * anglePerCluster;
   }, [activeIndex, anglePerCluster]);
 
+  // Reset beam fade animation when active cluster changes
+  useEffect(() => {
+    if (activeClusterId !== prevActiveClusterRef.current) {
+      prevActiveClusterRef.current = activeClusterId;
+      beamFadeStartTimeRef.current = performance.now();
+      setBeamOpacity(0);
+    }
+  }, [activeClusterId]);
+
+  // Helper to calculate slot position for left-edge semicircle (convex left)
+  const getSlotPosition = useCallback((index: number, totalClusters: number, activeIdx: number) => {
+    const offset = index - activeIdx;
+    const maxOffset = Math.max(totalClusters - 1, 1);
+    const maxAbsOffset = Math.max(activeIdx, maxOffset - activeIdx) || 1;
+    const normalizedOffset = offset / maxAbsOffset;
+    const angle = Math.PI + normalizedOffset * (ARC_SPAN / 2);
+
+    return {
+      x: Math.cos(angle) * ARC_RADIUS,                    // Bulge left (active at 9 o'clock)
+      y: Math.sin(angle) * ARC_RADIUS + SHELF_LOCAL_Y,     // Vertical arc along left edge
+      z: -Math.abs(normalizedOffset) * ARC_DEPTH,          // Recess peripheral clusters
+      angle,
+    };
+  }, []);
+
   // Calculate slot positions for each cluster based on current animated rotation
   const slots = useMemo((): CarouselSlot[] => {
     if (clusters.length === 0) return [];
 
-    const anglePerClusterVal = clusters.length > 1
-      ? ARC_SPAN / (clusters.length - 1)
-      : 0;
+    const rotationIndex = anglePerCluster ? animatedOffset / anglePerCluster : 0;
 
     return clusters.map((cluster, index) => {
       // Check if pinned
-      const isPinnedTop = pinnedClusters.top === cluster.id;
-      const isPinnedBottom = pinnedClusters.bottom === cluster.id;
-      const isPinned = isPinnedTop || isPinnedBottom;
-      const pinnedPosition = isPinnedTop ? 'top' : isPinnedBottom ? 'bottom' : undefined;
-
-      // Base angle on arc (evenly distributed)
-      let baseAngle = ARC_START_ANGLE + index * anglePerClusterVal;
-
-      // Override angle for pinned clusters (they stick to fixed positions)
-      if (isPinnedTop) {
-        baseAngle = ARC_START_ANGLE; // 12 o'clock
-      } else if (isPinnedBottom) {
-        baseAngle = ARC_END_ANGLE; // 6 o'clock
-      }
-
-      // Apply animated offset to scroll the arc (but not for pinned clusters)
-      const angle = isPinned ? baseAngle : baseAngle - animatedOffset;
+      const isPinnedLeft = pinnedClusters.left === cluster.id;
+      const isPinnedRight = pinnedClusters.right === cluster.id;
+      const isPinned = isPinnedLeft || isPinnedRight;
+      const pinnedPosition = isPinnedLeft ? 'left' : isPinnedRight ? 'right' : undefined;
 
       // Calculate distance from active position (in terms of index)
       const isActive = cluster.id === activeClusterId;
@@ -458,16 +474,24 @@ export function ClusterCarousel({ onClusterClick }: ClusterCarouselProps) {
         scale = 0.8;
       }
 
-      // Calculate 3D position on the arc
-      // Arc is in XZ plane, bulging left (-X direction)
-      const x = ARC_CENTER_X - Math.cos(angle) * ARC_RADIUS; // Bulge left
-      const y = ARC_CENTER_Y; // Keep clusters on horizontal plane
-      const z = ARC_CENTER_Z + Math.sin(angle) * ARC_RADIUS; // Spread in Z
+      // Calculate 3D position on left-edge arc.
+      // Use a floating "rotation index" so drag/momentum stays smooth.
+      const { x, y, z, angle } = isPinned && !isActive
+        ? getSlotPosition(index, clusters.length, 0)
+        : getSlotPosition(index, clusters.length, rotationIndex);
+
+      // Apply hover state visual changes for non-active clusters
+      const isHovered = hoveredClusterId === cluster.id;
+      let hoverZOffset = 0;
+      if (isHovered && !isActive) {
+        scale *= 1.05; // 5% scale increase on hover
+        hoverZOffset = 0.2; // Move toward camera
+      }
 
       return {
         clusterId: cluster.id,
         angle,
-        position: new THREE.Vector3(x, y, z),
+        position: new THREE.Vector3(x, y, z + hoverZOffset),
         scale,
         opacity,
         isActive,
@@ -476,19 +500,22 @@ export function ClusterCarousel({ onClusterClick }: ClusterCarouselProps) {
         distanceFromActive,
       };
     });
-  }, [clusters, activeClusterId, activeIndex, pinnedClusters, animatedOffset]);
+  }, [clusters, activeClusterId, activeIndex, pinnedClusters, animatedOffset, anglePerCluster, getSlotPosition, hoveredClusterId]);
 
   // Handle cluster click (only fires if not dragging or reordering)
   const handleClusterClick = useCallback(
-    (clusterId: string) => {
+    (clusterId: string, e?: React.MouseEvent) => {
       // Don't trigger click if we were dragging or reordering
       if (dragStateRef.current.hasDragStarted || reorderState.isReordering) return;
 
-      setActiveCluster(clusterId);
+      // Check for Cmd+click (Mac) or Ctrl+click (Windows) for multi-layer stacking
+      const shouldStack = e && (e.metaKey || e.ctrlKey) && clusterId !== activeClusterId;
+
+      setActiveCluster(clusterId, shouldStack ? { stack: true } : undefined);
       setCarouselFocused(true);
       onClusterClick?.(clusterId);
     },
-    [setActiveCluster, setCarouselFocused, onClusterClick, reorderState.isReordering]
+    [setActiveCluster, setCarouselFocused, onClusterClick, reorderState.isReordering, activeClusterId]
   );
 
   // Handle context menu on cluster
@@ -551,29 +578,29 @@ export function ClusterCarousel({ onClusterClick }: ClusterCarouselProps) {
     }
   }, [keyboardHighlightedId, carouselFocused, clusters, clusterOrder]);
 
-  // Handle pin to top
-  const handlePinTop = useCallback(() => {
+  // Handle pin to left
+  const handlePinLeft = useCallback(() => {
     if (contextMenu.clusterId) {
-      // If already pinned to bottom, unpin first
-      if (pinnedClusters.bottom === contextMenu.clusterId) {
+      // If already pinned to right, unpin first
+      if (pinnedClusters.right === contextMenu.clusterId) {
         unpinCluster(contextMenu.clusterId);
       }
-      pinCluster(contextMenu.clusterId, 'top');
+      pinCluster(contextMenu.clusterId, 'left');
     }
     closeContextMenu();
-  }, [contextMenu.clusterId, pinnedClusters.bottom, pinCluster, unpinCluster, closeContextMenu]);
+  }, [contextMenu.clusterId, pinnedClusters.right, pinCluster, unpinCluster, closeContextMenu]);
 
-  // Handle pin to bottom
-  const handlePinBottom = useCallback(() => {
+  // Handle pin to right
+  const handlePinRight = useCallback(() => {
     if (contextMenu.clusterId) {
-      // If already pinned to top, unpin first
-      if (pinnedClusters.top === contextMenu.clusterId) {
+      // If already pinned to left, unpin first
+      if (pinnedClusters.left === contextMenu.clusterId) {
         unpinCluster(contextMenu.clusterId);
       }
-      pinCluster(contextMenu.clusterId, 'bottom');
+      pinCluster(contextMenu.clusterId, 'right');
     }
     closeContextMenu();
-  }, [contextMenu.clusterId, pinnedClusters.top, pinCluster, unpinCluster, closeContextMenu]);
+  }, [contextMenu.clusterId, pinnedClusters.left, pinCluster, unpinCluster, closeContextMenu]);
 
   // Handle unpin
   const handleUnpin = useCallback(() => {
@@ -587,7 +614,7 @@ export function ClusterCarousel({ onClusterClick }: ClusterCarouselProps) {
   const isClusterPinned = useCallback(
     (clusterId: string | null) => {
       if (!clusterId) return false;
-      return pinnedClusters.top === clusterId || pinnedClusters.bottom === clusterId;
+      return pinnedClusters.left === clusterId || pinnedClusters.right === clusterId;
     },
     [pinnedClusters]
   );
@@ -762,8 +789,8 @@ export function ClusterCarousel({ onClusterClick }: ClusterCarouselProps) {
   const snapToNearestCluster = useCallback(() => {
     if (clusters.length === 0) return;
 
-    // Total offset including manual drag
-    const currentOffset = manualOffsetRef.current + animatedOffset;
+    // Total offset including manual drag (use ref for current value)
+    const currentOffset = manualOffsetRef.current + animatedOffsetRef.current;
 
     // Calculate which index we're nearest to
     const anglePerClusterVal =
@@ -779,7 +806,7 @@ export function ClusterCarousel({ onClusterClick }: ClusterCarouselProps) {
       manualOffsetRef.current = 0;
       setActiveCluster(nearestCluster.id);
     }
-  }, [clusters, animatedOffset, setActiveCluster]);
+  }, [clusters, setActiveCluster]);
 
   // Pointer event handlers for drag
   const handlePointerDown = useCallback(
@@ -816,7 +843,7 @@ export function ClusterCarousel({ onClusterClick }: ClusterCarouselProps) {
       const pointerEvent = event.nativeEvent;
       if (!pointerEvent || !dragStateRef.current.isDragging) return;
 
-      const { startX, startY, lastY } = dragStateRef.current;
+      const { startX, startY } = dragStateRef.current;
       const currentX = pointerEvent.clientX;
       const currentY = pointerEvent.clientY;
 
@@ -831,11 +858,11 @@ export function ClusterCarousel({ onClusterClick }: ClusterCarouselProps) {
       }
 
       // Calculate delta (use Y movement for vertical carousel rotation)
-      const deltaY = currentY - lastY;
+      const deltaY = currentY - dragStateRef.current.lastY;
 
       // Convert pixel delta to angle change
-      // Positive deltaY (drag down) = rotate to higher index clusters
-      const angleDelta = deltaY * DRAG_SENSITIVITY;
+      // Drag up = rotate to previous clusters (toward top of arc)
+      const angleDelta = -deltaY * DRAG_SENSITIVITY;
 
       // Update manual offset
       manualOffsetRef.current += angleDelta;
@@ -892,8 +919,10 @@ export function ClusterCarousel({ onClusterClick }: ClusterCarouselProps) {
   );
 
   // Animate rotation offset toward target, handle momentum and drag
+  // Performance optimization: Update ref every frame, sync to state only when needed
   useFrame((_, delta) => {
     const dragState = dragStateRef.current;
+    let needsStateUpdate = false;
 
     // Handle momentum phase (after drag release with velocity)
     if (isMomentumRef.current) {
@@ -916,22 +945,56 @@ export function ClusterCarousel({ onClusterClick }: ClusterCarouselProps) {
       // The slots calculation will use animatedOffset, so we update it
       // to include the manual offset during drag
       const effectiveOffset = targetOffsetRef.current + manualOffsetRef.current;
+      animatedOffsetRef.current = effectiveOffset;
+      // During drag, sync state every frame for smooth visual updates
       setAnimatedOffset(effectiveOffset);
       return;
     }
 
     // Normal animation: smoothly interpolate toward target
     const target = targetOffsetRef.current;
-    const diff = target - animatedOffset;
+    const currentOffset = animatedOffsetRef.current;
+    const diff = target - currentOffset;
 
     // Only update if there's a significant difference
     if (Math.abs(diff) > 0.001) {
       // Smooth interpolation with speed factor
-      const newOffset = animatedOffset + diff * Math.min(delta * ROTATION_SPEED, 1);
-      setAnimatedOffset(newOffset);
-    } else if (animatedOffset !== target) {
+      const newOffset = currentOffset + diff * Math.min(delta * ROTATION_SPEED, 1);
+      animatedOffsetRef.current = newOffset;
+      isAnimatingRef.current = true;
+      needsStateUpdate = true;
+    } else if (currentOffset !== target) {
       // Snap to target when close enough
-      setAnimatedOffset(target);
+      animatedOffsetRef.current = target;
+      isAnimatingRef.current = false;
+      needsStateUpdate = true;
+    } else if (isAnimatingRef.current) {
+      // Animation just completed
+      isAnimatingRef.current = false;
+      needsStateUpdate = true;
+    }
+
+    // Animate tether beam fade-in
+    if (beamFadeStartTimeRef.current !== null) {
+      const elapsed = performance.now() - beamFadeStartTimeRef.current;
+      const progress = Math.min(elapsed / BEAM_FADE_DURATION, 1);
+      const newOpacity = progress; // Linear fade from 0 to 1
+
+      if (progress < 1) {
+        setBeamOpacity(newOpacity);
+        needsStateUpdate = true;
+      } else {
+        // Animation complete
+        setBeamOpacity(1);
+        beamFadeStartTimeRef.current = null;
+        needsStateUpdate = true;
+      }
+    }
+
+    // Batch state update: sync ref to state when animation needs visual update
+    // This reduces React re-renders during animation
+    if (needsStateUpdate) {
+      setAnimatedOffset(animatedOffsetRef.current);
     }
   });
 
@@ -940,55 +1003,84 @@ export function ClusterCarousel({ onClusterClick }: ClusterCarouselProps) {
     setCarouselFocused(true);
   }, [setCarouselFocused]);
 
+  // Handle scroll wheel for carousel navigation when focused
+  const handleWheel = useCallback(
+    (event: ThreeEvent<WheelEvent>) => {
+      if (!carouselFocused) return;
+
+      event.stopPropagation();
+
+      // Scroll up (negative deltaY) = previous cluster (like ArrowUp)
+      // Scroll down (positive deltaY) = next cluster (like ArrowDown)
+      if (event.nativeEvent.deltaY < 0) {
+        navigateCarousel('left');
+      } else if (event.nativeEvent.deltaY > 0) {
+        navigateCarousel('right');
+      }
+    },
+    [carouselFocused, navigateCarousel]
+  );
+
   return (
     <group ref={groupRef}>
-      {/* Invisible drag area to capture pointer events for rotation */}
+      {/* Invisible drag area to capture pointer events for rotation - local to shelf */}
       <mesh
-        position={[ARC_CENTER_X, ARC_CENTER_Y, ARC_CENTER_Z]}
+        position={[-ARC_RADIUS * 0.5, SHELF_LOCAL_Y, -ARC_DEPTH * 0.5]}
         onClick={handleBackgroundClick}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerCancel}
+        onWheel={handleWheel}
       >
-        <cylinderGeometry args={[ARC_RADIUS + 2, ARC_RADIUS + 2, 4, 32, 1, true, -Math.PI / 2, Math.PI]} />
-        <meshBasicMaterial visible={false} side={THREE.DoubleSide} />
+        {/* Left-edge box for drag interaction covering the carousel area */}
+        <boxGeometry args={[ARC_RADIUS * 2, ARC_RADIUS * 2.4, ARC_DEPTH * 3]} />
+        <meshBasicMaterial visible={false} />
       </mesh>
 
-      {/* Focus indicator - subtle gold ring when carousel has keyboard focus */}
+      {/* Focus indicator - subtle gold arc when carousel has keyboard focus */}
       {carouselFocused && (
-        <group position={[ARC_CENTER_X, ARC_CENTER_Y, ARC_CENTER_Z]}>
-          <mesh rotation={[Math.PI / 2, 0, 0]}>
-            <ringGeometry args={[ARC_RADIUS - 0.1, ARC_RADIUS + 0.1, 64, 1, -Math.PI / 2, Math.PI]} />
+        <group position={[0, SHELF_LOCAL_Y, -ARC_DEPTH - 0.6]}>
+          {/* Left-edge arc indicator behind clusters */}
+          <mesh rotation={[Math.PI / 2, 0, Math.PI / 2]}>
+            <torusGeometry args={[ARC_RADIUS, 0.08, 8, 32, ARC_SPAN]} />
             <meshBasicMaterial
               color="#d4af37"
               transparent
               opacity={0.4}
-              side={THREE.DoubleSide}
             />
           </mesh>
         </group>
       )}
 
-      {/* Connection beam from active cluster to sprawl area */}
+      {/* Connection beam from active cluster toward the workspace */}
       {activeClusterId && (() => {
         const activeSlot = slots.find((s) => s.clusterId === activeClusterId);
         const activeCluster = clusters.find((c) => c.id === activeClusterId);
         if (!activeSlot || !activeCluster?.sprawled) return null;
 
-        // Beam goes from active cluster position to sprawl area center (right side)
-        const startX = activeSlot.position.x + 1; // Slightly right of cluster
-        const endX = 4; // Sprawl area center X
+        // Beam goes from active cluster rightward into the workspace area
+        const startX = activeSlot.position.x;
+        const endX = ARC_RADIUS * 0.75;
         const beamLength = endX - startX;
 
+        // Apply fade-in animation to beam opacity
+        const baseOpacity = 0.18;
+        const pulseOpacity = 0.32;
+
         return (
-          <group position={[startX + beamLength / 2, activeSlot.position.y, activeSlot.position.z]}>
+          <group position={[
+            startX + beamLength / 2,
+            activeSlot.position.y,
+            activeSlot.position.z - 0.15
+          ]}>
+            {/* Horizontal beam */}
             <mesh>
               <planeGeometry args={[beamLength, 0.15]} />
               <meshBasicMaterial
                 color={activeCluster.color || '#d4af37'}
                 transparent
-                opacity={0.3}
+                opacity={baseOpacity * beamOpacity}
               />
             </mesh>
             {/* Animated pulse on beam */}
@@ -997,7 +1089,7 @@ export function ClusterCarousel({ onClusterClick }: ClusterCarouselProps) {
               <meshBasicMaterial
                 color={activeCluster.color || '#d4af37'}
                 transparent
-                opacity={0.6}
+                opacity={pulseOpacity * beamOpacity}
               />
             </mesh>
           </group>
@@ -1039,10 +1131,6 @@ export function ClusterCarousel({ onClusterClick }: ClusterCarouselProps) {
                     : ('idle' as const),
           }));
 
-        // Calculate rotation to face toward camera
-        const yRotation = Math.PI / 2; // Face right toward workspace
-        const xRotation = -0.5; // Tilt up toward camera (~30 degrees)
-
         // Check if this cluster is being dragged during reorder
         const isBeingDragged = reorderState.draggedClusterId === slot.clusterId;
 
@@ -1057,14 +1145,17 @@ export function ClusterCarousel({ onClusterClick }: ClusterCarouselProps) {
         let positionAdjustment = new THREE.Vector3(0, 0, 0);
 
         if (reorderState.isReordering && displayIndex !== index) {
-          const anglePerClusterVal = clusters.length > 1
-            ? ARC_SPAN / (clusters.length - 1)
-            : 0;
-          const angleDiff = (displayIndex - index) * anglePerClusterVal;
+          const rotationIndex = anglePerCluster ? animatedOffset / anglePerCluster : 0;
+          const base = slot.isPinned && !slot.isActive
+            ? getSlotPosition(index, clusters.length, 0)
+            : getSlotPosition(index, clusters.length, rotationIndex);
+          const display = slot.isPinned && !slot.isActive
+            ? getSlotPosition(displayIndex, clusters.length, 0)
+            : getSlotPosition(displayIndex, clusters.length, rotationIndex);
           positionAdjustment = new THREE.Vector3(
-            0,
-            0,
-            Math.sin(slot.angle + angleDiff) * ARC_RADIUS - Math.sin(slot.angle) * ARC_RADIUS
+            display.x - base.x,
+            display.y - base.y,
+            display.z - base.z
           );
         }
 
@@ -1078,88 +1169,86 @@ export function ClusterCarousel({ onClusterClick }: ClusterCarouselProps) {
             ]}
             scale={slot.scale}
           >
-            {/* Rotation wrapper: first tilt up, then face right */}
-            <group rotation={[xRotation, yRotation, 0]}>
-              {/* HTML overlay for context menu triggers, pin badge, and reorder */}
-              <Html
-                distanceFactor={15}
-                zIndexRange={[100, 0]}
-                transform
-                style={{ pointerEvents: 'auto' }}
-              >
-                <ClusterWrapper
-                  $isReordering={reorderState.isReordering}
-                  $isBeingDragged={isBeingDragged}
-                  $isKeyboardHighlighted={isKeyboardHighlighted}
-                  onContextMenu={(e) => handleClusterContextMenu(e, cluster.id)}
-                  onPointerDown={(e) => handleClusterPointerDown(e, cluster.id, index)}
-                  onPointerMove={handleClusterPointerMove}
-                  onPointerUp={handleClusterPointerUp}
-                  onPointerEnter={() => handleClusterHoverEnter(cluster.id)}
-                  onPointerLeave={handleClusterHoverLeave}
-                  style={{
-                    transform: isBeingDragged
-                      ? `translateY(${reorderState.currentY - reorderState.startY}px)`
-                      : undefined,
-                  }}
-                >
-                  {/* Pin badge */}
-                  {slot.isPinned && slot.pinnedPosition && (
-                    <PinBadgeContainer $position={slot.pinnedPosition}>
-                      {'\u{1F4CC}'}
-                    </PinBadgeContainer>
-                  )}
-
-                  {/* Reorder indicator when dragging */}
-                  <AnimatePresence>
-                    {reorderState.isReordering && isBeingDragged && (
-                      <ReorderIndicator
-                        initial={{ opacity: 0, scale: 0.8 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        exit={{ opacity: 0, scale: 0.8 }}
-                      >
-                        {'\u2195'}
-                      </ReorderIndicator>
-                    )}
-                  </AnimatePresence>
-
-                  {/* Hover tooltip */}
-                  <AnimatePresence>
-                    {showTooltip && (
-                      <TooltipContainer
-                        initial={{ opacity: 0, x: -4 }}
-                        animate={{ opacity: 1, x: 0 }}
-                        exit={{ opacity: 0, x: -4 }}
-                        transition={{ duration: 0.15 }}
-                      >
-                        <TooltipTitle>{cluster.name}</TooltipTitle>
-                        <TooltipSubtitle>
-                          {clusterItems.length} item{clusterItems.length !== 1 ? 's' : ''}
-                        </TooltipSubtitle>
-                      </TooltipContainer>
-                    )}
-                  </AnimatePresence>
-                </ClusterWrapper>
-              </Html>
-
-              <NexusCluster
-                cluster={{
-                  id: cluster.id,
-                  name: cluster.name,
-                  type: cluster.type,
-                  position: [0, 0, 0], // Position handled by parent group
-                  isExpanded: cluster.expanded,
+            {/* HTML overlay for context menu triggers, pin badge, and reorder */}
+            <Html
+              distanceFactor={15}
+              zIndexRange={[100, 0]}
+              transform
+              style={{ pointerEvents: 'auto' }}
+            >
+              <ClusterWrapper
+                $isReordering={reorderState.isReordering}
+                $isBeingDragged={isBeingDragged}
+                $isKeyboardHighlighted={isKeyboardHighlighted}
+                onContextMenu={(e) => handleClusterContextMenu(e, cluster.id)}
+                onPointerDown={(e) => handleClusterPointerDown(e, cluster.id, index)}
+                onPointerMove={handleClusterPointerMove}
+                onPointerUp={handleClusterPointerUp}
+                onPointerEnter={() => handleClusterHoverEnter(cluster.id)}
+                onPointerLeave={handleClusterHoverLeave}
+                style={{
+                  transform: isBeingDragged
+                    ? `translateY(${reorderState.currentY - reorderState.startY}px)`
+                    : undefined,
                 }}
-                items={clusterItems}
-                isSelected={selectedIds.includes(cluster.id)}
-                isHovered={hoveredId === cluster.id}
-                isSprawled={cluster.sprawled}
-                isDimmed={!slot.isActive && activeClusterId !== null}
-                disableSelfPositioning={true}
-                onClick={() => handleClusterClick(cluster.id)}
-                onToggleExpand={() => {}}
-              />
-            </group>
+              >
+                {/* Pin badge */}
+                {slot.isPinned && slot.pinnedPosition && (
+                  <PinBadgeContainer $position={slot.pinnedPosition}>
+                    {'\u{1F4CC}'}
+                  </PinBadgeContainer>
+                )}
+
+                {/* Reorder indicator when dragging */}
+                <AnimatePresence>
+                  {reorderState.isReordering && isBeingDragged && (
+                    <ReorderIndicator
+                      initial={{ opacity: 0, scale: 0.8 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={{ opacity: 0, scale: 0.8 }}
+                    >
+                      {'\u2195'}
+                    </ReorderIndicator>
+                  )}
+                </AnimatePresence>
+
+                {/* Hover tooltip */}
+                <AnimatePresence>
+                  {showTooltip && (
+                    <TooltipContainer
+                      initial={{ opacity: 0, x: -4 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      exit={{ opacity: 0, x: -4 }}
+                      transition={{ duration: 0.15 }}
+                    >
+                      <TooltipTitle>{cluster.name}</TooltipTitle>
+                      <TooltipSubtitle>
+                        {clusterItems.length} item{clusterItems.length !== 1 ? 's' : ''}
+                      </TooltipSubtitle>
+                    </TooltipContainer>
+                  )}
+                </AnimatePresence>
+              </ClusterWrapper>
+            </Html>
+
+            {/* NexusCluster now uses Billboard internally for camera-facing orientation */}
+            <NexusCluster
+              cluster={{
+                id: cluster.id,
+                name: cluster.name,
+                type: cluster.type,
+                position: [0, 0, 0], // Position handled by parent group
+                isExpanded: cluster.expanded,
+              }}
+              items={clusterItems}
+              isSelected={selectedIds.includes(cluster.id)}
+              isHovered={hoveredId === cluster.id}
+              isSprawled={cluster.sprawled}
+              isDimmed={!slot.isActive && activeClusterId !== null}
+              disableSelfPositioning={true}
+              onClick={(e) => handleClusterClick(cluster.id, e)}
+              onToggleExpand={() => {}}
+            />
           </group>
         );
       })}
@@ -1187,22 +1276,22 @@ export function ClusterCarousel({ onClusterClick }: ClusterCarouselProps) {
                 transition={{ duration: 0.12 }}
                 onMouseDown={(e) => e.stopPropagation()}
               >
-                {/* Pin to top option */}
+                {/* Pin to left option */}
                 <MenuItem
-                  onClick={handlePinTop}
-                  disabled={pinnedClusters.top === contextMenu.clusterId}
+                  onClick={handlePinLeft}
+                  disabled={pinnedClusters.left === contextMenu.clusterId}
                 >
                   <MenuItemIcon>{'\u{1F4CC}'}</MenuItemIcon>
-                  {pinnedClusters.top === contextMenu.clusterId ? 'Pinned to Top' : 'Pin to Top'}
+                  {pinnedClusters.left === contextMenu.clusterId ? 'Pinned to Left' : 'Pin to Left'}
                 </MenuItem>
 
-                {/* Pin to bottom option */}
+                {/* Pin to right option */}
                 <MenuItem
-                  onClick={handlePinBottom}
-                  disabled={pinnedClusters.bottom === contextMenu.clusterId}
+                  onClick={handlePinRight}
+                  disabled={pinnedClusters.right === contextMenu.clusterId}
                 >
                   <MenuItemIcon>{'\u{1F4CC}'}</MenuItemIcon>
-                  {pinnedClusters.bottom === contextMenu.clusterId ? 'Pinned to Bottom' : 'Pin to Bottom'}
+                  {pinnedClusters.right === contextMenu.clusterId ? 'Pinned to Right' : 'Pin to Right'}
                 </MenuItem>
 
                 {/* Unpin option (only show if pinned) */}

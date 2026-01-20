@@ -6,6 +6,7 @@ import { checkDatabaseHealth, disconnectDatabase } from "../core/db";
 import { errorHandler } from "../core/errors";
 import { VERSION } from "../core/version";
 import { marketplaceRoutes } from "../modules/marketplace/marketplace.routes";
+import { atlasWsRoutes } from "../modules/atlas";
 import { plugins } from "./plugins";
 import { moduleRoutes } from "./routes";
 
@@ -15,6 +16,8 @@ export function createApp() {
     .use(errorHandler)
     // Marketplace surface lives outside /api/v1 for OpenAPI compatibility
     .use(marketplaceRoutes)
+    // Atlas WebSocket at /ws/atlas for real-time market data
+    .use(atlasWsRoutes)
     .use(moduleRoutes)
     .get(
       "/",

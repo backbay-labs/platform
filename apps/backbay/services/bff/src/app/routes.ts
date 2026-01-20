@@ -21,9 +21,18 @@ import { agentsRoutes } from "../modules/agents/agents.routes";
 import { consecrateRoutes } from "../modules/consecrate/consecrate.routes";
 import { collaborationRoutes } from "../modules/collaboration/collaboration.routes";
 import { jobsRoutes } from "../modules/jobs/jobs.routes";
+import { terminalRoutes } from "../modules/terminal/terminal.routes";
+import { agentRoutes } from "../modules/agent/agent.routes";
+import { avatarRoutes } from "../modules/avatar/avatar.routes";
 
 // Providence marketplace
 import { providenceRoutes } from "../modules/providence/providence.routes";
+
+// Market data (Atlas)
+import { marketRoutes } from "../modules/market/market.routes";
+
+// Industry management (Terminal)
+import { industryRoutes } from "../modules/industry/industry.routes";
 
 export const moduleRoutes = new Elysia({
   name: "module-routes",
@@ -49,6 +58,14 @@ export const moduleRoutes = new Elysia({
   .use(consecrateRoutes)
   .use(collaborationRoutes)
   .use(jobsRoutes)
+  .use(terminalRoutes)
+  .use(agentRoutes)
+  // Avatar motion streaming
+  .use(avatarRoutes)
   // Providence marketplace
   .use(providenceRoutes)
+  // Market data (Atlas Production Desk)
+  .use(marketRoutes)
+  // Industry management (Terminal)
+  .use(industryRoutes)
   .use(vaultRoutes);

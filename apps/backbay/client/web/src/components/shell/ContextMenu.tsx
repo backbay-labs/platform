@@ -213,6 +213,7 @@ export function ContextMenu() {
   return (
     <AnimatePresence>
       <MenuOverlay
+        key="context-menu-overlay"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
@@ -223,6 +224,7 @@ export function ContextMenu() {
         }}
       />
       <Menu
+        key="context-menu"
         style={{ left: x, top: y }}
         initial={{ opacity: 0, scale: 0.95, y: -4 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}

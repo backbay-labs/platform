@@ -23,6 +23,8 @@ export interface LayoutConfig {
   baseZ: number;
   /** Center X position */
   centerX: number;
+  /** Center Y position (base elevation above shelf) */
+  centerY: number;
   /** Center Z position (depth) */
   centerZ: number;
 }
@@ -32,6 +34,7 @@ const DEFAULT_CONFIG: LayoutConfig = {
   layerY: 0,
   baseZ: 0,
   centerX: 0,
+  centerY: 2, // Default above shelf
   centerZ: 0,
 };
 
@@ -125,13 +128,14 @@ export function calculateGridSnapLayout(
   const hexPositions = generateHexSpiral(itemIds.length);
 
   // Assign positions to items
+  // Grid spreads in XZ plane at elevated Y (centerY + layerY)
   itemIds.forEach((id, index) => {
     const hex = hexPositions[index];
     const world = hexToWorld(hex.col, hex.row, mergedConfig);
 
     positions.set(id, {
       x: world.x,
-      y: mergedConfig.layerY,
+      y: mergedConfig.centerY + mergedConfig.layerY,
       z: world.z + mergedConfig.baseZ,
       col: hex.col,
       row: hex.row,
@@ -208,18 +212,20 @@ export function snapToGrid(
 
 /**
  * Calculate item positions for a sprawled cluster.
- * Takes into account the layer index for Y positioning.
+ * Layer stacking is handled by the SprawledItems component, not here.
+ * This function places items in a hex grid at the base Y elevation.
  */
 export function calculateSprawlPositions(
   itemIds: string[],
-  layerIndex: number,
+  _layerIndex: number,  // Layer offset handled by SprawledItems
   config: Partial<LayoutConfig> = {}
 ): Map<string, GridPosition> {
-  // Each layer is elevated by 4 units and slightly further back
+  // All layers use the same base layout
+  // Layer stacking (Y offset) is applied by SprawledItems component
   const layerConfig: Partial<LayoutConfig> = {
     ...config,
-    layerY: (config.layerY ?? 0) + layerIndex * 4,
-    baseZ: (config.baseZ ?? 0) - layerIndex * 2,
+    layerY: config.layerY ?? 0,  // No per-layer Y offset here
+    baseZ: config.baseZ ?? 0,    // No Z offset between layers
   };
 
   return calculateGridSnapLayout(itemIds, layerConfig);

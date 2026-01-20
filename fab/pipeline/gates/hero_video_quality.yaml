@@ -1,0 +1,20 @@
+name: hero-video-quality
+version: 1.0.0
+
+critics:
+  - name: temporal_consistency
+    type: video_consistency
+    threshold: 0.85
+    weight: 0.3
+
+  - name: motion_stability
+    type: optical_flow
+    max_jitter: 0.02
+    weight: 0.4
+
+  - name: loop_seamless
+    type: frame_similarity
+    first_frame: 0
+    last_frame: -1
+    min_similarity: 0.95
+    weight: 0.3

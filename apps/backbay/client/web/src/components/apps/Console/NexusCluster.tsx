@@ -1,6 +1,6 @@
 'use client';
 
-import { Html } from '@react-three/drei';
+import { Html, Billboard } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { useRef, useMemo, useState } from 'react';
 import styled, { keyframes, css } from 'styled-components';
@@ -37,7 +37,7 @@ export interface NexusClusterProps {
   dimmedPosition?: [number, number, number];
   /** When true, component won't self-position - parent handles positioning */
   disableSelfPositioning?: boolean;
-  onClick?: () => void;
+  onClick?: (e: React.MouseEvent) => void;
   onDoubleClick?: () => void;
   onToggleExpand?: () => void;
 }
@@ -547,7 +547,7 @@ export const NexusCluster = ({
 
   const handleHeaderClick = (e: React.MouseEvent) => {
     e.stopPropagation();
-    onClick?.();
+    onClick?.(e);
   };
 
   const handleDoubleClick = (e: React.MouseEvent) => {
@@ -563,71 +563,77 @@ export const NexusCluster = ({
 
   return (
     <group ref={groupRef}>
-      <Html
-        distanceFactor={15}
-        zIndexRange={[100, 0]}
-        transform
-        // No sprite - cards rotate in 3D for "books on shelf" fanned effect
-        style={{
-          pointerEvents: 'auto',
-        }}
+      <Billboard
+        follow={true}
+        lockX={false}
+        lockY={false}
+        lockZ={false}
       >
-        <ClusterCard
-          $color={clusterColor}
-          $isSelected={isSelected}
-          $isHovered={isHovered}
-          $glowIntensity={avgActivity}
-          $isDimmed={isDimmed}
-          $isSprawled={isSprawled}
-          onClick={handleHeaderClick}
-          onDoubleClick={handleDoubleClick}
+        <Html
+          distanceFactor={15}
+          zIndexRange={[100, 0]}
+          transform
+          style={{
+            pointerEvents: 'auto',
+          }}
         >
-          {/* Pixel overlay - behind all content */}
-          <PixelCanvas
-            active={shouldShowPixels}
-            status={pixelStatus}
-            themeColor={clusterColor}
-          />
+          <ClusterCard
+            $color={clusterColor}
+            $isSelected={isSelected}
+            $isHovered={isHovered}
+            $glowIntensity={avgActivity}
+            $isDimmed={isDimmed}
+            $isSprawled={isSprawled}
+            onClick={handleHeaderClick}
+            onDoubleClick={handleDoubleClick}
+          >
+            {/* Pixel overlay - behind all content */}
+            <PixelCanvas
+              active={shouldShowPixels}
+              status={pixelStatus}
+              themeColor={clusterColor}
+            />
 
-          {/* Activity glow border */}
-          <ClusterGlow $color={clusterColor} $intensity={avgActivity} />
+            {/* Activity glow border */}
+            <ClusterGlow $color={clusterColor} $intensity={avgActivity} />
 
-          {/* Header */}
-          <ClusterHeader $color={clusterColor}>
-            <ClusterInfo>
-              <ClusterIcon $color={clusterColor}>{clusterIcon}</ClusterIcon>
-              <ClusterName>{cluster.name}</ClusterName>
-            </ClusterInfo>
-            <ClusterBadge $color={clusterColor}>{items.length}</ClusterBadge>
-            <ExpandButton
-              $isExpanded={localExpanded}
-              $color={clusterColor}
-              onClick={handleExpandClick}
-              aria-label={localExpanded ? 'Collapse' : 'Expand'}
-            >
-              {'\u25BC'}
-            </ExpandButton>
-          </ClusterHeader>
-
-          {/* Activity indicator bar */}
-          <ActivityBar $color={clusterColor} $intensity={avgActivity} />
-
-          {/* Expanded content grid */}
-          <ClusterContent $isExpanded={localExpanded}>
-            {items.map((item) => (
-              <MiniItem
-                key={item.id}
-                $status={item.status}
-                $activity={item.activityLevel}
-                title={`${item.label} (${item.type})`}
+            {/* Header */}
+            <ClusterHeader $color={clusterColor}>
+              <ClusterInfo>
+                <ClusterIcon $color={clusterColor}>{clusterIcon}</ClusterIcon>
+                <ClusterName>{cluster.name}</ClusterName>
+              </ClusterInfo>
+              <ClusterBadge $color={clusterColor}>{items.length}</ClusterBadge>
+              <ExpandButton
+                $isExpanded={localExpanded}
+                $color={clusterColor}
+                onClick={handleExpandClick}
+                aria-label={localExpanded ? 'Collapse' : 'Expand'}
               >
-                <MiniItemDot $status={item.status} $activity={item.activityLevel} />
-                <MiniItemLabel>{item.label}</MiniItemLabel>
-              </MiniItem>
-            ))}
-          </ClusterContent>
-        </ClusterCard>
-      </Html>
+                {'\u25BC'}
+              </ExpandButton>
+            </ClusterHeader>
+
+            {/* Activity indicator bar */}
+            <ActivityBar $color={clusterColor} $intensity={avgActivity} />
+
+            {/* Expanded content grid */}
+            <ClusterContent $isExpanded={localExpanded}>
+              {items.map((item) => (
+                <MiniItem
+                  key={item.id}
+                  $status={item.status}
+                  $activity={item.activityLevel}
+                  title={`${item.label} (${item.type})`}
+                >
+                  <MiniItemDot $status={item.status} $activity={item.activityLevel} />
+                  <MiniItemLabel>{item.label}</MiniItemLabel>
+                </MiniItem>
+              ))}
+            </ClusterContent>
+          </ClusterCard>
+        </Html>
+      </Billboard>
     </group>
   );
 };
