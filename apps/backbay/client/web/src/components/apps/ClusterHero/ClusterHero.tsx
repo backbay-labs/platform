@@ -11,7 +11,7 @@ export function ClusterHero({ documentId = 'alexandria' }: ClusterHeroAppProps) 
   return (
     <UiThemeProvider>
       <div style={{ width: '100%', height: '100%', overflow: 'hidden' }}>
-        <BBClusterHero cluster={documentId as ClusterId} />
+        <BBClusterHero cluster={documentId as ClusterId} className="!min-h-full h-full" />
       </div>
     </UiThemeProvider>
   );

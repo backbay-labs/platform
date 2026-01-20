@@ -5,6 +5,8 @@ export const CLUSTER_CONFIGS: Record<ClusterId, ClusterConfig> = {
     id: 'alexandria',
     name: 'Alexandria',
     tagline: 'Where knowledge compounds',
+    latinMotto: 'SEQUERE FILUM',
+    sigilSrc: '/sigils/alexandria.svg',
     videoSrc: '/videos/clusters/alexandria.mp4',
     videoPoster: '/videos/clusters/alexandria-poster.jpg',
     accentColor: '#C9A227',
@@ -27,12 +29,24 @@ export const CLUSTER_CONFIGS: Record<ClusterId, ClusterConfig> = {
       { label: 'Docs', href: '/docs/alexandria', variant: 'secondary' },
       { label: 'Governance', href: '/governance/alexandria', variant: 'ghost' },
     ],
+    // Briefing
+    description: 'The decentralized knowledge marketplace. Publish, lease, and compound intelligence artifacts.',
+    capabilities: ['PUBLISH', 'LEASE', 'COMPOUND'],
+    fastPath: { label: 'Start a Knowledge Compound', href: '/clusters/alexandria/compound/new' },
+    status: { network: 'STABLE', verification: 'ON', fees: '2%' },
+    // Live
+    liveModule: 'market',
+    liveContent: '3 new blueprints published today',
+    // Metrics
+    metrics: { realms: 847, output24h: '2.4M', rank: 12 },
   },
 
   alpha: {
     id: 'alpha',
     name: 'Alpha',
     tagline: 'The origin of everything',
+    latinMotto: 'AB INITIO',
+    sigilSrc: '/sigils/alpha.svg',
     videoSrc: '/videos/clusters/alpha.mp4',
     videoPoster: '/videos/clusters/alpha-poster.jpg',
     accentColor: '#E8E8E8',
@@ -49,12 +63,24 @@ export const CLUSTER_CONFIGS: Record<ClusterId, ClusterConfig> = {
       { label: 'Docs', href: '/docs/alpha', variant: 'secondary' },
       { label: 'Governance', href: '/governance/alpha', variant: 'ghost' },
     ],
+    // Briefing
+    description: 'The foundational compute layer. Elastic infrastructure that scales from prototype to planet.',
+    capabilities: ['DEPLOY', 'SCALE', 'MONITOR'],
+    fastPath: { label: 'Deploy your first service', href: '/clusters/alpha/deploy/new' },
+    status: { network: 'STABLE', verification: 'ON', fees: '1.5%' },
+    // Live
+    liveModule: 'live',
+    liveContent: '1,247 services running across 89 regions',
+    // Metrics
+    metrics: { realms: 234, output24h: '4.8M', rank: 3 },
   },
 
   opus: {
     id: 'opus',
     name: 'Opus',
     tagline: 'Craft that endures',
+    latinMotto: 'MAGNUM OPUS',
+    sigilSrc: '/sigils/opus.svg',
     videoSrc: '/videos/clusters/opus.mp4',
     videoPoster: '/videos/clusters/opus-poster.jpg',
     accentColor: '#B87333',
@@ -76,12 +102,24 @@ export const CLUSTER_CONFIGS: Record<ClusterId, ClusterConfig> = {
       { label: 'Docs', href: '/docs/opus', variant: 'secondary' },
       { label: 'Governance', href: '/governance/opus', variant: 'ghost' },
     ],
+    // Briefing
+    description: 'The creative forge. Precision tools for visual design, 3D modeling, and generative workflows.',
+    capabilities: ['CREATE', 'RENDER', 'PUBLISH'],
+    fastPath: { label: 'Open the Forge', href: '/clusters/opus/forge' },
+    status: { network: 'STABLE', verification: 'ON', fees: '3%' },
+    // Live
+    liveModule: 'live',
+    liveContent: 'Trending: Incident Response Workcell template',
+    // Metrics
+    metrics: { realms: 156, output24h: '892K' },
   },
 
   baia: {
     id: 'baia',
     name: 'Baia',
     tagline: 'Where ambition rests',
+    latinMotto: 'REQUIES IN PACE',
+    sigilSrc: '/sigils/baia.svg',
     videoSrc: '/videos/clusters/baia.mp4',
     videoPoster: '/videos/clusters/baia-poster.jpg',
     accentColor: '#D4AF37',
@@ -99,12 +137,24 @@ export const CLUSTER_CONFIGS: Record<ClusterId, ClusterConfig> = {
       { label: 'Docs', href: '/docs/baia', variant: 'secondary' },
       { label: 'Governance', href: '/governance/baia', variant: 'ghost' },
     ],
+    // Briefing
+    description: 'The harbor of completion. Archive achievements, reflect on progress, prepare for renewal.',
+    capabilities: ['ARCHIVE', 'REFLECT', 'RENEW'],
+    fastPath: { label: 'Begin your retrospective', href: '/clusters/baia/retrospective/new' },
+    status: { network: 'STABLE', verification: 'ON', fees: '0.5%' },
+    // Live
+    liveModule: 'governance',
+    liveContent: 'Proposal #18 — Voting ends in 6h',
+    // Metrics
+    metrics: { realms: 89, output24h: '124K', rank: 47 },
   },
 
   kdot: {
     id: 'kdot',
     name: 'KDoT',
     tagline: 'The mesh that connects',
+    latinMotto: 'CONNEXIO PERPETUA',
+    sigilSrc: '/sigils/kdot.svg',
     videoSrc: '/videos/clusters/kdot.mp4',
     videoPoster: '/videos/clusters/kdot-poster.jpg',
     accentColor: '#00D4AA',
@@ -121,12 +171,24 @@ export const CLUSTER_CONFIGS: Record<ClusterId, ClusterConfig> = {
       { label: 'Docs', href: '/docs/kdot', variant: 'secondary' },
       { label: 'Status', href: '/status/kdot', variant: 'ghost' },
     ],
+    // Briefing
+    description: 'The resilient network mesh. Self-healing topology that routes around failure automatically.',
+    capabilities: ['CONNECT', 'ROUTE', 'OBSERVE'],
+    fastPath: { label: 'View network topology', href: '/clusters/kdot/topology' },
+    status: { network: 'OPTIMAL', verification: 'ON', fees: '0.1%' },
+    // Live
+    liveModule: 'live',
+    liveContent: '1.2M nodes connected • 47ms avg latency',
+    // Metrics
+    metrics: { realms: 1247, output24h: '8.4PB', rank: 1 },
   },
 
   aegis: {
     id: 'aegis',
     name: 'Aegis',
     tagline: 'Shield of the realm',
+    latinMotto: 'TUTELA PERPETUA',
+    sigilSrc: '/sigils/aegis.svg',
     videoSrc: '/videos/clusters/aegis.mp4',
     videoPoster: '/videos/clusters/aegis-poster.jpg',
     accentColor: '#4A7BF7',
@@ -143,6 +205,16 @@ export const CLUSTER_CONFIGS: Record<ClusterId, ClusterConfig> = {
       { label: 'Docs', href: '/docs/aegis', variant: 'secondary' },
       { label: 'Audit', href: '/audit/aegis', variant: 'ghost' },
     ],
+    // Briefing
+    description: 'The security operations center. Multi-layered defense with AI-powered threat detection.',
+    capabilities: ['PROTECT', 'DETECT', 'RESPOND'],
+    fastPath: { label: 'View threat dashboard', href: '/clusters/aegis/threats' },
+    status: { network: 'SECURE', verification: 'ENFORCED', fees: '1%' },
+    // Live
+    liveModule: 'governance',
+    liveContent: 'Security Proposal #7 — Policy update pending review',
+    // Metrics
+    metrics: { realms: 312, output24h: '2.1B threats blocked', rank: 2 },
   },
 };
 

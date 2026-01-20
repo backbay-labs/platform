@@ -5,6 +5,11 @@ export type {
   AtmosphereConfig,
   ButtonConfig,
   ClusterHeroProps,
+  ClusterRailProps,
+  BriefingPanelProps,
+  SigilMonumentProps,
+  LiveStripProps,
+  LiveModuleType,
 } from './types';
 
 // Config
@@ -15,7 +20,12 @@ export { ClusterAtmosphere, type ClusterAtmosphereProps } from './ClusterAtmosph
 export { GradientVeil, type GradientVeilProps } from './GradientVeil';
 export { HeroContent, type HeroContentProps } from './HeroContent';
 export { ScrollIndicator, type ScrollIndicatorProps } from './ScrollIndicator';
+export { StructuralElements, type StructuralElementsProps } from './StructuralElements';
 export { VideoBackground, type VideoBackgroundProps } from './VideoBackground';
+export { ClusterRail } from './ClusterRail';
+export { BriefingPanel } from './BriefingPanel';
+export { SigilMonument } from './SigilMonument';
+export { LiveStrip } from './LiveStrip';
 
 // Hooks
 export {
