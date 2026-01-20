@@ -2,12 +2,42 @@
 
 import { useRef, useState, useCallback, useMemo } from 'react';
 import styled from 'styled-components';
-import { useAtlasLayout, useAtlasCommands, useAtlasKeyboard } from './hooks';
+import { useIsWindowFocused } from '@/state/windowStore';
+import { AppControlStrip } from '@/components/shared/AppControlStrip';
+import { useAtlasLayout, useAtlasCommands, useAtlasKeyboard, useAnticipations, useGlobalShortcuts, useModeShortcuts } from './hooks';
 import { AtlasCommandBar, type AtlasCommandBarRef } from './AtlasCommandBar';
 import { AtlasPanel } from './AtlasPanel';
 import { AtlasHelp } from './AtlasHelp';
-import { QuotePanel, WatchPanel, ChartPanel, NewsPanel, DepthPanel, MatrixPanel } from './panels';
-import type { PanelConfig, PanelType } from './types';
+import { ResearchTrail, type ResearchNode } from './ResearchTrail';
+import { AnticipationBar } from './AnticipationBar';
+import type { Anticipation } from './lib/anticipation/types';
+import { KeyboardShortcutsOverlay } from './KeyboardShortcutsOverlay';
+import { CommandPalette } from './CommandPalette';
+import { Onboarding } from './Onboarding';
+import { LayoutManager } from './LayoutManager';
+import {
+  QuotePanel,
+  WatchPanel,
+  ChartPanel,
+  NewsPanel,
+  DepthPanel,
+  MatrixPanel,
+  // Phase 2+ panels
+  InstrumentsPanel,
+  SignalsPanel,
+  CorrelationMatrixPanel,
+  QuotePanelLive,
+  ChartPanelLive,
+  PipelinePanel,
+  StagedOrdersPanel,
+  AlertsPanel,
+} from './panels';
+import { ErrorBoundary } from './ErrorBoundary';
+import { ModeTabBar } from './ModeTabBar';
+import { CanvasMode, ExecuteMode, WatchlistMode, SettingsMode } from './modes';
+import { useCurrentMode, useSetMode } from '@/state/atlasModeStore';
+import type { PanelConfig, PanelType, KernelId, KernelDefinition } from './types';
+import { KERNEL_DEFINITIONS } from './types';
 
 // ============================================================================
 // Styled Components
@@ -21,63 +51,20 @@ const Container = styled.div`
   overflow: hidden;
 `;
 
-const Header = styled.header`
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 10px 16px;
-  border-bottom: 1px solid ${({ theme }) => theme.colors.borderSubtle};
-  background: ${({ theme }) => theme.colors.bgVoid};
-`;
-
-const Logo = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 8px;
-`;
-
-const LogoIcon = styled.span`
-  font-size: 20px;
-  color: ${({ theme }) => theme.colors.gold};
-`;
-
-const LogoText = styled.span`
-  font-family: ${({ theme }) => theme.fonts.display};
-  font-size: 14px;
-  font-weight: 700;
-  letter-spacing: 0.15em;
-  text-transform: uppercase;
-  color: ${({ theme }) => theme.colors.textBright};
-`;
-
 const LayoutInfo = styled.div`
-  margin-left: auto;
   display: flex;
   align-items: center;
-  gap: 16px;
-`;
-
-const LayoutName = styled.span`
+  gap: 12px;
   font-family: ${({ theme }) => theme.fonts.mono};
   font-size: 10px;
   color: ${({ theme }) => theme.colors.textMuted};
 `;
 
-const PanelCount = styled.span`
-  font-family: ${({ theme }) => theme.fonts.mono};
-  font-size: 10px;
-  color: ${({ theme }) => theme.colors.textMuted};
-`;
-
-const WorkArea = styled.div`
+const ModeContainer = styled.div`
   flex: 1;
-  position: relative;
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
-  background:
-    linear-gradient(90deg, ${({ theme }) => theme.colors.borderSubtle} 1px, transparent 1px),
-    linear-gradient(${({ theme }) => theme.colors.borderSubtle} 1px, transparent 1px);
-  background-size: 40px 40px;
-  background-position: -1px -1px;
 `;
 
 const EmptyState = styled.div`
@@ -87,21 +74,61 @@ const EmptyState = styled.div`
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 16px;
+  gap: 24px;
   pointer-events: none;
 `;
 
+const EmptyLogo = styled.div`
+  font-size: 64px;
+  color: ${({ theme }) => theme.colors.gold};
+  opacity: 0.3;
+  text-shadow: 0 0 40px rgba(212, 168, 75, 0.2);
+`;
+
 const EmptyText = styled.span`
-  font-family: ${({ theme }) => theme.fonts.mono};
-  font-size: 12px;
+  font-family: ${({ theme }) => theme.fonts.display};
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
   color: ${({ theme }) => theme.colors.textMuted};
 `;
 
 const EmptyHint = styled.span`
   font-family: ${({ theme }) => theme.fonts.mono};
-  font-size: 10px;
+  font-size: 11px;
   color: ${({ theme }) => theme.colors.textMuted};
   opacity: 0.6;
+  text-align: center;
+  line-height: 1.6;
+`;
+
+const QuickActions = styled.div`
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+  pointer-events: auto;
+`;
+
+const QuickAction = styled.button`
+  padding: 8px 16px;
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  background: rgba(212, 168, 75, 0.1);
+  border: 1px solid ${({ theme }) => theme.colors.gold}44;
+  border-radius: 4px;
+  color: ${({ theme }) => theme.colors.gold};
+  cursor: pointer;
+  transition: all 0.15s ease;
+
+  &:hover {
+    background: rgba(212, 168, 75, 0.2);
+    border-color: ${({ theme }) => theme.colors.gold};
+    transform: translateY(-1px);
+  }
 `;
 
 const Footer = styled.footer`
@@ -155,6 +182,23 @@ function getPanelTitle(config: PanelConfig): string {
       return symbol ? `DEPTH: ${symbol}` : 'DEPTH';
     case 'matrix':
       return 'MATRIX';
+    // Phase 2+ panels
+    case 'instruments':
+      return 'INSTRUMENTS';
+    case 'signals':
+      return 'SIGNALS';
+    case 'correlation':
+      return 'CORRELATION';
+    case 'quotelive':
+      return symbol ? `QUOTE ◉ ${symbol}` : 'QUOTE ◉';
+    case 'chartlive':
+      return symbol ? `CHART ◉ ${symbol}` : 'CHART ◉';
+    case 'pipeline':
+      return 'PIPELINE';
+    case 'orders':
+      return 'STAGED ORDERS';
+    case 'alerts':
+      return 'ALERTS';
     default:
       return 'PANEL';
   }
@@ -172,6 +216,25 @@ export function Atlas({ id }: AtlasProps) {
   const commandBarRef = useRef<AtlasCommandBarRef>(null);
   const [showHelp, setShowHelp] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [researchTrail, setResearchTrail] = useState<ResearchNode[]>([]);
+  const [currentKernelId, setCurrentKernelId] = useState<KernelId>('derivatives');
+  const prevKernelRef = useRef<KernelId>(currentKernelId);
+
+  // Overlay visibility states
+  const [showShortcuts, setShowShortcuts] = useState(false);
+  const [showPalette, setShowPalette] = useState(false);
+  const [showLayoutManager, setShowLayoutManager] = useState(false);
+
+  // Get current kernel definition
+  const currentKernel: KernelDefinition = KERNEL_DEFINITIONS[currentKernelId];
+
+  // Mode state and shortcuts
+  const currentMode = useCurrentMode();
+  const setMode = useSetMode();
+  useModeShortcuts(true);
+
+  // Get window focus state for AppControlStrip
+  const isFocused = useIsWindowFocused(id);
 
   const {
     panels,
@@ -186,6 +249,67 @@ export function Atlas({ id }: AtlasProps) {
     loadLayout,
     cycleFocus,
   } = useAtlasLayout();
+
+  // Anticipation engine state
+  const [commandInput, setCommandInput] = useState('');
+  const [focusedSymbol, setFocusedSymbol] = useState<string | undefined>();
+
+  // Get focused panel info for anticipation context
+  const focusedPanel = useMemo(() => {
+    if (!focusedPanelId) return undefined;
+    return panels.find((p) => p.id === focusedPanelId);
+  }, [focusedPanelId, panels]);
+
+  // Anticipation engine
+  const { anticipations, selectAnticipation, isLoading: anticipationsLoading } = useAnticipations({
+    currentQuery: commandInput,
+    currentSymbol: focusedSymbol,
+    activePanel: focusedPanel?.type,
+    activePanelData: focusedPanel?.props,
+    kernelId: currentKernelId,
+    enabled: true,
+  });
+
+  // Command handlers ref for anticipation callback (avoid circular dependency)
+  const executeCommandRef = useRef<(cmd: string) => { success: boolean; error?: string }>(() => ({ success: false }));
+
+  // Handle kernel switching
+  const handleSwitchKernel = useCallback((kernelId: KernelId) => {
+    if (kernelId !== currentKernelId) {
+      setCurrentKernelId(kernelId);
+
+      // Track kernel change in research trail with type and color
+      const kernel = KERNEL_DEFINITIONS[kernelId];
+      setResearchTrail((prev) => [
+        ...prev,
+        {
+          id: `kernel-${Date.now()}`,
+          label: `[${kernel.name}]`,
+          type: 'kernel',
+          kernelId: kernel.id,
+          color: kernel.color,
+        },
+      ]);
+    }
+  }, [currentKernelId]);
+
+  // Handle clicking the kernel indicator to focus command bar
+  const handleKernelClick = useCallback(() => {
+    commandBarRef.current?.focus();
+    commandBarRef.current?.setInput('kernel ');
+  }, []);
+
+  // Handle trail updates from command execution
+  const handleTrailUpdate = useCallback((node: { id: string; label: string; type: 'query' | 'symbol' | 'panel' | 'action' }) => {
+    setResearchTrail((prev) => [
+      ...prev,
+      {
+        id: node.id,
+        label: node.label,
+        type: node.type === 'action' ? 'query' : node.type, // Map 'action' to 'query' for styling
+      },
+    ]);
+  }, []);
 
   // Command handlers
   const commandHandlers = useMemo(() => ({
@@ -214,9 +338,26 @@ export function Atlas({ id }: AtlasProps) {
     onRefresh: () => {
       setRefreshKey((k) => k + 1);
     },
-  }), [addPanel, panels, saveLayout, loadLayout]);
+    onSwitchKernel: handleSwitchKernel,
+    onListKernels: () => {
+      // Could show a modal with kernel list, for now just log
+      console.log('Available kernels:', Object.values(KERNEL_DEFINITIONS).map((k) => k.name));
+    },
+    onTrailUpdate: handleTrailUpdate,
+    onSwitchMode: setMode,
+  }), [addPanel, panels, saveLayout, loadLayout, handleSwitchKernel, handleTrailUpdate, setMode]);
 
   const { executeCommand, getHistoryPrev, getHistoryNext, getSuggestions } = useAtlasCommands(commandHandlers);
+
+  // Keep executeCommand ref updated for anticipation callbacks
+  executeCommandRef.current = executeCommand;
+
+  // Handle anticipation selection (uses ref to avoid circular dependency)
+  const handleSelectAnticipation = useCallback((anticipation: Anticipation) => {
+    const query = selectAnticipation(anticipation);
+    executeCommandRef.current(query);
+    setCommandInput(''); // Clear input after executing
+  }, [selectAnticipation]);
 
   // Keyboard handlers
   const keyboardHandlers = useMemo(() => ({
@@ -267,57 +408,301 @@ export function Atlas({ id }: AtlasProps) {
 
   useAtlasKeyboard(keyboardHandlers, true);
 
-  // Render panel content
+  // Global shortcuts for overlays
+  useGlobalShortcuts({
+    onToggleShortcutsOverlay: () => setShowShortcuts((prev) => !prev),
+    onOpenCommandPalette: () => setShowPalette(true),
+    onFocusCommandBar: () => commandBarRef.current?.focus(),
+    onEscape: () => {
+      if (showShortcuts) {
+        setShowShortcuts(false);
+      } else if (showPalette) {
+        setShowPalette(false);
+      } else if (showLayoutManager) {
+        setShowLayoutManager(false);
+      }
+    },
+  });
+
+  // Commands for command palette
+  const commands = useMemo(() => [
+    // Global commands
+    {
+      id: 'show-shortcuts',
+      label: 'Show Keyboard Shortcuts',
+      shortcut: 'F1',
+      category: 'Global',
+      action: () => setShowShortcuts(true),
+    },
+    {
+      id: 'manage-layouts',
+      label: 'Manage Layouts',
+      shortcut: '',
+      category: 'Layout',
+      action: () => setShowLayoutManager(true),
+    },
+    {
+      id: 'save-layout',
+      label: 'Save Current Layout',
+      shortcut: '',
+      category: 'Layout',
+      action: () => {
+        const name = prompt('Save layout as:');
+        if (name) saveLayout(name);
+      },
+    },
+    {
+      id: 'reset-layout',
+      label: 'Reset Layout',
+      shortcut: '',
+      category: 'Layout',
+      action: () => loadLayout('default'),
+    },
+    // Panel commands
+    {
+      id: 'open-watch',
+      label: 'Open Watch Panel',
+      shortcut: '',
+      category: 'Panels',
+      action: () => addPanel('watch', {}),
+    },
+    {
+      id: 'open-quote',
+      label: 'Open Quote Panel',
+      shortcut: '',
+      category: 'Panels',
+      action: () => addPanel('quote', { symbol: 'BTCUSDT' }),
+    },
+    {
+      id: 'open-chart',
+      label: 'Open Chart Panel',
+      shortcut: '',
+      category: 'Panels',
+      action: () => addPanel('chart', { symbol: 'BTCUSDT' }),
+    },
+    {
+      id: 'open-news',
+      label: 'Open News Panel',
+      shortcut: 'N',
+      category: 'Panels',
+      action: () => addPanel('news', {}),
+    },
+    {
+      id: 'open-depth',
+      label: 'Open Depth Panel',
+      shortcut: '',
+      category: 'Panels',
+      action: () => addPanel('depth', { symbol: 'BTCUSDT' }),
+    },
+    {
+      id: 'open-matrix',
+      label: 'Open Matrix Panel',
+      shortcut: '',
+      category: 'Panels',
+      action: () => addPanel('matrix', {}),
+    },
+    {
+      id: 'open-instruments',
+      label: 'Open Instruments Panel',
+      shortcut: '',
+      category: 'Panels',
+      action: () => addPanel('instruments', {}),
+    },
+    {
+      id: 'open-signals',
+      label: 'Open Signals Panel',
+      shortcut: '',
+      category: 'Panels',
+      action: () => addPanel('signals', {}),
+    },
+    {
+      id: 'open-correlation',
+      label: 'Open Correlation Panel',
+      shortcut: '',
+      category: 'Panels',
+      action: () => addPanel('correlation', {}),
+    },
+    {
+      id: 'open-pipeline',
+      label: 'Open Pipeline Panel',
+      shortcut: '',
+      category: 'Panels',
+      action: () => addPanel('pipeline', {}),
+    },
+    {
+      id: 'open-alerts',
+      label: 'Open Alerts Panel',
+      shortcut: '',
+      category: 'Panels',
+      action: () => addPanel('alerts', {}),
+    },
+    // Kernel commands
+    {
+      id: 'kernel-derivatives',
+      label: 'Switch to Derivatives Kernel',
+      shortcut: '',
+      category: 'Kernel',
+      action: () => handleSwitchKernel('derivatives'),
+    },
+    {
+      id: 'kernel-macro',
+      label: 'Switch to Macro Kernel',
+      shortcut: '',
+      category: 'Kernel',
+      action: () => handleSwitchKernel('macro'),
+    },
+    {
+      id: 'kernel-alpha',
+      label: 'Switch to Alpha Kernel',
+      shortcut: '',
+      category: 'Kernel',
+      action: () => handleSwitchKernel('alpha'),
+    },
+    {
+      id: 'kernel-crypto',
+      label: 'Switch to Crypto Kernel',
+      shortcut: '',
+      category: 'Kernel',
+      action: () => handleSwitchKernel('crypto'),
+    },
+    // Query shortcuts
+    {
+      id: 'query-btc',
+      label: 'Query BTC Price',
+      shortcut: '',
+      category: 'Quick Queries',
+      action: () => executeCommand('QUOTE BTCUSDT'),
+    },
+    {
+      id: 'query-eth',
+      label: 'Query ETH Price',
+      shortcut: '',
+      category: 'Quick Queries',
+      action: () => executeCommand('QUOTE ETHUSDT'),
+    },
+    {
+      id: 'help',
+      label: 'Show Help',
+      shortcut: 'F1',
+      category: 'Global',
+      action: () => setShowHelp(true),
+    },
+    {
+      id: 'refresh',
+      label: 'Refresh All Panels',
+      shortcut: 'R',
+      category: 'Global',
+      action: () => setRefreshKey((k) => k + 1),
+    },
+  ], [addPanel, executeCommand, handleSwitchKernel, saveLayout, loadLayout]);
+
+  // Render panel content with error boundary
   const renderPanelContent = useCallback((config: PanelConfig) => {
     const symbol = config.props.symbol as string | undefined;
     const key = `${config.id}-${refreshKey}`;
 
+    const wrapWithBoundary = (content: React.ReactNode, panelName: string) => (
+      <ErrorBoundary key={key} panelName={panelName}>
+        {content}
+      </ErrorBoundary>
+    );
+
     switch (config.type) {
       case 'quote':
-        return <QuotePanel key={key} symbol={symbol} />;
+        return wrapWithBoundary(<QuotePanel symbol={symbol} />, 'Quote');
       case 'watch':
-        return (
+        return wrapWithBoundary(
           <WatchPanel
-            key={key}
             onSelectSymbol={(sym) => addPanel('quote', { symbol: sym })}
             onAddSymbol={(sym) => console.log('Added:', sym)}
-          />
+          />,
+          'Watch'
         );
       case 'chart':
-        return <ChartPanel key={key} symbol={symbol} />;
+        return wrapWithBoundary(<ChartPanel symbol={symbol} />, 'Chart');
       case 'news':
-        return (
+        return wrapWithBoundary(
           <NewsPanel
-            key={key}
             onSymbolClick={(sym) => addPanel('quote', { symbol: sym })}
-          />
+          />,
+          'News'
         );
       case 'depth':
-        return <DepthPanel key={key} symbol={symbol} />;
+        return wrapWithBoundary(<DepthPanel symbol={symbol} />, 'Depth');
       case 'matrix':
-        return (
+        return wrapWithBoundary(
           <MatrixPanel
-            key={key}
             onSelectSymbol={(sym) => addPanel('quote', { symbol: sym })}
-          />
+          />,
+          'Matrix'
         );
+      // Phase 2+ panels
+      case 'instruments':
+        return wrapWithBoundary(
+          <InstrumentsPanel
+            onSelectSymbol={(sym) => console.log('Selected:', sym)}
+            onDoubleClickSymbol={(sym) => addPanel('chartlive', { symbol: sym })}
+          />,
+          'Instruments'
+        );
+      case 'signals':
+        return wrapWithBoundary(<SignalsPanel />, 'Signals');
+      case 'correlation':
+        return wrapWithBoundary(
+          <CorrelationMatrixPanel
+            onPairClick={(a, b) => console.log('Selected pair:', a, b)}
+          />,
+          'Correlation'
+        );
+      case 'quotelive':
+        return wrapWithBoundary(<QuotePanelLive symbol={symbol} />, 'Quote Live');
+      case 'chartlive':
+        return wrapWithBoundary(<ChartPanelLive symbol={symbol} />, 'Chart Live');
+      case 'pipeline':
+        return wrapWithBoundary(<PipelinePanel />, 'Pipeline');
+      case 'orders':
+        return wrapWithBoundary(<StagedOrdersPanel />, 'Staged Orders');
+      case 'alerts':
+        return wrapWithBoundary(<AlertsPanel />, 'Alerts');
       default:
         return null;
     }
   }, [refreshKey, addPanel]);
 
+  // Handle research trail navigation
+  const handleTrailNodeClick = useCallback((nodeId: string) => {
+    // Find node index and truncate trail to that point
+    const nodeIndex = researchTrail.findIndex((n) => n.id === nodeId);
+    if (nodeIndex >= 0) {
+      setResearchTrail((prev) => prev.slice(0, nodeIndex + 1));
+    }
+  }, [researchTrail]);
+
   return (
     <Container>
-      <Header>
-        <Logo>
-          <LogoIcon>◬</LogoIcon>
-          <LogoText>Atlas Terminal</LogoText>
-        </Logo>
+      <AppControlStrip
+        windowId={id}
+        glyph="◬"
+        kernelName={currentKernel.name}
+        kernelGlyph={currentKernel.glyph}
+        kernelColor={currentKernel.color}
+        connectionStatus="live"
+        isFocused={isFocused}
+        onKernelClick={handleKernelClick}
+      >
         <LayoutInfo>
-          <LayoutName>LAYOUT: {activeLayoutName.toUpperCase()}</LayoutName>
-          <PanelCount>{panels.length} PANELS</PanelCount>
+          <span>{activeLayoutName.toUpperCase()}</span>
+          <span>·</span>
+          <span>{panels.length} PANELS</span>
         </LayoutInfo>
-      </Header>
+      </AppControlStrip>
+
+      <ModeTabBar />
+
+      <ResearchTrail
+        nodes={researchTrail}
+        onNodeClick={handleTrailNodeClick}
+      />
 
       <AtlasCommandBar
         ref={commandBarRef}
@@ -325,33 +710,57 @@ export function Atlas({ id }: AtlasProps) {
         onHistoryPrev={getHistoryPrev}
         onHistoryNext={getHistoryNext}
         getSuggestions={getSuggestions}
+        onInputChange={setCommandInput}
       />
 
-      <WorkArea>
-        {panels.length === 0 && (
-          <EmptyState>
-            <EmptyText>No panels open</EmptyText>
-            <EmptyHint>Type WATCH, NEWS, or MATRIX to get started</EmptyHint>
-            <EmptyHint>Press F1 for help</EmptyHint>
-          </EmptyState>
+      <AnticipationBar
+        anticipations={anticipations}
+        onSelect={handleSelectAnticipation}
+        isLoading={anticipationsLoading}
+      />
+
+      <ModeContainer>
+        {currentMode === 'canvas' && (
+          <CanvasMode>
+            {panels.length === 0 && (
+              <EmptyState>
+                <EmptyLogo>◬</EmptyLogo>
+                <EmptyText>Atlas Terminal</EmptyText>
+                <EmptyHint>
+                  Type commands: WATCH, QUOTE AAPL, CHART BTCUSDT, NEWS, MATRIX<br />
+                  Press F1 for help · Tab to cycle panels · Esc to close
+                </EmptyHint>
+                <QuickActions>
+                  <QuickAction onClick={() => addPanel('watch', {})}>Watch</QuickAction>
+                  <QuickAction onClick={() => addPanel('quote', { symbol: 'BTCUSDT' })}>Quote</QuickAction>
+                  <QuickAction onClick={() => addPanel('chart', { symbol: 'BTCUSDT' })}>Chart</QuickAction>
+                  <QuickAction onClick={() => addPanel('matrix', {})}>Matrix</QuickAction>
+                  <QuickAction onClick={() => addPanel('news', {})}>News</QuickAction>
+                </QuickActions>
+              </EmptyState>
+            )}
+
+            {panels.map((config) => (
+              <AtlasPanel
+                key={config.id}
+                config={config}
+                title={getPanelTitle(config)}
+                focused={focusedPanelId === config.id}
+                onClose={() => removePanel(config.id)}
+                onFocus={() => bringToFront(config.id)}
+                onPositionChange={(pos) => updatePanelPosition(config.id, pos)}
+              >
+                {renderPanelContent(config)}
+              </AtlasPanel>
+            ))}
+
+            {showHelp && <AtlasHelp onClose={() => setShowHelp(false)} />}
+          </CanvasMode>
         )}
-
-        {panels.map((config) => (
-          <AtlasPanel
-            key={config.id}
-            config={config}
-            title={getPanelTitle(config)}
-            focused={focusedPanelId === config.id}
-            onClose={() => removePanel(config.id)}
-            onFocus={() => bringToFront(config.id)}
-            onPositionChange={(pos) => updatePanelPosition(config.id, pos)}
-          >
-            {renderPanelContent(config)}
-          </AtlasPanel>
-        ))}
-
-        {showHelp && <AtlasHelp onClose={() => setShowHelp(false)} />}
-      </WorkArea>
+        {currentMode === 'execute' && <ExecuteMode />}
+        {currentMode === 'watchlist' && <WatchlistMode />}
+        {currentMode === 'settings' && <SettingsMode />}
+      </ModeContainer>
 
       <Footer>
         <FooterItem>
@@ -361,6 +770,12 @@ export function Atlas({ id }: AtlasProps) {
         <FooterItem>◬ ATLAS TERMINAL v1.0.0</FooterItem>
         <FooterItem>INSTANCE: ATL-{id.slice(0, 4).toUpperCase()}</FooterItem>
       </Footer>
+
+      {/* Overlay components */}
+      <KeyboardShortcutsOverlay isOpen={showShortcuts} onClose={() => setShowShortcuts(false)} />
+      <CommandPalette isOpen={showPalette} onClose={() => setShowPalette(false)} commands={commands} />
+      <LayoutManager isOpen={showLayoutManager} onClose={() => setShowLayoutManager(false)} />
+      <Onboarding />
     </Container>
   );
 }

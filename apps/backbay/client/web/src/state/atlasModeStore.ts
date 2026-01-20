@@ -31,7 +31,8 @@ export const useAtlasModeStore = create<ModeState & ModeActions>()(
 
       updateModeState: (mode, state) => {
         const key = `${mode}State` as keyof ModeState;
-        set({ [key]: { ...get()[key], ...state } });
+        const currentState = get()[key] as Record<string, unknown>;
+        set({ [key]: { ...currentState, ...state } });
       },
 
       getModeState: (mode) => {
