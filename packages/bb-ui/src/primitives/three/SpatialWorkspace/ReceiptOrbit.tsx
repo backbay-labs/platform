@@ -1,198 +1,215 @@
 "use client";
 
 /**
- * ReceiptOrbit - Receipts orbiting around a parent entity
+ * ReceiptOrbit - Status ring visualization for receipts
  *
- * Receipts are displayed as rings that orbit around their parent job,
- * with color and animation based on verification status.
+ * Displays receipt status as colored arc segments in a ring around
+ * the parent entity. Each segment's arc length is proportional to
+ * the count of receipts in that status.
+ *
+ * Colors: passed=#00ff88, failed=#ff0055, pending=#00f0ff
  */
 
 import * as React from "react";
 import { useFrame } from "@react-three/fiber";
 import { Html } from "@react-three/drei";
 import * as THREE from "three";
-import type { Receipt } from "@backbay/contract";
+import type { Receipt, ReceiptStatus } from "@backbay/contract";
 import { RECEIPT_VISUALS } from "./types";
-import type { ReceiptOrbitProps } from "./types";
+import type { ReceiptOrbitProps, TopologySlice } from "./types";
 
 // -----------------------------------------------------------------------------
-// Single Receipt Badge
+// Status Counts Type
 // -----------------------------------------------------------------------------
 
-interface ReceiptBadgeProps {
-  receipt: Receipt;
-  orbitAngle: number;
-  orbitRadius: number;
-  orbitSpeed: number;
-  isSelected: boolean;
-  isHovered: boolean;
-  onClick: () => void;
-  onHover: (hovered: boolean) => void;
+interface StatusCounts {
+  passed: number;
+  failed: number;
+  pending: number;
 }
 
-function ReceiptBadge({
-  receipt,
-  orbitAngle,
-  orbitRadius,
-  orbitSpeed,
-  isSelected,
-  isHovered,
-  onClick,
-  onHover,
-}: ReceiptBadgeProps) {
-  const groupRef = React.useRef<THREE.Group>(null);
+// -----------------------------------------------------------------------------
+// Arc Segment Component
+// -----------------------------------------------------------------------------
+
+interface ArcSegmentProps {
+  innerRadius: number;
+  outerRadius: number;
+  thetaStart: number;
+  thetaLength: number;
+  color: string;
+  opacity: number;
+  emissiveIntensity: number;
+  pulse?: boolean;
+}
+
+function ArcSegment({
+  innerRadius,
+  outerRadius,
+  thetaStart,
+  thetaLength,
+  color,
+  opacity,
+  emissiveIntensity,
+  pulse = false,
+}: ArcSegmentProps) {
   const meshRef = React.useRef<THREE.Mesh>(null);
-  const visual = RECEIPT_VISUALS[receipt.status];
-  const baseSize = visual.size || 0.15;
+  const baseIntensity = emissiveIntensity;
 
-  // Track current angle for orbit animation
-  const angleRef = React.useRef(orbitAngle);
+  useFrame((state) => {
+    if (!meshRef.current || !pulse) return;
 
-  useFrame((state, delta) => {
-    if (!groupRef.current || !meshRef.current) return;
-
-    // Orbit animation
-    angleRef.current += delta * orbitSpeed;
-    const x = Math.cos(angleRef.current) * orbitRadius;
-    const z = Math.sin(angleRef.current) * orbitRadius;
-    groupRef.current.position.set(x, 0, z);
-
-    // Face outward from center
-    groupRef.current.lookAt(0, 0, 0);
-    groupRef.current.rotateY(Math.PI);
-
-    // Pulse for failed receipts
-    if (visual.pulse) {
-      const pulse = Math.sin(state.clock.elapsedTime * 4) * 0.15 + 1;
-      meshRef.current.scale.setScalar(baseSize * pulse);
-    }
+    // Pulse the emissive intensity for failed segments
+    const material = meshRef.current.material as THREE.MeshStandardMaterial;
+    const pulseValue = Math.sin(state.clock.elapsedTime * 3) * 0.3 + 0.7;
+    material.emissiveIntensity = baseIntensity * pulseValue;
   });
 
-  const color = new THREE.Color(visual.color);
+  const colorObj = new THREE.Color(color);
+
+  // Don't render if arc length is effectively zero
+  if (thetaLength < 0.01) return null;
 
   return (
-    <group ref={groupRef}>
-      {/* Ring shape for receipt */}
-      <mesh
-        ref={meshRef}
-        scale={[baseSize, baseSize, baseSize]}
-        onClick={(e) => {
-          e.stopPropagation();
-          onClick();
-        }}
-        onPointerOver={(e) => {
-          e.stopPropagation();
-          onHover(true);
-          document.body.style.cursor = "pointer";
-        }}
-        onPointerOut={() => {
-          onHover(false);
-          document.body.style.cursor = "auto";
-        }}
-      >
-        <torusGeometry args={[1, 0.3, 16, 32]} />
-        <meshStandardMaterial
-          color={color}
+    <mesh ref={meshRef} rotation={[-Math.PI / 2, 0, 0]}>
+      <ringGeometry
+        args={[innerRadius, outerRadius, 32, 1, thetaStart, thetaLength]}
+      />
+      <meshStandardMaterial
+        color={colorObj}
+        transparent
+        opacity={opacity}
+        emissive={colorObj}
+        emissiveIntensity={emissiveIntensity}
+        side={THREE.DoubleSide}
+        metalness={0.3}
+        roughness={0.5}
+      />
+    </mesh>
+  );
+}
+
+// -----------------------------------------------------------------------------
+// Status Ring Component
+// -----------------------------------------------------------------------------
+
+interface StatusRingProps {
+  counts: StatusCounts;
+  total: number;
+  radius: number;
+  thickness?: number;
+}
+
+function StatusRing({
+  counts,
+  total,
+  radius,
+  thickness = 0.05,
+}: StatusRingProps) {
+  const innerRadius = radius - thickness;
+  const outerRadius = radius + thickness;
+
+  // Calculate arc angles for each status
+  // Order: passed first (starts at 0), then pending, then failed
+  const passedLength = total > 0 ? (counts.passed / total) * Math.PI * 2 : 0;
+  const pendingLength = total > 0 ? (counts.pending / total) * Math.PI * 2 : 0;
+  const failedLength = total > 0 ? (counts.failed / total) * Math.PI * 2 : 0;
+
+  const passedStart = 0;
+  const pendingStart = passedLength;
+  const failedStart = passedLength + pendingLength;
+
+  return (
+    <group>
+      {/* Passed segment */}
+      {counts.passed > 0 && (
+        <ArcSegment
+          innerRadius={innerRadius}
+          outerRadius={outerRadius}
+          thetaStart={passedStart}
+          thetaLength={passedLength}
+          color={RECEIPT_VISUALS.passed.color}
+          opacity={0.7}
+          emissiveIntensity={0.3}
+        />
+      )}
+
+      {/* Pending segment */}
+      {counts.pending > 0 && (
+        <ArcSegment
+          innerRadius={innerRadius}
+          outerRadius={outerRadius}
+          thetaStart={pendingStart}
+          thetaLength={pendingLength}
+          color={RECEIPT_VISUALS.pending.color}
+          opacity={0.5}
+          emissiveIntensity={0.2}
+        />
+      )}
+
+      {/* Failed segment - with pulse effect */}
+      {counts.failed > 0 && (
+        <ArcSegment
+          innerRadius={innerRadius}
+          outerRadius={outerRadius}
+          thetaStart={failedStart}
+          thetaLength={failedLength}
+          color={RECEIPT_VISUALS.failed.color}
+          opacity={0.8}
+          emissiveIntensity={0.5}
+          pulse
+        />
+      )}
+
+      {/* Subtle glow ring behind the segments */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[innerRadius - 0.02, outerRadius + 0.02, 64]} />
+        <meshBasicMaterial
+          color="#ffffff"
           transparent
-          opacity={visual.opacity}
-          emissive={color}
-          emissiveIntensity={isSelected ? 0.5 : isHovered ? 0.4 : visual.emissiveIntensity || 0.1}
-          metalness={0.4}
-          roughness={0.6}
+          opacity={0.05}
+          side={THREE.DoubleSide}
         />
       </mesh>
-
-      {/* Inner fill for passed receipts */}
-      {receipt.status === "passed" && (
-        <mesh scale={[baseSize * 0.6, baseSize * 0.6, baseSize * 0.1]}>
-          <circleGeometry args={[1, 32]} />
-          <meshBasicMaterial color={color} transparent opacity={0.3} side={THREE.DoubleSide} />
-        </mesh>
-      )}
-
-      {/* X mark for failed receipts */}
-      {receipt.status === "failed" && (
-        <group scale={[baseSize, baseSize, baseSize]}>
-          <mesh rotation={[0, 0, Math.PI / 4]}>
-            <boxGeometry args={[1.2, 0.15, 0.1]} />
-            <meshBasicMaterial color={color} />
-          </mesh>
-          <mesh rotation={[0, 0, -Math.PI / 4]}>
-            <boxGeometry args={[1.2, 0.15, 0.1]} />
-            <meshBasicMaterial color={color} />
-          </mesh>
-        </group>
-      )}
-
-      {/* Selection indicator */}
-      {isSelected && (
-        <mesh rotation={[Math.PI / 2, 0, 0]} scale={[baseSize * 1.5, baseSize * 1.5, 1]}>
-          <ringGeometry args={[1.3, 1.5, 32]} />
-          <meshBasicMaterial color="#ffffff" transparent opacity={0.4} side={THREE.DoubleSide} />
-        </mesh>
-      )}
-
-      {/* Hover label */}
-      {isHovered && (
-        <Html
-          position={[0, baseSize + 0.3, 0]}
-          center
-          style={{ pointerEvents: "none" }}
-        >
-          <div className="bg-black/80 text-white text-xs px-2 py-1 rounded font-mono whitespace-nowrap">
-            <div style={{ color: visual.color }}>RECEIPT</div>
-            <div className="text-white/60">{receipt.id.slice(0, 8)}</div>
-            <div className={`text-xs ${
-              receipt.status === "passed" ? "text-emerald-400" :
-              receipt.status === "failed" ? "text-rose-400" : "text-cyan-400/60"
-            }`}>
-              {receipt.status}
-            </div>
-            <div className="text-white/40">
-              {receipt.gates.filter((g) => g.result === "pass").length}/{receipt.gates.length} gates
-            </div>
-          </div>
-        </Html>
-      )}
     </group>
   );
 }
 
 // -----------------------------------------------------------------------------
-// Orbit Path Visualization
+// Status Tooltip Component
 // -----------------------------------------------------------------------------
 
-interface OrbitPathProps {
-  radius: number;
-  color: string;
-  opacity: number;
+interface StatusTooltipProps {
+  counts: StatusCounts;
+  total: number;
 }
 
-function OrbitPath({ radius, color, opacity }: OrbitPathProps) {
-  const points = React.useMemo(() => {
-    const pts: THREE.Vector3[] = [];
-    const segments = 64;
-    for (let i = 0; i <= segments; i++) {
-      const angle = (i / segments) * Math.PI * 2;
-      pts.push(new THREE.Vector3(
-        Math.cos(angle) * radius,
-        0,
-        Math.sin(angle) * radius
-      ));
-    }
-    return pts;
-  }, [radius]);
-
-  const lineGeometry = React.useMemo(() => {
-    const geometry = new THREE.BufferGeometry().setFromPoints(points);
-    return geometry;
-  }, [points]);
-
+function StatusTooltip({ counts, total }: StatusTooltipProps) {
   return (
-    <line>
-      <primitive object={lineGeometry} attach="geometry" />
-      <lineBasicMaterial color={color} transparent opacity={opacity} />
-    </line>
+    <Html center style={{ pointerEvents: "none" }}>
+      <div className="bg-black/90 text-white text-xs px-3 py-2 rounded font-mono whitespace-nowrap border border-white/10">
+        <div className="text-white/60 mb-1 text-center">
+          {total} receipt{total !== 1 ? "s" : ""}
+        </div>
+        <div className="flex gap-3">
+          {counts.passed > 0 && (
+            <span style={{ color: RECEIPT_VISUALS.passed.color }}>
+              {counts.passed} passed
+            </span>
+          )}
+          {counts.failed > 0 && (
+            <span style={{ color: RECEIPT_VISUALS.failed.color }}>
+              {counts.failed} failed
+            </span>
+          )}
+          {counts.pending > 0 && (
+            <span style={{ color: RECEIPT_VISUALS.pending.color }}>
+              {counts.pending} pending
+            </span>
+          )}
+        </div>
+      </div>
+    </Html>
   );
 }
 
@@ -203,50 +220,149 @@ function OrbitPath({ radius, color, opacity }: OrbitPathProps) {
 export function ReceiptOrbit({
   receipts,
   parentPosition,
-  orbitRadius = 0.8,
+  orbitRadius = 0.6,
   selectedIds = [],
   hoveredId = null,
   onReceiptClick,
   onReceiptHover,
+  onTopologyChange,
+  origin = [0, 0, 0],
 }: ReceiptOrbitProps) {
-  // Calculate orbit speed - slower for more receipts
-  const orbitSpeed = 0.3 / Math.max(receipts.length, 1);
+  const [isHovered, setIsHovered] = React.useState(false);
 
-  // Calculate starting angles for each receipt
-  const receiptAngles = React.useMemo(() => {
-    return receipts.map((_, index) => (index / receipts.length) * Math.PI * 2);
-  }, [receipts.length]);
+  // Calculate status counts
+  const statusCounts = React.useMemo<StatusCounts>(
+    () => ({
+      passed: receipts.filter((r) => r.status === "passed").length,
+      failed: receipts.filter((r) => r.status === "failed").length,
+      pending: receipts.filter((r) => r.status === "pending").length,
+    }),
+    [receipts]
+  );
 
-  // Determine orbit path color based on dominant status
-  const orbitColor = React.useMemo(() => {
-    const passed = receipts.filter((r) => r.status === "passed").length;
-    const failed = receipts.filter((r) => r.status === "failed").length;
-    if (failed > 0) return RECEIPT_VISUALS.failed.color;
-    if (passed === receipts.length && receipts.length > 0) return RECEIPT_VISUALS.passed.color;
-    return RECEIPT_VISUALS.pending.color;
-  }, [receipts]);
+  // Report topology - simplified to single receipt-ring node
+  const topologySlice = React.useMemo<TopologySlice>(() => {
+    if (receipts.length === 0) {
+      return { nodes: [], edges: [] };
+    }
+
+    // Determine dominant status for ring color
+    const dominantStatus: ReceiptStatus =
+      statusCounts.failed > 0
+        ? "failed"
+        : statusCounts.passed === receipts.length
+          ? "passed"
+          : "pending";
+
+    const ringPosition: [number, number, number] = [
+      parentPosition[0] + origin[0],
+      parentPosition[1] + origin[1],
+      parentPosition[2] + origin[2],
+    ];
+
+    const nodes = [
+      {
+        id: `receipt-ring-${receipts[0]?.job_id ?? "unknown"}`,
+        type: "receipt-ring",
+        label: `${receipts.length} receipts`,
+        position: ringPosition,
+        radius: orbitRadius,
+        color: RECEIPT_VISUALS[dominantStatus].color,
+        meta: {
+          counts: statusCounts,
+          receiptIds: receipts.map((r) => r.id),
+        },
+      },
+    ];
+
+    // Edge from job to the receipt ring
+    const edges = receipts[0]?.job_id
+      ? [
+          {
+            id: `receipt-ring-${receipts[0].job_id}-edge`,
+            from: receipts[0].job_id,
+            to: `receipt-ring-${receipts[0].job_id}`,
+            type: "receipt-ring-for-job",
+            color: RECEIPT_VISUALS[dominantStatus].color,
+          },
+        ]
+      : [];
+
+    return { nodes, edges };
+  }, [receipts, statusCounts, orbitRadius, parentPosition, origin]);
+
+  React.useEffect(() => {
+    if (!onTopologyChange) return;
+    onTopologyChange(topologySlice);
+  }, [onTopologyChange, topologySlice]);
+
+  // Handle pointer out
+  const handlePointerOut = React.useCallback(() => {
+    setIsHovered(false);
+    document.body.style.cursor = "auto";
+    if (onReceiptHover) {
+      onReceiptHover(null);
+    }
+  }, [onReceiptHover]);
 
   if (receipts.length === 0) return null;
 
+  // Check if any receipt is selected
+  const hasSelection = selectedIds.some((id) =>
+    receipts.some((r) => r.id === id)
+  );
+
   return (
     <group position={parentPosition}>
-      {/* Orbit path */}
-      <OrbitPath radius={orbitRadius} color={orbitColor} opacity={0.2} />
+      {/* Invisible interaction mesh for hover/click */}
+      <mesh
+        rotation={[-Math.PI / 2, 0, 0]}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (onReceiptClick && receipts.length > 0) {
+            onReceiptClick(receipts[0]);
+          }
+        }}
+        onPointerOver={(e) => {
+          e.stopPropagation();
+          setIsHovered(true);
+          document.body.style.cursor = "pointer";
+          if (onReceiptHover && receipts.length > 0) {
+            onReceiptHover(receipts[0]);
+          }
+        }}
+        onPointerOut={handlePointerOut}
+      >
+        <ringGeometry args={[orbitRadius - 0.1, orbitRadius + 0.1, 64]} />
+        <meshBasicMaterial transparent opacity={0} side={THREE.DoubleSide} />
+      </mesh>
 
-      {/* Receipt badges */}
-      {receipts.map((receipt, index) => (
-        <ReceiptBadge
-          key={receipt.id}
-          receipt={receipt}
-          orbitAngle={receiptAngles[index]}
-          orbitRadius={orbitRadius}
-          orbitSpeed={orbitSpeed}
-          isSelected={selectedIds.includes(receipt.id)}
-          isHovered={hoveredId === receipt.id}
-          onClick={() => onReceiptClick?.(receipt)}
-          onHover={(hovered) => onReceiptHover?.(hovered ? receipt : null)}
-        />
-      ))}
+      {/* Status ring with segments */}
+      <StatusRing
+        counts={statusCounts}
+        total={receipts.length}
+        radius={orbitRadius}
+      />
+
+      {/* Selection indicator */}
+      {hasSelection && (
+        <mesh rotation={[-Math.PI / 2, 0, 0]}>
+          <ringGeometry args={[orbitRadius - 0.12, orbitRadius + 0.12, 64]} />
+          <meshBasicMaterial
+            color="#ffffff"
+            transparent
+            opacity={0.3}
+            side={THREE.DoubleSide}
+          />
+        </mesh>
+      )}
+
+      {/* Hover tooltip */}
+      {isHovered && (
+        <group position={[0, 0.3, 0]}>
+          <StatusTooltip counts={statusCounts} total={receipts.length} />
+        </group>
+      )}
     </group>
   );
 }
