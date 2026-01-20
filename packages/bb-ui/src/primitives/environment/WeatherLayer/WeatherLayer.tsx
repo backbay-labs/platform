@@ -8,6 +8,7 @@ import type { WeatherLayerProps, Particle, WeatherConfig } from "./types";
 import { WEATHER_CONFIGS } from "./types";
 import { createParticle, updateParticle, getParticleCount } from "./particles";
 import { WeatherLayerCinematicCanvas } from "./cinematicCanvas";
+import { colorsKey, resolveWeatherColors } from "./colors";
 
 // Particle renderer based on shape
 interface ParticleRendererProps {
@@ -106,6 +107,8 @@ export function WeatherLayer({
   stylePreset = 'ui',
   wind = { x: 0, y: 0 },
   color,
+  colors,
+  leafColorPreset,
   opacity = 1,
   blur = false,
   maxParticles: propMaxParticles,
@@ -123,6 +126,11 @@ export function WeatherLayer({
   const config = WEATHER_CONFIGS[type];
   const perfConfig = getPerformanceConfig();
   const maxParticles = propMaxParticles ?? perfConfig.maxParticles;
+  const colorsKeyProp = colorsKey(colors);
+  const particleColors = React.useMemo(
+    () => resolveWeatherColors({ type, colors, leafColorPreset, configColors: config.colors }),
+    [type, leafColorPreset, colorsKeyProp]
+  );
 
   // Don't render if disabled or reduced motion
   const shouldRender = enabled && !reducedMotion && perfConfig.tier !== 'minimal';
@@ -136,6 +144,8 @@ export function WeatherLayer({
         stylePreset={stylePreset}
         wind={wind}
         color={color}
+        colors={colors}
+        leafColorPreset={leafColorPreset}
         opacity={opacity}
         blur={blur}
         maxParticles={maxParticles}
@@ -165,7 +175,7 @@ export function WeatherLayer({
     // Initialize particles
     const initialParticles: Particle[] = [];
     for (let i = 0; i < particleCount; i++) {
-      let p = createParticle(particleIdRef.current++, type, config, wind, bounds, stylePreset);
+      let p = createParticle(particleIdRef.current++, type, config, wind, bounds, stylePreset, particleColors);
       // Spread particles initially across the viewport
       p.y = Math.random() * bounds.height;
       p.x = Math.random() * bounds.width;
@@ -206,7 +216,7 @@ export function WeatherLayer({
         const targetCount = getParticleCount(type, intensity, maxParticles, stylePreset);
         while (updated.length < targetCount) {
           updated.push(
-            createParticle(particleIdRef.current++, type, config, wind, currentBounds, stylePreset)
+            createParticle(particleIdRef.current++, type, config, wind, currentBounds, stylePreset, particleColors)
           );
         }
 
@@ -223,7 +233,7 @@ export function WeatherLayer({
         cancelAnimationFrame(frameRef.current);
       }
     };
-  }, [shouldRender, type, intensity, stylePreset, wind.x, wind.y, maxParticles, config]);
+  }, [shouldRender, type, intensity, stylePreset, wind.x, wind.y, maxParticles, config, leafColorPreset, colorsKeyProp]);
 
   if (!shouldRender) {
     return null;

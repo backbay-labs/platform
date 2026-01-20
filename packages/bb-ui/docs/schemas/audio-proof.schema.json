@@ -188,9 +188,14 @@
         "quality": { "$ref": "#/$defs/gateResult" },
         "semantic": { "$ref": "#/$defs/gateResult" },
         "affect": { "$ref": "#/$defs/gateResult" },
-        "multimodalConsistency": { "$ref": "#/$defs/gateResult" }
+        "multimodalConsistency": { "$ref": "#/$defs/gateResult" },
+        "watermark": { "$ref": "#/$defs/gateResult" },
+        "speakerConsistency": { "$ref": "#/$defs/gateResult" },
+        "antiSpoof": { "$ref": "#/$defs/gateResult" },
+        "mos": { "$ref": "#/$defs/gateResult" },
+        "safetyText": { "$ref": "#/$defs/gateResult" },
+        "safetyAudio": { "$ref": "#/$defs/gateResult" }
       }
     }
   }
 }
-

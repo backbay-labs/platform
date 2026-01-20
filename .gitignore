@@ -173,6 +173,8 @@ generated_image.png
 *.tfstate
 *.tfstate.*
 *.tfplan
+tfplan
+tfplan.*
 crash.log
 crash.*.log
 

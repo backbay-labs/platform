@@ -9,11 +9,12 @@
 import { Center } from '@react-three/drei';
 import { Canvas } from '@react-three/fiber';
 import { motion, useAnimation } from 'motion/react';
-import React, { useEffect, useCallback, useRef } from 'react';
+import React, { Suspense, useEffect, useCallback, useRef } from 'react';
 
 import { useSentinelStore } from './sentinelStore';
 import { useSentinelDependencies } from './SentinelProvider';
 import { useThrowPhysics } from './useThrowPhysics';
+import { SigilPlaceholder } from './SigilPlaceholder';
 
 const DOCKED_SIZE = 38;
 const SUMMONED_SIZE = 80;
@@ -287,11 +288,19 @@ export const SentinelOrb: React.FC = () => {
       >
         <ambientLight intensity={0.4} />
         <directionalLight position={[2, 2, 3]} intensity={0.8} />
-        {GlyphRenderer && (
-          <Center>
-            <GlyphRenderer variant="sentinel" scale={0.85} />
-          </Center>
-        )}
+        <Suspense
+          fallback={
+            <Center>
+              <SigilPlaceholder scale={1.05} />
+            </Center>
+          }
+        >
+          {GlyphRenderer && (
+            <Center>
+              <GlyphRenderer variant="sentinel" scale={0.85} />
+            </Center>
+          )}
+        </Suspense>
       </Canvas>
     </motion.div>
   );

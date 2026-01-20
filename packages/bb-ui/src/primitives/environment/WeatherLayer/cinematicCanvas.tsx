@@ -7,6 +7,7 @@ import type { EnvironmentStylePreset } from "../shared/types";
 import type { WeatherLayerProps, WeatherConfig, WeatherType } from "./types";
 import { WEATHER_CONFIGS } from "./types";
 import { getParticleCount } from "./particles";
+import { colorsKey, resolveWeatherColors } from "./colors";
 
 type Rgb = { r: number; g: number; b: number };
 
@@ -87,6 +88,8 @@ type LeafParticle = {
 
 type SpriteCache = Map<string, HTMLCanvasElement>;
 
+const LEAF_SPRITE_VARIANTS = 7;
+
 function makeSnowSprite(color: string): HTMLCanvasElement {
   const size = 64;
   const canvas = document.createElement("canvas");
@@ -145,19 +148,122 @@ function makeLeafSprite(color: string, variant: number): HTMLCanvasElement {
   const rim = mix(base, { r: 0, g: 0, b: 0 }, 0.2);
 
   const cx = size / 2;
-  const cy = size / 2;
+  const cy = size / 2 - 4;
 
-  // Vary silhouette a bit per variant (more organic).
-  const w = 52 + variant * 6;
-  const h = 78 - variant * 4;
-  const skew = (variant - 1) * 0.06;
+  const shape = ((variant % LEAF_SPRITE_VARIANTS) + LEAF_SPRITE_VARIANTS) % LEAF_SPRITE_VARIANTS;
+
+  const drawRadialPath = (radii: number[], rx: number, ry: number) => {
+    const pts = radii.map((r, i) => {
+      const a = -Math.PI / 2 + (i / radii.length) * Math.PI * 2;
+      return {
+        x: cx + Math.cos(a) * rx * r,
+        y: cy + Math.sin(a) * ry * r,
+      };
+    });
+
+    const mid = (a: { x: number; y: number }, b: { x: number; y: number }) => ({
+      x: (a.x + b.x) / 2,
+      y: (a.y + b.y) / 2,
+    });
+
+    ctx.beginPath();
+    const start = mid(pts[pts.length - 1], pts[0]);
+    ctx.moveTo(start.x, start.y);
+    for (let i = 0; i < pts.length; i++) {
+      const p0 = pts[i];
+      const p1 = pts[(i + 1) % pts.length];
+      const m = mid(p0, p1);
+      ctx.quadraticCurveTo(p0.x, p0.y, m.x, m.y);
+    }
+    ctx.closePath();
+  };
+
+  let w = 56;
+  let h = 78;
+  let skew = 0;
+  let veinStyle: "midrib" | "fan" = "midrib";
+  let carveNotch = false;
 
   const drawLeafPath = () => {
-    ctx.beginPath();
-    ctx.moveTo(cx, cy - h);
-    ctx.bezierCurveTo(cx + w, cy - h * 0.55, cx + w * (1 - skew), cy + h * 0.55, cx, cy + h);
-    ctx.bezierCurveTo(cx - w * (1 + skew), cy + h * 0.55, cx - w, cy - h * 0.55, cx, cy - h);
-    ctx.closePath();
+    switch (shape) {
+      case 0: {
+        // Ovate leaf
+        w = 52;
+        h = 78;
+        skew = -0.04;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - h);
+        ctx.bezierCurveTo(cx + w, cy - h * 0.55, cx + w * (1 - skew), cy + h * 0.55, cx, cy + h);
+        ctx.bezierCurveTo(cx - w * (1 + skew), cy + h * 0.55, cx - w, cy - h * 0.55, cx, cy - h);
+        ctx.closePath();
+        return;
+      }
+      case 1: {
+        // Maple-like lobes (spikier)
+        w = 66;
+        h = 74;
+        drawRadialPath([1, 0.58, 0.96, 0.52, 0.92, 0.6, 0.86, 0.62, 0.96, 0.58], w, h);
+        return;
+      }
+      case 2: {
+        // Oak-like rounded lobes (smoother)
+        w = 60;
+        h = 80;
+        drawRadialPath([1, 0.82, 0.95, 0.84, 0.92, 0.86, 0.9, 0.86, 0.92, 0.84, 0.95, 0.82], w, h);
+        return;
+      }
+      case 3: {
+        // Ginkgo fan
+        w = 74;
+        h = 70;
+        veinStyle = "fan";
+        carveNotch = true;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy + h * 0.78);
+        ctx.bezierCurveTo(cx + w * 0.55, cy + h * 0.55, cx + w * 1.05, cy + h * 0.1, cx + w * 0.92, cy - h * 0.12);
+        ctx.quadraticCurveTo(cx + w * 0.5, cy - h * 1.02, cx, cy - h * 0.88);
+        ctx.quadraticCurveTo(cx - w * 0.5, cy - h * 1.02, cx - w * 0.92, cy - h * 0.12);
+        ctx.bezierCurveTo(cx - w * 1.05, cy + h * 0.1, cx - w * 0.55, cy + h * 0.55, cx, cy + h * 0.78);
+        ctx.closePath();
+        return;
+      }
+      case 4: {
+        // Heart/aspen
+        w = 60;
+        h = 78;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy + h);
+        ctx.bezierCurveTo(cx + w * 0.95, cy + h * 0.45, cx + w, cy + h * 0.05, cx + w * 0.62, cy - h * 0.38);
+        ctx.bezierCurveTo(cx + w * 0.25, cy - h * 0.78, cx, cy - h * 0.62, cx, cy - h * 0.48);
+        ctx.bezierCurveTo(cx, cy - h * 0.62, cx - w * 0.25, cy - h * 0.78, cx - w * 0.62, cy - h * 0.38);
+        ctx.bezierCurveTo(cx - w, cy + h * 0.05, cx - w * 0.95, cy + h * 0.45, cx, cy + h);
+        ctx.closePath();
+        return;
+      }
+      case 5: {
+        // Willow (long and narrow)
+        w = 34;
+        h = 80;
+        skew = 0.08;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - h);
+        ctx.bezierCurveTo(cx + w, cy - h * 0.35, cx + w * (1 - skew), cy + h * 0.55, cx, cy + h);
+        ctx.bezierCurveTo(cx - w * (1 + skew), cy + h * 0.55, cx - w, cy - h * 0.35, cx, cy - h);
+        ctx.closePath();
+        return;
+      }
+      default: {
+        // Serrated / elm-like (subtle teeth)
+        w = 56;
+        h = 80;
+        drawRadialPath(
+          [1, 0.92, 0.99, 0.91, 0.98, 0.9, 0.97, 0.9, 0.98, 0.91, 0.99, 0.92],
+          w,
+          h
+        );
+        return;
+      }
+    }
   };
 
   // Soft shadow (baked).
@@ -177,35 +283,76 @@ function makeLeafSprite(color: string, variant: number): HTMLCanvasElement {
   ctx.fillStyle = grad;
   ctx.fill();
 
+  if (carveNotch) {
+    // A tiny ginkgo notch adds a lot of realism.
+    ctx.save();
+    ctx.globalCompositeOperation = "destination-out";
+    ctx.beginPath();
+    ctx.arc(cx, cy - h * 0.78, w * 0.12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
   // Rim darkening.
   ctx.strokeStyle = rgba(rim, 0.55);
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  // Midrib + veins (very subtle).
+  // Texture + veins (subtle but helps "photoreal").
   ctx.save();
+  drawLeafPath();
+  ctx.clip();
+
+  // Tiny speckles / spots.
+  ctx.fillStyle = rgba(mix(dark, { r: 0, g: 0, b: 0 }, 0.1), 0.18);
+  for (let i = 0; i < 14; i++) {
+    const px = cx + (Math.random() - 0.5) * w * 1.5;
+    const py = cy + (Math.random() - 0.25) * h * 1.4;
+    const pr = 1.2 + Math.random() * 3.8;
+    ctx.globalAlpha = 0.06 + Math.random() * 0.08;
+    ctx.beginPath();
+    ctx.arc(px, py, pr, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
   ctx.globalAlpha = 0.45;
   ctx.strokeStyle = rgba(mix(base, { r: 255, g: 255, b: 255 }, 0.6), 0.55);
-  ctx.lineWidth = 1.2;
-  ctx.beginPath();
-  ctx.moveTo(cx, cy + h * 0.9);
-  ctx.quadraticCurveTo(cx + w * 0.05, cy, cx, cy - h * 0.9);
-  ctx.stroke();
+  ctx.lineWidth = 1.15;
 
-  const veinCount = 6;
-  for (let i = 0; i < veinCount; i++) {
-    const t = (i + 1) / (veinCount + 1);
-    const y = cy + h * 0.8 - t * h * 1.4;
-    const veinW = w * (0.12 + t * 0.6);
-    ctx.globalAlpha = 0.18;
+  if (veinStyle === "fan") {
+    const y0 = cy + h * 0.55;
+    for (let i = -7; i <= 7; i++) {
+      const t = i / 7;
+      const x1 = cx + t * w * 0.82;
+      const y1 = cy - h * 0.86 + Math.abs(t) * h * 0.18;
+      ctx.globalAlpha = 0.1 + (1 - Math.abs(t)) * 0.12;
+      ctx.beginPath();
+      ctx.moveTo(cx, y0);
+      ctx.quadraticCurveTo(cx + t * w * 0.25, cy - h * 0.1, x1, y1);
+      ctx.stroke();
+    }
+  } else {
+    ctx.globalAlpha = 0.34;
     ctx.beginPath();
-    ctx.moveTo(cx, y);
-    ctx.quadraticCurveTo(cx + veinW, y + h * 0.08, cx + veinW * 0.9, y + h * 0.22);
+    ctx.moveTo(cx, cy + h * 0.9);
+    ctx.quadraticCurveTo(cx + w * 0.05, cy, cx, cy - h * 0.9);
     ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(cx, y);
-    ctx.quadraticCurveTo(cx - veinW, y + h * 0.08, cx - veinW * 0.9, y + h * 0.22);
-    ctx.stroke();
+
+    const veinCount = shape === 5 ? 4 : 6;
+    for (let i = 0; i < veinCount; i++) {
+      const t = (i + 1) / (veinCount + 1);
+      const y = cy + h * 0.78 - t * h * 1.35;
+      const veinW = w * (0.12 + t * 0.6);
+      ctx.globalAlpha = 0.12;
+      ctx.beginPath();
+      ctx.moveTo(cx, y);
+      ctx.quadraticCurveTo(cx + veinW, y + h * 0.08, cx + veinW * 0.9, y + h * 0.22);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx, y);
+      ctx.quadraticCurveTo(cx - veinW, y + h * 0.08, cx - veinW * 0.9, y + h * 0.22);
+      ctx.stroke();
+    }
   }
   ctx.restore();
 
@@ -224,9 +371,11 @@ function createSnowParticles(
   count: number,
   config: WeatherConfig,
   bounds: { width: number; height: number },
-  colorOverride?: string
+  options?: { colorsOverride?: readonly string[]; colorOverride?: string }
 ): SnowParticle[] {
   const particles: SnowParticle[] = [];
+  const palette =
+    options?.colorsOverride && options.colorsOverride.length > 0 ? options.colorsOverride : config.colors;
   for (let i = 0; i < count; i++) {
     const z = Math.pow(Math.random(), 0.55); // bias toward far
     const size = 1.2 + (1 - z) * 4.2 + Math.random() * 0.6;
@@ -234,7 +383,9 @@ function createSnowParticles(
     const driftAmp = 8 + z * 18 + Math.random() * 10;
     const driftFreq = 0.8 + Math.random() * 1.6;
     const alpha = 0.25 + (1 - z) * 0.55 + Math.random() * 0.1;
-    const spriteColor = colorOverride ?? config.colors[Math.floor(Math.random() * config.colors.length)];
+    const spriteColor =
+      options?.colorOverride ??
+      (palette.length > 0 ? palette[Math.floor(Math.random() * palette.length)] : "#ffffff");
     particles.push({
       x: Math.random() * bounds.width,
       y: Math.random() * bounds.height,
@@ -255,20 +406,24 @@ function createLeafParticles(
   count: number,
   config: WeatherConfig,
   bounds: { width: number; height: number },
-  colorOverride?: string
+  options?: { colorsOverride?: readonly string[]; colorOverride?: string }
 ): LeafParticle[] {
   const particles: LeafParticle[] = [];
+  const palette =
+    options?.colorsOverride && options.colorsOverride.length > 0 ? options.colorsOverride : config.colors;
   for (let i = 0; i < count; i++) {
     const z = Math.pow(Math.random(), 0.6); // bias toward far
-    const size = 9 + (1 - z) * 18 + Math.random() * 3;
+    const size = 8 + (1 - z) * 16 + Math.random() * 2.5;
     const speed = 22 + (1 - z) * 55 + Math.random() * 10;
     const alpha = 0.55 + (1 - z) * 0.35;
     const rotation = Math.random() * Math.PI * 2;
     const rotationSpeed = (Math.random() * 0.9 + 0.4) * (Math.random() > 0.5 ? 1 : -1);
     const flutterSpeed = 1.2 + Math.random() * 1.6;
     const windScale = 0.4 + Math.random() * 0.9;
-    const spriteColor = colorOverride ?? config.colors[Math.floor(Math.random() * config.colors.length)];
-    const spriteIndex = Math.floor(Math.random() * 3);
+    const spriteColor =
+      options?.colorOverride ??
+      (palette.length > 0 ? palette[Math.floor(Math.random() * palette.length)] : "#d4a373");
+    const spriteIndex = Math.floor(Math.random() * LEAF_SPRITE_VARIANTS);
 
     particles.push({
       x: Math.random() * bounds.width,
@@ -390,7 +545,7 @@ function drawLeaves(
     const flutter = Math.sin(tMs * 0.001 * p.flutterSpeed + p.flutterPhase);
     const tilt = flutter * 0.35;
 
-    const scale = (p.size / 32) * (0.85 + (1 - p.z) * 0.35);
+    const scale = (p.size / 40) * (0.85 + (1 - p.z) * 0.35);
     const squash = 0.75 + Math.abs(flutter) * 0.25;
 
     ctx.save();
@@ -414,6 +569,8 @@ export function WeatherLayerCinematicCanvas({
   stylePreset = "cinematic",
   wind = { x: 0, y: 0 },
   color,
+  colors,
+  leafColorPreset,
   opacity = 1,
   blur = false,
   maxParticles: propMaxParticles,
@@ -423,6 +580,12 @@ export function WeatherLayerCinematicCanvas({
 }: WeatherLayerProps & { stylePreset?: EnvironmentStylePreset }) {
   const perfConfig = getPerformanceConfig();
   const maxParticles = propMaxParticles ?? perfConfig.maxParticles;
+  const colorsKeyProp = colorsKey(colors);
+  const config = WEATHER_CONFIGS[type];
+  const particleColors = React.useMemo(
+    () => resolveWeatherColors({ type, colors, leafColorPreset, configColors: config.colors }),
+    [type, leafColorPreset, colorsKeyProp, config]
+  );
 
   const containerRef = React.useRef<HTMLDivElement>(null);
   const canvasRef = React.useRef<HTMLCanvasElement>(null);
@@ -467,14 +630,13 @@ export function WeatherLayerCinematicCanvas({
       window.addEventListener("resize", resize);
     }
 
-    const config = WEATHER_CONFIGS[type];
     const bounds = boundsRef.current;
     const count = getCinematicCount(type, intensity, maxParticles);
     if (type === "snow") {
-      snowRef.current = createSnowParticles(count, config, bounds, color);
+      snowRef.current = createSnowParticles(count, config, bounds, { colorsOverride: particleColors, colorOverride: color });
       leafRef.current = [];
     } else if (type === "leaves") {
-      leafRef.current = createLeafParticles(count, config, bounds, color);
+      leafRef.current = createLeafParticles(count, config, bounds, { colorsOverride: particleColors, colorOverride: color });
       snowRef.current = [];
     } else {
       snowRef.current = [];
@@ -514,7 +676,7 @@ export function WeatherLayerCinematicCanvas({
       else window.removeEventListener("resize", resize);
       if (frameRef.current) cancelAnimationFrame(frameRef.current);
     };
-  }, [type, intensity, wind.x, wind.y, color, opacity, maxParticles, enabled, stylePreset]);
+  }, [type, intensity, wind.x, wind.y, color, opacity, maxParticles, enabled, stylePreset, leafColorPreset, colorsKeyProp]);
 
   return (
     <div

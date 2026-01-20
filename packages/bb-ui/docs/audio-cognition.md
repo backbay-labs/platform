@@ -17,6 +17,7 @@ This spec covers:
 - **Audio-space cognition** (what we can infer from incoming audio streams).
 - A concrete **validation/verification pipeline** that produces an `AudioProof` bundle.
 - A practical path to experiment with **Kyutai Pocket TTS**.
+- A research-backed “elite path” roadmap: `docs/audio-elite-path.md`.
 
 ---
 
@@ -258,6 +259,18 @@ Optionally compute a single “consistency score”:
 - penalize cross-modal disagreement (audio cheerful, visuals stressed)
 
 This is a UX gate: it doesn’t claim truth, it prevents jarring mismatches.
+
+### 7.5 Optional “elite” gates (recommended as you mature)
+
+As you move toward a fully “elite path” (see `docs/audio-elite-path.md`), add orthogonal gates:
+
+- `watermark`: watermark embed/detect results (provenance)
+- `speakerConsistency`: speaker embedding similarity to an allowlisted profile (if applicable)
+- `antiSpoof`: deepfake/spoof detection on incoming audio (if applicable)
+- `mos`: predicted MOS as a regression signal (don’t hard-gate early)
+- `safetyText` / `safetyAudio`: explicit safety checks (content policy, disallowed patterns)
+
+These are modeled in `docs/schemas/audio-proof.schema.json`.
 
 ---
 
