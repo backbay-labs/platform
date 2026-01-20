@@ -3,17 +3,19 @@
 /**
  * JobCluster - 3D visualization of jobs grouped by status
  *
- * Jobs are displayed as spheres in orbital clusters around a central point,
- * with running jobs at the center and other statuses orbiting around them.
+ * Jobs are displayed as CrystallineOrganism primitives (tetrahedrons) in orbital
+ * clusters around a central point, with running jobs at the center and other
+ * statuses orbiting around them.
  */
 
 import * as React from "react";
 import { useFrame } from "@react-three/fiber";
-import { Html } from "@react-three/drei";
 import * as THREE from "three";
 import type { Job, JobStatus } from "@backbay/contract";
 import { JOB_VISUALS } from "./types";
 import type { JobClusterProps } from "./types";
+import { CrystallineOrganism } from "../CrystallineOrganism";
+import { jobAdapter } from "./adapters";
 
 // -----------------------------------------------------------------------------
 // Single Job Node
@@ -29,85 +31,18 @@ interface JobNodeProps {
 }
 
 function JobNode({ job, position, isSelected, isHovered, onClick, onHover }: JobNodeProps) {
-  const meshRef = React.useRef<THREE.Mesh>(null);
-  const visual = JOB_VISUALS[job.status];
-  const baseScale = visual.size || 0.3;
-
-  // Animation state - random phase offset for pulse
-  const pulsePhase = React.useMemo(() => Math.random() * Math.PI * 2, []);
-
-  useFrame((state) => {
-    if (!meshRef.current) return;
-
-    // Pulse animation for pulsing statuses
-    if (visual.pulse) {
-      const pulse = Math.sin(state.clock.elapsedTime * 3 + pulsePhase) * 0.1 + 1;
-      meshRef.current.scale.setScalar(baseScale * pulse);
-    }
-
-    // Hover/selection scale
-    const targetScale = isHovered ? baseScale * 1.3 : isSelected ? baseScale * 1.15 : baseScale;
-    if (!visual.pulse) {
-      meshRef.current.scale.lerp(new THREE.Vector3(targetScale, targetScale, targetScale), 0.1);
-    }
-  });
-
-  const color = new THREE.Color(visual.color);
-  const emissiveColor = visual.emissive ? new THREE.Color(visual.emissive) : color;
+  // Convert job to organism props using the adapter
+  const organismProps = jobAdapter.toOrganism(job);
 
   return (
-    <group position={position}>
-      <mesh
-        ref={meshRef}
-        onClick={(e) => {
-          e.stopPropagation();
-          onClick();
-        }}
-        onPointerOver={(e) => {
-          e.stopPropagation();
-          onHover(true);
-          document.body.style.cursor = "pointer";
-        }}
-        onPointerOut={() => {
-          onHover(false);
-          document.body.style.cursor = "auto";
-        }}
-      >
-        <sphereGeometry args={[1, 32, 32]} />
-        <meshStandardMaterial
-          color={color}
-          transparent
-          opacity={visual.opacity}
-          emissive={emissiveColor}
-          emissiveIntensity={isSelected ? 0.5 : isHovered ? 0.3 : visual.emissiveIntensity || 0}
-          metalness={0.3}
-          roughness={0.7}
-        />
-      </mesh>
-
-      {/* Selection ring */}
-      {isSelected && (
-        <mesh rotation={[Math.PI / 2, 0, 0]}>
-          <ringGeometry args={[baseScale * 1.4, baseScale * 1.5, 32]} />
-          <meshBasicMaterial color={color} transparent opacity={0.6} side={THREE.DoubleSide} />
-        </mesh>
-      )}
-
-      {/* Hover label */}
-      {isHovered && (
-        <Html
-          position={[0, baseScale + 0.3, 0]}
-          center
-          style={{ pointerEvents: "none" }}
-        >
-          <div className="bg-black/80 text-white text-xs px-2 py-1 rounded font-mono whitespace-nowrap">
-            <div className="text-cyan-400">{job.type.toUpperCase()}</div>
-            <div className="text-white/60">{job.id.slice(0, 8)}</div>
-            <div className="text-white/40">{job.status}</div>
-          </div>
-        </Html>
-      )}
-    </group>
+    <CrystallineOrganism
+      {...organismProps}
+      position={[position.x, position.y, position.z]}
+      selected={isSelected}
+      hovered={isHovered}
+      onSelect={() => onClick()}
+      onHover={(id) => onHover(id !== null)}
+    />
   );
 }
 
@@ -186,6 +121,7 @@ export function JobCluster({
   onJobClick,
   onJobHover,
   position = [0, 0, 0],
+  onTopologyChange,
 }: JobClusterProps) {
   // Group jobs by status
   const jobsByStatus = React.useMemo(() => {
@@ -206,14 +142,71 @@ export function JobCluster({
     return grouped;
   }, [jobs]);
 
-  // Cluster layout configuration
-  const clusterConfig: Record<JobStatus, { angle: number; distance: number; height: number }> = {
-    running: { angle: 0, distance: 0, height: 0 }, // Center
-    queued: { angle: -Math.PI / 4, distance: 2.5, height: 0.5 },
-    completed: { angle: Math.PI / 4, distance: 2.5, height: 0.5 },
-    blocked: { angle: -3 * Math.PI / 4, distance: 2.5, height: -0.5 },
-    quarantine: { angle: 3 * Math.PI / 4, distance: 2.5, height: -0.5 },
-  };
+  const clusterConfig = React.useMemo<
+    Record<JobStatus, { angle: number; distance: number; height: number }>
+  >(
+    () => ({
+      running: { angle: 0, distance: 0, height: 0 }, // Center
+      queued: { angle: -Math.PI / 4, distance: 2.5, height: 0.5 },
+      completed: { angle: Math.PI / 4, distance: 2.5, height: 0.5 },
+      blocked: { angle: -3 * Math.PI / 4, distance: 2.5, height: -0.5 },
+      quarantine: { angle: 3 * Math.PI / 4, distance: 2.5, height: -0.5 },
+    }),
+    []
+  );
+
+  const topologySlice = React.useMemo(() => {
+    const nodes = (Object.entries(jobsByStatus) as [JobStatus, Job[]][]).flatMap(
+      ([status, statusJobs]) => {
+        if (statusJobs.length === 0) return [];
+
+        const config = clusterConfig[status];
+        const centerPos = new THREE.Vector3(
+          Math.cos(config.angle) * config.distance,
+          config.height,
+          Math.sin(config.angle) * config.distance
+        );
+
+        const orbitRadius = 1.5;
+        const radiusScale = statusJobs.length === 1 ? 0 : orbitRadius * 0.3;
+
+        return statusJobs.map((job, index) => {
+          const angle = (index / Math.max(statusJobs.length, 1)) * Math.PI * 2;
+          const localPos = new THREE.Vector3(
+            Math.cos(angle) * radiusScale,
+            0,
+            Math.sin(angle) * radiusScale
+          );
+          const worldPos = new THREE.Vector3(
+            position[0],
+            position[1],
+            position[2]
+          )
+            .add(centerPos)
+            .add(localPos);
+
+          const visual = JOB_VISUALS[job.status];
+
+          return {
+            id: job.id,
+            type: "job",
+            label: job.type,
+            position: [worldPos.x, worldPos.y, worldPos.z] as [number, number, number],
+            radius: visual.size ?? 0.3,
+            color: visual.color,
+            meta: { status: job.status, jobType: job.type },
+          };
+        });
+      }
+    );
+
+    return { nodes };
+  }, [jobsByStatus, clusterConfig, position]);
+
+  React.useEffect(() => {
+    if (!onTopologyChange) return;
+    onTopologyChange(topologySlice);
+  }, [onTopologyChange, topologySlice]);
 
   return (
     <group position={position}>

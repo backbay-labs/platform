@@ -3,43 +3,17 @@
 /**
  * NodeGraph - 3D visualization of network nodes
  *
- * Operator, fab, verifier, and relay nodes displayed as geometric shapes
- * with trust tier materials and status indicators.
+ * Operator, fab, verifier, and relay nodes displayed as CrystallineOrganisms
+ * with emotion-driven visuals based on node status and trust tier.
  */
 
 import * as React from "react";
-import { useFrame } from "@react-three/fiber";
-import { Html } from "@react-three/drei";
 import * as THREE from "three";
 import type { Node, NodeType } from "@backbay/contract";
-import { NODE_VISUALS, NODE_STATUS_MODIFIERS, TRUST_RING_CONFIG } from "./types";
+import { NODE_VISUALS } from "./types";
 import type { NodeGraphProps } from "./types";
-
-// -----------------------------------------------------------------------------
-// Node Shape Components
-// -----------------------------------------------------------------------------
-
-interface NodeShapeProps {
-  type: NodeType;
-  size: number;
-}
-
-function NodeShape({ type, size }: NodeShapeProps) {
-  const visual = NODE_VISUALS[type];
-
-  switch (visual.shape) {
-    case "octahedron":
-      return <octahedronGeometry args={[size, 0]} />;
-    case "box":
-      return <boxGeometry args={[size * 1.4, size * 1.4, size * 1.4]} />;
-    case "icosahedron":
-      return <icosahedronGeometry args={[size, 0]} />;
-    case "torus":
-      return <torusGeometry args={[size, size * 0.3, 16, 32]} />;
-    default:
-      return <sphereGeometry args={[size, 32, 32]} />;
-  }
-}
+import { CrystallineOrganism } from "../CrystallineOrganism";
+import { nodeAdapter } from "./adapters";
 
 // -----------------------------------------------------------------------------
 // Single Network Node
@@ -55,122 +29,18 @@ interface NetworkNodeProps {
 }
 
 function NetworkNode({ node, position, isSelected, isHovered, onClick, onHover }: NetworkNodeProps) {
-  const meshRef = React.useRef<THREE.Mesh>(null);
-  const visual = NODE_VISUALS[node.type];
-  const statusMod = NODE_STATUS_MODIFIERS[node.status];
-  const tierConfig = TRUST_RING_CONFIG[node.trust_tier];
-
-  const baseSize = visual.size || 0.3;
-
-  // Rotation animation
-  useFrame((state) => {
-    if (!meshRef.current) return;
-
-    // Rotate the shape
-    meshRef.current.rotation.y = state.clock.elapsedTime * 0.5;
-    if (node.type === "operator") {
-      meshRef.current.rotation.x = state.clock.elapsedTime * 0.3;
-    }
-
-    // Flicker for degraded status
-    if (statusMod.pulse) {
-      const flicker = Math.sin(state.clock.elapsedTime * 8) * 0.15 + 0.85;
-      meshRef.current.scale.setScalar(baseSize * flicker);
-    }
-  });
-
-  const color = new THREE.Color(visual.color);
-  const tierColor = new THREE.Color(tierConfig.color);
+  // Convert node to CrystallineOrganism props via adapter
+  const organismProps = nodeAdapter.toOrganism(node);
 
   return (
-    <group position={position}>
-      {/* Main node shape */}
-      <mesh
-        ref={meshRef}
-        scale={[baseSize, baseSize, baseSize]}
-        onClick={(e) => {
-          e.stopPropagation();
-          onClick();
-        }}
-        onPointerOver={(e) => {
-          e.stopPropagation();
-          onHover(true);
-          document.body.style.cursor = "pointer";
-        }}
-        onPointerOut={() => {
-          onHover(false);
-          document.body.style.cursor = "auto";
-        }}
-      >
-        <NodeShape type={node.type} size={1} />
-        <meshStandardMaterial
-          color={color}
-          transparent
-          opacity={visual.opacity * statusMod.opacity}
-          emissive={color}
-          emissiveIntensity={isSelected ? 0.4 : isHovered ? 0.3 : 0.1}
-          metalness={tierConfig.metalness}
-          roughness={tierConfig.roughness}
-        />
-      </mesh>
-
-      {/* Trust tier indicator ring */}
-      <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, -baseSize * 0.5, 0]}>
-        <ringGeometry args={[baseSize * 0.8, baseSize * 1.0, 32]} />
-        <meshStandardMaterial
-          color={tierColor}
-          metalness={tierConfig.metalness}
-          roughness={tierConfig.roughness}
-          transparent
-          opacity={0.6}
-          side={THREE.DoubleSide}
-        />
-      </mesh>
-
-      {/* Selection indicator */}
-      {isSelected && (
-        <mesh rotation={[Math.PI / 2, 0, 0]}>
-          <ringGeometry args={[baseSize * 1.3, baseSize * 1.4, 32]} />
-          <meshBasicMaterial color="#ffffff" transparent opacity={0.5} side={THREE.DoubleSide} />
-        </mesh>
-      )}
-
-      {/* Status indicator (offline/degraded) */}
-      {node.status !== "online" && (
-        <mesh position={[baseSize * 0.6, baseSize * 0.6, 0]}>
-          <sphereGeometry args={[0.08, 16, 16]} />
-          <meshBasicMaterial
-            color={node.status === "offline" ? "#666666" : "#ffaa00"}
-          />
-        </mesh>
-      )}
-
-      {/* Hover label */}
-      {isHovered && (
-        <Html
-          position={[0, baseSize + 0.4, 0]}
-          center
-          style={{ pointerEvents: "none" }}
-        >
-          <div className="bg-black/80 text-white text-xs px-2 py-1 rounded font-mono whitespace-nowrap">
-            <div style={{ color: visual.color }}>{node.type.toUpperCase()}</div>
-            <div className="text-white/60">{node.id.slice(0, 8)}</div>
-            <div className="flex items-center gap-2">
-              <span className={`text-xs ${
-                node.status === "online" ? "text-emerald-400" :
-                node.status === "degraded" ? "text-amber-400" : "text-white/40"
-              }`}>
-                {node.status}
-              </span>
-              <span style={{ color: tierConfig.color }} className="text-xs">
-                {node.trust_tier}
-              </span>
-            </div>
-            <div className="text-white/40">{node.uptime_percent.toFixed(1)}% uptime</div>
-          </div>
-        </Html>
-      )}
-    </group>
+    <CrystallineOrganism
+      {...organismProps}
+      position={[position.x, position.y, position.z]}
+      selected={isSelected}
+      hovered={isHovered}
+      onSelect={() => onClick()}
+      onHover={(id) => onHover(id !== null)}
+    />
   );
 }
 
@@ -186,6 +56,7 @@ export function NodeGraph({
   onNodeHover,
   showConnections = true,
   position = [0, 0, 0],
+  onTopologyChange,
 }: NodeGraphProps) {
   // Calculate node positions based on type clusters
   const nodePositions = React.useMemo(() => {
@@ -263,6 +134,44 @@ export function NodeGraph({
 
     return lines;
   }, [nodes, showConnections]);
+
+  const topologySlice = React.useMemo(() => {
+    const base = new THREE.Vector3(position[0], position[1], position[2]);
+    const topologyNodes = nodes.map((node) => {
+      const pos = nodePositions.get(node.id) ?? new THREE.Vector3();
+      const worldPos = base.clone().add(pos);
+      const visual = NODE_VISUALS[node.type];
+
+      return {
+        id: node.id,
+        type: "node",
+        label: node.type,
+        position: [worldPos.x, worldPos.y, worldPos.z] as [number, number, number],
+        radius: visual.size ?? 0.3,
+        color: visual.color,
+        meta: {
+          nodeType: node.type,
+          status: node.status,
+          trustTier: node.trust_tier,
+        },
+      };
+    });
+
+    const topologyEdges = connections.map((conn, index) => ({
+      id: `node-conn-${index}`,
+      from: conn.from,
+      to: conn.to,
+      type: "capability-link",
+      color: conn.color,
+    }));
+
+    return { nodes: topologyNodes, edges: topologyEdges };
+  }, [nodes, nodePositions, connections, position]);
+
+  React.useEffect(() => {
+    if (!onTopologyChange) return;
+    onTopologyChange(topologySlice);
+  }, [onTopologyChange, topologySlice]);
 
   return (
     <group position={position}>
