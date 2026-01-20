@@ -38,3 +38,23 @@ export {
   DEFAULT_WORKSPACE_CONFIG,
   getDisputeSeverity,
 } from "./types";
+
+// Entity Adapters - map Backbay entities to CrystallineOrganism props
+export {
+  jobAdapter,
+  nodeAdapter,
+  receiptAdapter,
+  disputeAdapter,
+  jobsToOrganisms,
+  nodesToOrganisms,
+  receiptsToOrganisms,
+  disputesToOrganisms,
+} from "./adapters";
+
+export type {
+  EntityAdapter,
+  CyntraKernelStatus,
+  CyntraWorkcellStatus,
+  CyntraRunStatus,
+  CyntraIssueStatus,
+} from "./adapters";
