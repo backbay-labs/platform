@@ -66,44 +66,51 @@ export function ClusterHero({ cluster, className }: ClusterHeroProps) {
       />
       <GradientVeil className="z-20" />
 
-      {/* Grid content layer */}
-      <div className="absolute inset-0 z-30 grid grid-cols-12 grid-rows-[auto_1fr_auto_auto] gap-4 px-12 py-8 md:px-16 md:py-12">
-        {/* Briefing Panel - top-left (cols 1-4, rows 1-2) */}
-        <div className="col-span-12 md:col-span-4 row-span-1 md:row-span-2 self-start pt-8">
-          <BriefingPanel
-            description={config.description}
-            capabilities={config.capabilities}
-            fastPath={config.fastPath}
-            status={config.status}
-            accentColor={config.accentColor}
-          />
-        </div>
-
-        {/* Empty space - center (cols 5-8) - implicitly empty */}
-
-        {/* Sigil Monument - right (cols 9-12, rows 1-3) */}
-        <div className="col-span-12 md:col-span-4 md:col-start-9 row-span-1 md:row-span-3 flex items-center justify-center">
-          <SigilMonument
-            name={config.name}
-            tagline={config.tagline}
-            latinMotto={config.latinMotto}
-            sigilSrc={config.sigilSrc}
-            accentColor={config.accentColor}
-          />
-        </div>
-
-        {/* Live Strip - bottom center (cols 5-12, row 4) */}
-        <div className="col-span-12 md:col-span-8 md:col-start-5 row-start-4 self-end mb-24 md:mb-16">
-          <LiveStrip
-            moduleType={config.liveModule}
-            content={config.liveContent}
-            accentColor={config.accentColor}
-          />
-        </div>
+      {/* Briefing Panel - top-left */}
+      <div
+        className="absolute z-30"
+        style={{ top: '80px', left: '48px', maxWidth: '380px' }}
+      >
+        <BriefingPanel
+          description={config.description}
+          capabilities={config.capabilities}
+          fastPath={config.fastPath}
+          status={config.status}
+          accentColor={config.accentColor}
+        />
       </div>
 
-      {/* Cluster Rail - bottom-left fixed */}
-      <div className="absolute bottom-0 left-0 z-40 px-12 pb-8 md:px-16 md:pb-12">
+      {/* Sigil Monument - right center */}
+      <div
+        className="absolute z-30"
+        style={{ top: '50%', right: '80px', transform: 'translateY(-50%)' }}
+      >
+        <SigilMonument
+          name={config.name}
+          tagline={config.tagline}
+          latinMotto={config.latinMotto}
+          sigilSrc={config.sigilSrc}
+          accentColor={config.accentColor}
+        />
+      </div>
+
+      {/* Live Strip - bottom center */}
+      <div
+        className="absolute z-30"
+        style={{ bottom: '80px', left: '50%', transform: 'translateX(-50%)', maxWidth: '600px', width: '100%' }}
+      >
+        <LiveStrip
+          moduleType={config.liveModule}
+          content={config.liveContent}
+          accentColor={config.accentColor}
+        />
+      </div>
+
+      {/* Cluster Rail - bottom-left */}
+      <div
+        className="absolute z-40"
+        style={{ bottom: '32px', left: '48px', maxWidth: '280px' }}
+      >
         <ClusterRail
           name={config.name}
           tagline={config.tagline}
