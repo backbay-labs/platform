@@ -82,12 +82,11 @@ export function useCommandInterpreter() {
             baia: { processId: 'baia' },
             play: { processId: 'play' },
             game: { processId: 'play' },
-            origin: { processId: 'dossier', args: { documentId: 'origin' } },
-            medica: { processId: 'dossier', args: { documentId: 'medica' } },
-            imperium: { processId: 'dossier', args: { documentId: 'imperium' } },
-            cod3x: { processId: 'dossier', args: { documentId: 'cod3x' } },
-            glia: { processId: 'dossier', args: { documentId: 'glia' } },
-            aegis: { processId: 'dossier', args: { documentId: 'aegis' } },
+            aegis: { processId: 'clusterhero', args: { documentId: 'aegis' } },
+            kdot: { processId: 'clusterhero', args: { documentId: 'kdot' } },
+            alexandria: { processId: 'clusterhero', args: { documentId: 'alexandria' } },
+            alpha: { processId: 'clusterhero', args: { documentId: 'alpha' } },
+            opus: { processId: 'clusterhero', args: { documentId: 'opus' } },
           };
 
           const mapping = processMap[target];

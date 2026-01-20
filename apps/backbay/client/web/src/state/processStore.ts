@@ -61,7 +61,7 @@ export const useProcessStore = create<ProcessStore>((set, get) => ({
     if (args.documentId) {
       const docName = String(args.documentId).charAt(0).toUpperCase() +
                       String(args.documentId).slice(1);
-      title = `${docName} — Dossier`;
+      title = `${docName} — ${definition.title}`;
     }
 
     // Open window with windowType for Hyprland-style sizing
