@@ -6,7 +6,6 @@ Runs configured range raids on a schedule and produces receipts + packs.
 
 from __future__ import annotations
 
-import asyncio
 import json
 import re
 from dataclasses import dataclass, field
@@ -118,7 +117,7 @@ class RangeRaidsSentinel(BaseSentinel):
 
         provider_config = dict(self.raid_config.provider_config or {})
         provider_config.update(target.get("provider_config") or {})
-        provider = get_provider("attack_range", config=provider_config)
+        provider = get_provider("attack_range", config=provider_config, cached=False)
 
         result = await provider.execute(ctx)
         self._log.info(
@@ -128,7 +127,12 @@ class RangeRaidsSentinel(BaseSentinel):
             exit_code=result.exit_code,
         )
 
-        # Produce detector/defense packs (best-effort)
+        try:
+            finalize_run_artifacts(run_dir)
+        except Exception as exc:
+            logger.warning("Failed to finalize run artifacts", run_id=run_id, error=str(exc))
+
+        # Produce detector/defense packs (best-effort, after receipt exists)
         if self.raid_config.emit_detector_packs:
             build_pack(
                 pack_id=f"detector_{slug}_{timestamp}",
@@ -147,11 +151,6 @@ class RangeRaidsSentinel(BaseSentinel):
                 ],
                 run_dir=run_dir,
             )
-
-        try:
-            finalize_run_artifacts(run_dir)
-        except Exception as exc:
-            logger.warning("Failed to finalize run artifacts", run_id=run_id, error=str(exc))
 
         await self._export_to_splunk(run_dir, run_id, target)
 

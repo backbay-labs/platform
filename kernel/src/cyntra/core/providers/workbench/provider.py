@@ -191,7 +191,11 @@ class WorkbenchProvider(SandboxProvider):
     async def create_sandbox(self, ctx: ExecutionContext) -> str:
         """Create a sandbox directory for the workbench session."""
         sandbox_id = f"workbench-{ctx.run_id}"
-        sandbox_path = self.workbench_root / sandbox_id
+        run_dir = ctx.metadata.get("run_dir") or ctx.metadata.get("artifacts_dir")
+        if run_dir:
+            sandbox_path = Path(run_dir)
+        else:
+            sandbox_path = self.workbench_root / sandbox_id
         sandbox_path.mkdir(parents=True, exist_ok=True)
         self._sandboxes[sandbox_id] = sandbox_path
         return sandbox_id
@@ -300,8 +304,19 @@ class WorkbenchProvider(SandboxProvider):
                     )
                 )
 
+        backend_value = str(backend)
+        if backend_value == "container":
+            if not image:
+                logger.warning("Container backend selected without image; falling back to process")
+                backend_value = "process"
+            else:
+                runtime_bin = runtime_cfg.get("runtime_bin")
+                if not runtime_bin and not (shutil.which("docker") or shutil.which("podman")):
+                    logger.warning("Container backend selected without runtime; falling back to process")
+                    backend_value = "process"
+
         return SandboxRuntimeConfig(
-            backend=str(backend),
+            backend=backend_value,
             image=str(image) if image else None,
             command=command if isinstance(command, list) else None,
             env=env,
