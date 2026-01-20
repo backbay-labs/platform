@@ -15,6 +15,16 @@ import type { NodeGraphProps } from "./types";
 import { CrystallineOrganism } from "../CrystallineOrganism";
 import { nodeAdapter } from "./adapters";
 
+// Deterministic hash function for stable positioning
+function hashCode(str: string): number {
+  let hash = 0;
+  for (let i = 0; i < str.length; i++) {
+    hash = ((hash << 5) - hash) + str.charCodeAt(i);
+    hash |= 0; // Convert to 32bit integer
+  }
+  return hash;
+}
+
 // -----------------------------------------------------------------------------
 // Single Network Node
 // -----------------------------------------------------------------------------
@@ -95,7 +105,7 @@ export function NodeGraph({
         const clusterRadius = typeNodes.length > 1 ? 0.8 : 0;
         const x = baseX + Math.cos(clusterAngle) * clusterRadius;
         const z = baseZ + Math.sin(clusterAngle) * clusterRadius;
-        const y = (Math.random() - 0.5) * 0.5;
+        const y = ((hashCode(node.id) % 100) / 100 - 0.5) * 0.5;
 
         positions.set(node.id, new THREE.Vector3(x, y, z));
       });
@@ -134,6 +144,22 @@ export function NodeGraph({
 
     return lines;
   }, [nodes, showConnections]);
+
+  // Memoize connection geometries to avoid creating new BufferGeometry on every render
+  const connectionGeometries = React.useMemo(() => {
+    const geometries = new Map<string, THREE.BufferGeometry>();
+
+    connections.forEach((conn, index) => {
+      const fromPos = nodePositions.get(conn.from);
+      const toPos = nodePositions.get(conn.to);
+      if (!fromPos || !toPos) return;
+
+      const points = [fromPos, toPos];
+      geometries.set(`conn-${index}`, new THREE.BufferGeometry().setFromPoints(points));
+    });
+
+    return geometries;
+  }, [connections, nodePositions]);
 
   const topologySlice = React.useMemo(() => {
     const base = new THREE.Vector3(position[0], position[1], position[2]);
@@ -177,12 +203,8 @@ export function NodeGraph({
     <group position={position}>
       {/* Connection lines */}
       {connections.map((conn, index) => {
-        const fromPos = nodePositions.get(conn.from);
-        const toPos = nodePositions.get(conn.to);
-        if (!fromPos || !toPos) return null;
-
-        const points = [fromPos, toPos];
-        const lineGeometry = new THREE.BufferGeometry().setFromPoints(points);
+        const lineGeometry = connectionGeometries.get(`conn-${index}`);
+        if (!lineGeometry) return null;
 
         return (
           <line key={`conn-${index}`}>

@@ -208,6 +208,27 @@ export function JobCluster({
     onTopologyChange(topologySlice);
   }, [onTopologyChange, topologySlice]);
 
+  // Memoize connection geometries to avoid creating new BufferGeometry on every render
+  const connectionGeometries = React.useMemo(() => {
+    const geometries = new Map<string, THREE.BufferGeometry>();
+
+    if (jobsByStatus.running.length === 0) return geometries;
+
+    (["queued", "completed", "blocked", "quarantine"] as JobStatus[]).forEach((status) => {
+      if (jobsByStatus[status].length === 0) return;
+      const config = clusterConfig[status];
+      const endPos = new THREE.Vector3(
+        Math.cos(config.angle) * config.distance * 0.8,
+        config.height * 0.8,
+        Math.sin(config.angle) * config.distance * 0.8
+      );
+      const points = [new THREE.Vector3(0, 0, 0), endPos];
+      geometries.set(status, new THREE.BufferGeometry().setFromPoints(points));
+    });
+
+    return geometries;
+  }, [jobsByStatus, clusterConfig]);
+
   return (
     <group position={position}>
       {(Object.entries(jobsByStatus) as [JobStatus, Job[]][]).map(([status, statusJobs]) => {
@@ -239,16 +260,8 @@ export function JobCluster({
       {jobsByStatus.running.length > 0 && (
         <group>
           {(["queued", "completed", "blocked", "quarantine"] as JobStatus[]).map((status) => {
-            if (jobsByStatus[status].length === 0) return null;
-            const config = clusterConfig[status];
-            const endPos = new THREE.Vector3(
-              Math.cos(config.angle) * config.distance * 0.8,
-              config.height * 0.8,
-              Math.sin(config.angle) * config.distance * 0.8
-            );
-
-            const points = [new THREE.Vector3(0, 0, 0), endPos];
-            const lineGeometry = new THREE.BufferGeometry().setFromPoints(points);
+            const lineGeometry = connectionGeometries.get(status);
+            if (!lineGeometry) return null;
 
             return (
               <line key={`line-${status}`}>
