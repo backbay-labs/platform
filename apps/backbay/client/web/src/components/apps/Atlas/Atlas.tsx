@@ -1,7 +1,8 @@
 'use client';
 
-import { useRef, useState, useCallback, useMemo } from 'react';
+import { useRef, useState, useCallback, useMemo, useEffect } from 'react';
 import styled from 'styled-components';
+import { DndContext, type DragEndEvent } from '@dnd-kit/core';
 import { useIsWindowFocused } from '@/state/windowStore';
 import { AppControlStrip } from '@/components/shared/AppControlStrip';
 import { useAtlasLayout, useAtlasCommands, useAtlasKeyboard, useAnticipations, useGlobalShortcuts, useModeShortcuts } from './hooks';
@@ -39,6 +40,15 @@ import { useCurrentMode, useSetMode } from '@/state/atlasModeStore';
 import type { PanelConfig, PanelType, KernelId, KernelDefinition } from './types';
 import { KERNEL_DEFINITIONS } from './types';
 
+// Sidebar integration
+import { AtlasSidebar, useSidebarStore, type WidgetDefinition } from './sidebar';
+
+// AI integration
+import { AIOrb, AIStrip, useAIContextStore } from './ai';
+
+// Hyperaction integration
+import { useHyperaction, HyperactionProgressDisplay } from './hyperactions';
+
 // ============================================================================
 // Styled Components
 // ============================================================================
@@ -48,6 +58,19 @@ const Container = styled.div`
   flex-direction: column;
   height: 100%;
   background: ${({ theme }) => theme.colors.bgBase};
+  overflow: hidden;
+`;
+
+const MainLayout = styled.div`
+  display: flex;
+  flex: 1;
+  overflow: hidden;
+`;
+
+const ContentArea = styled.div`
+  display: flex;
+  flex-direction: column;
+  flex: 1;
   overflow: hidden;
 `;
 
@@ -225,6 +248,18 @@ export function Atlas({ id }: AtlasProps) {
   const [showPalette, setShowPalette] = useState(false);
   const [showLayoutManager, setShowLayoutManager] = useState(false);
 
+  // AI component visibility states
+  const [showAIStrip, setShowAIStrip] = useState(false);
+  const [showAIOrb, setShowAIOrb] = useState(true);
+
+  // Sidebar store access
+  const sidebarToggle = useSidebarStore((s) => s.toggle);
+
+  // AI context store for syncing focused panel
+  const setAIFocusedPanel = useAIContextStore((s) => s.setFocusedPanel);
+  const setAIFocusedSymbol = useAIContextStore((s) => s.setFocusedSymbol);
+  const setAIActiveKernel = useAIContextStore((s) => s.setActiveKernel);
+
   // Get current kernel definition
   const currentKernel: KernelDefinition = KERNEL_DEFINITIONS[currentKernelId];
 
@@ -249,6 +284,41 @@ export function Atlas({ id }: AtlasProps) {
     loadLayout,
     cycleFocus,
   } = useAtlasLayout();
+
+  // Hyperaction hook for executing HYPERISK, HYPERSCAN, etc.
+  const {
+    runHyperaction,
+    isHyperactionCommand,
+    progress: hyperactionProgress,
+    isRunning: isHyperactionRunning,
+  } = useHyperaction({
+    onSpawnPanel: (type, props) => addPanel(type, props),
+    onInsight: (message) => {
+      // Add hyperaction insights to research trail
+      setResearchTrail((prev) => [
+        ...prev,
+        {
+          id: `insight-${Date.now()}`,
+          label: message.length > 30 ? message.slice(0, 30) + '...' : message,
+          type: 'query',
+        },
+      ]);
+    },
+  });
+
+  // Sync focused panel to AI context store
+  useEffect(() => {
+    const panel = panels.find((p) => p.id === focusedPanelId);
+    setAIFocusedPanel(panel ?? null);
+    if (panel?.props.symbol) {
+      setAIFocusedSymbol(panel.props.symbol as string);
+    }
+  }, [focusedPanelId, panels, setAIFocusedPanel, setAIFocusedSymbol]);
+
+  // Sync kernel to AI context store
+  useEffect(() => {
+    setAIActiveKernel(currentKernelId);
+  }, [currentKernelId, setAIActiveKernel]);
 
   // Anticipation engine state
   const [commandInput, setCommandInput] = useState('');
@@ -347,7 +417,17 @@ export function Atlas({ id }: AtlasProps) {
     onSwitchMode: setMode,
   }), [addPanel, panels, saveLayout, loadLayout, handleSwitchKernel, handleTrailUpdate, setMode]);
 
-  const { executeCommand, getHistoryPrev, getHistoryNext, getSuggestions } = useAtlasCommands(commandHandlers);
+  const { executeCommand: executeAtlasCommand, getHistoryPrev, getHistoryNext, getSuggestions } = useAtlasCommands(commandHandlers);
+
+  // Wrapper that checks for hyperaction commands first
+  const executeCommand = useCallback((cmd: string): { success: boolean; error?: string } => {
+    if (isHyperactionCommand(cmd)) {
+      // Don't await - hyperactions run asynchronously
+      runHyperaction(cmd);
+      return { success: true };
+    }
+    return executeAtlasCommand(cmd);
+  }, [isHyperactionCommand, runHyperaction, executeAtlasCommand]);
 
   // Keep executeCommand ref updated for anticipation callbacks
   executeCommandRef.current = executeCommand;
@@ -413,6 +493,9 @@ export function Atlas({ id }: AtlasProps) {
     onToggleShortcutsOverlay: () => setShowShortcuts((prev) => !prev),
     onOpenCommandPalette: () => setShowPalette(true),
     onFocusCommandBar: () => commandBarRef.current?.focus(),
+    onToggleSidebar: sidebarToggle,
+    onToggleAIStrip: () => setShowAIStrip((prev) => !prev),
+    onToggleAIOrb: () => setShowAIOrb((prev) => !prev),
     onEscape: () => {
       if (showShortcuts) {
         setShowShortcuts(false);
@@ -420,6 +503,8 @@ export function Atlas({ id }: AtlasProps) {
         setShowPalette(false);
       } else if (showLayoutManager) {
         setShowLayoutManager(false);
+      } else if (showAIStrip) {
+        setShowAIStrip(false);
       }
     },
   });
@@ -678,104 +763,163 @@ export function Atlas({ id }: AtlasProps) {
     }
   }, [researchTrail]);
 
+  // Handle sidebar widget add (from drag or click)
+  const handleWidgetAdd = useCallback((widget: WidgetDefinition) => {
+    addPanel(widget.type, widget.defaultProps ?? {});
+  }, [addPanel]);
+
+  // Handle template load from sidebar
+  const handleTemplateLoad = useCallback((templateId: string) => {
+    // Template loading - could load predefined layouts
+    console.log('Loading template:', templateId);
+    if (templateId === 'morning-scan') {
+      // Clear and add morning scan panels
+      loadLayout('morning-scan');
+    } else if (templateId === 'risk-check') {
+      loadLayout('risk-check');
+    }
+  }, [loadLayout]);
+
+  // Handle hyperaction trigger from sidebar
+  const handleHyperactionTrigger = useCallback((actionId: string) => {
+    runHyperaction(actionId.toUpperCase());
+  }, [runHyperaction]);
+
+  // Handle DnD drag end for sidebar widgets
+  const handleDragEnd = useCallback((event: DragEndEvent) => {
+    const { active, over } = event;
+    // If dropped on canvas, add the widget
+    if (active && over?.id === 'atlas-canvas') {
+      const widgetData = active.data.current as WidgetDefinition | undefined;
+      if (widgetData) {
+        addPanel(widgetData.type, widgetData.defaultProps ?? {});
+      }
+    }
+  }, [addPanel]);
+
   return (
-    <Container>
-      <AppControlStrip
-        windowId={id}
-        glyph="◬"
-        kernelName={currentKernel.name}
-        kernelGlyph={currentKernel.glyph}
-        kernelColor={currentKernel.color}
-        connectionStatus="live"
-        isFocused={isFocused}
-        onKernelClick={handleKernelClick}
-      >
-        <LayoutInfo>
-          <span>{activeLayoutName.toUpperCase()}</span>
-          <span>·</span>
-          <span>{panels.length} PANELS</span>
-        </LayoutInfo>
-      </AppControlStrip>
+    <DndContext onDragEnd={handleDragEnd}>
+      <Container>
+        <AppControlStrip
+          windowId={id}
+          glyph="\u25EC"
+          kernelName={currentKernel.name}
+          kernelGlyph={currentKernel.glyph}
+          kernelColor={currentKernel.color}
+          connectionStatus="live"
+          isFocused={isFocused}
+          onKernelClick={handleKernelClick}
+        >
+          <LayoutInfo>
+            <span>{activeLayoutName.toUpperCase()}</span>
+            <span>\u00B7</span>
+            <span>{panels.length} PANELS</span>
+          </LayoutInfo>
+        </AppControlStrip>
 
-      <ModeTabBar />
+        <ModeTabBar />
 
-      <ResearchTrail
-        nodes={researchTrail}
-        onNodeClick={handleTrailNodeClick}
-      />
+        <ResearchTrail
+          nodes={researchTrail}
+          onNodeClick={handleTrailNodeClick}
+        />
 
-      <AtlasCommandBar
-        ref={commandBarRef}
-        onExecute={executeCommand}
-        onHistoryPrev={getHistoryPrev}
-        onHistoryNext={getHistoryNext}
-        getSuggestions={getSuggestions}
-        onInputChange={setCommandInput}
-      />
+        <AtlasCommandBar
+          ref={commandBarRef}
+          onExecute={executeCommand}
+          onHistoryPrev={getHistoryPrev}
+          onHistoryNext={getHistoryNext}
+          getSuggestions={getSuggestions}
+          onInputChange={setCommandInput}
+        />
 
-      <AnticipationBar
-        anticipations={anticipations}
-        onSelect={handleSelectAnticipation}
-        isLoading={anticipationsLoading}
-      />
+        <AnticipationBar
+          anticipations={anticipations}
+          onSelect={handleSelectAnticipation}
+          isLoading={anticipationsLoading}
+        />
 
-      <ModeContainer>
-        {currentMode === 'canvas' && (
-          <CanvasMode>
-            {panels.length === 0 && (
-              <EmptyState>
-                <EmptyLogo>◬</EmptyLogo>
-                <EmptyText>Atlas Terminal</EmptyText>
-                <EmptyHint>
-                  Type commands: WATCH, QUOTE AAPL, CHART BTCUSDT, NEWS, MATRIX<br />
-                  Press F1 for help · Tab to cycle panels · Esc to close
-                </EmptyHint>
-                <QuickActions>
-                  <QuickAction onClick={() => addPanel('watch', {})}>Watch</QuickAction>
-                  <QuickAction onClick={() => addPanel('quote', { symbol: 'BTCUSDT' })}>Quote</QuickAction>
-                  <QuickAction onClick={() => addPanel('chart', { symbol: 'BTCUSDT' })}>Chart</QuickAction>
-                  <QuickAction onClick={() => addPanel('matrix', {})}>Matrix</QuickAction>
-                  <QuickAction onClick={() => addPanel('news', {})}>News</QuickAction>
-                </QuickActions>
-              </EmptyState>
-            )}
-
-            {panels.map((config) => (
-              <AtlasPanel
-                key={config.id}
-                config={config}
-                title={getPanelTitle(config)}
-                focused={focusedPanelId === config.id}
-                onClose={() => removePanel(config.id)}
-                onFocus={() => bringToFront(config.id)}
-                onPositionChange={(pos) => updatePanelPosition(config.id, pos)}
-              >
-                {renderPanelContent(config)}
-              </AtlasPanel>
-            ))}
-
-            {showHelp && <AtlasHelp onClose={() => setShowHelp(false)} />}
-          </CanvasMode>
+        {/* Hyperaction progress display */}
+        {isHyperactionRunning && (
+          <HyperactionProgressDisplay progress={hyperactionProgress} />
         )}
-        {currentMode === 'execute' && <ExecuteMode />}
-        {currentMode === 'watchlist' && <WatchlistMode />}
-        {currentMode === 'settings' && <SettingsMode />}
-      </ModeContainer>
 
-      <Footer>
-        <FooterItem>
-          <StatusDot $status="live" />
-          LIVE
-        </FooterItem>
-        <FooterItem>◬ ATLAS TERMINAL v1.0.0</FooterItem>
-        <FooterItem>INSTANCE: ATL-{id.slice(0, 4).toUpperCase()}</FooterItem>
-      </Footer>
+        <MainLayout>
+          {/* Sidebar with drag-and-drop widgets */}
+          <AtlasSidebar
+            onWidgetAdd={handleWidgetAdd}
+            onTemplateLoad={handleTemplateLoad}
+            onHyperaction={handleHyperactionTrigger}
+          />
 
-      {/* Overlay components */}
-      <KeyboardShortcutsOverlay isOpen={showShortcuts} onClose={() => setShowShortcuts(false)} />
-      <CommandPalette isOpen={showPalette} onClose={() => setShowPalette(false)} commands={commands} />
-      <LayoutManager isOpen={showLayoutManager} onClose={() => setShowLayoutManager(false)} />
-      <Onboarding />
-    </Container>
+          <ContentArea>
+            <ModeContainer>
+              {currentMode === 'canvas' && (
+                <CanvasMode>
+                  {panels.length === 0 && (
+                    <EmptyState>
+                      <EmptyLogo>{'\u25EC'}</EmptyLogo>
+                      <EmptyText>Atlas Terminal</EmptyText>
+                      <EmptyHint>
+                        Type commands: WATCH, QUOTE AAPL, CHART BTCUSDT, NEWS, MATRIX<br />
+                        Press F1 for help \u00B7 Tab to cycle panels \u00B7 Esc to close<br />
+                        Cmd+B toggles sidebar \u00B7 Cmd+J toggles AI strip
+                      </EmptyHint>
+                      <QuickActions>
+                        <QuickAction onClick={() => addPanel('watch', {})}>Watch</QuickAction>
+                        <QuickAction onClick={() => addPanel('quote', { symbol: 'BTCUSDT' })}>Quote</QuickAction>
+                        <QuickAction onClick={() => addPanel('chart', { symbol: 'BTCUSDT' })}>Chart</QuickAction>
+                        <QuickAction onClick={() => addPanel('matrix', {})}>Matrix</QuickAction>
+                        <QuickAction onClick={() => addPanel('news', {})}>News</QuickAction>
+                      </QuickActions>
+                    </EmptyState>
+                  )}
+
+                  {panels.map((config) => (
+                    <AtlasPanel
+                      key={config.id}
+                      config={config}
+                      title={getPanelTitle(config)}
+                      focused={focusedPanelId === config.id}
+                      onClose={() => removePanel(config.id)}
+                      onFocus={() => bringToFront(config.id)}
+                      onPositionChange={(pos) => updatePanelPosition(config.id, pos)}
+                    >
+                      {renderPanelContent(config)}
+                    </AtlasPanel>
+                  ))}
+
+                  {showHelp && <AtlasHelp onClose={() => setShowHelp(false)} />}
+                </CanvasMode>
+              )}
+              {currentMode === 'execute' && <ExecuteMode />}
+              {currentMode === 'watchlist' && <WatchlistMode />}
+              {currentMode === 'settings' && <SettingsMode />}
+            </ModeContainer>
+
+            {/* AI Strip - renders before footer */}
+            <AIStrip expanded={showAIStrip} onToggle={() => setShowAIStrip(false)} />
+          </ContentArea>
+        </MainLayout>
+
+        <Footer>
+          <FooterItem>
+            <StatusDot $status="live" />
+            LIVE
+          </FooterItem>
+          <FooterItem>{'\u25EC'} ATLAS TERMINAL v1.0.0</FooterItem>
+          <FooterItem>INSTANCE: ATL-{id.slice(0, 4).toUpperCase()}</FooterItem>
+        </Footer>
+
+        {/* Overlay components */}
+        <KeyboardShortcutsOverlay isOpen={showShortcuts} onClose={() => setShowShortcuts(false)} />
+        <CommandPalette isOpen={showPalette} onClose={() => setShowPalette(false)} commands={commands} />
+        <LayoutManager isOpen={showLayoutManager} onClose={() => setShowLayoutManager(false)} />
+        <Onboarding />
+
+        {/* AI Orb - floating, rendered last for z-index */}
+        {showAIOrb && <AIOrb onClose={() => setShowAIOrb(false)} />}
+      </Container>
+    </DndContext>
   );
 }
