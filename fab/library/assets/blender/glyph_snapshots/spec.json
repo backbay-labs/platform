@@ -4,13 +4,12 @@
   "resolution": [512, 512],
   "samples": 64,
   "states": {
-    "idle": [1, 60],
-    "listening": [1, 60],
-    "thinking": [1, 60],
-    "sleep": [1, 60],
+    "idle": [1, 30, 60, 90],
+    "listening": [1, 30, 60, 90],
+    "thinking": [1, 30, 60, 90],
+    "sleep": [1, 30, 60, 90],
     "responding": [1, 12, 30],
     "success": [1, 20, 45],
     "error": [1, 10, 30]
   }
 }
-
