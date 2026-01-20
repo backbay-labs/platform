@@ -6,6 +6,11 @@
 
 import type * as THREE from "three";
 import type {
+  VisionTopology,
+  VisionTopologyEdge,
+  VisionTopologyNode,
+} from "../../../vision/types.js";
+import type {
   Job,
   JobStatus,
   Node,
@@ -72,6 +77,11 @@ export interface EntityPosition {
   velocity?: THREE.Vector3;
 }
 
+export interface TopologySlice {
+  nodes: VisionTopologyNode[];
+  edges?: VisionTopologyEdge[];
+}
+
 // -----------------------------------------------------------------------------
 // Job Cluster Types
 // -----------------------------------------------------------------------------
@@ -84,6 +94,7 @@ export interface JobClusterProps {
   onJobHover?: (job: Job | null) => void;
   layout?: WorkspaceLayout;
   position?: [number, number, number];
+  onTopologyChange?: (slice: TopologySlice) => void;
 }
 
 /** Visual mapping for job statuses */
@@ -149,6 +160,7 @@ export interface NodeGraphProps {
   showConnections?: boolean;
   layout?: WorkspaceLayout;
   position?: [number, number, number];
+  onTopologyChange?: (slice: TopologySlice) => void;
 }
 
 /** Visual mapping for node types */
@@ -206,6 +218,8 @@ export interface ReceiptOrbitProps {
   hoveredId?: string | null;
   onReceiptClick?: (receipt: Receipt) => void;
   onReceiptHover?: (receipt: Receipt | null) => void;
+  onTopologyChange?: (slice: TopologySlice) => void;
+  origin?: [number, number, number];
 }
 
 /** Visual mapping for receipt statuses */
@@ -341,6 +355,12 @@ export interface SpatialWorkspaceProps {
   // Customization
   className?: string;
   style?: React.CSSProperties;
+
+  // Vision topology
+  topologyId?: string;
+  topologyUpdateMs?: number;
+  onTopologyChange?: (topology: VisionTopology) => void;
+  onCanvasReady?: (canvas: HTMLCanvasElement) => void;
 }
 
 // -----------------------------------------------------------------------------

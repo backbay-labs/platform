@@ -1,6 +1,13 @@
 import type { Meta, StoryObj } from "@storybook/react";
+import * as React from "react";
 import { SpatialWorkspace } from "./SpatialWorkspace";
 import type { Job, Node, Receipt, Dispute, TrustTier } from "@backbay/contract";
+import type { VisionFrame, VisionTopology } from "../../../vision";
+import {
+  CanvasCaptureAdapter,
+  RaymondVisionAdapter,
+  useVisionCaptureController,
+} from "../../../vision";
 
 const meta: Meta<typeof SpatialWorkspace> = {
   title: "Dashboard/SpatialWorkspace",
@@ -228,6 +235,237 @@ export const FilteredByStatus: Story = {
     autoRotate: true,
     style: { width: "100%", height: "600px" },
   },
+};
+
+function VisionWiringDemo() {
+  const canvasRef = React.useRef<HTMLCanvasElement | null>(null);
+  const topologyRef = React.useRef<VisionTopology | null>(null);
+  const adaptersRef = React.useRef<{
+    canvas?: CanvasCaptureAdapter;
+    raymond?: RaymondVisionAdapter;
+  }>({});
+
+  const [canvasFrame, setCanvasFrame] = React.useState<VisionFrame | null>(null);
+  const [rayFrame, setRayFrame] = React.useState<VisionFrame | null>(null);
+  const [topologySnapshot, setTopologySnapshot] = React.useState<VisionTopology | null>(null);
+  const [canvasReady, setCanvasReady] = React.useState(false);
+  const [initialCaptureDone, setInitialCaptureDone] = React.useState(false);
+
+  React.useEffect(() => {
+    if (adaptersRef.current.canvas && adaptersRef.current.raymond) {
+      return;
+    }
+    adaptersRef.current.canvas = new CanvasCaptureAdapter({
+      id: "spatial-canvas",
+      label: "SpatialWorkspace Canvas",
+      getCanvas: () => canvasRef.current,
+      getTopology: () => topologyRef.current,
+      format: "image/png",
+    });
+    adaptersRef.current.raymond = new RaymondVisionAdapter({
+      id: "spatial-raymond",
+      label: "SpatialWorkspace Raymond",
+      topologyProvider: () => topologyRef.current,
+      axis: "xz",
+      scale: 0.6,
+    });
+  }, []);
+
+  const captureVision = React.useCallback(async () => {
+    const canvasAdapter = adaptersRef.current.canvas;
+    const raymondAdapter = adaptersRef.current.raymond;
+    if (!canvasAdapter || !raymondAdapter) return;
+    const [canvasShot, raymondShot] = await Promise.all([
+      canvasAdapter.capture({
+        includeTopology: true,
+        size: { width: 640, height: 360 },
+      }),
+      raymondAdapter.capture({
+        includeTopology: true,
+        size: { width: 120, height: 1 },
+      }),
+    ]);
+    setCanvasFrame(canvasShot);
+    setRayFrame(raymondShot);
+  }, []);
+
+  const ready = canvasReady && Boolean(topologySnapshot);
+  const {
+    mode: captureMode,
+    setMode: setCaptureMode,
+    intervalMs,
+    setIntervalMs,
+    busy,
+    captureNow,
+  } = useVisionCaptureController({
+    capture: captureVision,
+    ready,
+    topology: topologySnapshot,
+    initialMode: "manual",
+    initialIntervalMs: 2000,
+    minIntervalMs: 500,
+  });
+
+  React.useEffect(() => {
+    if (!ready || initialCaptureDone) return;
+    setInitialCaptureDone(true);
+    void captureNow();
+  }, [ready, initialCaptureDone, captureNow]);
+
+  const onCanvasReady = React.useCallback((canvas: HTMLCanvasElement) => {
+    canvasRef.current = canvas;
+    setCanvasReady(true);
+  }, []);
+
+  const onTopologyChange = React.useCallback((topology: VisionTopology) => {
+    topologyRef.current = topology;
+    setTopologySnapshot(topology);
+  }, []);
+
+  const rayColors =
+    (rayFrame?.channels?.find((channel) => channel.id === "raymond:vision")?.data as
+      | Array<{ r: number; g: number; b: number }>
+      | undefined) ?? [];
+
+  const previewColors = rayColors.slice(0, 120);
+
+  return (
+    <div style={{ position: "relative", width: "100%", height: "720px" }}>
+      <SpatialWorkspace
+        jobs={sampleJobs}
+        nodes={sampleNodes}
+        receipts={sampleReceipts}
+        disputes={sampleDisputes}
+        currentTrustTier="silver"
+        autoRotate={true}
+        topologyId="spatial-workspace"
+        topologyUpdateMs={500}
+        onTopologyChange={onTopologyChange}
+        onCanvasReady={onCanvasReady}
+        style={{ width: "100%", height: "100%" }}
+      />
+      <div
+        style={{
+          position: "absolute",
+          bottom: 16,
+          right: 16,
+          width: 320,
+          padding: 12,
+          background: "rgba(5, 8, 18, 0.9)",
+          border: "1px solid rgba(255, 255, 255, 0.1)",
+          borderRadius: 12,
+          color: "#e2e8f0",
+          fontFamily: "monospace",
+          fontSize: 12,
+        }}
+      >
+        <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 8 }}>
+          <strong>Vision Output</strong>
+          <button
+            onClick={() => void captureNow()}
+            disabled={busy}
+            style={{
+              background: busy ? "rgba(148, 163, 184, 0.3)" : "#38bdf8",
+              color: "#0f172a",
+              border: "none",
+              borderRadius: 8,
+              padding: "4px 10px",
+              cursor: busy ? "default" : "pointer",
+              fontFamily: "monospace",
+            }}
+          >
+            {busy ? "Capturing..." : "Capture"}
+          </button>
+        </div>
+        <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 8 }}>
+          <span>Mode</span>
+          <select
+            value={captureMode}
+            onChange={(event) =>
+              setCaptureMode(event.target.value as "manual" | "interval" | "topology")
+            }
+            style={{
+              background: "rgba(15, 23, 42, 0.7)",
+              color: "#e2e8f0",
+              border: "1px solid rgba(148, 163, 184, 0.4)",
+              borderRadius: 6,
+              padding: "2px 6px",
+              fontFamily: "monospace",
+              fontSize: 12,
+            }}
+          >
+            <option value="manual">manual</option>
+            <option value="interval">interval</option>
+            <option value="topology">topology</option>
+          </select>
+          {captureMode === "interval" && (
+            <input
+              type="number"
+              min={500}
+              step={250}
+              value={intervalMs}
+              onChange={(event) => setIntervalMs(Number(event.target.value))}
+              style={{
+                width: 80,
+                background: "rgba(15, 23, 42, 0.7)",
+                color: "#e2e8f0",
+                border: "1px solid rgba(148, 163, 184, 0.4)",
+                borderRadius: 6,
+                padding: "2px 6px",
+                fontFamily: "monospace",
+                fontSize: 12,
+              }}
+            />
+          )}
+          {captureMode === "interval" && <span>ms</span>}
+          {captureMode === "topology" && <span>captures on change</span>}
+        </div>
+        <div style={{ marginBottom: 8 }}>
+          Canvas: {canvasFrame?.size?.width ?? "--"}x{canvasFrame?.size?.height ?? "--"}
+        </div>
+        <div style={{ marginBottom: 8 }}>
+          Topology nodes: {topologySnapshot?.nodes.length ?? "--"}
+        </div>
+        <div style={{ marginBottom: 8 }}>
+          Raymond rays: {rayColors.length || "--"}
+        </div>
+        {canvasFrame?.channels?.[0]?.data && (
+          <img
+            src={canvasFrame.channels[0].data as string}
+            alt="Canvas capture"
+            style={{ width: "100%", borderRadius: 8, marginBottom: 8 }}
+          />
+        )}
+        {previewColors.length > 0 && (
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: `repeat(${previewColors.length}, 1fr)`,
+              height: 12,
+              borderRadius: 6,
+              overflow: "hidden",
+              border: "1px solid rgba(148, 163, 184, 0.3)",
+            }}
+          >
+            {previewColors.map((color, idx) => (
+              <span
+                key={`ray-${idx}`}
+                style={{
+                  backgroundColor: `rgb(${Math.round(color.r * 255)}, ${Math.round(
+                    color.g * 255
+                  )}, ${Math.round(color.b * 255)})`,
+                }}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export const VisionWiring: Story = {
+  render: () => <VisionWiringDemo />,
 };
 
 export const WithoutTrustRings: Story = {

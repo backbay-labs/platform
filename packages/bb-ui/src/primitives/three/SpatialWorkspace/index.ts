@@ -49,6 +49,13 @@ export {
   nodesToOrganisms,
   receiptsToOrganisms,
   disputesToOrganisms,
+  // Cyntra entity adapters
+  cyntraWorkcellAdapter,
+  cyntraRunAdapter,
+  cyntraIssueAdapter,
+  workcellsToOrganisms,
+  runsToOrganisms,
+  issuesToOrganisms,
 } from "./adapters";
 
 export type {
@@ -58,3 +65,7 @@ export type {
   CyntraRunStatus,
   CyntraIssueStatus,
 } from "./adapters";
+
+// CyntraWorkspace - visualize Cyntra kernel status
+export { CyntraWorkspace } from "./CyntraWorkspace";
+export type { CyntraWorkspaceProps } from "./CyntraWorkspace";

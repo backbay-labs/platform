@@ -251,4 +251,103 @@ export interface CyntraIssueStatus {
   labels: string[];
 }
 
-// Cyntra adapters will be implemented in Phase 6
+// -----------------------------------------------------------------------------
+// Cyntra Entity Adapters
+// -----------------------------------------------------------------------------
+
+const WORKCELL_STATE_TO_ORGANISM: Record<CyntraWorkcellStatus["state"], OrganismState> = {
+  idle: "idle",
+  running: "busy",
+  blocked: "error",
+};
+
+export const cyntraWorkcellAdapter: EntityAdapter<CyntraWorkcellStatus> = {
+  toOrganism(wc: CyntraWorkcellStatus): CrystallineOrganismProps {
+    return {
+      id: wc.id,
+      type: this.getType(wc),
+      label: wc.branch.split("/").pop() ?? wc.id.slice(0, 8),
+      state: this.getState(wc),
+      power: this.getPower(wc),
+    };
+  },
+  getState(wc: CyntraWorkcellStatus): OrganismState {
+    return WORKCELL_STATE_TO_ORGANISM[wc.state] ?? "idle";
+  },
+  getType(_wc: CyntraWorkcellStatus): OrganismType {
+    return "workcell";
+  },
+  getPower(wc: CyntraWorkcellStatus): OrganismPower {
+    return wc.current_run ? "elevated" : "standard";
+  },
+};
+
+const RUN_STATE_TO_ORGANISM: Record<CyntraRunStatus["state"], OrganismState> = {
+  queued: "idle",
+  running: "busy",
+  verifying: "thinking",
+  completed: "success",
+  failed: "error",
+};
+
+export const cyntraRunAdapter: EntityAdapter<CyntraRunStatus> = {
+  toOrganism(run: CyntraRunStatus): CrystallineOrganismProps {
+    return {
+      id: run.id,
+      type: this.getType(run),
+      label: run.issue_id.slice(0, 8),
+      state: this.getState(run),
+      power: this.getPower(run),
+    };
+  },
+  getState(run: CyntraRunStatus): OrganismState {
+    return RUN_STATE_TO_ORGANISM[run.state] ?? "idle";
+  },
+  getType(_run: CyntraRunStatus): OrganismType {
+    return "agent";
+  },
+  getPower(run: CyntraRunStatus): OrganismPower {
+    return run.state === "running" ? "elevated" : "standard";
+  },
+};
+
+const ISSUE_STATE_TO_ORGANISM: Record<CyntraIssueStatus["state"], OrganismState> = {
+  open: "idle",
+  in_progress: "busy",
+  resolved: "success",
+  wontfix: "sleep",
+};
+
+export const cyntraIssueAdapter: EntityAdapter<CyntraIssueStatus> = {
+  toOrganism(issue: CyntraIssueStatus): CrystallineOrganismProps {
+    return {
+      id: issue.id,
+      type: this.getType(issue),
+      label: issue.title.slice(0, 20),
+      state: this.getState(issue),
+      power: this.getPower(issue),
+    };
+  },
+  getState(issue: CyntraIssueStatus): OrganismState {
+    return ISSUE_STATE_TO_ORGANISM[issue.state] ?? "idle";
+  },
+  getType(_issue: CyntraIssueStatus): OrganismType {
+    return "task";
+  },
+  getPower(issue: CyntraIssueStatus): OrganismPower {
+    return issue.state === "in_progress" ? "elevated" : "standard";
+  },
+};
+
+// Batch converters
+export function workcellsToOrganisms(workcells: CyntraWorkcellStatus[]): CrystallineOrganismProps[] {
+  return workcells.map((wc) => cyntraWorkcellAdapter.toOrganism(wc));
+}
+
+export function runsToOrganisms(runs: CyntraRunStatus[]): CrystallineOrganismProps[] {
+  return runs.map((run) => cyntraRunAdapter.toOrganism(run));
+}
+
+export function issuesToOrganisms(issues: CyntraIssueStatus[]): CrystallineOrganismProps[] {
+  return issues.map((issue) => cyntraIssueAdapter.toOrganism(issue));
+}

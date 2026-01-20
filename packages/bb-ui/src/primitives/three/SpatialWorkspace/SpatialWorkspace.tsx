@@ -8,14 +8,19 @@
  */
 
 import * as React from "react";
-import { Canvas } from "@react-three/fiber";
+import { Canvas, useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import type { Job, Node, Receipt, Dispute, TrustTier } from "@backbay/contract";
 import { JobCluster } from "./JobCluster";
 import { NodeGraph } from "./NodeGraph";
 import { ReceiptOrbit } from "./ReceiptOrbit";
 import { TrustRings } from "./TrustRings";
-import type { SpatialWorkspaceProps, WorkspaceSelection } from "./types";
+import type {
+  SpatialWorkspaceProps,
+  WorkspaceSelection,
+  TopologySlice,
+} from "./types";
+import type { VisionTopology, VisionTopologyEdge, VisionTopologyNode } from "../../../vision/types.js";
 
 // -----------------------------------------------------------------------------
 // Workspace Scene (internal component inside Canvas)
@@ -33,6 +38,12 @@ interface WorkspaceSceneProps {
   onHoverChange: (hovered: WorkspaceSelection | null) => void;
   filters: SpatialWorkspaceProps["filters"];
   autoRotate: boolean;
+  enableZoom: boolean;
+  enablePan: boolean;
+  topologyId?: string;
+  topologyUpdateMs?: number;
+  onTopologyChange?: (topology: VisionTopology) => void;
+  onCanvasReady?: (canvas: HTMLCanvasElement) => void;
 }
 
 function WorkspaceScene({
@@ -47,7 +58,19 @@ function WorkspaceScene({
   onHoverChange,
   filters,
   autoRotate,
+  enableZoom,
+  enablePan,
+  topologyId,
+  topologyUpdateMs,
+  onTopologyChange,
+  onCanvasReady,
 }: WorkspaceSceneProps) {
+  const { gl } = useThree();
+
+  React.useEffect(() => {
+    if (!onCanvasReady) return;
+    onCanvasReady(gl.domElement);
+  }, [gl, onCanvasReady]);
   const controlsRef = React.useRef<any>(null);
 
   // Extract selected IDs by type
@@ -93,6 +116,54 @@ function WorkspaceScene({
     }
     return filtered;
   }, [receipts, filters]);
+
+  const topologySlicesRef = React.useRef<{
+    jobs?: TopologySlice;
+    nodes?: TopologySlice;
+    receipts?: TopologySlice;
+  }>({});
+
+  const lastTopologyEmitRef = React.useRef(0);
+
+  const emitTopology = React.useCallback(() => {
+    if (!onTopologyChange) return;
+    const now = Date.now();
+    if (topologyUpdateMs && now - lastTopologyEmitRef.current < topologyUpdateMs) {
+      return;
+    }
+    lastTopologyEmitRef.current = now;
+
+    const slices = Object.values(topologySlicesRef.current).filter(Boolean) as TopologySlice[];
+    const nodesMap = new Map<string, VisionTopologyNode>();
+    const edges: VisionTopologyEdge[] = [];
+
+    slices.forEach((slice) => {
+      slice.nodes.forEach((node) => nodesMap.set(node.id, node));
+      slice.edges?.forEach((edge) => edges.push(edge));
+    });
+
+    const topology: VisionTopology = {
+      id: topologyId,
+      source: "SpatialWorkspace",
+      updatedAt: now,
+      nodes: Array.from(nodesMap.values()),
+      edges,
+      meta: {
+        currentTrustTier,
+        filters,
+      },
+    };
+
+    onTopologyChange(topology);
+  }, [onTopologyChange, topologyId, topologyUpdateMs, currentTrustTier, filters]);
+
+  const handleTopologyChange = React.useCallback(
+    (key: "jobs" | "nodes" | "receipts", slice: TopologySlice) => {
+      topologySlicesRef.current[key] = slice;
+      emitTopology();
+    },
+    [emitTopology]
+  );
 
   // Selection handlers
   const handleJobClick = (job: Job) => {
@@ -152,6 +223,8 @@ function WorkspaceScene({
         minDistance={5}
         maxDistance={30}
         maxPolarAngle={Math.PI / 2 + 0.3}
+        enableZoom={enableZoom}
+        enablePan={enablePan}
       />
 
       {/* Ambient and directional lighting */}
@@ -188,6 +261,7 @@ function WorkspaceScene({
           onJobClick={handleJobClick}
           onJobHover={handleJobHover}
           position={[-4, 0, 0]}
+          onTopologyChange={(slice) => handleTopologyChange("jobs", slice)}
         />
       )}
 
@@ -201,6 +275,7 @@ function WorkspaceScene({
           onNodeHover={handleNodeHover}
           showConnections={true}
           position={[4, 0, 0]}
+          onTopologyChange={(slice) => handleTopologyChange("nodes", slice)}
         />
       )}
 
@@ -232,6 +307,8 @@ function WorkspaceScene({
                   hoveredId={hoveredReceiptId}
                   onReceiptClick={handleReceiptClick}
                   onReceiptHover={handleReceiptHover}
+                  origin={[-4, 0, 0]}
+                  onTopologyChange={(slice) => handleTopologyChange("receipts", slice)}
                 />
               );
             })}
@@ -258,6 +335,10 @@ export function SpatialWorkspace({
   onSelectionChange,
   hovered = null,
   onHoverChange,
+  topologyId,
+  topologyUpdateMs,
+  onTopologyChange,
+  onCanvasReady,
   filters = {
     showJobs: true,
     showNodes: true,
@@ -266,8 +347,8 @@ export function SpatialWorkspace({
     showTrustRings: true,
   },
   autoRotate = true,
-  enableZoom: _enableZoom = true, // TODO: Pass to WorkspaceScene
-  enablePan: _enablePan = true, // TODO: Pass to WorkspaceScene
+  enableZoom = true,
+  enablePan = true,
   className,
   style,
 }: SpatialWorkspaceProps) {
@@ -312,6 +393,12 @@ export function SpatialWorkspace({
           onHoverChange={handleHoverChange}
           filters={filters}
           autoRotate={autoRotate}
+          enableZoom={enableZoom}
+          enablePan={enablePan}
+          topologyId={topologyId}
+          topologyUpdateMs={topologyUpdateMs}
+          onTopologyChange={onTopologyChange}
+          onCanvasReady={onCanvasReady}
         />
       </Canvas>
 
