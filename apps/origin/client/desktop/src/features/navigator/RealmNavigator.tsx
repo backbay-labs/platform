@@ -316,25 +316,13 @@ export function RealmNavigator({
           </div>
         </div>
 
-        <div className="realm-nav-mode" style={{ display: 'inline-flex', gap: '8px', padding: '6px', background: 'rgba(0,0,0,0.4)', borderRadius: '8px' }}>
+        <div className="realm-nav-mode">
           {(["explore", "build", "operate"] as NavigatorMode[]).map((option) => (
             <button
               key={option}
               type="button"
               className={mode === option ? "active" : ""}
               onClick={() => onModeChange(option)}
-              style={{
-                padding: '6px 14px',
-                borderRadius: '6px',
-                border: 'none',
-                background: mode === option ? 'linear-gradient(180deg, #d4a574 0%, #c4956a 100%)' : 'rgba(255,255,255,0.08)',
-                color: mode === option ? '#0b0d10' : 'rgba(255,255,255,0.7)',
-                fontSize: '11px',
-                fontWeight: mode === option ? 600 : 500,
-                textTransform: 'uppercase' as const,
-                letterSpacing: '0.1em',
-                cursor: 'pointer',
-              }}
             >
               {option}
             </button>

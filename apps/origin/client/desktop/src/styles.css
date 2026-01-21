@@ -1,8 +1,11 @@
 /* Cyntra Mission Control UI
    Deep Space Observatory Design System */
 
-/* Import shared base styles */
-@import "@backbay/bb-ui/styles";
+/* Explicit layer ordering - later layers have HIGHER priority */
+@layer bb-ui, base, legacy, components;
+
+/* Import shared base styles (wrapped in layer for proper cascade) */
+@import "@backbay/bb-ui/styles" layer(bb-ui);
 
 /* Import Mission Control design system */
 @import "./styles/tokens.css";
