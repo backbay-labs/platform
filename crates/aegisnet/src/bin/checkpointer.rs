@@ -1,0 +1,414 @@
+use std::time::Duration;
+
+use anyhow::{Context, Result};
+use clap::Parser;
+use futures::StreamExt;
+use futures::TryStreamExt;
+use serde_json::{Value, json};
+use tokio::time::interval;
+use tracing::{info, warn};
+use tracing_subscriber::{EnvFilter, fmt};
+
+use aegisnet::{
+    checkpoint,
+    nats,
+    spine,
+};
+use cyntra_trust::{CtMerkleTree, Hash, Keypair};
+
+#[derive(Parser, Debug)]
+#[command(name = "aegisnet-checkpointer")]
+#[command(about = "AegisNet log checkpointer (RFC6962 Merkle roots + witness co-sign)")]
+struct Args {
+    /// NATS server URL
+    #[arg(long, env = "NATS_URL", default_value = "nats://aegisnet-nats.aegisnet.svc.cluster.local:4222")]
+    nats_url: String,
+
+    /// Subscribe subject for SignedEnvelopes
+    #[arg(long, default_value = "aegis.spine.envelope.>")]
+    subscribe_subject: String,
+
+    /// JetStream stream used to order log leaves
+    #[arg(long, default_value = "AEGISNET_LOG")]
+    log_stream: String,
+
+    /// Subject for log leaf appends (payload = 32 raw bytes of envelope_hash)
+    #[arg(long, default_value = "aegis.spine.log.leaf.v1")]
+    log_subject: String,
+
+    /// KV bucket mapping envelope_hash -> log sequence number
+    #[arg(long, default_value = "AEGISNET_LOG_INDEX")]
+    index_bucket: String,
+
+    /// KV bucket storing checkpoints (keys: latest, checkpoint/<seq>)
+    #[arg(long, default_value = "AEGISNET_CHECKPOINTS")]
+    checkpoint_bucket: String,
+
+    /// Subject to publish log checkpoint envelopes
+    #[arg(long, default_value = "aegis.spine.envelope.log_checkpoint.v1")]
+    checkpoint_publish_subject: String,
+
+    /// NATS request subject for witness signatures
+    #[arg(long, default_value = "aegis.spine.witness.sign.v1")]
+    witness_request_subject: String,
+
+    /// Hex-encoded 32-byte Ed25519 seed for the log operator key
+    #[arg(long, env = "AEGISNET_LOG_SEED_HEX")]
+    log_seed_hex: String,
+
+    /// Minimum number of new leaves required to emit a new checkpoint
+    #[arg(long, default_value = "10")]
+    checkpoint_every: u64,
+
+    /// Check for checkpoint opportunities every N seconds
+    #[arg(long, default_value = "10")]
+    checkpoint_interval_sec: u64,
+
+    /// NATS request timeout for witness signing
+    #[arg(long, default_value = "5")]
+    witness_timeout_sec: u64,
+
+    /// JetStream replication factor for log/index/checkpoints (dev default: 3)
+    #[arg(long, default_value = "3")]
+    replicas: usize,
+}
+
+fn normalize_seed_hex(seed: &str) -> String {
+    seed.trim().strip_prefix("0x").unwrap_or(seed.trim()).to_string()
+}
+
+async fn load_latest_checkpoint(
+    kv: &async_nats::jetstream::kv::Store,
+) -> Result<Option<Value>> {
+    match kv.get("latest").await? {
+        Some(bytes) => Ok(Some(serde_json::from_slice(&bytes)?)),
+        None => Ok(None),
+    }
+}
+
+fn build_checkpoint_statement_from_fact(fact: &Value) -> Result<Value> {
+    let log_id = fact
+        .get("log_id")
+        .and_then(|v| v.as_str())
+        .context("checkpoint fact missing log_id")?;
+    let checkpoint_seq = fact
+        .get("checkpoint_seq")
+        .and_then(|v| v.as_u64())
+        .context("checkpoint fact missing checkpoint_seq")?;
+    let prev_checkpoint_hash = fact
+        .get("prev_checkpoint_hash")
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string());
+    let merkle_root = fact
+        .get("merkle_root")
+        .and_then(|v| v.as_str())
+        .context("checkpoint fact missing merkle_root")?;
+    let tree_size = fact
+        .get("tree_size")
+        .and_then(|v| v.as_u64())
+        .context("checkpoint fact missing tree_size")?;
+    let issued_at = fact
+        .get("issued_at")
+        .and_then(|v| v.as_str())
+        .context("checkpoint fact missing issued_at")?;
+
+    Ok(checkpoint::checkpoint_statement(
+        log_id,
+        checkpoint_seq,
+        prev_checkpoint_hash,
+        merkle_root.to_string(),
+        tree_size,
+        issued_at.to_string(),
+    ))
+}
+
+async fn load_leaves_from_index(
+    kv: &async_nats::jetstream::kv::Store,
+) -> Result<Vec<Vec<u8>>> {
+    let mut pairs: Vec<(u64, Vec<u8>)> = Vec::new();
+    let keys = kv.keys().await?.try_collect::<Vec<String>>().await?;
+
+    for key in keys {
+        let Some(value) = kv.get(&key).await? else {
+            continue;
+        };
+        let seq_str = std::str::from_utf8(&value).unwrap_or("").trim();
+        let seq: u64 = match seq_str.parse() {
+            Ok(s) => s,
+            Err(_) => continue,
+        };
+        let h = Hash::from_hex(&key)?;
+        pairs.push((seq, h.as_bytes().to_vec()));
+    }
+
+    pairs.sort_by_key(|(seq, _)| *seq);
+    Ok(pairs.into_iter().map(|(_, b)| b).collect())
+}
+
+async fn ensure_log_append(
+    js: &async_nats::jetstream::Context,
+    index_kv: &async_nats::jetstream::kv::Store,
+    log_subject: &str,
+    envelope_hash_hex: &str,
+    envelope_hash_bytes: &[u8],
+) -> Result<u64> {
+    // Dedupe by envelope_hash.
+    if index_kv.get(envelope_hash_hex).await?.is_some() {
+        return Ok(0);
+    }
+
+    let ack_future = js
+        .publish(log_subject.to_string(), envelope_hash_bytes.to_vec().into())
+        .await
+        .context("failed to append leaf to log stream")?;
+    let ack = ack_future.await.context("failed to ack log append")?;
+
+    let seq = ack.sequence;
+    index_kv
+        .put(envelope_hash_hex, seq.to_string().into_bytes().into())
+        .await
+        .context("failed to update log index KV")?;
+
+    Ok(seq)
+}
+
+async fn maybe_checkpoint(
+    client: &async_nats::Client,
+    index_kv: &async_nats::jetstream::kv::Store,
+    checkpoint_kv: &async_nats::jetstream::kv::Store,
+    log_id: &str,
+    log_keypair: &Keypair,
+    checkpoint_publish_subject: &str,
+    witness_request_subject: &str,
+    witness_timeout: Duration,
+    last_checkpoint_tree_size: &mut u64,
+    last_envelope_seq: &mut u64,
+    last_envelope_hash: &mut Option<String>,
+    last_checkpoint_hash: &mut Option<String>,
+    checkpoint_every: u64,
+) -> Result<()> {
+    let leaves = load_leaves_from_index(index_kv).await?;
+    let tree_size = leaves.len() as u64;
+
+    if tree_size == 0 {
+        return Ok(());
+    }
+    if tree_size <= *last_checkpoint_tree_size {
+        return Ok(());
+    }
+    if (tree_size - *last_checkpoint_tree_size) < checkpoint_every {
+        return Ok(());
+    }
+
+    let tree = CtMerkleTree::from_leaf_bytes(&leaves)?;
+    let merkle_root = tree.root().to_hex_prefixed();
+    let issued_at = spine::now_rfc3339();
+    let checkpoint_seq = *last_envelope_seq + 1;
+
+    let prev_checkpoint_hash = (*last_checkpoint_hash).clone();
+    let statement = checkpoint::checkpoint_statement(
+        log_id,
+        checkpoint_seq,
+        prev_checkpoint_hash.clone(),
+        merkle_root.clone(),
+        tree_size,
+        issued_at.clone(),
+    );
+
+    let witness_resp = tokio::time::timeout(
+        witness_timeout,
+        client.request(witness_request_subject.to_string(), serde_json::to_vec(&statement)?.into()),
+    )
+    .await
+    .context("witness request timed out")?
+    .context("witness request failed")?;
+
+    let witness_sig: Value = serde_json::from_slice(&witness_resp.payload)?;
+    let witness_node_id = witness_sig
+        .get("witness_node_id")
+        .and_then(|v| v.as_str())
+        .context("witness response missing witness_node_id")?
+        .to_string();
+    let witness_signature = witness_sig
+        .get("signature")
+        .and_then(|v| v.as_str())
+        .context("witness response missing signature")?
+        .to_string();
+
+    let fact_id = format!("cp_{}", uuid::Uuid::new_v4());
+    let checkpoint_fact = json!({
+        "schema": "aegis.spine.fact.log_checkpoint.v1",
+        "fact_id": fact_id,
+        "log_id": log_id,
+        "checkpoint_seq": checkpoint_seq,
+        "prev_checkpoint_hash": prev_checkpoint_hash,
+        "merkle_root": merkle_root,
+        "tree_size": tree_size,
+        "included_heads": [],
+        "witnesses": [
+            {"witness_node_id": witness_node_id, "signature": witness_signature}
+        ],
+        "anchors": {"rekor": Value::Null, "eas": Value::Null, "solana": Value::Null},
+        "issued_at": issued_at,
+    });
+
+    let prev_envelope_hash = (*last_envelope_hash).clone();
+    let envelope = spine::build_signed_envelope(
+        log_keypair,
+        checkpoint_seq,
+        prev_envelope_hash,
+        checkpoint_fact,
+        spine::now_rfc3339(),
+    )?;
+
+    let envelope_bytes = serde_json::to_vec(&envelope)?;
+    client
+        .publish(checkpoint_publish_subject.to_string(), envelope_bytes.clone().into())
+        .await
+        .context("failed to publish checkpoint envelope")?;
+
+    // Persist checkpoint (KV).
+    checkpoint_kv
+        .put(
+            format!("checkpoint/{}", checkpoint_seq),
+            envelope_bytes.clone().into(),
+        )
+        .await
+        .context("failed to store checkpoint in KV")?;
+    checkpoint_kv
+        .put("latest".to_string(), envelope_bytes.clone().into())
+        .await
+        .context("failed to store latest checkpoint in KV")?;
+
+    // Update local state.
+    *last_checkpoint_tree_size = tree_size;
+    *last_envelope_seq = checkpoint_seq;
+    *last_envelope_hash = envelope
+        .get("envelope_hash")
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string());
+
+    let checkpoint_hash = checkpoint::checkpoint_hash(&statement)?.to_hex_prefixed();
+    *last_checkpoint_hash = Some(checkpoint_hash);
+
+    info!(
+        "published checkpoint seq={} tree_size={} merkle_root={}",
+        checkpoint_seq, tree_size, envelope["fact"]["merkle_root"]
+    );
+
+    Ok(())
+}
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    fmt()
+        .with_env_filter(EnvFilter::from_default_env().add_directive("info".parse()?))
+        .with_target(false)
+        .init();
+
+    let args = Args::parse();
+    let log_keypair = Keypair::from_hex(&normalize_seed_hex(&args.log_seed_hex))
+        .context("invalid AEGISNET_LOG_SEED_HEX")?;
+    let log_id = spine::issuer_from_keypair(&log_keypair);
+
+    info!("starting checkpointer log_id={} nats={}", log_id, args.nats_url);
+
+    let client = nats::connect(&args.nats_url).await?;
+    let js = nats::jetstream(client.clone()).await;
+
+    // Ensure ordering stream + KV buckets.
+    let _stream = nats::ensure_stream(
+        &js,
+        &args.log_stream,
+        vec![args.log_subject.clone()],
+        args.replicas,
+    )
+    .await?;
+
+    let index_kv = nats::ensure_kv(&js, &args.index_bucket, args.replicas).await?;
+    let checkpoint_kv = nats::ensure_kv(&js, &args.checkpoint_bucket, args.replicas).await?;
+
+    // Initialize checkpoint state from KV (if present).
+    let mut last_checkpoint_tree_size: u64 = 0;
+    let mut last_envelope_seq: u64 = 0;
+    let mut last_envelope_hash: Option<String> = None;
+    let mut last_checkpoint_hash: Option<String> = None;
+
+    if let Some(latest) = load_latest_checkpoint(&checkpoint_kv).await? {
+        if let Some(seq) = latest.get("seq").and_then(|v| v.as_u64()) {
+            last_envelope_seq = seq;
+        }
+        if let Some(h) = latest.get("envelope_hash").and_then(|v| v.as_str()) {
+            last_envelope_hash = Some(h.to_string());
+        }
+        if let Some(fact) = latest.get("fact") {
+            if let Some(ts) = fact.get("tree_size").and_then(|v| v.as_u64()) {
+                last_checkpoint_tree_size = ts;
+            }
+            // Compute previous checkpoint hash from statement (for chaining).
+            let statement = build_checkpoint_statement_from_fact(fact)?;
+            last_checkpoint_hash = Some(checkpoint::checkpoint_hash(&statement)?.to_hex_prefixed());
+        }
+        info!(
+            "loaded latest checkpoint seq={} tree_size={}",
+            last_envelope_seq, last_checkpoint_tree_size
+        );
+    }
+
+    let mut sub = client
+        .subscribe(args.subscribe_subject.clone())
+        .await
+        .context("failed to subscribe to envelopes")?;
+
+    let mut ticker = interval(Duration::from_secs(args.checkpoint_interval_sec));
+    let witness_timeout = Duration::from_secs(args.witness_timeout_sec);
+
+    loop {
+        tokio::select! {
+            _ = ticker.tick() => {
+                if let Err(err) = maybe_checkpoint(
+                    &client,
+                    &index_kv,
+                    &checkpoint_kv,
+                    &log_id,
+                    &log_keypair,
+                    &args.checkpoint_publish_subject,
+                    &args.witness_request_subject,
+                    witness_timeout,
+                    &mut last_checkpoint_tree_size,
+                    &mut last_envelope_seq,
+                    &mut last_envelope_hash,
+                    &mut last_checkpoint_hash,
+                    args.checkpoint_every,
+                ).await {
+                    warn!("checkpoint loop error: {err:#}");
+                }
+            }
+            msg = sub.next() => {
+                let Some(msg) = msg else { break; };
+                let envelope_hash_hex = match spine::extract_envelope_hash(&msg.payload) {
+                    Ok(h) => h,
+                    Err(_) => continue,
+                };
+                let h = match Hash::from_hex(&envelope_hash_hex) {
+                    Ok(v) => v,
+                    Err(_) => continue,
+                };
+
+                let seq = ensure_log_append(
+                    &js,
+                    &index_kv,
+                    &args.log_subject,
+                    &envelope_hash_hex,
+                    h.as_bytes(),
+                ).await?;
+
+                if seq > 0 {
+                    info!("appended leaf seq={} envelope_hash={}", seq, envelope_hash_hex);
+                }
+            }
+        }
+    }
+
+    Ok(())
+}

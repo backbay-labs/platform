@@ -1,0 +1,322 @@
+use std::net::SocketAddr;
+use std::sync::Arc;
+
+use anyhow::{Context, Result};
+use axum::{
+    Json, Router,
+    extract::{Path, Query, State},
+    http::StatusCode,
+    response::{IntoResponse, Response},
+    routing::get,
+};
+use clap::Parser;
+use futures::TryStreamExt;
+use serde::Deserialize;
+use serde_json::{Value, json};
+use tower_http::trace::TraceLayer;
+use tracing::{info, warn};
+use tracing_subscriber::{EnvFilter, fmt};
+
+use aegisnet::nats;
+use cyntra_trust::{CtMerkleTree, Hash};
+
+#[derive(Parser, Debug)]
+#[command(name = "aegisnet-proofs-api")]
+#[command(about = "AegisNet proofs API (inclusion proofs for log checkpoints)")]
+struct Args {
+    /// NATS server URL
+    #[arg(long, env = "NATS_URL", default_value = "nats://aegisnet-nats.aegisnet.svc.cluster.local:4222")]
+    nats_url: String,
+
+    /// KV bucket mapping envelope_hash -> log sequence number
+    #[arg(long, default_value = "AEGISNET_LOG_INDEX")]
+    index_bucket: String,
+
+    /// KV bucket storing checkpoints (keys: latest, checkpoint/<seq>)
+    #[arg(long, default_value = "AEGISNET_CHECKPOINTS")]
+    checkpoint_bucket: String,
+
+    /// Bind address (host:port)
+    #[arg(long, default_value = "0.0.0.0:8080")]
+    listen: String,
+}
+
+#[derive(Clone)]
+struct AppState {
+    index_kv: async_nats::jetstream::kv::Store,
+    checkpoint_kv: async_nats::jetstream::kv::Store,
+}
+
+#[derive(Debug)]
+struct ApiError {
+    status: StatusCode,
+    message: String,
+}
+
+impl ApiError {
+    fn bad_request(message: impl Into<String>) -> Self {
+        Self { status: StatusCode::BAD_REQUEST, message: message.into() }
+    }
+
+    fn not_found(message: impl Into<String>) -> Self {
+        Self { status: StatusCode::NOT_FOUND, message: message.into() }
+    }
+
+    fn internal(message: impl Into<String>) -> Self {
+        Self { status: StatusCode::INTERNAL_SERVER_ERROR, message: message.into() }
+    }
+}
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        let body = Json(json!({ "error": self.message }));
+        (self.status, body).into_response()
+    }
+}
+
+async fn get_checkpoint_value(
+    state: &AppState,
+    key: &str,
+) -> Result<Value, ApiError> {
+    let bytes = state
+        .checkpoint_kv
+        .get(key)
+        .await
+        .map_err(|_| ApiError::not_found(format!("checkpoint not found: {key}")))?;
+    let bytes = bytes.ok_or_else(|| ApiError::not_found(format!("checkpoint not found: {key}")))?;
+    serde_json::from_slice(&bytes).map_err(|_| ApiError::internal("invalid checkpoint JSON"))
+}
+
+fn extract_checkpoint_fact(envelope: &Value) -> Result<&Value, ApiError> {
+    let fact = envelope
+        .get("fact")
+        .ok_or_else(|| ApiError::internal("checkpoint envelope missing fact"))?;
+    let schema = fact
+        .get("schema")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    if schema != "aegis.spine.fact.log_checkpoint.v1" {
+        return Err(ApiError::bad_request(format!("unexpected fact schema: {schema}")));
+    }
+    Ok(fact)
+}
+
+async fn load_leaves_for_tree_size(
+    index_kv: &async_nats::jetstream::kv::Store,
+    tree_size: u64,
+) -> Result<Vec<Vec<u8>>, ApiError> {
+    let keys = index_kv
+        .keys()
+        .await
+        .map_err(|_| ApiError::internal("failed to list log index keys"))?
+        .try_collect::<Vec<String>>()
+        .await
+        .map_err(|_| ApiError::internal("failed to collect log index keys"))?;
+    let mut pairs: Vec<(u64, Vec<u8>)> = Vec::new();
+
+    for key in keys {
+        let Some(value) = index_kv
+            .get(&key)
+            .await
+            .map_err(|_| ApiError::internal("failed to read log index"))?
+        else {
+            continue;
+        };
+
+        let seq_str = std::str::from_utf8(&value).unwrap_or("").trim();
+        let seq: u64 = match seq_str.parse() {
+            Ok(s) => s,
+            Err(_) => continue,
+        };
+        if seq == 0 || seq > tree_size {
+            continue;
+        }
+        let h = Hash::from_hex(&key).map_err(|_| ApiError::internal("invalid envelope_hash in index"))?;
+        pairs.push((seq, h.as_bytes().to_vec()));
+    }
+
+    pairs.sort_by_key(|(seq, _)| *seq);
+    if pairs.len() as u64 != tree_size {
+        return Err(ApiError::internal("log index incomplete for requested tree_size"));
+    }
+    Ok(pairs.into_iter().map(|(_, b)| b).collect())
+}
+
+async fn healthz() -> &'static str {
+    "ok"
+}
+
+async fn v1_checkpoint_latest(State(state): State<Arc<AppState>>) -> Result<Json<Value>, ApiError> {
+    let value = get_checkpoint_value(&state, "latest").await?;
+    Ok(Json(value))
+}
+
+async fn v1_checkpoint_by_seq(
+    State(state): State<Arc<AppState>>,
+    Path(seq): Path<u64>,
+) -> Result<Json<Value>, ApiError> {
+    let value = get_checkpoint_value(&state, &format!("checkpoint/{seq}")).await?;
+    Ok(Json(value))
+}
+
+#[derive(Deserialize)]
+struct InclusionQuery {
+    envelope_hash: String,
+    checkpoint_seq: Option<u64>,
+}
+
+async fn v1_inclusion_proof(
+    State(state): State<Arc<AppState>>,
+    Query(q): Query<InclusionQuery>,
+) -> Result<Json<Value>, ApiError> {
+    let checkpoint_envelope = if let Some(seq) = q.checkpoint_seq {
+        get_checkpoint_value(&state, &format!("checkpoint/{seq}")).await?
+    } else {
+        get_checkpoint_value(&state, "latest").await?
+    };
+
+    let fact = extract_checkpoint_fact(&checkpoint_envelope)?;
+    let log_id = fact
+        .get("log_id")
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| ApiError::internal("checkpoint fact missing log_id"))?;
+    let checkpoint_seq = fact
+        .get("checkpoint_seq")
+        .and_then(|v| v.as_u64())
+        .ok_or_else(|| ApiError::internal("checkpoint fact missing checkpoint_seq"))?;
+    let tree_size = fact
+        .get("tree_size")
+        .and_then(|v| v.as_u64())
+        .ok_or_else(|| ApiError::internal("checkpoint fact missing tree_size"))?;
+    let merkle_root = fact
+        .get("merkle_root")
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| ApiError::internal("checkpoint fact missing merkle_root"))?;
+
+    let envelope_hash_hex = q.envelope_hash;
+    let entry = state
+        .index_kv
+        .get(&envelope_hash_hex)
+        .await
+        .map_err(|_| ApiError::internal("failed to read log index"))?;
+    let entry = entry.ok_or_else(|| ApiError::not_found("envelope_hash not in log index"))?;
+
+    let seq_str = std::str::from_utf8(&entry).unwrap_or("").trim();
+    let log_seq: u64 = seq_str
+        .parse()
+        .map_err(|_| ApiError::internal("invalid log index entry"))?;
+
+    if log_seq == 0 || log_seq > tree_size {
+        return Err(ApiError::not_found("envelope_hash not committed by this checkpoint"));
+    }
+    let log_index = log_seq - 1;
+
+    let leaves = load_leaves_for_tree_size(&state.index_kv, tree_size).await?;
+    let tree = CtMerkleTree::from_leaf_bytes(&leaves).map_err(|_| ApiError::internal("failed to build merkle tree"))?;
+    let proof = tree
+        .inclusion_proof(log_index as usize)
+        .map_err(|_| ApiError::internal("failed to generate inclusion proof"))?;
+
+    // Sanity: root should match checkpoint.
+    if tree.root().to_hex_prefixed() != merkle_root {
+        warn!("checkpoint merkle_root mismatch (log_id={}, checkpoint_seq={})", log_id, checkpoint_seq);
+    }
+
+    let audit_path: Vec<String> = proof.audit_path.iter().map(|h| h.to_hex_prefixed()).collect();
+
+    Ok(Json(json!({
+        "schema": "aegis.spine.proof.inclusion.v1",
+        "log_id": log_id,
+        "checkpoint_seq": checkpoint_seq,
+        "tree_size": tree_size,
+        "log_index": log_index,
+        "envelope_hash": envelope_hash_hex,
+        "audit_path": audit_path,
+    })))
+}
+
+async fn v1_log_checkpoint_latest(
+    State(state): State<Arc<AppState>>,
+    Path(log_id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    let envelope = get_checkpoint_value(&state, "latest").await?;
+    let fact = extract_checkpoint_fact(&envelope)?;
+    let actual = fact.get("log_id").and_then(|v| v.as_str()).unwrap_or("");
+    if actual != log_id {
+        return Err(ApiError::not_found("unknown log_id"));
+    }
+    Ok(Json(envelope))
+}
+
+async fn v1_log_checkpoint_by_seq(
+    State(state): State<Arc<AppState>>,
+    Path((log_id, seq)): Path<(String, u64)>,
+) -> Result<Json<Value>, ApiError> {
+    let envelope = get_checkpoint_value(&state, &format!("checkpoint/{seq}")).await?;
+    let fact = extract_checkpoint_fact(&envelope)?;
+    let actual = fact.get("log_id").and_then(|v| v.as_str()).unwrap_or("");
+    if actual != log_id {
+        return Err(ApiError::not_found("unknown log_id"));
+    }
+    Ok(Json(envelope))
+}
+
+#[derive(Deserialize)]
+struct InclusionQueryOnly {
+    envelope_hash: String,
+}
+
+async fn v1_log_inclusion_proof(
+    State(state): State<Arc<AppState>>,
+    Path((log_id, seq)): Path<(String, u64)>,
+    Query(q): Query<InclusionQueryOnly>,
+) -> Result<Json<Value>, ApiError> {
+    // Reuse generic handler but enforce log_id and seq.
+    let checkpoint_envelope = get_checkpoint_value(&state, &format!("checkpoint/{seq}")).await?;
+    let fact = extract_checkpoint_fact(&checkpoint_envelope)?;
+    let actual = fact.get("log_id").and_then(|v| v.as_str()).unwrap_or("");
+    if actual != log_id {
+        return Err(ApiError::not_found("unknown log_id"));
+    }
+
+    v1_inclusion_proof(
+        State(state),
+        Query(InclusionQuery { envelope_hash: q.envelope_hash, checkpoint_seq: Some(seq) }),
+    )
+    .await
+}
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    fmt()
+        .with_env_filter(EnvFilter::from_default_env().add_directive("info".parse()?))
+        .with_target(false)
+        .init();
+
+    let args = Args::parse();
+
+    let client = nats::connect(&args.nats_url).await?;
+    let js = nats::jetstream(client).await;
+
+    // Only create buckets if missing; checkpointer is the writer.
+    let index_kv = nats::ensure_kv(&js, &args.index_bucket, 3).await?;
+    let checkpoint_kv = nats::ensure_kv(&js, &args.checkpoint_bucket, 3).await?;
+
+    let state = Arc::new(AppState { index_kv, checkpoint_kv });
+
+    let app = Router::new()
+        .route("/healthz", get(healthz))
+        .route("/v1/checkpoints/latest", get(v1_checkpoint_latest))
+        .route("/v1/checkpoints/:seq", get(v1_checkpoint_by_seq))
+        .route("/v1/proofs/inclusion", get(v1_inclusion_proof))
+        .route("/v1/logs/:log_id/checkpoints/latest", get(v1_log_checkpoint_latest))
+        .route("/v1/logs/:log_id/checkpoints/:seq", get(v1_log_checkpoint_by_seq))
+        .route("/v1/logs/:log_id/checkpoints/:seq/proofs/inclusion", get(v1_log_inclusion_proof))
+        .layer(TraceLayer::new_for_http())
+        .with_state(state);
+
+    let addr: SocketAddr = args.listen.parse().context("invalid listen address")?;
+    info!("proofs API listening on http://{}", addr);
+    axum::serve(tokio::net::TcpListener::bind(addr).await?, app).await?;
+    Ok(())
+}

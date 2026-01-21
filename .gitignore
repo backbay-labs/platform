@@ -104,6 +104,11 @@ bun.lockb
 bin/
 exports/
 
+# NOTE: The Godot export `bin/` folder pattern above would also ignore Rust
+# multi-binary sources under `src/bin/`. Un-ignore Rust sources.
+!crates/**/src/bin/
+!crates/**/src/bin/**
+
 ###############################################################################
 # Blender
 ###############################################################################
