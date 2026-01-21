@@ -9,7 +9,7 @@
     --shell-drawer-width: 280px;
 
     display: grid;
-    grid-template-columns: var(--nav-rail-width) var(--shell-drawer-width) 1fr;
+    grid-template-columns: var(--nav-rail-width) auto 1fr;
     grid-template-rows: var(--command-bar-height) 1fr;
     flex: 1; /* Fill available space in flex parent */
     min-height: 0; /* Allow shrinking in flex context */
