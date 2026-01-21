@@ -24,6 +24,7 @@ import { DockProvider, DockSystem } from "./dock";
 import { ThemeProvider } from "@/theme";
 import { useCyntraSync } from "@/hooks";
 import { ModeRail, ContextDrawer, useModeState, isNewModeRailEnabled, getModeForApp, getModes } from "./modes";
+import { ResizableDrawer } from "./components/ResizableDrawer";
 import { OnboardingWizard, useOnboarding } from "@/features/onboarding";
 import { useCockpits } from "./cockpits";
 import { useRealm } from "@/features/realm/RealmContext";
@@ -836,16 +837,21 @@ export function ShellLayout() {
               />
               {/* Hide ContextDrawer for Realm, Integrations, and Archive */}
               {!isRealmRoute && activeAppId !== "integrations" && currentMode !== "library" && (
-                <ContextDrawer
-                  mode={currentMode}
-                  activeAppId={activeAppId}
-                  onSelectApp={handleSelectApp}
-                  sessions={sessions}
-                  selectedSessionId={activeSessionId}
-                  onSelectSession={handleSelectSession}
-                  onNewSession={handleNewSession}
-                  onTogglePin={handleTogglePin}
-                />
+                <ResizableDrawer mode={currentMode}>
+                  {({ collapsed }) => (
+                    <ContextDrawer
+                      mode={currentMode}
+                      activeAppId={activeAppId}
+                      onSelectApp={handleSelectApp}
+                      sessions={sessions}
+                      selectedSessionId={activeSessionId}
+                      onSelectSession={handleSelectSession}
+                      onNewSession={handleNewSession}
+                      onTogglePin={handleTogglePin}
+                      collapsed={collapsed}
+                    />
+                  )}
+                </ResizableDrawer>
               )}
             </>
           ) : (
