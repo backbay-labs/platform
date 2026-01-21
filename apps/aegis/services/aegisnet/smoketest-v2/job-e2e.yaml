@@ -17,7 +17,7 @@ spec:
         workload: cpu
       containers:
         - name: e2e
-          image: 419659069643.dkr.ecr.us-east-1.amazonaws.com/aegisnet:sha-4b76d8e
+          image: 419659069643.dkr.ecr.us-east-1.amazonaws.com/aegisnet:sha-6bee063
           imagePullPolicy: Always
           command: ["/usr/local/bin/aegisctl"]
           args:
