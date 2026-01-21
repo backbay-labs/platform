@@ -161,21 +161,74 @@
   }
 
   /* ═══════════════════════════════════════════════════════════════
+     RESIZABLE DRAWER WRAPPER
+     ═══════════════════════════════════════════════════════════════ */
+
+  .resizable-drawer {
+    --drawer-width: 280px;
+    --drawer-min-width: 80px;
+    --drawer-max-width: 360px;
+    --drawer-collapse-threshold: 120px;
+
+    grid-column: 2;
+    grid-row: 2;
+    position: relative;
+    width: var(--drawer-width);
+    min-width: var(--drawer-min-width);
+    max-width: var(--drawer-max-width);
+    height: 100%;
+    z-index: 30;
+    flex-shrink: 0;
+  }
+
+  .resizable-drawer--dragging {
+    user-select: none;
+  }
+
+  .resizable-drawer-handle {
+    position: absolute;
+    top: 0;
+    right: -4px;
+    width: 8px;
+    height: 100%;
+    cursor: col-resize;
+    z-index: 50;
+  }
+
+  .resizable-drawer-handle::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 3px;
+    width: 2px;
+    height: 100%;
+    background: transparent;
+    transition: background 0.15s ease;
+  }
+
+  .resizable-drawer-handle:hover::after,
+  .resizable-drawer--dragging .resizable-drawer-handle::after {
+    background: var(--accent-primary);
+    box-shadow: 0 0 8px rgba(212, 175, 55, 0.4);
+  }
+
+  /* Transition for double-click toggle (not during drag) */
+  .resizable-drawer:not(.resizable-drawer--dragging) {
+    transition: width 0.15s ease-out;
+  }
+
+  /* ═══════════════════════════════════════════════════════════════
      CONTEXT DRAWER (Phase 1 - Mode-aware sidebar)
      ═══════════════════════════════════════════════════════════════ */
 
   .context-drawer {
-    grid-column: 2;
-    grid-row: 2;
-    width: var(--shell-drawer-width);
+    width: 100%;
     height: 100%;
     background: linear-gradient(180deg, rgba(15, 15, 20, 0.98) 0%, rgba(10, 10, 15, 0.99) 100%);
     border-right: 1px solid rgba(255, 255, 255, 0.04);
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    z-index: 30;
-    flex-shrink: 0;
   }
 
   .context-drawer-header {
