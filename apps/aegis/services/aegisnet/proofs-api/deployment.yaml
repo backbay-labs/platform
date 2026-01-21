@@ -19,7 +19,7 @@ spec:
         workload: cpu
       containers:
         - name: api
-          image: 419659069643.dkr.ecr.us-east-1.amazonaws.com/aegisnet:sha-e9a1b70
+          image: 419659069643.dkr.ecr.us-east-1.amazonaws.com/aegisnet:sha-4b76d8e
           imagePullPolicy: Always
           command: ["/usr/local/bin/aegisnet-proofs-api"]
           env:
