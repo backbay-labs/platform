@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT="$(git rev-parse --show-toplevel)"
 OUT_DIR="$ROOT/dist/reticulum_offgrid/images"
-WHEELHOUSE="$ROOT/dist/reticulum_offgrid/wheels"
+WHEELHOUSE="${WHEELHOUSE:-$ROOT/dist/reticulum_offgrid/wheels}"
 OVERLAY="$ROOT/scripts/reticulum_offgrid/pi_overlay"
 
 mkdir -p "$OUT_DIR"
@@ -30,12 +30,31 @@ rsync -a "$OVERLAY/" "$PI_GEN_ROOT/stage2/02-overlay/files/"
 mkdir -p "$PI_GEN_ROOT/stage2/02-overlay/files/opt/cyntra/offgrid/wheels"
 rsync -a "$WHEELHOUSE/" "$PI_GEN_ROOT/stage2/02-overlay/files/opt/cyntra/offgrid/wheels/"
 
+cat > "$PI_GEN_ROOT/config" <<'EOF'
+IMG_NAME="cyntra-reticulum"
+RELEASE="trixie"
+STAGE_LIST="stage0 stage1 stage2"
+ENABLE_SSH=1
+DEPLOY_COMPRESSION="none"
+ARCH="arm64"
+EOF
+
 cat > "$PI_GEN_ROOT/stage2/02-overlay/00-run.sh" <<'EOF'
 #!/bin/bash -e
-python -m pip install --no-index --find-links /opt/cyntra/offgrid/wheels "cyntra[reticulum]"
-systemctl enable cyntra-reticulum.service
+rsync -a files/ "${ROOTFS_DIR}/"
+mkdir -p "${ROOTFS_DIR}/etc/systemd/system/multi-user.target.wants"
+ln -sf /etc/systemd/system/cyntra-reticulum.service \
+  "${ROOTFS_DIR}/etc/systemd/system/multi-user.target.wants/cyntra-reticulum.service"
 EOF
-chmod +x "$PI_GEN_ROOT/stage2/02-overlay/00-run.sh"
+
+cat > "$PI_GEN_ROOT/stage2/02-overlay/00-run-chroot.sh" <<'EOF'
+#!/bin/bash -e
+apt-get update
+apt-get install -y python3 python3-venv
+python3 -m venv /opt/cyntra/venv
+/opt/cyntra/venv/bin/pip install --no-index --find-links /opt/cyntra/offgrid/wheels "cyntra[reticulum]"
+EOF
+chmod +x "$PI_GEN_ROOT/stage2/02-overlay/00-run.sh" "$PI_GEN_ROOT/stage2/02-overlay/00-run-chroot.sh"
 
 echo "Building pi-gen image..."
 pushd "$PI_GEN_ROOT" >/dev/null

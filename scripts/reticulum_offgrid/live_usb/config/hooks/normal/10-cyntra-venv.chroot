@@ -1,0 +1,7 @@
+#!/bin/sh -e
+
+python3 -m venv /opt/cyntra/venv
+PIP_DISABLE_PIP_VERSION_CHECK=1 /opt/cyntra/venv/bin/pip install --no-index --find-links /opt/cyntra/offgrid/wheels "cyntra[reticulum]"
+
+mkdir -p /etc/systemd/system/multi-user.target.wants
+ln -sf /etc/systemd/system/cyntra-reticulum.service /etc/systemd/system/multi-user.target.wants/cyntra-reticulum.service

@@ -170,7 +170,12 @@ class ContainerSandboxRuntime(SandboxRuntime):
             command.extend(["-v", f"{workdir}:{container_workdir}:rw"])
 
         command.append(self.config.image)
-        runtime_command = self.config.command or ["sleep", "3600"]
+        runtime_command = self.config.command
+        if runtime_command is None:
+            # Use image default entrypoint/command
+            return command
+        if not runtime_command:
+            runtime_command = ["sleep", "3600"]
         command.extend(runtime_command)
         return command
 

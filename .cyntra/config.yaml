@@ -268,6 +268,48 @@ gates:
   retry_flaky: 1
 
 # ============================================
+# SENTINELS (Background Schedulers)
+# ============================================
+sentinels:
+  enabled: true
+  range_raids:
+    enabled: true
+    schedule:
+      interval_seconds: 21600   # Every 6 hours
+      run_on_startup: false
+      only_during_idle: true
+      min_idle_seconds: 120
+      jitter_seconds: 60
+    config:
+      max_runtime_seconds: 1800
+      max_changes_per_run: 1
+    raid_config:
+      runs_dir: ".cyntra/runs"
+      run_id_prefix: "range"
+      max_runs_per_cycle: 1
+      emit_defense_packs: true
+      emit_detector_packs: true
+      provider_config:
+        runtime_backend: "container"
+      targets:
+        - name: "OWASP Juice Shop (sample range)"
+          description: "Containerized web app range target for continuous raids."
+          range_template_path: "docs/examples/ranges/juice-shop.range-template.json"
+          drill_spec_path: "docs/examples/ranges/juice-shop.drill-spec.json"
+          runtime:
+            backend: "container"
+            image: "bkimminich/juice-shop:latest"
+            network_mode: "bridge"
+          splunk_hec:
+            endpoint: "https://splunk.example.com:8088/services/collector"
+            token: "CHANGE_ME"
+            index: "aegis_range"
+            source: "aegis.range"
+            sourcetype: "aegis:range"
+            verify_tls: true
+            timeout_seconds: 10
+
+# ============================================
 # RALPH - Autonomous Loop Features
 # ============================================
 # Inspired by https://github.com/frankbria/ralph-claude-code

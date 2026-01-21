@@ -1,0 +1,42 @@
+{
+  "schema_version": "1.0",
+  "template_id": "range.owasp-juice-shop",
+  "name": "OWASP Juice Shop (Sample Range)",
+  "version": "1.0.0",
+  "description": "Sample range template for a containerized OWASP Juice Shop deployment.",
+  "environment": {
+    "kind": "saas_app",
+    "seed": 42,
+    "max_runtime_seconds": 1800,
+    "max_events": 10,
+    "runtime": {
+      "backend": "container",
+      "image": "bkimminich/juice-shop:latest",
+      "network_mode": "bridge",
+      "env": {
+        "NODE_ENV": "production"
+      }
+    }
+  },
+  "scenario": {
+    "red_team_mode": "scripted",
+    "event_delay_seconds": 0.05,
+    "attack_events": [
+      {
+        "event_id": "evt_js_login_001",
+        "event_type": "auth_bypass",
+        "attack_id": "atk_js_auth_001",
+        "objective_id": "obj_js_auth",
+        "severity": "medium",
+        "source": "red_team",
+        "target": "juice-shop/login",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "tags": ["web", "auth"]
+      }
+    ]
+  },
+  "ground_truth": {
+    "path": "ground_truth.json",
+    "generated_by": "range-script"
+  }
+}

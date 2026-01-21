@@ -52,10 +52,11 @@ export function GlyphObject({
   const showParticles = enableParticles ?? variant === "sentinel";
   const rootRef = useRef<Group>(null);
   const timeOffset = useRef(Math.random() * Math.PI * 2);
+  const ringPhase = useRef(Math.random() * Math.PI * 2);
+  const ringTiltRadiansRef = useRef(0);
   const coreMaterialsRef = useRef<MeshStandardMaterial[]>([]);
   const ringMeshesRef = useRef<Mesh[]>([]);
   const tmpBaseQuat = useMemo(() => new THREE.Quaternion(), []);
-  const tmpInvQuat = useMemo(() => new THREE.Quaternion(), []);
   const tmpOffsetQuat = useMemo(() => new THREE.Quaternion(), []);
   const tmpEuler = useMemo(() => new THREE.Euler(), []);
 
@@ -196,6 +197,8 @@ export function GlyphObject({
           m.emissiveIntensity = 0.9 * emissiveBoost + 0.2;
           m.roughness = 0.25;
           m.toneMapped = false;
+          m.side = THREE.DoubleSide;
+          m.needsUpdate = true;
         } else if (isFace) {
           m.color.set(GLYPH_COLORS.face);
           m.emissive.set(GLYPH_COLORS.faceEmissive);
@@ -209,7 +212,7 @@ export function GlyphObject({
     ringMeshesRef.current = ringMeshes;
   }, [scene, emissiveBoost]);
 
-  useFrame(({ clock }) => {
+  useFrame(({ clock }, delta) => {
     const t = clock.getElapsedTime() + timeOffset.current;
     if (!rootRef.current) return;
 
@@ -228,13 +231,20 @@ export function GlyphObject({
     });
 
     // Apply per-ring rotation and tilt from visualState
+    // Integrate ring phase so changes in `ringRotationSpeed` don't cause pops.
+    ringPhase.current = (ringPhase.current + delta * visualState.ringRotationSpeed) % (Math.PI * 2);
+
     const ringCount = ringMeshesRef.current.length;
-    const tiltRadians = (visualState.ringTilt * Math.PI) / 180; // degrees -> radians
+    const targetTiltRadians = (visualState.ringTilt * Math.PI) / 180; // degrees -> radians
+    const tiltLerpT = 1 - Math.exp(-delta * 10);
+    ringTiltRadiansRef.current = lerp(ringTiltRadiansRef.current, targetTiltRadians, tiltLerpT);
+    const tiltRadians = ringTiltRadiansRef.current;
+
     ringMeshesRef.current.forEach((ring, i) => {
       const phaseOffset = ringCount > 0 ? (i / ringCount) * Math.PI * 2 : 0;
       tmpBaseQuat.copy(ring.quaternion);
 
-      tmpEuler.set(tiltRadians, t * visualState.ringRotationSpeed + phaseOffset, 0);
+      tmpEuler.set(tiltRadians, ringPhase.current + phaseOffset, 0);
       tmpOffsetQuat.setFromEuler(tmpEuler);
 
       ring.quaternion.copy(tmpBaseQuat.multiply(tmpOffsetQuat));

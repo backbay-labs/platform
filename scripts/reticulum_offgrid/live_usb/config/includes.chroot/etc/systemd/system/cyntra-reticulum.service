@@ -1,0 +1,13 @@
+[Unit]
+Description=Cyntra Reticulum Adapter
+After=network.target
+
+[Service]
+Type=simple
+Environment=CYNTRA_RETICULUM_DATA_DIR=/var/lib/cyntra/spine
+ExecStart=/usr/local/bin/cyntra-reticulum-start
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -776,13 +776,31 @@ def setup_lighting():
     # Sky gradient
     sky_tex = nodes.new('ShaderNodeTexSky')
     sky_tex.location = (0, 0)
-    sky_tex.sky_type = 'NISHITA'
-    sky_tex.sun_elevation = math.radians(15)  # Golden hour
-    sky_tex.sun_rotation = math.radians(-25)
-    sky_tex.altitude = 0
-    sky_tex.air_density = 1.0
-    sky_tex.dust_density = 2.0  # Warm dusty atmosphere
-    sky_tex.ozone_density = 1.0
+    # Blender's Sky Texture enum changed across versions.
+    # - Older: PREETHAM / HOSEK_WILKIE / NISHITA
+    # - Newer: SINGLE_SCATTERING / MULTIPLE_SCATTERING (physical sky)
+    try:
+        sky_tex.sky_type = 'NISHITA'
+    except Exception:
+        for candidate in ('MULTIPLE_SCATTERING', 'SINGLE_SCATTERING', 'HOSEK_WILKIE', 'PREETHAM'):
+            try:
+                sky_tex.sky_type = candidate
+                break
+            except Exception:
+                continue
+
+    for attr, val in (
+        ("sun_elevation", math.radians(15)),  # Golden hour
+        ("sun_rotation", math.radians(-25)),
+        ("altitude", 0),
+        ("air_density", 1.0),
+        ("dust_density", 2.0),  # Warm dusty atmosphere
+        ("ozone_density", 1.0),
+    ):
+        try:
+            setattr(sky_tex, attr, val)
+        except Exception:
+            pass
 
     links.new(sky_tex.outputs['Color'], background.inputs['Color'])
     links.new(background.outputs['Background'], output.inputs['Surface'])
@@ -819,31 +837,34 @@ def setup_camera():
     # Set as active camera
     bpy.context.scene.camera = camera
 
-    # Add camera animation for slow drift
-    camera.animation_data_create()
-    action = bpy.data.actions.new(name="Camera_Drift")
-    camera.animation_data.action = action
+    # Optional: camera drift animation (Blender action APIs changed in 4.x+).
+    # Our render stage drives camera motion independently, so this is best-effort.
+    try:
+        camera.animation_data_create()
+        action = bpy.data.actions.new(name="Camera_Drift")
+        camera.animation_data.action = action
 
-    # Subtle position drift over 720 frames (30 seconds at 24fps)
-    for axis_idx, axis in enumerate(['location']):
-        for channel_idx in range(3):
-            fcurve = action.fcurves.new(data_path=axis, index=channel_idx)
+        if hasattr(action, "fcurves"):
+            for axis in ["location"]:
+                for channel_idx in range(3):
+                    fcurve = action.fcurves.new(data_path=axis, index=channel_idx)
 
-            if channel_idx == 0:  # X axis - subtle left-right
-                fcurve.keyframe_points.insert(1, -2.0)
-                fcurve.keyframe_points.insert(720, -1.5)
-            elif channel_idx == 1:  # Y axis - very slight forward
-                fcurve.keyframe_points.insert(1, -TERRACE_DEPTH * 0.4)
-                fcurve.keyframe_points.insert(720, -TERRACE_DEPTH * 0.38)
-            else:  # Z axis - subtle rise
-                fcurve.keyframe_points.insert(1, 1.7)
-                fcurve.keyframe_points.insert(720, 1.75)
+                    if channel_idx == 0:  # X axis - subtle left-right
+                        fcurve.keyframe_points.insert(1, -2.0)
+                        fcurve.keyframe_points.insert(720, -1.5)
+                    elif channel_idx == 1:  # Y axis - very slight forward
+                        fcurve.keyframe_points.insert(1, -TERRACE_DEPTH * 0.4)
+                        fcurve.keyframe_points.insert(720, -TERRACE_DEPTH * 0.38)
+                    else:  # Z axis - subtle rise
+                        fcurve.keyframe_points.insert(1, 1.7)
+                        fcurve.keyframe_points.insert(720, 1.75)
 
-            # Smooth interpolation
-            for kf in fcurve.keyframe_points:
-                kf.interpolation = 'BEZIER'
-                kf.handle_left_type = 'AUTO_CLAMPED'
-                kf.handle_right_type = 'AUTO_CLAMPED'
+                    for kf in fcurve.keyframe_points:
+                        kf.interpolation = 'BEZIER'
+                        kf.handle_left_type = 'AUTO_CLAMPED'
+                        kf.handle_right_type = 'AUTO_CLAMPED'
+    except Exception:
+        pass
 
 
 # ============================================================================

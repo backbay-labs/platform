@@ -1,4 +1,4 @@
-import { Contract, RpcProvider, getSelectorFromName } from 'starknet';
+import { Contract, RpcProvider, selector } from 'starknet';
 import { STARKNET_TOKENS } from './tokenRegistry';
 
 const MEMBRANE_URL =
@@ -169,12 +169,12 @@ export async function getStarknetTransferEvents(params: {
   const latest = await provider.getBlock('latest');
   const latestBlock = typeof latest.block_number === 'number' ? latest.block_number : 0;
   const fromBlock = Math.max(latestBlock - params.maxBlockRange, 0);
-  const selector = getSelectorFromName('Transfer');
+  const transferSelector = selector.getSelectorFromName('Transfer');
   const events = await provider.getEvents({
     address: params.tokenAddress,
     from_block: { block_number: fromBlock },
     to_block: { block_number: latestBlock },
-    keys: [[selector]],
+    keys: [[transferSelector]],
     chunk_size: 50,
   });
 
