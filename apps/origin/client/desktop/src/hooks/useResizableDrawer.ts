@@ -76,6 +76,8 @@ export function useResizableDrawer({ mode }: UseResizableDrawerOptions): UseResi
   const [isDragging, setIsDragging] = useState(false);
   const dragStartX = useRef(0);
   const dragStartWidth = useRef(0);
+  const currentWidthRef = useRef(width);
+  currentWidthRef.current = width;
 
   // Load width when mode changes
   useEffect(() => {
@@ -102,10 +104,11 @@ export function useResizableDrawer({ mode }: UseResizableDrawerOptions): UseResi
 
     const handleMouseUp = () => {
       setIsDragging(false);
-      // Save on drag end
-      saveWidth(mode, width);
-      if (width > COLLAPSE_THRESHOLD) {
-        saveExpandedWidth(width);
+      // Save on drag end - use ref to get current width (avoids stale closure)
+      const finalWidth = currentWidthRef.current;
+      saveWidth(mode, finalWidth);
+      if (finalWidth > COLLAPSE_THRESHOLD) {
+        saveExpandedWidth(finalWidth);
       }
     };
 
