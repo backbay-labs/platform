@@ -18,6 +18,14 @@ aws eks update-kubeconfig --region us-east-1 --name glia-dev
 kubectl get nodes -o wide
 ```
 
+Create the ECR repo + GitHub Actions OIDC role (for pushing images):
+
+```bash
+cd infra/terraform/envs/dev/us-east-1/glia-dev/registry
+terraform init
+terraform apply
+```
+
 Bootstrap Argo CD + root app-of-apps:
 
 ```bash

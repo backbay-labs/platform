@@ -12,7 +12,15 @@ aws eks update-kubeconfig --region us-east-1 --name glia-dev
 kubectl get nodes -o wide
 ```
 
-2) Argo CD bootstrap (root app-of-apps):
+2) Container registry (ECR) + GitHub Actions push role (OIDC):
+
+```bash
+cd infra/terraform/envs/dev/us-east-1/glia-dev/registry
+terraform init
+terraform apply
+```
+
+3) Argo CD bootstrap (root app-of-apps):
 
 ```bash
 cd infra/terraform/envs/dev/us-east-1/glia-dev/gitops
