@@ -13,6 +13,7 @@ import React, {
   useMemo,
   useCallback,
   useEffect,
+  useRef,
 } from 'react';
 import type { PartialDesktopOSTheme } from '../themes/types';
 import { ThemeProvider } from './ThemeProvider';
@@ -329,14 +330,18 @@ export function DesktopOSProvider({
   // Initialize pinned apps
   // ─────────────────────────────────────────────────────────────────────────
 
+  const pinnedAppsInitialized = useRef(false);
   useEffect(() => {
-    if (initialPinnedApps) {
+    // Only initialize once, even if initialPinnedApps changes
+    if (pinnedAppsInitialized.current) return;
+    if (initialPinnedApps && initialPinnedApps.length > 0) {
+      pinnedAppsInitialized.current = true;
       const taskbarStore = useTaskbarStore.getState();
       for (const appId of initialPinnedApps) {
         taskbarStore.pinApp(appId);
       }
     }
-  }, []); // Only on mount
+  }, [initialPinnedApps]);
 
   // ─────────────────────────────────────────────────────────────────────────
   // Context Value

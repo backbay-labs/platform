@@ -28,14 +28,28 @@ const MAX_CASCADE_STEPS = 8;
 // Helper Functions
 // ═══════════════════════════════════════════════════════════════════════════
 
-let windowIdCounter = 0;
+/**
+ * Generate a unique window ID using crypto.randomUUID() for SSR safety.
+ * Falls back to timestamp-based generation if crypto is unavailable.
+ */
 function generateWindowId(): WindowId {
-  return `window-${Date.now()}-${++windowIdCounter}`;
+  if (typeof crypto !== 'undefined' && crypto.randomUUID) {
+    return `window-${crypto.randomUUID()}`;
+  }
+  // Fallback for environments without crypto.randomUUID
+  return `window-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
 }
 
-let groupIdCounter = 0;
+/**
+ * Generate a unique group ID using crypto.randomUUID() for SSR safety.
+ * Falls back to timestamp-based generation if crypto is unavailable.
+ */
 function generateGroupId(): string {
-  return `group-${Date.now()}-${++groupIdCounter}`;
+  if (typeof crypto !== 'undefined' && crypto.randomUUID) {
+    return `group-${crypto.randomUUID()}`;
+  }
+  // Fallback for environments without crypto.randomUUID
+  return `group-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
 }
 
 function getViewportSize() {
@@ -969,6 +983,14 @@ export function useWindowManager(): UseWindowManagerReturn {
 
 /**
  * Get array of window IDs - only re-renders when IDs change.
+ *
+ * @returns Array of all window IDs in the system
+ *
+ * @example
+ * ```tsx
+ * const windowIds = useWindowIds();
+ * return windowIds.map(id => <WindowListItem key={id} windowId={id} />);
+ * ```
  */
 export function useWindowIds(): WindowId[] {
   return useWindowManagerStore(
@@ -978,6 +1000,16 @@ export function useWindowIds(): WindowId[] {
 
 /**
  * Get a single window by ID - only re-renders when that window changes.
+ *
+ * @param id - The window ID to retrieve
+ * @returns The window state or undefined if not found
+ *
+ * @example
+ * ```tsx
+ * const window = useWindow(windowId);
+ * if (!window) return null;
+ * return <div>{window.title}</div>;
+ * ```
  */
 export function useWindow(id: WindowId): WindowState | undefined {
   return useWindowManagerStore((state) => state.windows.get(id));
@@ -985,6 +1017,15 @@ export function useWindow(id: WindowId): WindowState | undefined {
 
 /**
  * Check if a specific window is focused.
+ *
+ * @param id - The window ID to check
+ * @returns True if the window is currently focused
+ *
+ * @example
+ * ```tsx
+ * const isFocused = useIsWindowFocused(windowId);
+ * return <div className={isFocused ? 'focused' : ''}>...</div>;
+ * ```
  */
 export function useIsWindowFocused(id: WindowId): boolean {
   return useWindowManagerStore((state) => state.focusedId === id);
@@ -992,6 +1033,9 @@ export function useIsWindowFocused(id: WindowId): boolean {
 
 /**
  * Check if a specific window is fullscreen.
+ *
+ * @param id - The window ID to check
+ * @returns True if the window is in fullscreen mode
  */
 export function useIsWindowFullscreen(id: WindowId): boolean {
   return useWindowManagerStore((state) => state.fullscreenId === id);
@@ -999,6 +1043,14 @@ export function useIsWindowFullscreen(id: WindowId): boolean {
 
 /**
  * Check if any window is in fullscreen mode.
+ *
+ * @returns True if any window is currently fullscreen
+ *
+ * @example
+ * ```tsx
+ * const isFullscreen = useIsFullscreenActive();
+ * return isFullscreen ? <FullscreenOverlay /> : <Taskbar />;
+ * ```
  */
 export function useIsFullscreenActive(): boolean {
   return useWindowManagerStore((state) => state.fullscreenId !== null);
@@ -1006,6 +1058,15 @@ export function useIsFullscreenActive(): boolean {
 
 /**
  * Get window actions with stable references.
+ * Useful when you only need actions without subscribing to state changes.
+ *
+ * @returns Object containing all window action methods
+ *
+ * @example
+ * ```tsx
+ * const { close, minimize, maximize } = useWindowActions();
+ * return <button onClick={() => close(windowId)}>Close</button>;
+ * ```
  */
 export function useWindowActions() {
   return useWindowManagerStore(
@@ -1028,6 +1089,17 @@ export function useWindowActions() {
 
 /**
  * Get a window group by ID.
+ *
+ * @param groupId - The group ID to retrieve, or undefined
+ * @returns The window group or undefined if not found
+ *
+ * @example
+ * ```tsx
+ * const group = useWindowGroup(window.groupId);
+ * if (group) {
+ *   return <TabBar windowIds={group.windowIds} activeId={group.activeWindowId} />;
+ * }
+ * ```
  */
 export function useWindowGroup(groupId: string | undefined): WindowGroup | undefined {
   return useWindowManagerStore((state) =>

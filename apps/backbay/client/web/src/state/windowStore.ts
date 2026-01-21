@@ -107,7 +107,16 @@ const backbayWindowMeta = new Map<WindowId, BackbayWindowMeta>();
 // Helper to convert bb-ui WindowState to Backbay WindowState
 // ═══════════════════════════════════════════════════════════════════════════
 
-function toBBWindowState(bbuiWindow: BBUIWindowState): WindowState {
+/**
+ * Convert bb-ui WindowState to Backbay's extended WindowState format.
+ *
+ * @param bbuiWindow - The bb-ui window state
+ * @param fallbackWorkspaceId - Fallback workspace ID (passed to avoid imperative getState() during render)
+ *
+ * NOTE: isTiled maps to bb-ui's tilePosition - this naming difference is intentional
+ * for backward compatibility with existing Backbay code.
+ */
+function toBBWindowState(bbuiWindow: BBUIWindowState, fallbackWorkspaceId: string): WindowState {
   const meta = backbayWindowMeta.get(bbuiWindow.id);
   return {
     id: bbuiWindow.id,
@@ -126,11 +135,12 @@ function toBBWindowState(bbuiWindow: BBUIWindowState): WindowState {
     windowType: meta?.windowType ?? 'node',
     preMaximize: bbuiWindow.preMaximize,
     preFullscreen: bbuiWindow.preFullscreen,
+    // NOTE: isTiled maps to bb-ui's tilePosition for backward compatibility
     isTiled: bbuiWindow.tilePosition,
     preTile: bbuiWindow.preTile,
     groupId: bbuiWindow.groupId,
     isGroupActive: bbuiWindow.isGroupActive,
-    workspaceId: meta?.workspaceId ?? useWorkspaceStore.getState().activeWorkspaceId,
+    workspaceId: meta?.workspaceId ?? fallbackWorkspaceId,
   };
 }
 
@@ -140,9 +150,10 @@ function toBBWindowState(bbuiWindow: BBUIWindowState): WindowState {
 
 function getWindowsMap(): Map<WindowId, WindowState> {
   const bbuiState = useBBUIWindowManagerStore.getState();
+  const fallbackWorkspaceId = useWorkspaceStore.getState().activeWorkspaceId;
   const windows = new Map<WindowId, WindowState>();
   for (const [id, bbuiWindow] of bbuiState.windows) {
-    windows.set(id, toBBWindowState(bbuiWindow));
+    windows.set(id, toBBWindowState(bbuiWindow, fallbackWorkspaceId));
   }
   return windows;
 }
@@ -201,35 +212,44 @@ interface WindowStore {
 // This wraps bb-ui's store and provides Backbay's API
 // ═══════════════════════════════════════════════════════════════════════════
 
+// Helper to get current workspace ID safely (for use outside React components)
+function getCurrentWorkspaceId(): string {
+  return useWorkspaceStore.getState().activeWorkspaceId;
+}
+
+// Helper to convert bb-ui state to adapter state format
+function convertBBUIState(bbuiState: ReturnType<typeof useBBUIWindowManagerStore.getState>) {
+  const fallbackWorkspaceId = getCurrentWorkspaceId();
+  const windows = new Map<WindowId, WindowState>();
+  for (const [id, bbuiWindow] of bbuiState.windows) {
+    windows.set(id, toBBWindowState(bbuiWindow, fallbackWorkspaceId));
+  }
+  return {
+    windows,
+    groups: bbuiState.groups,
+    focusedWindowId: bbuiState.focusedId,
+    fullscreenWindowId: bbuiState.fullscreenId,
+    nextZIndex: bbuiState.nextZIndex,
+  };
+}
+
+// Initialize with current bb-ui state BEFORE creating store (fixes race condition)
+const initialBBUIState = useBBUIWindowManagerStore.getState();
+const initialAdapterState = convertBBUIState(initialBBUIState);
+
 export const useWindowStore = create<WindowStore>()((set, get) => {
   // Subscribe to bb-ui store changes and sync to our adapter store
+  // This subscription is set up once when the store is created
   useBBUIWindowManagerStore.subscribe((bbuiState) => {
-    const windows = new Map<WindowId, WindowState>();
-    for (const [id, bbuiWindow] of bbuiState.windows) {
-      windows.set(id, toBBWindowState(bbuiWindow));
-    }
-    set({
-      windows,
-      groups: bbuiState.groups,
-      focusedWindowId: bbuiState.focusedId,
-      fullscreenWindowId: bbuiState.fullscreenId,
-      nextZIndex: bbuiState.nextZIndex,
-    });
+    set(convertBBUIState(bbuiState));
   });
 
-  // Initialize with current bb-ui state
-  const initialBBUIState = useBBUIWindowManagerStore.getState();
-  const initialWindows = new Map<WindowId, WindowState>();
-  for (const [id, bbuiWindow] of initialBBUIState.windows) {
-    initialWindows.set(id, toBBWindowState(bbuiWindow));
-  }
-
   return {
-    windows: initialWindows,
-    groups: initialBBUIState.groups,
-    focusedWindowId: initialBBUIState.focusedId,
-    fullscreenWindowId: initialBBUIState.fullscreenId,
-    nextZIndex: initialBBUIState.nextZIndex,
+    windows: initialAdapterState.windows,
+    groups: initialAdapterState.groups,
+    focusedWindowId: initialAdapterState.focusedWindowId,
+    fullscreenWindowId: initialAdapterState.fullscreenWindowId,
+    nextZIndex: initialAdapterState.nextZIndex,
 
     openWindow: (id, appId, title, options = {}) => {
       // Store Backbay-specific metadata
@@ -374,7 +394,7 @@ export const useWindowStore = create<WindowStore>()((set, get) => {
 
     getWindow: (id) => {
       const bbuiWindow = useBBUIWindowManagerStore.getState().windows.get(id);
-      return bbuiWindow ? toBBWindowState(bbuiWindow) : undefined;
+      return bbuiWindow ? toBBWindowState(bbuiWindow, getCurrentWorkspaceId()) : undefined;
     },
 
     getWindowsByApp: (appId) => {
@@ -458,8 +478,9 @@ export function useWindowIds(): WindowId[] {
  */
 export function useWindow(id: WindowId): WindowState | undefined {
   const bbuiWindow = useBBUIWindow(id);
+  const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
   if (!bbuiWindow) return undefined;
-  return toBBWindowState(bbuiWindow);
+  return toBBWindowState(bbuiWindow, activeWorkspaceId);
 }
 
 /**

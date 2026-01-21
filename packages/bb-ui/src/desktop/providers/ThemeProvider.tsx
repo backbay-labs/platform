@@ -7,7 +7,11 @@
 
 'use client';
 
-import React, { createContext, useContext, useMemo, useLayoutEffect } from 'react';
+import React, { createContext, useContext, useMemo, useLayoutEffect, useEffect } from 'react';
+
+// SSR-safe useLayoutEffect - avoids React warnings during server rendering
+const useIsomorphicLayoutEffect =
+  typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 import {
   type DesktopOSTheme,
   type PartialDesktopOSTheme,
@@ -99,7 +103,7 @@ export function ThemeProvider({
   const cssVariables = useMemo(() => themeToCssVariables(theme), [theme]);
 
   // Inject CSS variables into :root
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     if (target !== 'root') return;
 
     const root = document.documentElement;

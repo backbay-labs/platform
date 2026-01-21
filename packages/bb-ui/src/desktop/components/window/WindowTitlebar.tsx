@@ -74,7 +74,7 @@ export interface WindowTitlebarProps {
   isTiled?: TilePosition;
   /** Whether the window is focused */
   isFocused: boolean;
-  /** Group ID if window is part of a group */
+  /** Group ID if window is part of a group (reserved for tab group UI) */
   groupId?: string;
   /** Custom close handler (for standalone mode) */
   onClose?: () => void;

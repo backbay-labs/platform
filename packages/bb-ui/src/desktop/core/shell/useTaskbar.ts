@@ -5,6 +5,7 @@
  * Used for minimize/restore animations and window preview tooltips.
  */
 
+import { useMemo } from 'react';
 import { create } from 'zustand';
 import { useShallow } from 'zustand/react/shallow';
 import type { WindowId } from '../window/types';
@@ -236,37 +237,41 @@ export function useTaskbar(
     }))
   );
 
-  // Build taskbar items from windows and pinned apps
-  const items: TaskbarItem[] = [];
+  // Build taskbar items from windows and pinned apps (memoized to prevent unnecessary re-renders)
+  const items = useMemo(() => {
+    const result: TaskbarItem[] = [];
 
-  // Add pinned apps (even if not running)
-  for (const appId of store.pinnedApps) {
-    const runningWindow = windows.find((w) => w.appId === appId);
-    items.push({
-      id: runningWindow?.id ?? `pinned-${appId}`,
-      windowId: runningWindow?.id,
-      appId,
-      title: runningWindow?.title ?? appId,
-      icon: runningWindow?.icon,
-      isPinned: true,
-      isActive: runningWindow?.id === activeWindowId,
-    });
-  }
-
-  // Add running windows that aren't pinned
-  for (const window of windows) {
-    if (!store.pinnedApps.includes(window.appId)) {
-      items.push({
-        id: window.id,
-        windowId: window.id,
-        appId: window.appId,
-        title: window.title,
-        icon: window.icon,
-        isPinned: false,
-        isActive: window.id === activeWindowId,
+    // Add pinned apps (even if not running)
+    for (const appId of store.pinnedApps) {
+      const runningWindow = windows.find((w) => w.appId === appId);
+      result.push({
+        id: runningWindow?.id ?? `pinned-${appId}`,
+        windowId: runningWindow?.id,
+        appId,
+        title: runningWindow?.title ?? appId,
+        icon: runningWindow?.icon,
+        isPinned: true,
+        isActive: runningWindow?.id === activeWindowId,
       });
     }
-  }
+
+    // Add running windows that aren't pinned
+    for (const window of windows) {
+      if (!store.pinnedApps.includes(window.appId)) {
+        result.push({
+          id: window.id,
+          windowId: window.id,
+          appId: window.appId,
+          title: window.title,
+          icon: window.icon,
+          isPinned: false,
+          isActive: window.id === activeWindowId,
+        });
+      }
+    }
+
+    return result;
+  }, [windows, store.pinnedApps, activeWindowId]);
 
   return {
     items,
