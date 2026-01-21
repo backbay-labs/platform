@@ -4,6 +4,7 @@ import { useCallback } from 'react';
 import type { AVO } from '../../emotion/types.js';
 import type { CognitionState, CognitionEvent } from '../../cognition/types.js';
 import { useCognition, type UseCognitionOptions } from '../../cognition/hooks/useCognition.js';
+import type { EmotionTarget } from '../../cognition/controller.js';
 import { planSpeechFromCognition } from '../planner.js';
 import type {
   AudioPolicy,
@@ -64,6 +65,9 @@ export interface SpeakWithCognitionOptions {
 export interface UseCognitionSpeechReturn {
   // Cognition
   cognition: CognitionState;
+  emotion: EmotionTarget;
+  handleCognition: (event: CognitionEvent) => void;
+  /** @deprecated Use handleCognition instead */
   emitCognition: (event: CognitionEvent) => void;
   tickCognition: (deltaMs: number) => void;
 
@@ -129,7 +133,7 @@ export function useCognitionSpeech(
     onProof,
     onBargeIn: () => {
       // On barge-in, emit interrupt to cognition
-      cognitionResult.emit({ type: 'ui.interrupt' });
+      cognitionResult.handleEvent({ type: 'ui.interrupt' });
       onBargeIn?.();
     },
     onError,
@@ -162,7 +166,9 @@ export function useCognitionSpeech(
   return {
     // Cognition
     cognition: cognitionResult.state,
-    emitCognition: cognitionResult.emit,
+    emotion: cognitionResult.emotion,
+    handleCognition: cognitionResult.handleEvent,
+    emitCognition: cognitionResult.handleEvent, // deprecated alias
     tickCognition: cognitionResult.tick,
 
     // Speech

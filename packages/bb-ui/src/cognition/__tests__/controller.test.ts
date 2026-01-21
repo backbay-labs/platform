@@ -51,4 +51,61 @@ describe('CognitionController', () => {
     expect(target.anchor).toBe('listening');
     expect(target.avo).toBeDefined();
   });
+
+  it('adjusts openness based on personaDriftRisk', () => {
+    // Low drift risk - openness stays near base
+    const controllerLow = new CognitionController({
+      initial: { mode: 'explaining', personaDriftRisk: 0 },
+    });
+    const targetLow = controllerLow.getEmotionTarget();
+
+    // High drift risk - openness should be reduced
+    const controllerHigh = new CognitionController({
+      initial: { mode: 'explaining', personaDriftRisk: 0.8 },
+    });
+    const targetHigh = controllerHigh.getEmotionTarget();
+
+    // 'explaining' mode has base openness of 0.85
+    // With 0.8 drift risk, openness should drop by ~0.24 (0.8 * 0.3)
+    expect(targetHigh.avo.openness).toBeLessThan(targetLow.avo.openness);
+    expect(targetLow.avo.openness).toBeCloseTo(0.85, 2);
+    expect(targetHigh.avo.openness).toBeCloseTo(0.61, 2);
+  });
+
+  it('clamps openness to valid range with high personaDriftRisk', () => {
+    const controller = new CognitionController({
+      initial: { mode: 'blocked', personaDriftRisk: 1.0 },
+    });
+    const target = controller.getEmotionTarget();
+    // 'blocked' has base openness 0.3, with drift risk 1.0 drop of 0.3 = 0
+    expect(target.avo.openness).toBeGreaterThanOrEqual(0);
+    expect(target.avo.openness).toBeLessThanOrEqual(1);
+  });
+
+  it('handles dynamics.update event', () => {
+    const controller = new CognitionController();
+    controller.handleEvent({
+      type: 'dynamics.update',
+      dynamics: {
+        potentialV: 0.5,
+        actionRate: 0.3,
+      },
+    });
+    const state = controller.getState();
+    expect(state.dynamics?.potentialV).toBe(0.5);
+    expect(state.dynamics?.actionRate).toBe(0.3);
+  });
+
+  it('handles policy.update event', () => {
+    const controller = new CognitionController();
+    controller.handleEvent({
+      type: 'policy.update',
+      policy: { safetyMode: true, trustTier: 'tier-2' },
+      personality: { style: 'professional', riskTolerance: 'conservative', autonomy: 'low' },
+    });
+    const state = controller.getState();
+    expect(state.policy?.safetyMode).toBe(true);
+    expect(state.policy?.trustTier).toBe('tier-2');
+    expect(state.personality?.style).toBe('professional');
+  });
 });

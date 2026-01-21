@@ -196,12 +196,27 @@ export function reduceEvent(
     case 'run.event':
       return reduceModeTransition(state, event);
 
-    case 'text.user_message':
-      // Text messages transition to listening mode
+    case 'text.user_message': {
+      // Text messages transition to listening mode and update persona drift risk
+      // based on message categories per spec section 7.5
+      const categories = event.categories ?? [];
+      const driftRisk = categories.includes('meta_reflection')
+        ? 0.3
+        : categories.includes('vulnerable_disclosure')
+          ? 0.4
+          : 0;
+
+      // Exponential smoothing: 70% previous, 30% new
+      const newPersonaDriftRisk = clamp01(
+        state.personaDriftRisk * 0.7 + driftRisk * 0.3
+      );
+
       return {
         ...state,
         mode: 'listening',
+        personaDriftRisk: newPersonaDriftRisk,
       };
+    }
 
     default: {
       // Exhaustive check - TypeScript will error if we miss a case

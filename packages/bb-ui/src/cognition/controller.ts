@@ -192,7 +192,7 @@ export class CognitionController {
    * Adjust AVO values based on current signal levels
    */
   private _adjustAVOBySignals(baseAVO: AVO): AVO {
-    const { errorStress, workload, timePressure, uncertainty, confidence } = this._state;
+    const { errorStress, workload, timePressure, uncertainty, confidence, personaDriftRisk } = this._state;
 
     // Arousal increases with workload, time pressure, and error stress
     const arousalBoost = (workload * 0.2) + (timePressure * 0.15) + (errorStress * 0.1);
@@ -201,10 +201,14 @@ export class CognitionController {
     const valenceDrops = (errorStress * 0.3) + (uncertainty * 0.15);
     const valenceBoost = (confidence - 0.5) * 0.2; // Confidence above 0.5 boosts valence
 
+    // Openness decreases with persona drift risk (more grounded when drift risk is high)
+    // Per spec section 7.6: high drift risk should reduce openness to signal groundedness
+    const opennessDrop = personaDriftRisk * 0.3;
+
     return {
       arousal: Math.max(0, Math.min(1, baseAVO.arousal + arousalBoost)),
       valence: Math.max(0, Math.min(1, baseAVO.valence - valenceDrops + valenceBoost)),
-      openness: baseAVO.openness, // Openness stays mode-driven
+      openness: Math.max(0, Math.min(1, baseAVO.openness - opennessDrop)),
     };
   }
 

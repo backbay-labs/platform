@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import type { AVO, AnchorState } from '../../emotion/types.js';
 import type { CognitionState, CognitionEvent } from '../types.js';
-import { CognitionController, type CognitionControllerOptions } from '../controller.js';
+import { CognitionController, type CognitionControllerOptions, type EmotionTarget } from '../controller.js';
 
 export interface UseCognitionOptions extends CognitionControllerOptions {
   onChange?: (state: CognitionState) => void;
@@ -12,9 +12,11 @@ export interface UseCognitionOptions extends CognitionControllerOptions {
 
 export interface UseCognitionResult {
   state: CognitionState;
-  emotion: { anchor?: AnchorState; avo?: AVO };
-  emit: (event: CognitionEvent) => void;
+  emotion: EmotionTarget;
+  handleEvent: (event: CognitionEvent) => void;
   tick: (deltaMs: number) => void;
+  /** @deprecated Use handleEvent instead */
+  emit: (event: CognitionEvent) => void;
 }
 
 /**
@@ -51,8 +53,8 @@ export function useCognition(options: UseCognitionOptions = {}): UseCognitionRes
 
   // State for React reactivity
   const [state, setState] = useState<CognitionState>(controller.getState());
-  const [emotion, setEmotion] = useState<{ anchor?: AnchorState; avo?: AVO }>(
-    controller.getEmotionBridge()
+  const [emotion, setEmotion] = useState<EmotionTarget>(
+    controller.getEmotionTarget()
   );
 
   // Store onChange in ref to avoid effect dependency changes
@@ -63,7 +65,7 @@ export function useCognition(options: UseCognitionOptions = {}): UseCognitionRes
   useEffect(() => {
     const unsub = controller.on('change', (newState) => {
       setState({ ...newState });
-      setEmotion(controller.getEmotionBridge());
+      setEmotion(controller.getEmotionTarget());
       onChangeRef.current?.(newState);
     });
 
@@ -103,9 +105,9 @@ export function useCognition(options: UseCognitionOptions = {}): UseCognitionRes
   }, [controller]);
 
   // Stable callbacks
-  const emit = useCallback(
+  const handleEvent = useCallback(
     (event: CognitionEvent) => {
-      controller.emit(event);
+      controller.handleEvent(event);
     },
     [controller]
   );
@@ -117,10 +119,14 @@ export function useCognition(options: UseCognitionOptions = {}): UseCognitionRes
     [controller]
   );
 
+  // Deprecated alias for backwards compatibility
+  const emit = handleEvent;
+
   return {
     state,
     emotion,
-    emit,
+    handleEvent,
     tick,
+    emit,
   };
 }
