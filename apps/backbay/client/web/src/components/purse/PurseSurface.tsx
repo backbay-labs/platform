@@ -18,6 +18,7 @@ import {
   getEvmAccounts,
   getEvmBalance,
   getEvmChainId,
+  getEvmProviderLabel,
   subscribeEvmEvents,
   estimateEvmFee,
   sendEvmTransaction,
@@ -45,6 +46,7 @@ import {
 import { useSolanaWallet } from '@/hooks/useSolanaWallet';
 
 const BALANCE_TTL_MS = 60_000;
+const BALANCE_RETRY_COOLDOWN_MS = 20_000;
 const HISTORY_BLOCK_RANGE = 5_000;
 const STARKNET_EVENT_RANGE = 1_000;
 
@@ -735,6 +737,8 @@ export function PurseSurface() {
   const [starknetPending, setStarknetPending] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [balanceErrors, setBalanceErrors] = useState<Partial<Record<PurseChain, string>>>({});
+  const [balanceErrorAt, setBalanceErrorAt] = useState<Partial<Record<PurseChain, number>>>({});
+  const [balanceSyncing, setBalanceSyncing] = useState<Partial<Record<PurseChain, boolean>>>({});
   const [assetItems, setAssetItems] = useState<AssetItem[]>([]);
   const [historyItems, setHistoryItems] = useState<HistoryItem[]>([]);
   const [swapQuote, setSwapQuote] = useState<SwapQuote | null>(null);
@@ -833,8 +837,8 @@ export function PurseSurface() {
 
   const refreshEvmBalance = useCallback(
     async (address: string, chainIdOverride?: string | null) => {
+      setBalanceSyncing((prev) => ({ ...prev, evm: true }));
       try {
-        setBalanceErrors((prev) => ({ ...prev, evm: undefined }));
         const balance = await getEvmBalance(address);
         const meta = getEvmChainMeta(chainIdOverride ?? evmChainId);
         const amount = formatUnits(balance, meta.decimals);
@@ -844,8 +848,13 @@ export function PurseSurface() {
           symbol: meta.symbol,
           updatedAt: Date.now(),
         });
+        setBalanceErrors((prev) => ({ ...prev, evm: undefined }));
+        setBalanceErrorAt((prev) => ({ ...prev, evm: undefined }));
       } catch (error) {
         setBalanceErrors((prev) => ({ ...prev, evm: 'Balance fetch failed' }));
+        setBalanceErrorAt((prev) => ({ ...prev, evm: Date.now() }));
+      } finally {
+        setBalanceSyncing((prev) => ({ ...prev, evm: false }));
       }
     },
     [evmChainId, setBalance]
@@ -853,8 +862,8 @@ export function PurseSurface() {
 
   const refreshStarknetBalance = useCallback(
     async (address: string) => {
+      setBalanceSyncing((prev) => ({ ...prev, starknet: true }));
       try {
-        setBalanceErrors((prev) => ({ ...prev, starknet: undefined }));
         const balance = await getStarknetBalance(address);
         const amount = formatUnits(balance, 18);
         setBalance('starknet', {
@@ -863,8 +872,13 @@ export function PurseSurface() {
           symbol: 'ETH',
           updatedAt: Date.now(),
         });
+        setBalanceErrors((prev) => ({ ...prev, starknet: undefined }));
+        setBalanceErrorAt((prev) => ({ ...prev, starknet: undefined }));
       } catch (error) {
         setBalanceErrors((prev) => ({ ...prev, starknet: 'Balance fetch failed' }));
+        setBalanceErrorAt((prev) => ({ ...prev, starknet: Date.now() }));
+      } finally {
+        setBalanceSyncing((prev) => ({ ...prev, starknet: false }));
       }
     },
     [setBalance]
@@ -872,8 +886,8 @@ export function PurseSurface() {
 
   const refreshSolanaBalance = useCallback(
     async (address: string) => {
+      setBalanceSyncing((prev) => ({ ...prev, solana: true }));
       try {
-        setBalanceErrors((prev) => ({ ...prev, solana: undefined }));
         const lamports = await solanaConnection.getBalance(new PublicKey(address));
         const amount = formatUnits(BigInt(lamports), 9);
         setBalance('solana', {
@@ -882,14 +896,19 @@ export function PurseSurface() {
           symbol: 'SOL',
           updatedAt: Date.now(),
         });
+        setBalanceErrors((prev) => ({ ...prev, solana: undefined }));
+        setBalanceErrorAt((prev) => ({ ...prev, solana: undefined }));
       } catch (error) {
         setBalanceErrors((prev) => ({ ...prev, solana: 'Balance fetch failed' }));
+        setBalanceErrorAt((prev) => ({ ...prev, solana: Date.now() }));
+      } finally {
+        setBalanceSyncing((prev) => ({ ...prev, solana: false }));
       }
     },
     [setBalance, solanaConnection]
   );
 
-  const refreshAllBalances = useCallback(async () => {
+  const refreshAllBalances = useCallback(async (force = false) => {
     if (!hasConnections) return;
     setIsRefreshing(true);
     try {
@@ -897,14 +916,19 @@ export function PurseSurface() {
       const evm = connections.evm;
       const starknet = connections.starknet;
       const solana = connections.solana;
+      const now = Date.now();
+      const shouldRetry = (chain: PurseChain) =>
+        force ||
+        !balanceErrorAt[chain] ||
+        now - (balanceErrorAt[chain] ?? 0) > BALANCE_RETRY_COOLDOWN_MS;
 
-      if (evm?.address) {
+      if (evm?.address && !balanceSyncing.evm && shouldRetry('evm')) {
         tasks.push(refreshEvmBalance(evm.address, normalizeChainId(evm.chainId)));
       }
-      if (starknet?.address) {
+      if (starknet?.address && !balanceSyncing.starknet && shouldRetry('starknet')) {
         tasks.push(refreshStarknetBalance(starknet.address));
       }
-      if (solana?.address) {
+      if (solana?.address && !balanceSyncing.solana && shouldRetry('solana')) {
         tasks.push(refreshSolanaBalance(solana.address));
       }
 
@@ -912,7 +936,17 @@ export function PurseSurface() {
     } finally {
       setIsRefreshing(false);
     }
-  }, [connections, hasConnections, refreshEvmBalance, refreshSolanaBalance, refreshStarknetBalance]);
+  }, [
+    balanceErrorAt,
+    balanceSyncing.evm,
+    balanceSyncing.solana,
+    balanceSyncing.starknet,
+    connections,
+    hasConnections,
+    refreshEvmBalance,
+    refreshSolanaBalance,
+    refreshStarknetBalance,
+  ]);
 
   const refreshAssets = useCallback(async () => {
     const nextAssets: AssetItem[] = [];
@@ -1121,11 +1155,11 @@ export function PurseSurface() {
       if (chain === 'evm') {
         try {
           const { address, chainId } = await connectEvmWallet();
-          connectChain(chain, address, { chainId, provider: 'WalletConnect' });
+          connectChain(chain, address, { chainId, provider: getEvmProviderLabel() });
           connectWallet(address);
           await refreshEvmBalance(address, normalizeChainId(chainId));
         } catch (error) {
-          setErrorMessage('EVM connection failed');
+          setErrorMessage(error instanceof Error ? error.message : 'EVM connection failed');
         }
         return;
       }
@@ -1183,6 +1217,8 @@ export function PurseSurface() {
       }
 
       setBalanceErrors((prev) => ({ ...prev, [chain]: undefined }));
+      setBalanceErrorAt((prev) => ({ ...prev, [chain]: undefined }));
+      setBalanceSyncing((prev) => ({ ...prev, [chain]: false }));
       syncAuthFromConnections();
     },
     [
@@ -1364,12 +1400,14 @@ export function PurseSurface() {
         if (!accounts.length) {
           disconnectChain('evm');
           setBalanceErrors((prev) => ({ ...prev, evm: undefined }));
+          setBalanceErrorAt((prev) => ({ ...prev, evm: undefined }));
+          setBalanceSyncing((prev) => ({ ...prev, evm: false }));
           syncAuthFromConnections();
           return;
         }
         const address = accounts[0];
         const chainId = await getEvmChainId();
-        connectChain('evm', address, { chainId, provider: 'WalletConnect' });
+        connectChain('evm', address, { chainId, provider: getEvmProviderLabel() });
         connectWallet(address);
         await refreshEvmBalance(address, normalizeChainId(chainId));
         refreshAssets().catch(() => undefined);
@@ -1378,13 +1416,15 @@ export function PurseSurface() {
       onDisconnect: () => {
         disconnectChain('evm');
         setBalanceErrors((prev) => ({ ...prev, evm: undefined }));
+        setBalanceErrorAt((prev) => ({ ...prev, evm: undefined }));
+        setBalanceSyncing((prev) => ({ ...prev, evm: false }));
         syncAuthFromConnections();
       },
       onChainChanged: async (chainId) => {
         const address = connections.evm?.address;
         if (!address) return;
         const normalized = normalizeChainId(chainId) ?? chainId;
-        connectChain('evm', address, { chainId: normalized, provider: 'WalletConnect' });
+        connectChain('evm', address, { chainId: normalized, provider: getEvmProviderLabel() });
         await refreshEvmBalance(address, normalized);
         refreshAssets().catch(() => undefined);
         refreshHistory().catch(() => undefined);
@@ -1415,7 +1455,7 @@ export function PurseSurface() {
         if (!accounts.length) return;
         const address = accounts[0];
         const chainId = await getEvmChainId();
-        connectChain('evm', address, { chainId, provider: 'WalletConnect' });
+        connectChain('evm', address, { chainId, provider: getEvmProviderLabel() });
         connectWallet(address);
         await refreshEvmBalance(address, normalizeChainId(chainId));
         refreshAssets().catch(() => undefined);
@@ -1715,7 +1755,7 @@ export function PurseSurface() {
             <BalanceRefresh
               disabled={!hasConnections || isRefreshing}
               onClick={() => {
-                refreshAllBalances();
+                refreshAllBalances(true);
                 refreshAssets();
                 refreshHistory();
               }}
@@ -1728,6 +1768,7 @@ export function PurseSurface() {
               const connection = connections[chain];
               const balance = balances[chain];
               const error = balanceErrors[chain];
+              const syncing = balanceSyncing[chain];
               const symbol =
                 chain === 'evm'
                   ? evmMeta.symbol
@@ -1743,12 +1784,14 @@ export function PurseSurface() {
                 <BalanceRow key={chain}>
                   <BalanceChain>{chainLabel}</BalanceChain>
                   <BalanceAmount>
-                    {error
+                    {syncing
+                      ? 'Syncing...'
+                      : error
                       ? error
                       : connection && balance
                       ? `${balance.amount} ${symbol}`
                       : connection
-                      ? 'Syncing...'
+                      ? 'Balance pending'
                       : 'Connect to view'}
                     {isStale && <StalePill>Stale</StalePill>}
                   </BalanceAmount>
@@ -1874,10 +1917,11 @@ export function PurseSurface() {
             {CHAIN_CONFIG.map(({ chain, label, provider }) => {
               const connection = connections[chain];
               const connected = Boolean(connection);
+              const baseProviderLabel = connection?.provider ?? provider;
               const providerLabel =
                 chain === 'evm' && connection?.chainId
-                  ? `${provider} · ${evmMeta.name}`
-                  : provider;
+                  ? `${baseProviderLabel} · ${evmMeta.name}`
+                  : baseProviderLabel;
               const solanaNeedsSelection =
                 chain === 'solana' &&
                 !connected &&

@@ -1,50 +1,103 @@
 import EthereumProvider from '@walletconnect/ethereum-provider';
 
-let providerPromise: Promise<EthereumProvider> | null = null;
+type EvmProvider = {
+  request: (args: { method: string; params?: unknown[] }) => Promise<unknown>;
+  chainId?: string | number;
+  connect?: () => Promise<void>;
+  disconnect?: () => Promise<void>;
+  enable?: () => Promise<unknown>;
+  on?: (event: any, handler: (...args: any[]) => void) => unknown;
+  removeListener?: (event: any, handler: (...args: any[]) => void) => unknown;
+  off?: (event: any, handler: (...args: any[]) => void) => unknown;
+};
 
-const DEFAULT_EVM_CHAINS = [1, 8453, 137];
+type EvmProviderSource = 'walletconnect' | 'injected';
+
+let providerPromise: Promise<EvmProvider> | null = null;
+let providerSource: EvmProviderSource | null = null;
+
+const DEFAULT_EVM_CHAINS = [1, 8453, 137] as [number, ...number[]];
 const TRANSFER_TOPIC = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
 
 const toHex = (value: bigint | number) => `0x${value.toString(16)}`;
 
-function requireProjectId(): string {
-  const projectId = process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID;
-  if (!projectId) {
-    throw new Error('Missing NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID');
-  }
-  return projectId;
+function getWalletConnectProjectId(): string | null {
+  return process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID ?? null;
 }
 
-export async function getEvmProvider(): Promise<EthereumProvider> {
+function getInjectedProvider(): EvmProvider | null {
+  if (typeof window === 'undefined') return null;
+  const ethereum = (window as unknown as { ethereum?: EvmProvider }).ethereum;
+  if (!ethereum || typeof ethereum.request !== 'function') return null;
+  return ethereum;
+}
+
+function providerLabel(source: EvmProviderSource | null) {
+  return source === 'injected' ? 'Browser Wallet' : 'WalletConnect';
+}
+
+export function getEvmProviderLabel(): string {
+  return providerLabel(providerSource);
+}
+
+export async function getEvmProvider(): Promise<EvmProvider> {
   if (!providerPromise) {
-    const projectId = requireProjectId();
-    providerPromise = EthereumProvider.init({
-      projectId,
-      chains: DEFAULT_EVM_CHAINS,
-      showQrModal: true,
-      optionalChains: DEFAULT_EVM_CHAINS,
-      methods: [
-        'eth_accounts',
-        'eth_requestAccounts',
-        'eth_getBalance',
-        'eth_chainId',
-        'eth_blockNumber',
-        'eth_getBlockByNumber',
-        'eth_getLogs',
-        'eth_call',
-        'eth_estimateGas',
-        'eth_gasPrice',
-        'eth_sendTransaction',
-        'personal_sign',
-        'eth_signTypedData',
-      ],
-      events: ['accountsChanged', 'chainChanged', 'disconnect'],
-    });
+    const injected = getInjectedProvider();
+    const projectId = getWalletConnectProjectId();
+
+    if (!projectId) {
+      if (injected) {
+        providerSource = 'injected';
+        providerPromise = Promise.resolve(injected);
+      } else {
+        throw new Error(
+          'Missing NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID and no injected wallet found'
+        );
+      }
+    } else {
+      providerPromise = EthereumProvider.init({
+        projectId,
+        chains: DEFAULT_EVM_CHAINS,
+        showQrModal: true,
+        optionalChains: DEFAULT_EVM_CHAINS,
+        methods: [
+          'eth_accounts',
+          'eth_requestAccounts',
+          'eth_getBalance',
+          'eth_chainId',
+          'eth_blockNumber',
+          'eth_getBlockByNumber',
+          'eth_getLogs',
+          'eth_call',
+          'eth_estimateGas',
+          'eth_gasPrice',
+          'eth_sendTransaction',
+          'personal_sign',
+          'eth_signTypedData',
+        ],
+        events: ['accountsChanged', 'chainChanged', 'disconnect'],
+      })
+        .then((provider) => {
+          providerSource = 'walletconnect';
+          return provider;
+        })
+        .catch((error) => {
+          if (injected) {
+            providerSource = 'injected';
+            return injected;
+          }
+          throw error;
+        });
+    }
   }
-  return providerPromise;
+  return providerPromise!;
 }
 
-export async function connectEvmWallet(): Promise<{ address: string; chainId: string | null }> {
+export async function connectEvmWallet(): Promise<{
+  address: string;
+  chainId: string | null;
+  provider?: string;
+}> {
   const provider = await getEvmProvider();
   if (typeof provider.connect === 'function') {
     await provider.connect();
@@ -61,7 +114,7 @@ export async function connectEvmWallet(): Promise<{ address: string; chainId: st
     throw new Error('WalletConnect returned no accounts');
   }
   const chainId = provider.chainId ? String(provider.chainId) : null;
-  return { address, chainId };
+  return { address, chainId, provider: getEvmProviderLabel() };
 }
 
 export async function disconnectEvmWallet(): Promise<void> {
@@ -230,6 +283,9 @@ export async function subscribeEvmEvents(handlers: {
   onChainChanged?: (chainId: string) => void;
 }): Promise<() => void> {
   const provider = await getEvmProvider();
+  if (!provider.on) {
+    return () => {};
+  }
   const handleAccounts = (accounts: string[]) => {
     handlers.onAccountsChanged?.(accounts);
   };
@@ -245,9 +301,7 @@ export async function subscribeEvmEvents(handlers: {
   provider.on('chainChanged', handleChain);
 
   return () => {
-    const remove =
-      (provider as any).removeListener?.bind(provider) ||
-      (provider as any).off?.bind(provider);
+    const remove = provider.removeListener?.bind(provider) || provider.off?.bind(provider);
     if (remove) {
       remove('accountsChanged', handleAccounts);
       remove('disconnect', handleDisconnect);

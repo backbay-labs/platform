@@ -15,15 +15,12 @@ spec:
     helm:
       # Argo CD applies rendered CRDs via `kubectl apply`, which fails for Prometheus Operator CRDs
       # due to the large `kubectl.kubernetes.io/last-applied-configuration` annotation.
-      # We skip rendering CRDs and instead enable the chart's CRD upgrade job, which runs:
-      #   kubectl apply --server-side -f /tmp/crds.yaml
+      # We skip rendering CRDs and instead install them once via:
+      #   infra/scripts/monitoring_install_prom_operator_crds.sh
       skipCrds: true
       values: |
         crds:
-          upgradeJob:
-            enabled: true
-            nodeSelector:
-              workload: cpu
+          enabled: false
         prometheus:
           prometheusSpec:
             # Allow ServiceMonitors/PodMonitors/Rules from any namespace without requiring
@@ -55,7 +52,3 @@ spec:
       selfHeal: true
     syncOptions:
       - CreateNamespace=true
-      # Avoid "metadata.annotations too long" errors on large CRDs (kube-prometheus-stack).
-      - ServerSideApply=true
-      # Fallback for CRDs: avoid client-side apply's huge last-applied annotation.
-      - Replace=true

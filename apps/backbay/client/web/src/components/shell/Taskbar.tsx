@@ -13,7 +13,7 @@ import { WindowPreview } from './WindowPreview';
 import { WorkspaceIndicatorCompact } from './WorkspaceIndicator';
 import { AngelSentinel } from './AngelSentinel';
 import { BackbayIcon } from '@/components/icons/BackbayIcon';
-import { LedgerGlyph, VaultGlyph } from '@/components/icons/BackbayGlyphs';
+import { PurseGlyph, VaultGlyph } from '@/components/icons/BackbayGlyphs';
 import type { AppIconName } from '@/types/iconography';
 import { AppGlyph } from '@/components/icons/AppGlyph';
 
@@ -263,9 +263,9 @@ export function Taskbar() {
             $active={isPurseOpen}
             $hasWallet={hasWallet}
             title="Purse"
-          >
-            <LedgerGlyph size={16} />
-          </QuickActionButton>
+            >
+            <PurseGlyph size={16} />
+            </QuickActionButton>
         </UserQuickActions>
 
         <Divider />

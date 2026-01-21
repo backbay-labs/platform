@@ -4,7 +4,7 @@ Enhance Cluster Hero Video (Python stage)
 Modes:
 - `enhance.mode = none`   -> copy `beauty_video` to `hero.mp4`
 - `enhance.mode = polish` -> subtle deterministic ffmpeg polish
-- `enhance.mode = depth`  -> depth-guided LTX2 (ComfyUI) re-render in segments, then stitch
+- `enhance.mode = depth`  -> depth-guided LTX2 (ComfyUI) re-render, then trim to exact duration
 
 Outputs:
 - `hero.mp4` written to `stage_dir`
@@ -13,6 +13,7 @@ Outputs:
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import shutil
@@ -46,10 +47,148 @@ def _ffmpeg() -> str:
     return os.environ.get("FFMPEG_BIN") or "ffmpeg"
 
 
+def _ffprobe() -> str:
+    return os.environ.get("FFPROBE_BIN") or "ffprobe"
+
+
 def _run(cmd: list[str], *, cwd: Path | None = None) -> tuple[int, str]:
     proc = subprocess.run(cmd, cwd=str(cwd) if cwd else None, capture_output=True, text=True)
     out = (proc.stdout or "") + (proc.stderr or "")
     return proc.returncode, out
+
+
+def _probe_frame_count(video_path: Path) -> int | None:
+    cmd = [
+        _ffprobe(),
+        "-v",
+        "error",
+        "-select_streams",
+        "v:0",
+        "-count_frames",
+        "-show_entries",
+        "stream=nb_read_frames",
+        "-of",
+        "default=nokey=1:noprint_wrappers=1",
+        str(video_path),
+    ]
+    code, out = _run(cmd)
+    if code != 0:
+        return None
+    try:
+        value = int((out or "").strip())
+        return value if value > 0 else None
+    except Exception:
+        return None
+
+
+def _round_up_to_8k_plus_1(value: int) -> int:
+    if value <= 1:
+        return 1
+    k = int(math.ceil((value - 1) / 8.0))
+    return (k * 8) + 1
+
+
+def _make_depth_guide_video(
+    *,
+    depth_video: Path,
+    out_path: Path,
+    guide_frames: int,
+    fps: int,
+    max_input_frames: int | None,
+) -> str | None:
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+
+    input_frames = _probe_frame_count(depth_video)
+    if input_frames is None:
+        input_frames = int(max_input_frames) if max_input_frames is not None else None
+    if input_frames is None:
+        return "DEPTH_GUIDE_FRAME_COUNT_UNKNOWN"
+
+    if max_input_frames is not None:
+        input_frames = min(int(input_frames), int(max_input_frames))
+
+    input_frames = max(1, int(input_frames))
+    guide_frames = max(1, int(guide_frames))
+
+    if guide_frames == 1:
+        indices = [0]
+    elif input_frames >= guide_frames:
+        indices = [int(i * (input_frames - 1) / (guide_frames - 1)) for i in range(guide_frames)]
+    else:
+        # Extremely short inputs (shouldn't happen); sample what we have and pad by cloning the last frame.
+        indices = list(range(input_frames))
+
+    if not indices:
+        return "DEPTH_GUIDE_NO_INDICES"
+
+    select_expr = "+".join(f"eq(n\\,{i})" for i in indices)
+    vf = f"select='{select_expr}',setpts=N/FRAME_RATE/TB"
+
+    cmd = [
+        _ffmpeg(),
+        "-y",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-i",
+        str(depth_video),
+        "-vf",
+        vf,
+        "-frames:v",
+        str(int(guide_frames)),
+        "-r",
+        str(int(fps)),
+        "-an",
+        "-c:v",
+        "libx264",
+        "-pix_fmt",
+        "yuv420p",
+        "-preset",
+        "veryfast",
+        "-crf",
+        "18",
+        "-movflags",
+        "+faststart",
+        str(out_path),
+    ]
+    code, out = _run(cmd)
+    if code == 0:
+        return None
+
+    # Fallback for the padded case: clone last frame until we hit the requested count.
+    if input_frames < guide_frames:
+        pad_seconds = float(max(0, guide_frames - input_frames)) / float(max(1, fps))
+        cmd2 = [
+            _ffmpeg(),
+            "-y",
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-i",
+            str(depth_video),
+            "-vf",
+            f"tpad=stop_mode=clone:stop_duration={pad_seconds:.6f}",
+            "-frames:v",
+            str(int(guide_frames)),
+            "-r",
+            str(int(fps)),
+            "-an",
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            "-preset",
+            "veryfast",
+            "-crf",
+            "18",
+            "-movflags",
+            "+faststart",
+            str(out_path),
+        ]
+        code2, out2 = _run(cmd2)
+        return None if code2 == 0 else (out2.strip() or "FFMPEG_DEPTH_GUIDE_FAILED")
+
+    return out.strip() or "FFMPEG_DEPTH_GUIDE_FAILED"
 
 
 def _copy_video(src: Path, dst: Path) -> None:
@@ -194,59 +333,6 @@ def _run_ltx2_depth_segment(
     out_path.write_bytes(data)
 
 
-def _extract_frames(video_path: Path, frames_dir: Path) -> str | None:
-    frames_dir.mkdir(parents=True, exist_ok=True)
-    cmd = [
-        _ffmpeg(),
-        "-y",
-        "-hide_banner",
-        "-loglevel",
-        "error",
-        "-i",
-        str(video_path),
-        str(frames_dir / "frame_%06d.png"),
-    ]
-    code, out = _run(cmd)
-    return None if code == 0 else out.strip() or "FFMPEG_EXTRACT_FAILED"
-
-
-def _stitch_frames_to_video(frames: list[Path], output_path: Path, fps: int) -> str | None:
-    if not frames:
-        return "NO_FRAMES_TO_STITCH"
-    list_path = output_path.parent / "frames.txt"
-    with list_path.open("w", encoding="utf-8") as f:
-        for frame in frames:
-            f.write(f"file '{frame.resolve()}'\n")
-    cmd = [
-        _ffmpeg(),
-        "-y",
-        "-hide_banner",
-        "-loglevel",
-        "error",
-        "-f",
-        "concat",
-        "-safe",
-        "0",
-        "-i",
-        str(list_path),
-        "-r",
-        str(int(fps)),
-        "-c:v",
-        "libx264",
-        "-pix_fmt",
-        "yuv420p",
-        "-preset",
-        "medium",
-        "-crf",
-        "18",
-        "-vf",
-        "scale=trunc(iw/2)*2:trunc(ih/2)*2",
-        str(output_path),
-    ]
-    code, out = _run(cmd)
-    return None if code == 0 else out.strip() or "FFMPEG_STITCH_FAILED"
-
-
 def _parse_resolution(value: Any, *, default: tuple[int, int]) -> tuple[int, int]:
     if isinstance(value, (list, tuple)) and len(value) == 2:
         try:
@@ -319,7 +405,7 @@ def execute(
         _copy_video(beauty_video, hero_out)
         return {"success": True, "outputs": [str(hero_out)], "metadata": {"mode": "none"}, "errors": ["Depth mode requested but depth_video missing; copied beauty"]}
 
-    # Depth-guided LTX2 via ComfyUI (segmented for 30s)
+    # Depth-guided LTX2 via ComfyUI
     try:
         _ensure_kernel_on_path()
         from cyntra.fab.comfyui_client import ComfyUIClient, ComfyUIConfig  # type: ignore
@@ -354,77 +440,60 @@ def execute(
     base_seed = int(enhance.get("seed") or 42)
     control_strength = float(enhance.get("control_strength") or 1.0)
 
-    # 30s @ 24fps = 720 frames. LTX2 expects lengths of (8k + 1).
-    total_frames = int((hero.get("duration_seconds") or 30) * fps)
-    seg_len = int(enhance.get("segment_length") or 241)  # 241 = 8*30 + 1
-    if seg_len < 9:
-        seg_len = 241
+    duration_seconds = float(hero.get("duration_seconds") or 30)
+    target_frames = max(2, int(duration_seconds * fps))
 
-    starts = [0, seg_len - 1, max(0, total_frames - seg_len)]
-    overlap12 = 1
-    end2 = starts[1] + seg_len - 1
-    overlap23 = max(0, end2 - starts[2] + 1)
-    drops = [0, overlap12, overlap23]
+    # LTX2 uses a temporally-downsampled latent sequence. Empirically with LTX2, output frames = length * 9.
+    # LTX expects lengths of (8k + 1). For a 30s @ 24fps target (720 frames), the smallest valid length is 81.
+    frames_per_length = int(enhance.get("ltx_frames_per_length") or 9)
+    if frames_per_length < 1:
+        frames_per_length = 9
+    min_length = int((target_frames + frames_per_length - 1) // frames_per_length)
+    ltx_length = _round_up_to_8k_plus_1(max(9, min_length))
 
     if base_url:
         client = ComfyUIClient(ComfyUIConfig(endpoint=str(base_url), timeout_seconds=timeout_seconds))
     else:
         client = ComfyUIClient(ComfyUIConfig(host=host, port=port, timeout_seconds=timeout_seconds))
 
-    seg_dir = stage_dir / "segments"
-    frames_root = stage_dir / "segments_frames"
-    if seg_dir.exists():
-        shutil.rmtree(seg_dir)
-    if frames_root.exists():
-        shutil.rmtree(frames_root)
-    seg_dir.mkdir(parents=True, exist_ok=True)
-    frames_root.mkdir(parents=True, exist_ok=True)
+    intermediates_dir = stage_dir / "intermediates"
+    intermediates_dir.mkdir(parents=True, exist_ok=True)
 
-    seg_paths: list[Path] = []
-    try:
-        for idx, start in enumerate(starts):
-            seg_path = seg_dir / f"seg_{idx:02d}.mp4"
-            seg_seed = base_seed + int(start)
-            _run_ltx2_depth_segment(
-                client=client,
-                workflow_path=workflow_path,
-                depth_video=depth_video,
-                out_path=seg_path,
-                prompt=prompt,
-                negative_prompt=negative_prompt,
-                width=int(width),
-                height=int(height),
-                fps=fps,
-                length=seg_len,
-                skip_first_frames=int(start),
-                steps=steps,
-                cfg=cfg,
-                seed=seg_seed,
-                control_strength=control_strength,
-            )
-            seg_paths.append(seg_path)
-    except Exception as exc:
-        errors.append(f"ComfyUI depth enhancement failed: {type(exc).__name__}: {exc}")
+    depth_guide = intermediates_dir / "depth_guide.mp4"
+    err = _make_depth_guide_video(
+        depth_video=depth_video,
+        out_path=depth_guide,
+        guide_frames=int(ltx_length),
+        fps=fps,
+        max_input_frames=int(target_frames),
+    )
+    if err:
+        errors.append(err)
         _copy_video(beauty_video, hero_out)
         metadata["fallback"] = "copy_beauty"
         return {"success": True, "outputs": [str(hero_out)], "metadata": metadata, "errors": errors}
 
-    # Extract frames and stitch with overlap drops.
-    stitched_frames: list[Path] = []
-    for idx, seg_path in enumerate(seg_paths):
-        seg_frames = frames_root / f"seg_{idx:02d}"
-        err = _extract_frames(seg_path, seg_frames)
-        if err:
-            errors.append(err)
-            break
-        frames = sorted(seg_frames.glob("frame_*.png"))
-        drop = int(drops[idx])
-        stitched_frames.extend(frames[drop:])
-
-    stitched_mp4 = stage_dir / "stitched.mp4"
-    err = _stitch_frames_to_video(stitched_frames, stitched_mp4, fps=fps)
-    if err:
-        errors.append(err)
+    raw_out = intermediates_dir / "ltx2_raw.mp4"
+    try:
+        _run_ltx2_depth_segment(
+            client=client,
+            workflow_path=workflow_path,
+            depth_video=depth_guide,
+            out_path=raw_out,
+            prompt=prompt,
+            negative_prompt=negative_prompt,
+            width=int(width),
+            height=int(height),
+            fps=fps,
+            length=int(ltx_length),
+            skip_first_frames=0,
+            steps=steps,
+            cfg=cfg,
+            seed=int(base_seed),
+            control_strength=control_strength,
+        )
+    except Exception as exc:
+        errors.append(f"ComfyUI depth enhancement failed: {type(exc).__name__}: {exc}")
         _copy_video(beauty_video, hero_out)
         metadata["fallback"] = "copy_beauty"
         return {"success": True, "outputs": [str(hero_out)], "metadata": metadata, "errors": errors}
@@ -444,9 +513,13 @@ def execute(
         "-loglevel",
         "error",
         "-i",
-        str(stitched_mp4),
+        str(raw_out),
+        "-frames:v",
+        str(int(target_frames)),
         "-vf",
         f"scale={target_w}:{target_h}:flags=lanczos",
+        "-r",
+        str(int(fps)),
         "-c:v",
         "libx264",
         "-pix_fmt",
@@ -455,6 +528,8 @@ def execute(
         "medium",
         "-crf",
         "18",
+        "-movflags",
+        "+faststart",
         str(hero_out),
     ]
     code, out = _run(cmd)
@@ -466,7 +541,9 @@ def execute(
         metadata.update(
             {
                 "mode": "depth",
-                "segments": [{"start": s, "length": seg_len, "drop": d} for s, d in zip(starts, drops)],
+                "target_frames": target_frames,
+                "ltx_length": int(ltx_length),
+                "ltx_frames_per_length": int(frames_per_length),
                 "host": host,
                 "port": port,
             }
@@ -474,8 +551,6 @@ def execute(
 
     # Cleanup heavy intermediates unless explicitly requested.
     if not bool(enhance.get("keep_intermediates", False)):
-        shutil.rmtree(seg_dir, ignore_errors=True)
-        shutil.rmtree(frames_root, ignore_errors=True)
-        stitched_mp4.unlink(missing_ok=True)  # type: ignore[arg-type]
+        shutil.rmtree(intermediates_dir, ignore_errors=True)
 
     return {"success": True, "outputs": [str(hero_out)], "metadata": metadata, "errors": errors}

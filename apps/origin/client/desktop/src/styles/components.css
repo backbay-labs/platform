@@ -652,34 +652,36 @@
     display: inline-flex;
     align-items: center;
     gap: 2px;
-    padding: 3px;
+    padding: 4px;
     border-radius: var(--radius-lg);
-    border: 1px solid rgba(255, 255, 255, 0.06);
-    background: oklch(10% 0 0 / 0.4);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: oklch(10% 0 0 / 0.5);
   }
 
   .realm-nav-mode button {
+    position: relative;
     border: none;
-    background: transparent;
-    color: var(--text-tertiary);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--text-secondary);
     font-size: 11px;
-    font-weight: 600;
-    padding: var(--space-2) var(--space-3);
-    border-radius: var(--radius-md);
+    font-weight: 500;
+    padding: 6px 12px;
+    border-radius: var(--radius-sm);
     cursor: pointer;
     text-transform: uppercase;
-    letter-spacing: 0.05em;
+    letter-spacing: 0.1em;
     transition: all 0.15s ease-out;
   }
 
   .realm-nav-mode button:hover:not(.active) {
-    background: oklch(18% 0.01 30 / 0.5);
+    background: rgba(255, 255, 255, 0.1);
     color: var(--text-primary);
   }
 
   .realm-nav-mode button.active {
     background: linear-gradient(180deg, oklch(78% 0.18 45) 0%, oklch(70% 0.2 30) 100%);
     color: oklch(10% 0 0);
+    font-weight: 600;
     box-shadow: 0 2px 8px oklch(70% 0.2 30 / 0.3);
   }
 

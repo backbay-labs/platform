@@ -347,7 +347,7 @@ const meta: Meta<typeof HybridSpeechDemo> = {
     (Story, context) => {
       const baseUrl = String(context.args.baseUrl ?? '');
       const apiKey = String(context.args.apiKey ?? '');
-      const trimmed = baseUrl.replace(/\\/$/, '');
+      const trimmed = baseUrl.replace(/\/$/, '');
 
       return (
         <BBProvider

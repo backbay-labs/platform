@@ -69,6 +69,12 @@ Configured via `enhance.mode`:
 Requires a running ComfyUI server and the workflow:
 - `fab/pipeline/workflows/comfyui/video/ltx2_depth_control.json`
 
+Notes:
+- LTX2 "length" is in **latent frames**, not output frames. For this workflow, output frames are `length * 9`.
+- The `enhance` stage automatically picks the smallest valid `length` (must be `8k+1`) and then trims the result to the exact target duration.
+- Override the mapping with `--param enhance.ltx_frames_per_length=9` if you ever swap models/workflows.
+- Use `--param enhance.keep_intermediates=true` to keep `stages/enhance/intermediates/` (depth guide + raw ComfyUI output).
+
 Env vars:
 ```bash
 export COMFYUI_BASE_URL='https://<pod>-8888.proxy.runpod.net'  # optional (preferred for RunPod)

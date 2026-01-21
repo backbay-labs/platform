@@ -59,10 +59,23 @@ function GlyphBase({
 export function VaultGlyph(props: GlyphProps) {
   return (
     <GlyphBase {...props} title={props.title ?? 'Vault'}>
-      <rect x="4" y="5" width="16" height="14" rx="1" />
-      <path d="M4 9h16" />
-      <path d="M12 9v10" />
-      <path d="M7 13h10" />
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 3.6L20.4 12 12 20.4 3.6 12z" />
+      <circle cx="12" cy="12" r="3.4" />
+      <path d="M12 9.1v5.8" />
+      <path d="M9.1 12h5.8" />
+    </GlyphBase>
+  );
+}
+
+export function PurseGlyph(props: GlyphProps) {
+  return (
+    <GlyphBase {...props} title={props.title ?? 'Purse'}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 3.6L20.4 12 12 20.4 3.6 12z" />
+      <path d="M8.2 10.2c0-1.6 1.3-2.9 2.9-2.9h1.8c1.6 0 2.9 1.3 2.9 2.9" />
+      <path d="M7.4 10.2h9.2l-1 6.6H8.4z" />
+      <circle cx="12" cy="13.2" r="0.9" />
     </GlyphBase>
   );
 }
