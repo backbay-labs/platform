@@ -7,11 +7,12 @@ import type { Session } from "../sessions/types";
 export interface SessionRowProps {
   session: Session;
   selected?: boolean;
+  collapsed?: boolean;
   onSelect?: () => void;
   onTogglePin?: () => void;
 }
 
-export function SessionRow({ session, selected, onSelect, onTogglePin }: SessionRowProps) {
+export function SessionRow({ session, selected, collapsed, onSelect, onTogglePin }: SessionRowProps) {
   const statusClass = {
     idle: "session-status--idle",
     running: "session-status--running",
@@ -20,7 +21,11 @@ export function SessionRow({ session, selected, onSelect, onTogglePin }: Session
   }[session.status];
 
   return (
-    <div className={`session-row ${selected ? "session-row--selected" : ""}`} role="listitem">
+    <div
+      className={`session-row ${selected ? "session-row--selected" : ""}`}
+      role="listitem"
+      data-tooltip={collapsed ? session.title : undefined}
+    >
       <button
         type="button"
         className={`session-pin ${session.pinned ? "session-pin--active" : ""}`}
