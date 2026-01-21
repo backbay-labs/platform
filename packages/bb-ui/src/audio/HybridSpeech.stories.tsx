@@ -143,7 +143,7 @@ function HybridSpeechDemo(props: Props) {
   const handlePrewarm = useCallback(async () => {
     setPrewarmStatus(null);
 
-    const url = `${baseUrl.replace(/\\/$/, '')}/v1/tts/prewarm`;
+    const url = `${baseUrl.replace(/\/$/, '')}/v1/tts/prewarm`;
     try {
       setPrewarmStatus('warming…');
       const res = await fetch(url, {
@@ -373,4 +373,3 @@ export default meta;
 type Story = StoryObj<typeof HybridSpeechDemo>;
 
 export const Demo: Story = {};
-

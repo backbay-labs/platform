@@ -26,7 +26,7 @@
     "inputs": {
       "gemma_path": "gemma-3-12b-it-qat-q4_0-unquantized/model-00001-of-00005.safetensors",
       "ltxv_path": "ltx-2-19b-dev-fp8.safetensors",
-      "max_length": 1024
+      "max_length": 256
     },
     "_meta": {
       "title": "Load Gemma Text Encoder"
