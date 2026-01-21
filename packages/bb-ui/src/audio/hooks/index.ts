@@ -15,3 +15,10 @@ export type { UseHybridSpeechOptions, UseHybridSpeechReturn } from './useHybridS
 
 export { useRunSpeechCues, DEFAULT_RUN_SPEECH_CUES } from './useRunSpeechCues.js';
 export type { UseRunSpeechCuesOptions, RunSpeechCueMap } from './useRunSpeechCues.js';
+
+export { useCognitionSpeech } from './useCognitionSpeech.js';
+export type {
+  UseCognitionSpeechOptions,
+  SpeakWithCognitionOptions,
+  UseCognitionSpeechReturn,
+} from './useCognitionSpeech.js';

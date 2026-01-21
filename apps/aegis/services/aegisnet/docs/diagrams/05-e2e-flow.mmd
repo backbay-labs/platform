@@ -1,0 +1,46 @@
+sequenceDiagram
+    autonumber
+    participant C as Client/aegisctl
+    participant N as NATS JetStream
+    participant CP as Checkpointer
+    participant W as Witness
+    participant KV as KV Buckets
+    participant API as Proofs API
+
+    rect rgb(230, 245, 255)
+        Note over C,N: 1. Envelope Submission
+        C->>N: Publish SignedEnvelope<br/>(aegis.spine.envelope.heartbeat.v1)
+        N->>CP: Deliver envelope
+    end
+
+    rect rgb(255, 245, 230)
+        Note over CP,KV: 2. Log Ordering
+        CP->>CP: Extract envelope_hash (SHA-256)
+        CP->>KV: Append to AEGISNET_LOG stream
+        CP->>KV: Store in INDEX: hash -> seq
+    end
+
+    rect rgb(230, 255, 230)
+        Note over CP,W: 3. Checkpoint Emission
+        CP->>CP: Timer triggers (every 5s)
+        CP->>KV: Load all leaves from INDEX
+        CP->>CP: Build RFC 6962 Merkle tree
+        CP->>CP: Create checkpoint statement
+        CP->>W: Request witness signature (RPC)
+        W->>W: Sign checkpoint hash
+        W->>CP: Return witness_signature
+        CP->>N: Publish CheckpointEnvelope
+        CP->>KV: Store in CHECKPOINTS
+    end
+
+    rect rgb(245, 230, 255)
+        Note over C,API: 4. Client Verification
+        C->>API: GET /v1/checkpoints/latest
+        API->>KV: Read checkpoint
+        API->>C: Return checkpoint envelope
+        C->>C: Verify witness signature(s)
+        C->>API: GET /v1/proofs/inclusion?envelope_hash=X
+        API->>KV: Read leaves, build tree
+        API->>C: Return audit_path
+        C->>C: Verify RFC 6962 proof vs merkle_root
+    end

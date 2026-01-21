@@ -103,6 +103,9 @@ const StudioView = React.lazy(() =>
 const StudioProvider = React.lazy(() =>
   import("@/features/studio").then((m) => ({ default: m.StudioProvider }))
 );
+const AegisView = React.lazy(() =>
+  import("@/features/aegis/AegisView").then((m) => ({ default: m.AegisView }))
+);
 
 // =============================================================================
 // Context-aware wrapper components
@@ -585,6 +588,17 @@ const studioPlugin: AppPlugin = {
   ],
 };
 
+const aegisPlugin: AppPlugin = {
+  id: "aegis",
+  name: "Aegis",
+  sigil: "shield",
+  order: 135,
+  routes: [
+    { path: "", element: <AegisView />, index: true },
+    { path: ":sessionId", element: <AegisView /> },
+  ],
+};
+
 // =============================================================================
 // Registry
 // =============================================================================
@@ -612,6 +626,7 @@ const plugins: AppPlugin[] = [
   workOrdersPlugin,
   computePlugin,
   studioPlugin,
+  aegisPlugin,
 ];
 
 export function getPlugins(): AppPlugin[] {

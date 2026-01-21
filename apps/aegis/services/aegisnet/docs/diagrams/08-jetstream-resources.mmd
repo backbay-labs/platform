@@ -1,0 +1,22 @@
+flowchart TB
+    subgraph js["JetStream Resources"]
+        subgraph streams["Streams"]
+            STREAM["AEGISNET_LOG<br/>-----------<br/>Type: Stream<br/>Replicas: 3<br/>Storage: File<br/>Retention: Limits"]
+        end
+
+        subgraph kv["KV Buckets"]
+            KV1["AEGISNET_LOG_INDEX<br/>---------------<br/>Type: KV Bucket<br/>Replicas: 3<br/>History: 1<br/>Key: envelope_hash<br/>Value: log_seq"]
+
+            KV2["AEGISNET_CHECKPOINTS<br/>-----------------<br/>Type: KV Bucket<br/>Replicas: 3<br/>History: 1<br/>Keys: latest, checkpoint/<seq>"]
+        end
+    end
+
+    CP["Checkpointer"] -->|"append"| STREAM
+    CP -->|"put"| KV1
+    CP -->|"put"| KV2
+
+    API["Proofs API"] -->|"get"| KV1
+    API -->|"get"| KV2
+
+    style streams fill:#bbdefb
+    style kv fill:#c5e1a5

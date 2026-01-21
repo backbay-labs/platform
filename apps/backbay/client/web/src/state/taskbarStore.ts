@@ -1,25 +1,61 @@
+/**
+ * Taskbar Store Adapter
+ *
+ * This module provides backward compatibility with Backbay's existing taskbar
+ * store API while delegating to @backbay/bb-ui's hooks internally.
+ *
+ * The adapter maintains Backbay's API signatures while using bb-ui's implementation.
+ *
+ * Key differences:
+ * - Backbay uses `PreviewState`, bb-ui uses `TaskbarPreviewState`
+ * - Backbay's icon type is `AppIconName` from local types, bb-ui uses `string`
+ *
+ * NOTE: This adapter provides both:
+ * - `useTaskbarStore()` - React hook for use in components
+ * - `useTaskbarStore.getState()` - Direct state access for use outside React (matches Zustand API)
+ */
+
 import { create } from 'zustand';
 import type { WindowId } from './windowStore';
 import type { AppIconName } from '@/types/iconography';
+import {
+  useTaskbarStore as useBBUITaskbarStore,
+  type TaskbarButtonPosition as BBUITaskbarButtonPosition,
+  type TaskbarPreviewState as BBUITaskbarPreviewState,
+} from '@backbay/bb-ui/desktop';
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Re-export types with Backbay's naming
+// ═══════════════════════════════════════════════════════════════════════════
+
+export type TaskbarButtonPosition = BBUITaskbarButtonPosition;
 
 /**
- * Store for tracking taskbar button positions and hover preview state.
- * Used by Window components to animate minimize/restore to/from the correct taskbar button,
- * and by WindowPreview to show thumbnails on hover.
+ * Preview state for Backbay - uses AppIconName for icon type.
+ * bb-ui uses string for the icon.
  */
-
-export interface TaskbarButtonPosition {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
 export interface PreviewState {
   windowId: WindowId;
   anchorRect: TaskbarButtonPosition;
   icon?: AppIconName;
 }
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Helper to convert bb-ui preview state to Backbay format
+// ═══════════════════════════════════════════════════════════════════════════
+
+function toBBPreviewState(bbuiPreview: BBUITaskbarPreviewState | null): PreviewState | null {
+  if (!bbuiPreview) return null;
+  return {
+    windowId: bbuiPreview.windowId,
+    anchorRect: bbuiPreview.anchorRect,
+    icon: bbuiPreview.icon as AppIconName | undefined,
+  };
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Adapter store interface (matches Backbay's original interface)
+// ═══════════════════════════════════════════════════════════════════════════
 
 interface TaskbarStore {
   buttonPositions: Map<WindowId, TaskbarButtonPosition>;
@@ -40,119 +76,68 @@ interface TaskbarStore {
   hidePreview: () => void;
 }
 
-const PREVIEW_SHOW_DELAY = 200; // ms before showing preview
-const PREVIEW_HIDE_DELAY = 100; // ms before hiding preview (allows moving to preview)
+// ═══════════════════════════════════════════════════════════════════════════
+// Create the Zustand store adapter
+// This wraps bb-ui's store and provides Backbay's API
+// ═══════════════════════════════════════════════════════════════════════════
 
-export const useTaskbarStore = create<TaskbarStore>((set, get) => ({
-  buttonPositions: new Map(),
-  previewState: null,
-  _showPreviewTimeout: null,
-  _hidePreviewTimeout: null,
-
-  registerButtonPosition: (windowId, position) => {
-    set((state) => {
-      const newPositions = new Map(state.buttonPositions);
-      newPositions.set(windowId, position);
-      return { buttonPositions: newPositions };
-    });
-  },
-
-  unregisterButtonPosition: (windowId) => {
-    set((state) => {
-      const newPositions = new Map(state.buttonPositions);
-      newPositions.delete(windowId);
-      return { buttonPositions: newPositions };
-    });
-  },
-
-  getButtonPosition: (windowId) => {
-    return get().buttonPositions.get(windowId);
-  },
-
-  getButtonCenter: (windowId) => {
-    const pos = get().buttonPositions.get(windowId);
-    if (!pos) return undefined;
-    return {
-      x: pos.x + pos.width / 2,
-      y: pos.y + pos.height / 2,
-    };
-  },
-
-  startPreviewHover: (windowId, icon) => {
-    const state = get();
-
-    // Clear any pending hide timeout
-    if (state._hidePreviewTimeout) {
-      clearTimeout(state._hidePreviewTimeout);
-      set({ _hidePreviewTimeout: null });
-    }
-
-    // Clear any pending show timeout
-    if (state._showPreviewTimeout) {
-      clearTimeout(state._showPreviewTimeout);
-    }
-
-    // Start show timeout
-    const timeout = setTimeout(() => {
-      const currentState = get();
-      const anchorRect = currentState.buttonPositions.get(windowId);
-      if (anchorRect) {
-        set({
-          previewState: { windowId, anchorRect, icon },
-          _showPreviewTimeout: null,
-        });
-      }
-    }, PREVIEW_SHOW_DELAY);
-
-    set({ _showPreviewTimeout: timeout });
-  },
-
-  endPreviewHover: () => {
-    const state = get();
-
-    // Clear any pending show timeout
-    if (state._showPreviewTimeout) {
-      clearTimeout(state._showPreviewTimeout);
-      set({ _showPreviewTimeout: null });
-    }
-
-    // Start hide timeout (allows user to move mouse to preview)
-    if (state._hidePreviewTimeout) {
-      clearTimeout(state._hidePreviewTimeout);
-    }
-
-    const timeout = setTimeout(() => {
-      set({ previewState: null, _hidePreviewTimeout: null });
-    }, PREVIEW_HIDE_DELAY);
-
-    set({ _hidePreviewTimeout: timeout });
-  },
-
-  cancelHidePreview: () => {
-    const state = get();
-
-    // Cancel any pending hide timeout (when user hovers over preview)
-    if (state._hidePreviewTimeout) {
-      clearTimeout(state._hidePreviewTimeout);
-      set({ _hidePreviewTimeout: null });
-    }
-  },
-
-  hidePreview: () => {
-    const state = get();
-
-    // Clear all timeouts
-    if (state._showPreviewTimeout) {
-      clearTimeout(state._showPreviewTimeout);
-    }
-    if (state._hidePreviewTimeout) {
-      clearTimeout(state._hidePreviewTimeout);
-    }
-
+export const useTaskbarStore = create<TaskbarStore>()((set, get) => {
+  // Subscribe to bb-ui store changes and sync to our adapter store
+  useBBUITaskbarStore.subscribe((bbuiState) => {
     set({
-      previewState: null,
-      _showPreviewTimeout: null,
-      _hidePreviewTimeout: null,
+      buttonPositions: bbuiState.buttonPositions,
+      previewState: toBBPreviewState(bbuiState.previewState),
+      _showPreviewTimeout: bbuiState._showPreviewTimeout,
+      _hidePreviewTimeout: bbuiState._hidePreviewTimeout,
     });
-  },
-}));
+  });
+
+  // Initialize with current bb-ui state
+  const initialBBUIState = useBBUITaskbarStore.getState();
+
+  return {
+    buttonPositions: initialBBUIState.buttonPositions,
+    previewState: toBBPreviewState(initialBBUIState.previewState),
+    _showPreviewTimeout: initialBBUIState._showPreviewTimeout,
+    _hidePreviewTimeout: initialBBUIState._hidePreviewTimeout,
+
+    registerButtonPosition: (windowId, position) => {
+      useBBUITaskbarStore.getState().registerButtonPosition(windowId, position);
+    },
+
+    unregisterButtonPosition: (windowId) => {
+      useBBUITaskbarStore.getState().unregisterButtonPosition(windowId);
+    },
+
+    getButtonPosition: (windowId) => {
+      return useBBUITaskbarStore.getState().getButtonPosition(windowId);
+    },
+
+    getButtonCenter: (windowId) => {
+      return useBBUITaskbarStore.getState().getButtonCenter(windowId);
+    },
+
+    startPreviewHover: (windowId, icon) => {
+      // Cast AppIconName to string for bb-ui compatibility
+      useBBUITaskbarStore.getState().startPreviewHover(windowId, icon as string | undefined);
+    },
+
+    endPreviewHover: () => {
+      useBBUITaskbarStore.getState().endPreviewHover();
+    },
+
+    cancelHidePreview: () => {
+      useBBUITaskbarStore.getState().cancelHidePreview();
+    },
+
+    hidePreview: () => {
+      useBBUITaskbarStore.getState().hidePreview();
+    },
+  };
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Re-export the higher-level taskbar hook for advanced usage
+// ═══════════════════════════════════════════════════════════════════════════
+
+export { useTaskbar } from '@backbay/bb-ui/desktop';

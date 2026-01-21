@@ -1,0 +1,30 @@
+flowchart TB
+    subgraph keys["Key Hierarchy"]
+        LOG_KEY["Log Operator Key<br/>(checkpointer)<br/>Ed25519"]
+        WIT_KEY["Witness Key(s)<br/>Ed25519"]
+        CLIENT_KEY["Client Keys<br/>Ed25519"]
+    end
+
+    subgraph signing["Signing Operations"]
+        ENV_SIGN["Envelope Signing<br/>Canonical JSON -> SHA256 -> Ed25519"]
+        CP_SIGN["Checkpoint Signing<br/>Statement -> SHA256 -> Ed25519"]
+        WIT_SIGN["Witness Signing<br/>AegisNetCheckpointHashV1 || 0x00 || SHA256"]
+    end
+
+    subgraph verification["Verification Points"]
+        ENV_VER["Envelope Verification<br/>verify(issuer_pubkey, hash, sig)"]
+        WIT_VER["Witness Verification<br/>verify(witness_pubkey, cp_hash, sig)"]
+        PROOF_VER["Proof Verification<br/>RFC 6962 audit path vs merkle_root"]
+    end
+
+    CLIENT_KEY --> ENV_SIGN
+    LOG_KEY --> CP_SIGN
+    WIT_KEY --> WIT_SIGN
+
+    ENV_SIGN --> ENV_VER
+    CP_SIGN --> ENV_VER
+    WIT_SIGN --> WIT_VER
+
+    style LOG_KEY fill:#ffcdd2
+    style WIT_KEY fill:#c5cae9
+    style CLIENT_KEY fill:#c8e6c9

@@ -9,6 +9,7 @@ import {
   type AnchorState,
   type EasingFunction,
 } from '../index';
+import { EASING_FUNCTIONS } from '../transitions';
 
 // Transition sequence for demo
 const DEMO_SEQUENCES: Record<string, AnchorState[]> = {
@@ -293,7 +294,7 @@ const EasingVisualizer = () => {
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 24 }}>
         {easings.map((easing) => {
-          const easedValue = ease[easing](progress);
+          const easedValue = EASING_FUNCTIONS[easing](progress);
           return (
             <div key={easing} style={{ textAlign: 'center' }}>
               <div
@@ -311,7 +312,7 @@ const EasingVisualizer = () => {
                   <path
                     d={Array.from({ length: 100 }, (_, i) => {
                       const t = i / 99;
-                      const y = 200 - ease[easing](t) * 180 - 10;
+                      const y = 200 - EASING_FUNCTIONS[easing](t) * 180 - 10;
                       return `${i === 0 ? 'M' : 'L'} ${(t * 100).toFixed(1)}% ${y.toFixed(1)}`;
                     }).join(' ')}
                     fill="none"

@@ -1,7 +1,14 @@
 import "../src/styles/globals.css";
+import * as React from "react";
+import type { Preview } from "@storybook/react";
+import { UiThemeProvider } from "../src/theme";
 
-/** @type { import('@storybook/react').Preview } */
-const preview = {
+// R3F extend for THREE primitives - ensures Canvas works properly
+import * as THREE from "three";
+import { extend } from "@react-three/fiber";
+extend(THREE);
+
+const preview: Preview = {
   parameters: {
     options: {
       storySort: {
@@ -41,6 +48,13 @@ const preview = {
     },
     layout: "fullscreen",
   },
+  decorators: [
+    (Story) => (
+      <UiThemeProvider>
+        <Story />
+      </UiThemeProvider>
+    ),
+  ],
 };
 
 export default preview;

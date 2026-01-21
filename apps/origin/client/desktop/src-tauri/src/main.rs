@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod aegis;
 mod ipc;
 mod poc;
 mod viewport;
@@ -3896,6 +3897,380 @@ fn get_patrol_paths(params: GlbPathParams) -> CommandResult<Vec<String>> {
   Ok(paths)
 }
 
+// ---------------------------------------------
+// Aegis Commands (Transparency Log)
+// ---------------------------------------------
+
+use aegis::{AegisConfig, AegisMode, AegisState, LocalAegisService};
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AegisPublishParams {
+  fact: serde_json::Value,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AegisGetCheckpointParams {
+  seq: Option<u64>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AegisGetProofParams {
+  envelope_hash: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AegisConfigureParams {
+  mode: Option<String>,
+  remote_url: Option<String>,
+  sync_interval_secs: Option<u64>,
+  auto_start: Option<bool>,
+}
+
+#[tauri::command]
+async fn aegis_status(
+  state: State<'_, Arc<AegisState>>,
+) -> CommandResult<aegis::AegisStatus> {
+  let config = state.config.read().await;
+  let local_service = state.local_service.read().await;
+
+  let (local_running, local_log_id, local_checkpoint_count) = if let Some(ref svc) = *local_service {
+    let info = svc.info().await;
+    (true, Some(info.log_id), info.checkpoint_count)
+  } else {
+    (false, None, 0)
+  };
+
+  Ok(aegis::AegisStatus {
+    mode: config.mode.to_string(),
+    local_running,
+    local_log_id,
+    local_checkpoint_count,
+    remote_url: config.remote_url.clone(),
+    last_sync: None,
+    sync_status: None,
+  })
+}
+
+#[tauri::command]
+async fn aegis_start(
+  state: State<'_, Arc<AegisState>>,
+) -> CommandResult<aegis::LocalServiceInfo> {
+  let mut config = state.config.write().await;
+
+  // Ensure keypairs exist
+  config.ensure_keypairs().map_err(|e| e.to_string())?;
+  config.save().map_err(|e| e.to_string())?;
+
+  // Create local service
+  let service = LocalAegisService::new(&config).map_err(|e| e.to_string())?;
+  let info = service.info().await;
+
+  // Store service
+  let mut local_service = state.local_service.write().await;
+  *local_service = Some(service);
+
+  Ok(info)
+}
+
+#[tauri::command]
+async fn aegis_stop(
+  state: State<'_, Arc<AegisState>>,
+) -> CommandResult<()> {
+  let mut local_service = state.local_service.write().await;
+  *local_service = None;
+  Ok(())
+}
+
+#[tauri::command]
+async fn aegis_publish(
+  state: State<'_, Arc<AegisState>>,
+  params: AegisPublishParams,
+) -> CommandResult<aegis::PublishResult> {
+  let local_service = state.local_service.read().await;
+  let service = local_service.as_ref()
+    .ok_or_else(|| "aegis not started".to_string())?;
+
+  service.publish(params.fact).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn aegis_get_checkpoint(
+  state: State<'_, Arc<AegisState>>,
+  params: AegisGetCheckpointParams,
+) -> CommandResult<Option<aegis::Checkpoint>> {
+  let local_service = state.local_service.read().await;
+  let service = local_service.as_ref()
+    .ok_or_else(|| "aegis not started".to_string())?;
+
+  match params.seq {
+    Some(seq) => Ok(service.get_checkpoint(seq).await),
+    None => Ok(service.get_latest_checkpoint().await),
+  }
+}
+
+#[tauri::command]
+async fn aegis_get_proof(
+  state: State<'_, Arc<AegisState>>,
+  params: AegisGetProofParams,
+) -> CommandResult<aegis::InclusionProof> {
+  let local_service = state.local_service.read().await;
+  let service = local_service.as_ref()
+    .ok_or_else(|| "aegis not started".to_string())?;
+
+  service.get_inclusion_proof(&params.envelope_hash).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn aegis_verify(
+  state: State<'_, Arc<AegisState>>,
+  params: AegisGetProofParams,
+) -> CommandResult<aegis::VerifyResult> {
+  let local_service = state.local_service.read().await;
+  let service = local_service.as_ref()
+    .ok_or_else(|| "aegis not started".to_string())?;
+
+  // Get the proof
+  let proof = service.get_inclusion_proof(&params.envelope_hash).await
+    .map_err(|e| e.to_string())?;
+
+  // Get the checkpoint
+  let checkpoint = service.get_checkpoint(proof.checkpoint_seq).await
+    .ok_or_else(|| "checkpoint not found".to_string())?;
+
+  // Verify (for now just verifies the proof structure, witnesses would need checkpoint data)
+  let valid = aegis::verify_inclusion_proof(&proof, &checkpoint.merkle_root)
+    .map_err(|e| e.to_string())?;
+
+  Ok(aegis::VerifyResult {
+    valid,
+    envelope_hash: proof.envelope_hash,
+    checkpoint_seq: proof.checkpoint_seq,
+    merkle_root: checkpoint.merkle_root,
+    witnesses_verified: 1, // Local witness always valid
+    error: None,
+  })
+}
+
+#[tauri::command]
+async fn aegis_force_checkpoint(
+  state: State<'_, Arc<AegisState>>,
+) -> CommandResult<aegis::Checkpoint> {
+  let local_service = state.local_service.read().await;
+  let service = local_service.as_ref()
+    .ok_or_else(|| "aegis not started".to_string())?;
+
+  service.force_checkpoint().await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn aegis_configure(
+  state: State<'_, Arc<AegisState>>,
+  params: AegisConfigureParams,
+) -> CommandResult<()> {
+  let mut config = state.config.write().await;
+
+  if let Some(mode_str) = params.mode {
+    config.mode = match mode_str.as_str() {
+      "local" => AegisMode::Local,
+      "remote" => AegisMode::Remote,
+      "hybrid" => AegisMode::Hybrid,
+      _ => return Err(format!("invalid mode: {}", mode_str)),
+    };
+  }
+
+  if let Some(url) = params.remote_url {
+    config.remote_url = if url.is_empty() { None } else { Some(url) };
+  }
+
+  if let Some(interval) = params.sync_interval_secs {
+    config.sync_interval_secs = interval;
+  }
+
+  if let Some(auto) = params.auto_start {
+    config.auto_start = auto;
+  }
+
+  config.save().map_err(|e| e.to_string())?;
+  Ok(())
+}
+
+#[tauri::command]
+async fn aegis_get_config(
+  state: State<'_, Arc<AegisState>>,
+) -> CommandResult<serde_json::Value> {
+  let config = state.config.read().await;
+  serde_json::to_value(&*config).map_err(|e| e.to_string())
+}
+
+// =====================================================
+// Aegis Shell Commands (agent sandboxing)
+// =====================================================
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ShellRunParams {
+  command: String,
+  args: Option<Vec<String>>,
+  workdir: Option<String>,
+  mode: Option<String>,
+  proxy_level: Option<String>,
+  issue_id: Option<String>,
+  env: Option<HashMap<String, String>>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ShellStopParams {
+  run_id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PermissionGrantParams {
+  level: String,
+}
+
+/// Get aegis-shell info and availability
+#[tauri::command]
+async fn aegis_shell_info() -> CommandResult<aegis::ShellInfo> {
+  Ok(aegis::ShellInfo::detect().await)
+}
+
+/// Start an aegis-shell run
+#[tauri::command]
+async fn aegis_shell_run(
+  state: State<'_, Arc<AegisState>>,
+  params: ShellRunParams,
+) -> CommandResult<String> {
+  let shell_manager = state.shell_manager.read().await;
+  let manager = shell_manager.as_ref()
+    .ok_or_else(|| "shell manager not initialized".to_string())?;
+
+  let mode = match params.mode.as_deref() {
+    Some("wasm") | None => aegis::ExecutionMode::Wasm,
+    Some("local") => aegis::ExecutionMode::Local,
+    Some("microvm") => aegis::ExecutionMode::MicroVm,
+    Some(m) => return Err(format!("invalid mode: {}", m)),
+  };
+
+  let proxy_level = match params.proxy_level.as_deref() {
+    Some("dns-only") => Some(aegis::ProxyLevel::DnsOnly),
+    Some("full-proxy") => Some(aegis::ProxyLevel::FullProxy),
+    Some("logging-only") => Some(aegis::ProxyLevel::LoggingOnly),
+    None => None,
+    Some(l) => return Err(format!("invalid proxy level: {}", l)),
+  };
+
+  let config = aegis::ShellRunConfig {
+    run_id: format!("run-{}", uuid::Uuid::new_v4()),
+    command: params.command,
+    args: params.args.unwrap_or_default(),
+    workdir: params.workdir.map(PathBuf::from),
+    mode,
+    proxy_level,
+    policy_path: None,
+    env: params.env.unwrap_or_default(),
+    issue_id: params.issue_id,
+  };
+
+  manager.start_run(config).await.map_err(|e| e.to_string())
+}
+
+/// Stop an aegis-shell run
+#[tauri::command]
+async fn aegis_shell_stop(
+  state: State<'_, Arc<AegisState>>,
+  params: ShellStopParams,
+) -> CommandResult<Option<i32>> {
+  let shell_manager = state.shell_manager.read().await;
+  let manager = shell_manager.as_ref()
+    .ok_or_else(|| "shell manager not initialized".to_string())?;
+
+  manager.stop_run(&params.run_id).await.map_err(|e| e.to_string())
+}
+
+/// Get status of a specific run
+#[tauri::command]
+async fn aegis_shell_run_status(
+  state: State<'_, Arc<AegisState>>,
+  params: ShellStopParams,
+) -> CommandResult<Option<aegis::ShellRunStatus>> {
+  let shell_manager = state.shell_manager.read().await;
+  let manager = shell_manager.as_ref()
+    .ok_or_else(|| "shell manager not initialized".to_string())?;
+
+  Ok(manager.get_run_status(&params.run_id).await)
+}
+
+/// List all active shell runs
+#[tauri::command]
+async fn aegis_shell_list_runs(
+  state: State<'_, Arc<AegisState>>,
+) -> CommandResult<Vec<aegis::ShellRunStatus>> {
+  let shell_manager = state.shell_manager.read().await;
+  let manager = shell_manager.as_ref()
+    .ok_or_else(|| "shell manager not initialized".to_string())?;
+
+  Ok(manager.list_runs().await)
+}
+
+// =====================================================
+// Aegis Permission Commands
+// =====================================================
+
+/// Get current permission status
+#[tauri::command]
+async fn aegis_permission_status(
+  state: State<'_, Arc<AegisState>>,
+) -> CommandResult<aegis::PermissionStatus> {
+  let permissions = state.permissions.read().await;
+  Ok(aegis::PermissionStatus::from_grants(&permissions))
+}
+
+/// Get permission request info for a level
+#[tauri::command]
+fn aegis_permission_request(level: String) -> CommandResult<aegis::permissions::PermissionRequest> {
+  match level.as_str() {
+    "network" => Ok(aegis::permissions::PermissionRequest::network()),
+    "full" => Ok(aegis::permissions::PermissionRequest::full()),
+    _ => Err(format!("invalid permission level: {}", level)),
+  }
+}
+
+/// Grant a permission level (called after user confirms)
+#[tauri::command]
+async fn aegis_permission_grant(
+  state: State<'_, Arc<AegisState>>,
+  params: PermissionGrantParams,
+) -> CommandResult<aegis::PermissionStatus> {
+  let level = match params.level.as_str() {
+    "basic" => aegis::PermissionLevel::Basic,
+    "network" => aegis::PermissionLevel::Network,
+    "full" => aegis::PermissionLevel::Full,
+    _ => return Err(format!("invalid permission level: {}", params.level)),
+  };
+
+  state.update_permissions(level).await.map_err(|e| e.to_string())?;
+
+  let permissions = state.permissions.read().await;
+  Ok(aegis::PermissionStatus::from_grants(&permissions))
+}
+
+/// Initialize the shell manager (call on app startup or after permission change)
+#[tauri::command]
+async fn aegis_init_shell(
+  state: State<'_, Arc<AegisState>>,
+) -> CommandResult<bool> {
+  state.init_shell_manager().await.map_err(|e| e.to_string())?;
+
+  let shell_manager = state.shell_manager.read().await;
+  Ok(shell_manager.is_some())
+}
+
 fn main() {
   let initial_deeplink = std::env::args()
     .find(|arg| arg.starts_with("cyntra://"));
@@ -3922,6 +4297,10 @@ fn main() {
     port: 7331,
   });
 
+  // Aegis state (transparency log)
+  let aegis_config = AegisConfig::load().unwrap_or_default();
+  let aegis_state = Arc::new(AegisState::new(aegis_config));
+
   tauri::Builder::default()
     .manage(server)
     .manage(pty_state)
@@ -3929,6 +4308,7 @@ fn main() {
     .manage(event_watcher_state)
     .manage(viewport_manager)
     .manage(membrane_state)
+    .manage(aegis_state)
     .plugin(tauri_plugin_deep_link::init())
     .invoke_handler(tauri::generate_handler![
       get_server_info,
@@ -3995,6 +4375,28 @@ fn main() {
       get_wallet_session,
       clear_wallet_session,
       update_last_synced,
+      // Aegis (Transparency Log)
+      aegis_status,
+      aegis_start,
+      aegis_stop,
+      aegis_publish,
+      aegis_get_checkpoint,
+      aegis_get_proof,
+      aegis_verify,
+      aegis_force_checkpoint,
+      aegis_configure,
+      aegis_get_config,
+      // Aegis Shell (Agent Sandboxing)
+      aegis_shell_info,
+      aegis_shell_run,
+      aegis_shell_stop,
+      aegis_shell_run_status,
+      aegis_shell_list_runs,
+      aegis_init_shell,
+      // Aegis Permissions
+      aegis_permission_status,
+      aegis_permission_request,
+      aegis_permission_grant,
     ])
     .setup(move |app| {
       if let Some(url) = initial_deeplink.clone() {

@@ -1,0 +1,44 @@
+flowchart TB
+    subgraph cluster["EKS Cluster"]
+        subgraph ns["aegisnet namespace"]
+            subgraph deps["Deployments"]
+                D_CP["aegisnet-checkpointer<br/>Replicas: 1"]
+                D_WIT["aegisnet-witness<br/>Replicas: 1"]
+                D_API["aegisnet-proofs-api<br/>Replicas: 1"]
+            end
+
+            subgraph svc["Services"]
+                SVC_API["aegisnet-proofs-api<br/>ClusterIP:8080"]
+            end
+
+            subgraph sa["Service Accounts"]
+                SA_CP["aegisnet-checkpointer"]
+                SA_WIT["aegisnet-witness"]
+                SA_API["aegisnet-proofs-api"]
+            end
+
+            subgraph secrets["Secrets"]
+                SEC_LOG["aegisnet-log-key<br/>AEGISNET_LOG_SEED_HEX"]
+                SEC_WIT["aegisnet-witness-key<br/>AEGISNET_WITNESS_SEED_HEX"]
+            end
+        end
+
+        subgraph infra["Platform"]
+            NATS_SVC["nats://aegisnet-nats<br/>.aegisnet.svc:4222"]
+            SPIRE["SPIRE Agent<br/>/spiffe/spire-agent.sock"]
+        end
+    end
+
+    D_CP --> SA_CP
+    D_WIT --> SA_WIT
+    D_API --> SA_API
+
+    D_CP --> SEC_LOG
+    D_WIT --> SEC_WIT
+
+    D_API --> SVC_API
+
+    deps --> NATS_SVC
+    deps -.-> SPIRE
+
+    style ns fill:#e8eaf6,stroke:#3f51b5

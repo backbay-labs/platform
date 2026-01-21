@@ -288,6 +288,7 @@ impl Runner for WasmRunner {
                 threshold: None,
                 risk_classification: None,
             },
+            play: None,
             provenance: Some(Provenance {
                 kernel_version: Some(env!("CARGO_PKG_VERSION").to_string()),
                 provider: Some("aegis-shell".to_string()),

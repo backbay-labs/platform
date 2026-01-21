@@ -58,6 +58,22 @@
       "types": "./dist/audio/index.d.ts",
       "import": "./dist/audio/index.js"
     },
+    "./cognition": {
+      "types": "./dist/cognition/index.d.ts",
+      "import": "./dist/cognition/index.js"
+    },
+    "./desktop": {
+      "types": "./dist/desktop/index.d.ts",
+      "import": "./dist/desktop/index.js"
+    },
+    "./desktop/core": {
+      "types": "./dist/desktop/core/index.d.ts",
+      "import": "./dist/desktop/core/index.js"
+    },
+    "./desktop/themes": {
+      "types": "./dist/desktop/themes/index.d.ts",
+      "import": "./dist/desktop/themes/index.js"
+    },
     "./styles": "./dist/styles.css",
     "./styles.css": "./dist/styles.css"
   },
@@ -77,10 +93,11 @@
     "build-storybook": "node scripts/storybook.mjs build"
   },
   "dependencies": {
-    "zod": "^3.23.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "tailwind-merge": "^3.4.0"
+    "tailwind-merge": "^3.4.0",
+    "zod": "^3.23.0",
+    "zustand": "^5.0.0"
   },
   "peerDependencies": {
     "react": "^18.0.0 || ^19.0.0",
@@ -103,6 +120,7 @@
     "@radix-ui/react-toggle": "^1.1.10",
     "@radix-ui/react-tooltip": "^1.2.8",
     "framer-motion": "^12.23.24",
+    "react-rnd": "^10.4.13",
     "lucide-react": "^0.555.0",
     "cmdk": "^1.1.1",
     "sonner": "^2.0.7",
@@ -112,7 +130,7 @@
   },
   "devDependencies": {
     "@storybook/cli": "^10.1.11",
-        "@storybook/react": "^10.1.11",
+    "@storybook/react": "^10.1.11",
     "@storybook/react-vite": "^10.1.11",
     "@testing-library/react": "^16.0.0",
     "@types/bun": "latest",

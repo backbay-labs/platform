@@ -1,0 +1,27 @@
+flowchart LR
+    subgraph publish["Publish Subjects"]
+        P1["aegis.spine.envelope.heartbeat.v1"]
+        P2["aegis.spine.envelope.log_checkpoint.v1"]
+        P3["aegis.spine.log.leaf.v1"]
+    end
+
+    subgraph subscribe["Subscribe Patterns"]
+        S1["aegis.spine.envelope.>"]
+    end
+
+    subgraph rpc["Request/Reply"]
+        R1["aegis.spine.witness.sign.v1"]
+    end
+
+    C["Clients"] --> P1
+    CP_OUT["Checkpointer"] --> P2
+    CP_OUT --> P3
+
+    S1 --> CP_IN["Checkpointer"]
+
+    CP_REQ["Checkpointer"] --> R1
+    R1 --> WIT["Witness"]
+
+    style publish fill:#e3f2fd
+    style subscribe fill:#fff3e0
+    style rpc fill:#fce4ec

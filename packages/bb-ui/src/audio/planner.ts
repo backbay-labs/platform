@@ -1,4 +1,5 @@
 import type { AVO } from '../emotion/types.js';
+import type { CognitionState } from '../cognition/types.js';
 import type {
   AudioPolicy,
   AudioPlannerMode,
@@ -174,4 +175,49 @@ export function planSpeech(input: AudioPlannerInput): SpeechSynthesisRequest {
       voiceCloningAllowed: policy.voiceCloningAllowed,
     },
   };
+}
+
+// =============================================================================
+// CognitionState Integration
+// =============================================================================
+
+export interface AudioPlannerCognitionInput {
+  text: string;
+  language?: string;
+  runId?: string;
+  targetAffect?: AVO;
+  cognition: CognitionState;
+  policy: AudioPolicy;
+  voices: VoiceCatalog;
+  defaults?: {
+    voiceId?: string;
+    groundedVoiceTag?: string;
+    defaultVoiceTag?: string;
+    temperature?: number;
+  };
+}
+
+/**
+ * Plan speech from full CognitionState.
+ * Extracts relevant signals and delegates to planSpeech.
+ */
+export function planSpeechFromCognition(
+  input: AudioPlannerCognitionInput
+): SpeechSynthesisRequest {
+  const { cognition, ...rest } = input;
+
+  const signals: AudioPlannerSignals = {
+    mode: cognition.mode,
+    personaDriftRisk: cognition.personaDriftRisk,
+    confidence: cognition.confidence,
+    risk: cognition.risk,
+  };
+
+  const targetAffect = rest.targetAffect ?? cognition.emotionAVO;
+
+  return planSpeech({
+    ...rest,
+    targetAffect,
+    signals,
+  });
 }

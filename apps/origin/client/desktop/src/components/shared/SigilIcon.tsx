@@ -10,6 +10,7 @@ import {
   Cog,
   Search,
   Syndicate,
+  Shield,
   Flow,
   Viewport,
   Stage,
@@ -56,6 +57,8 @@ export function SigilIcon({ name, size = 24, className }: SigilIconProps) {
       return <Search {...props} />;
     case "syndicate":
       return <Syndicate {...props} />;
+    case "shield":
+      return <Shield {...props} />;
     case "flow":
       return <Flow {...props} />;
     case "viewport":

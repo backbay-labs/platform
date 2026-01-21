@@ -1,0 +1,34 @@
+flowchart TB
+    subgraph endpoints["HTTP Endpoints"]
+        H["/healthz"]
+        CP_L["/v1/checkpoints/latest"]
+        CP_S["/v1/checkpoints/:seq"]
+        PROOF["/v1/proofs/inclusion<br/>?envelope_hash&checkpoint_seq"]
+        LOG_CP["/v1/logs/:log_id/checkpoints/..."]
+    end
+
+    subgraph api["Proofs API Service"]
+        AX["Axum HTTP Server"]
+        KV_R["KV Reader"]
+        MERKLE["Merkle Tree<br/>Reconstructor"]
+        AUDIT["Audit Path<br/>Calculator"]
+    end
+
+    subgraph storage["JetStream KV"]
+        KV_IDX[("LOG_INDEX")]
+        KV_CP[("CHECKPOINTS")]
+    end
+
+    H --> AX
+    CP_L --> AX
+    CP_S --> AX
+    PROOF --> AX
+    LOG_CP --> AX
+
+    AX --> KV_R
+    KV_R --> KV_IDX
+    KV_R --> KV_CP
+    KV_R --> MERKLE
+    MERKLE --> AUDIT
+
+    style api fill:#e8f5e9,stroke:#00c853

@@ -19,6 +19,7 @@ export { Aperture } from "./Aperture";
 export { Cog } from "./Cog";
 export { Search } from "./Search";
 export { Syndicate } from "./Syndicate";
+export { Shield } from "./Shield";
 
 // Reserved sigils for hidden routes (4)
 export { Flow } from "./Flow";
@@ -37,6 +38,7 @@ export type SigilName =
   | "cog"
   | "search"
   | "syndicate"
+  | "shield"
   | "flow"
   | "viewport"
   | "stage"
@@ -59,4 +61,5 @@ export const ROUTE_SIGIL_MAP: Record<string, SigilName> = {
   stage: "stage",
   gameplay: "gameplay",
   marketplace: "syndicate",
+  aegis: "shield",
 } as const;

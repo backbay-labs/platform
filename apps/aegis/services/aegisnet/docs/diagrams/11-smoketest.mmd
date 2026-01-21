@@ -1,0 +1,29 @@
+flowchart TB
+    subgraph v1["Smoketest v1: NATS/JetStream"]
+        JOB1["K8s Job:<br/>nats-jetstream-smoketest"]
+        JOB1 --> T1["Connect to NATS"]
+        T1 --> T2["Verify JetStream"]
+        T2 --> T3["Create Stream<br/>(3 replicas)"]
+        T3 --> T4["Create Consumer"]
+        T4 --> T5["Publish Message"]
+        T5 --> T6["Consume Message"]
+        T6 --> T7["Verify Replica Sync"]
+    end
+
+    subgraph v2["Smoketest v2: E2E Verification"]
+        JOB2["K8s Job:<br/>aegisnet-e2e-smoketest"]
+        JOB2 --> S1["1. Publish 10 signed envelopes"]
+        S1 --> S2["2. Poll for checkpoint<br/>(max 120s)"]
+        S2 --> S3["3. Fetch inclusion proof"]
+        S3 --> S4["4. Verify witness signature"]
+        S4 --> S5["5. Verify RFC 6962 proof"]
+        S5 --> PASS["PASS"]
+        S2 -->|"timeout"| FAIL["FAIL"]
+        S4 -->|"invalid"| FAIL
+        S5 -->|"invalid"| FAIL
+    end
+
+    style v1 fill:#e3f2fd
+    style v2 fill:#fff8e1
+    style PASS fill:#c8e6c9
+    style FAIL fill:#ffcdd2

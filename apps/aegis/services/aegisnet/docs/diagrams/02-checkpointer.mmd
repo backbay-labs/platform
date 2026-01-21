@@ -1,0 +1,35 @@
+flowchart LR
+    subgraph inputs["Inputs"]
+        ENV["Signed Envelopes<br/>(aegis.spine.envelope.>)"]
+    end
+
+    subgraph checkpointer["Checkpointer Service"]
+        SUB["NATS Subscriber"]
+        HASH["Hash Extractor<br/>SHA-256"]
+        ORD["Orderer<br/>JetStream Append"]
+        IDX["Index Writer<br/>KV: hash -> seq"]
+        MERKLE["Merkle Builder<br/>RFC 6962"]
+        SIGN["Checkpoint Signer<br/>Ed25519"]
+        WIT_REQ["Witness Requester<br/>NATS RPC"]
+    end
+
+    subgraph outputs["Outputs"]
+        STREAM[("AEGISNET_LOG")]
+        KV_IDX[("LOG_INDEX")]
+        KV_CP[("CHECKPOINTS")]
+        CP_ENV["Checkpoint Envelope<br/>(log_checkpoint.v1)"]
+    end
+
+    ENV --> SUB
+    SUB --> HASH
+    HASH --> ORD
+    ORD --> STREAM
+    HASH --> IDX
+    IDX --> KV_IDX
+
+    MERKLE --> SIGN
+    SIGN --> WIT_REQ
+    WIT_REQ --> CP_ENV
+    SIGN --> KV_CP
+
+    style checkpointer fill:#e3f2fd,stroke:#1976d2

@@ -1,9 +1,39 @@
+/**
+ * Snap Zone Store Adapter
+ *
+ * This module provides backward compatibility with Backbay's existing snap zone
+ * store API while delegating to @backbay/bb-ui's hooks internally.
+ *
+ * The APIs are nearly identical, so this is mostly a direct delegation.
+ *
+ * NOTE: This adapter provides both:
+ * - `useSnapZoneStore()` - React hook for use in components
+ * - `useSnapZoneStore.getState()` - Direct state access for use outside React (matches Zustand API)
+ */
+
 import { create } from 'zustand';
 import type { TilePosition } from './windowStore';
+import {
+  useSnapZoneStore as useBBUISnapZoneStore,
+  getSnapZoneDimensions as bbuiGetSnapZoneDimensions,
+  EDGE_THRESHOLD as BBUI_EDGE_THRESHOLD,
+  CORNER_SIZE as BBUI_CORNER_SIZE,
+  type SnapZone as BBUISnapZone,
+} from '@backbay/bb-ui/desktop';
 
-// Snap zone detection constants
-export const EDGE_THRESHOLD = 20; // pixels from edge for left/right/top snap
-export const CORNER_SIZE = 60; // corner zone size in pixels
+// ═══════════════════════════════════════════════════════════════════════════
+// Re-export constants
+// ═══════════════════════════════════════════════════════════════════════════
+
+/** Pixels from edge for left/right/top snap detection */
+export const EDGE_THRESHOLD = BBUI_EDGE_THRESHOLD;
+
+/** Corner zone size in pixels */
+export const CORNER_SIZE = BBUI_CORNER_SIZE;
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Adapter store interface (matches Backbay's original interface)
+// ═══════════════════════════════════════════════════════════════════════════
 
 interface SnapZoneStore {
   // Currently active snap zone preview
@@ -17,69 +47,60 @@ interface SnapZoneStore {
   detectSnapZone: (cursorX: number, cursorY: number) => TilePosition | 'maximize' | null;
 }
 
-export const useSnapZoneStore = create<SnapZoneStore>((set, get) => ({
-  activeZone: null,
-  draggingWindowId: null,
+// ═══════════════════════════════════════════════════════════════════════════
+// Create the Zustand store adapter
+// This wraps bb-ui's store and provides Backbay's API
+// ═══════════════════════════════════════════════════════════════════════════
 
-  setActiveZone: (zone) => set({ activeZone: zone }),
+export const useSnapZoneStore = create<SnapZoneStore>()((set, get) => {
+  // Subscribe to bb-ui store changes and sync to our adapter store
+  useBBUISnapZoneStore.subscribe((bbuiState) => {
+    set({
+      activeZone: bbuiState.activeZone as TilePosition | 'maximize' | null,
+      draggingWindowId: bbuiState.draggingWindowId,
+    });
+  });
 
-  setDraggingWindow: (id) => set({ draggingWindowId: id, activeZone: id ? get().activeZone : null }),
+  // Initialize with current bb-ui state
+  const initialBBUIState = useBBUISnapZoneStore.getState();
 
-  detectSnapZone: (cursorX, cursorY) => {
-    const screenWidth = typeof globalThis.innerWidth !== 'undefined' ? globalThis.innerWidth : 1920;
-    const screenHeight = typeof globalThis.innerHeight !== 'undefined' ? globalThis.innerHeight : 1080;
-    const taskbarHeight = 48;
-    const usableHeight = screenHeight - taskbarHeight;
+  return {
+    activeZone: initialBBUIState.activeZone as TilePosition | 'maximize' | null,
+    draggingWindowId: initialBBUIState.draggingWindowId,
 
-    // Check corners first (they take priority)
-    const isNearLeft = cursorX <= CORNER_SIZE;
-    const isNearRight = cursorX >= screenWidth - CORNER_SIZE;
-    const isNearTop = cursorY <= CORNER_SIZE;
-    const isNearBottom = cursorY >= usableHeight - CORNER_SIZE && cursorY < usableHeight;
+    setActiveZone: (zone) => {
+      useBBUISnapZoneStore.getState().setActiveZone(zone as BBUISnapZone | null);
+    },
 
-    // Corner detection (60x60 zones)
-    if (isNearLeft && isNearTop) return 'top-left';
-    if (isNearRight && isNearTop) return 'top-right';
-    if (isNearLeft && isNearBottom) return 'bottom-left';
-    if (isNearRight && isNearBottom) return 'bottom-right';
+    setDraggingWindow: (id) => {
+      useBBUISnapZoneStore.getState().setDraggingWindow(id);
+    },
 
-    // Edge detection (20px threshold)
-    if (cursorX <= EDGE_THRESHOLD) return 'left';
-    if (cursorX >= screenWidth - EDGE_THRESHOLD) return 'right';
-    if (cursorY <= EDGE_THRESHOLD) return 'maximize';
+    detectSnapZone: (cursorX, cursorY) => {
+      return useBBUISnapZoneStore.getState().detectSnapZone(cursorX, cursorY) as TilePosition | 'maximize' | null;
+    },
+  };
+});
 
-    return null;
-  },
-}));
+// ═══════════════════════════════════════════════════════════════════════════
+// Re-export the higher-level snap zones hook
+// ═══════════════════════════════════════════════════════════════════════════
 
+export { useSnapZones } from '@backbay/bb-ui/desktop';
+
+// ═══════════════════════════════════════════════════════════════════════════
 // Helper to get snap zone dimensions for preview rendering
+// ═══════════════════════════════════════════════════════════════════════════
+
+/**
+ * Get snap zone dimensions for preview rendering.
+ * Direct delegation to bb-ui's implementation.
+ */
 export function getSnapZoneDimensions(zone: TilePosition | 'maximize'): {
   x: number;
   y: number;
   width: number;
   height: number;
 } {
-  const screenWidth = typeof globalThis.innerWidth !== 'undefined' ? globalThis.innerWidth : 1920;
-  const screenHeight = typeof globalThis.innerHeight !== 'undefined' ? globalThis.innerHeight : 1080;
-  const taskbarHeight = 48;
-  const usableHeight = screenHeight - taskbarHeight;
-  const halfWidth = screenWidth / 2;
-  const halfHeight = usableHeight / 2;
-
-  switch (zone) {
-    case 'maximize':
-      return { x: 0, y: 0, width: screenWidth, height: usableHeight };
-    case 'left':
-      return { x: 0, y: 0, width: halfWidth, height: usableHeight };
-    case 'right':
-      return { x: halfWidth, y: 0, width: halfWidth, height: usableHeight };
-    case 'top-left':
-      return { x: 0, y: 0, width: halfWidth, height: halfHeight };
-    case 'top-right':
-      return { x: halfWidth, y: 0, width: halfWidth, height: halfHeight };
-    case 'bottom-left':
-      return { x: 0, y: halfHeight, width: halfWidth, height: halfHeight };
-    case 'bottom-right':
-      return { x: halfWidth, y: halfHeight, width: halfWidth, height: halfHeight };
-  }
+  return bbuiGetSnapZoneDimensions(zone as BBUISnapZone);
 }

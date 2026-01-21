@@ -1,0 +1,380 @@
+/* Transparency Log Styles */
+
+.aegis-log {
+  background: linear-gradient(135deg, #0f0f1a 0%, #1a1a2e 100%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  padding: 20px;
+  font-family: "JetBrains Mono", "SF Mono", monospace;
+}
+
+.aegis-log-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+}
+
+.aegis-log-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.aegis-log-icon {
+  font-size: 1.5rem;
+}
+
+.aegis-log-title h3 {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: #f0f0f0;
+}
+
+.aegis-log-status {
+  font-size: 0.75rem;
+  padding: 4px 10px;
+  border-radius: 12px;
+  font-weight: 500;
+}
+
+.aegis-log-status.running {
+  background: rgba(34, 197, 94, 0.15);
+  color: #4ade80;
+  border: 1px solid rgba(34, 197, 94, 0.3);
+}
+
+.aegis-log-status.stopped {
+  background: rgba(100, 100, 100, 0.15);
+  color: #9a9aaa;
+  border: 1px solid rgba(100, 100, 100, 0.3);
+}
+
+.aegis-log-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.aegis-log-btn {
+  padding: 8px 16px;
+  border-radius: 8px;
+  font-size: 0.85rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  border: none;
+}
+
+.aegis-log-btn.start {
+  background: linear-gradient(135deg, #22c55e 0%, #16a34a 100%);
+  color: white;
+}
+
+.aegis-log-btn.start:hover {
+  background: linear-gradient(135deg, #4ade80 0%, #22c55e 100%);
+}
+
+.aegis-log-btn.stop {
+  background: rgba(239, 68, 68, 0.15);
+  border: 1px solid rgba(239, 68, 68, 0.3);
+  color: #f87171;
+}
+
+.aegis-log-btn.stop:hover {
+  background: rgba(239, 68, 68, 0.25);
+}
+
+.aegis-log-error {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: rgba(239, 68, 68, 0.1);
+  border: 1px solid rgba(239, 68, 68, 0.3);
+  border-radius: 8px;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  color: #fca5a5;
+  font-size: 0.9rem;
+}
+
+.aegis-log-error button {
+  background: transparent;
+  border: 1px solid rgba(239, 68, 68, 0.3);
+  color: #fca5a5;
+  padding: 4px 12px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 0.8rem;
+}
+
+.aegis-log-info {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.aegis-log-info-item {
+  background: rgba(0, 0, 0, 0.2);
+  border-radius: 8px;
+  padding: 12px 16px;
+}
+
+.aegis-log-info-label {
+  display: block;
+  font-size: 0.7rem;
+  color: #6a6a7a;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 4px;
+}
+
+.aegis-log-info-value {
+  font-size: 0.95rem;
+  color: #e0e0e0;
+  font-weight: 500;
+}
+
+.aegis-log-id {
+  font-size: 0.8rem;
+  font-family: inherit;
+}
+
+.aegis-log-checkpoint {
+  background: rgba(0, 0, 0, 0.2);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  border-radius: 10px;
+  padding: 16px;
+  margin-bottom: 20px;
+}
+
+.aegis-log-checkpoint h4 {
+  margin: 0 0 12px 0;
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: #a0a0b0;
+}
+
+.aegis-log-checkpoint-details {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.aegis-log-checkpoint-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.85rem;
+}
+
+.aegis-log-checkpoint-row span:first-child {
+  color: #7a7a8a;
+}
+
+.aegis-log-checkpoint-row span:last-child {
+  color: #d0d0e0;
+}
+
+.aegis-log-hash {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.8rem;
+  color: #93c5fd;
+}
+
+.aegis-log-checkpoint-btn {
+  margin-top: 12px;
+  width: 100%;
+  padding: 8px;
+  background: rgba(59, 130, 246, 0.1);
+  border: 1px solid rgba(59, 130, 246, 0.3);
+  color: #93c5fd;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.aegis-log-checkpoint-btn:hover {
+  background: rgba(59, 130, 246, 0.2);
+}
+
+.aegis-log-tools {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.aegis-log-tool-btn {
+  flex: 1;
+  padding: 10px;
+  background: rgba(0, 0, 0, 0.2);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #a0a0b0;
+  border-radius: 8px;
+  font-size: 0.85rem;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.aegis-log-tool-btn:hover {
+  background: rgba(0, 0, 0, 0.3);
+  border-color: rgba(255, 255, 255, 0.15);
+}
+
+.aegis-log-tool-btn.active {
+  background: rgba(59, 130, 246, 0.15);
+  border-color: rgba(59, 130, 246, 0.4);
+  color: #93c5fd;
+}
+
+.aegis-log-publish,
+.aegis-log-verify {
+  background: rgba(0, 0, 0, 0.15);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  padding: 16px;
+}
+
+.aegis-log-publish label,
+.aegis-log-verify label {
+  display: block;
+  font-size: 0.75rem;
+  color: #7a7a8a;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 8px;
+}
+
+.aegis-log-textarea {
+  width: 100%;
+  padding: 12px;
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  color: #e0e0e0;
+  font-size: 0.85rem;
+  font-family: "JetBrains Mono", monospace;
+  resize: vertical;
+  min-height: 100px;
+}
+
+.aegis-log-textarea:focus {
+  outline: none;
+  border-color: rgba(59, 130, 246, 0.5);
+}
+
+.aegis-log-input {
+  width: 100%;
+  padding: 10px 14px;
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  color: #e0e0e0;
+  font-size: 0.9rem;
+  font-family: inherit;
+}
+
+.aegis-log-input:focus {
+  outline: none;
+  border-color: rgba(59, 130, 246, 0.5);
+}
+
+.aegis-log-input::placeholder {
+  color: #5a5a6a;
+}
+
+.aegis-log-submit-btn {
+  margin-top: 12px;
+  width: 100%;
+  padding: 10px;
+  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+  border: none;
+  color: white;
+  border-radius: 8px;
+  font-size: 0.9rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.aegis-log-submit-btn:hover:not(:disabled) {
+  background: linear-gradient(135deg, #60a5fa 0%, #3b82f6 100%);
+}
+
+.aegis-log-submit-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.aegis-log-result {
+  margin-top: 16px;
+  padding: 12px 16px;
+  border-radius: 8px;
+}
+
+.aegis-log-result.success {
+  background: rgba(34, 197, 94, 0.1);
+  border: 1px solid rgba(34, 197, 94, 0.3);
+}
+
+.aegis-log-result.error {
+  background: rgba(239, 68, 68, 0.1);
+  border: 1px solid rgba(239, 68, 68, 0.3);
+}
+
+.aegis-log-result h5 {
+  margin: 0 0 10px 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.aegis-log-result.success h5 {
+  color: #4ade80;
+}
+
+.aegis-log-result.error h5 {
+  color: #f87171;
+}
+
+.aegis-log-result-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.8rem;
+  padding: 4px 0;
+}
+
+.aegis-log-result-row span:first-child {
+  color: #7a7a8a;
+}
+
+.aegis-log-result-row span:last-child {
+  color: #d0d0e0;
+}
+
+.aegis-log-result-error {
+  margin-top: 8px;
+  color: #fca5a5;
+  font-size: 0.85rem;
+}
+
+.aegis-log-stopped {
+  text-align: center;
+  padding: 32px;
+  color: #6a6a7a;
+}
+
+.aegis-log-stopped p {
+  margin: 0 0 8px 0;
+}
+
+.aegis-log-hint {
+  font-size: 0.85rem;
+  color: #5a5a6a;
+}
+
+.aegis-log-loading {
+  text-align: center;
+  padding: 32px;
+  color: #7a7a8a;
+}

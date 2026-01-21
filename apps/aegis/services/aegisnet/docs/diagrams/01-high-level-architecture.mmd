@@ -1,0 +1,59 @@
+flowchart TB
+    subgraph clients["External Clients"]
+        CLI["aegisctl CLI"]
+        SDK["Client SDKs"]
+    end
+
+    subgraph aegisnet["AegisNet Namespace"]
+        subgraph backbone["Message Backbone"]
+            NATS["NATS JetStream<br/>Replayable Stream Bus"]
+        end
+
+        subgraph services["Core Services"]
+            CP["Checkpointer<br/>Orders + Commits"]
+            WIT["Witness<br/>Co-signs Checkpoints"]
+            API["Proofs API<br/>Serves Inclusion Proofs"]
+        end
+
+        subgraph storage["JetStream Storage"]
+            STREAM[("AEGISNET_LOG<br/>Stream")]
+            KV_IDX[("AEGISNET_LOG_INDEX<br/>KV Bucket")]
+            KV_CP[("AEGISNET_CHECKPOINTS<br/>KV Bucket")]
+        end
+
+        subgraph obs["Observability"]
+            PROM["Prometheus Rules"]
+            SPIRE_PROBE["SPIRE SVID Probe"]
+        end
+    end
+
+    subgraph infra["Platform Infrastructure"]
+        SPIRE["SPIFFE/SPIRE<br/>Workload Identity"]
+        K8S["Kubernetes<br/>ArgoCD GitOps"]
+    end
+
+    CLI --> NATS
+    SDK --> NATS
+    CLI --> API
+    SDK --> API
+
+    NATS <--> CP
+    NATS <--> WIT
+
+    CP --> STREAM
+    CP --> KV_IDX
+    CP --> KV_CP
+
+    API --> KV_IDX
+    API --> KV_CP
+
+    CP -.->|"witness.sign RPC"| WIT
+
+    SPIRE -.->|"mTLS/SVID"| services
+    PROM -.->|"alerts"| services
+    SPIRE_PROBE -.->|"health check"| SPIRE
+
+    style CP fill:#4a90d9,color:#fff
+    style WIT fill:#7c4dff,color:#fff
+    style API fill:#00c853,color:#fff
+    style NATS fill:#27ae60,color:#fff

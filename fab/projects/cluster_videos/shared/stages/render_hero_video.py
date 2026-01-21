@@ -42,6 +42,35 @@ def _aim_camera(camera: bpy.types.Object, target: Vector) -> None:
     camera.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
 
 
+def _scene_bounds_center() -> Vector:
+    min_v = Vector((1e30, 1e30, 1e30))
+    max_v = Vector((-1e30, -1e30, -1e30))
+    found = False
+
+    for obj in bpy.data.objects:
+        if obj.type not in {"MESH", "CURVE", "SURFACE", "META", "FONT"}:
+            continue
+        if getattr(obj, "hide_render", False):
+            continue
+        bound_box = getattr(obj, "bound_box", None)
+        if not bound_box:
+            continue
+
+        for corner in bound_box:
+            v = obj.matrix_world @ Vector(corner)
+            min_v.x = min(min_v.x, v.x)
+            min_v.y = min(min_v.y, v.y)
+            min_v.z = min(min_v.z, v.z)
+            max_v.x = max(max_v.x, v.x)
+            max_v.y = max(max_v.y, v.y)
+            max_v.z = max(max_v.z, v.z)
+        found = True
+
+    if not found:
+        return Vector((0.0, 0.0, 0.0))
+    return (min_v + max_v) * 0.5
+
+
 def _load_drift_keyframes(path: Path) -> list[dict[str, Any]]:
     keyframes: list[dict[str, Any]] = []
     for line in path.read_text(encoding="utf-8").splitlines():
@@ -267,8 +296,7 @@ def execute(
     if target_obj is not None:
         baseline_target = target_obj.location.copy()
     else:
-        forward = camera.matrix_world.to_quaternion() @ Vector((0.0, 0.0, -1.0))
-        baseline_target = baseline_pos + forward.normalized() * 10.0
+        baseline_target = _scene_bounds_center()
 
     # Drift curve (relative offsets)
     camera_path_value = hero.get("camera_path")

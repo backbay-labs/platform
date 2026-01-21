@@ -1,13 +1,57 @@
+/**
+ * Window Store Adapter
+ *
+ * This module provides backward compatibility with Backbay's existing window
+ * store API while delegating to @backbay/bb-ui's hooks internally.
+ *
+ * The adapter maintains Backbay's API signatures (flat x/y/width/height,
+ * focusedWindowId naming, Map-based storage) while using bb-ui's implementation.
+ *
+ * @backbay/bb-ui uses:
+ * - position: { x, y } and size: { width, height }
+ * - focusedId, fullscreenId
+ * - Arrays for windows/groups
+ *
+ * Backbay expects:
+ * - Flat x, y, width, height on WindowState
+ * - focusedWindowId, fullscreenWindowId
+ * - Map<WindowId, WindowState> for windows
+ * - Additional fields: appId, windowType, workspaceId
+ *
+ * NOTE: This adapter provides both:
+ * - `useWindowStore()` - React hook for use in components
+ * - `useWindowStore.getState()` - Direct state access for use outside React (matches Zustand API)
+ */
+
 import { create } from 'zustand';
 import { useShallow } from 'zustand/shallow';
 import type { WindowType } from './processRegistry';
 import { useWorkspaceStore } from './workspaceStore';
+import {
+  useWindowManagerStore as useBBUIWindowManagerStore,
+  useWindow as useBBUIWindow,
+  useWindowIds as useBBUIWindowIds,
+  useIsWindowFocused as useBBUIIsWindowFocused,
+  useIsWindowFullscreen as useBBUIIsWindowFullscreen,
+  useIsFullscreenActive as useBBUIIsFullscreenActive,
+  useWindowGroup as useBBUIWindowGroup,
+  type WindowId as BBUIWindowId,
+  type WindowState as BBUIWindowState,
+  type WindowGroup as BBUIWindowGroup,
+  type TilePosition as BBUITilePosition,
+} from '@backbay/bb-ui/desktop';
 
-export type WindowId = string;
+// ═══════════════════════════════════════════════════════════════════════════
+// Re-export types with Backbay's naming
+// ═══════════════════════════════════════════════════════════════════════════
 
-// Hyprland-style tile positions
-export type TilePosition = 'left' | 'right' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
+export type WindowId = BBUIWindowId;
+export type TilePosition = BBUITilePosition;
 
+/**
+ * Extended WindowState for Backbay that includes app-specific fields.
+ * bb-ui's WindowState uses position/size objects; Backbay uses flat x/y/width/height.
+ */
 export interface WindowState {
   id: WindowId;
   title: string;
@@ -20,7 +64,7 @@ export interface WindowState {
   minHeight?: number;
   isMinimized: boolean;
   isMaximized: boolean;
-  isFullscreen: boolean;   // True fullscreen mode (hides taskbar, uses browser Fullscreen API)
+  isFullscreen: boolean;
   zIndex: number;
   // Hyprland-style window behavior
   windowType: WindowType;
@@ -35,68 +79,88 @@ export interface WindowState {
   // Animation state for minimize/restore transitions
   minimizeAnimationState?: 'minimizing' | 'restoring' | null;
   // Tab grouping state
-  groupId?: string;        // ID of group this window belongs to
-  isGroupActive?: boolean; // Is this the active tab in its group?
+  groupId?: string;
+  isGroupActive?: boolean;
   // Virtual workspace assignment
-  workspaceId: string;     // Which workspace this window belongs to
+  workspaceId: string;
 }
 
-// Tab group for holding multiple windows
-export interface WindowGroup {
-  id: string;
-  windowIds: string[];     // Windows in this group (order = tab order)
-  activeWindowId: string;  // Currently visible window
+export type { BBUIWindowGroup as WindowGroup };
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Extended window state storage for Backbay-specific fields
+// ═══════════════════════════════════════════════════════════════════════════
+
+/**
+ * Store for Backbay-specific window metadata that bb-ui doesn't track.
+ * This includes: appId, windowType, workspaceId
+ */
+interface BackbayWindowMeta {
+  appId: string;
+  windowType: WindowType;
+  workspaceId: string;
 }
 
-// Calculate cluster window dimensions (near full-screen with padding)
-const CLUSTER_PADDING = 48; // Padding from edges
-const TASKBAR_HEIGHT = 48;
+const backbayWindowMeta = new Map<WindowId, BackbayWindowMeta>();
 
-function getClusterDimensions() {
-  if (typeof globalThis.innerWidth === 'undefined') {
-    return { width: 1600, height: 900, x: CLUSTER_PADDING, y: CLUSTER_PADDING };
+// ═══════════════════════════════════════════════════════════════════════════
+// Helper to convert bb-ui WindowState to Backbay WindowState
+// ═══════════════════════════════════════════════════════════════════════════
+
+function toBBWindowState(bbuiWindow: BBUIWindowState): WindowState {
+  const meta = backbayWindowMeta.get(bbuiWindow.id);
+  return {
+    id: bbuiWindow.id,
+    title: bbuiWindow.title,
+    appId: meta?.appId ?? 'unknown',
+    x: bbuiWindow.position.x,
+    y: bbuiWindow.position.y,
+    width: bbuiWindow.size.width,
+    height: bbuiWindow.size.height,
+    minWidth: bbuiWindow.minSize?.width,
+    minHeight: bbuiWindow.minSize?.height,
+    isMinimized: bbuiWindow.isMinimized,
+    isMaximized: bbuiWindow.isMaximized,
+    isFullscreen: bbuiWindow.isFullscreen,
+    zIndex: bbuiWindow.zIndex,
+    windowType: meta?.windowType ?? 'node',
+    preMaximize: bbuiWindow.preMaximize,
+    preFullscreen: bbuiWindow.preFullscreen,
+    isTiled: bbuiWindow.tilePosition,
+    preTile: bbuiWindow.preTile,
+    groupId: bbuiWindow.groupId,
+    isGroupActive: bbuiWindow.isGroupActive,
+    workspaceId: meta?.workspaceId ?? useWorkspaceStore.getState().activeWorkspaceId,
+  };
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Helper functions
+// ═══════════════════════════════════════════════════════════════════════════
+
+function getWindowsMap(): Map<WindowId, WindowState> {
+  const bbuiState = useBBUIWindowManagerStore.getState();
+  const windows = new Map<WindowId, WindowState>();
+  for (const [id, bbuiWindow] of bbuiState.windows) {
+    windows.set(id, toBBWindowState(bbuiWindow));
   }
-  const width = globalThis.innerWidth - CLUSTER_PADDING * 2;
-  const height = globalThis.innerHeight - TASKBAR_HEIGHT - CLUSTER_PADDING * 2;
-  const x = CLUSTER_PADDING;
-  const y = CLUSTER_PADDING;
-  return { width, height, x, y };
+  return windows;
 }
 
-// Calculate tile dimensions based on position
-function getTileDimensions(position: TilePosition) {
-  const screenWidth = typeof globalThis.innerWidth !== 'undefined' ? globalThis.innerWidth : 1920;
-  const screenHeight = typeof globalThis.innerHeight !== 'undefined' ? globalThis.innerHeight - TASKBAR_HEIGHT : 1080 - TASKBAR_HEIGHT;
-  const halfWidth = screenWidth / 2;
-  const halfHeight = screenHeight / 2;
-
-  switch (position) {
-    case 'left':
-      return { x: 0, y: 0, width: halfWidth, height: screenHeight };
-    case 'right':
-      return { x: halfWidth, y: 0, width: halfWidth, height: screenHeight };
-    case 'top-left':
-      return { x: 0, y: 0, width: halfWidth, height: halfHeight };
-    case 'top-right':
-      return { x: halfWidth, y: 0, width: halfWidth, height: halfHeight };
-    case 'bottom-left':
-      return { x: 0, y: halfHeight, width: halfWidth, height: halfHeight };
-    case 'bottom-right':
-      return { x: halfWidth, y: halfHeight, width: halfWidth, height: halfHeight };
-  }
+function getGroupsMap(): Map<string, BBUIWindowGroup> {
+  const bbuiState = useBBUIWindowManagerStore.getState();
+  return bbuiState.groups;
 }
 
-// Generate unique group ID
-let groupIdCounter = 0;
-function generateGroupId(): string {
-  return `group-${Date.now()}-${++groupIdCounter}`;
-}
+// ═══════════════════════════════════════════════════════════════════════════
+// Adapter store interface (matches Backbay's original interface)
+// ═══════════════════════════════════════════════════════════════════════════
 
 interface WindowStore {
   windows: Map<WindowId, WindowState>;
-  groups: Map<string, WindowGroup>;
+  groups: Map<string, BBUIWindowGroup>;
   focusedWindowId: WindowId | null;
-  fullscreenWindowId: WindowId | null;  // Track which window is in fullscreen
+  fullscreenWindowId: WindowId | null;
   nextZIndex: number;
 
   // Actions
@@ -113,7 +177,6 @@ interface WindowStore {
   restoreWindow: (id: WindowId) => void;
   updateWindowPosition: (id: WindowId, x: number, y: number) => void;
   updateWindowSize: (id: WindowId, width: number, height: number) => void;
-  // Hyprland-style tiling
   tileWindow: (id: WindowId, position: TilePosition) => void;
   tileWindowLeft: (id: WindowId) => void;
   tileWindowRight: (id: WindowId) => void;
@@ -121,992 +184,338 @@ interface WindowStore {
   cycleFocusNext: () => void;
   getWindow: (id: WindowId) => WindowState | undefined;
   getWindowsByApp: (appId: string) => WindowState[];
-  // Virtual workspace management
   moveWindowToWorkspace: (windowId: WindowId, workspaceId: string) => void;
   getWindowsByWorkspace: (workspaceId: string) => WindowState[];
-  // Fullscreen mode (true fullscreen, hides taskbar)
   fullscreenWindow: (id: WindowId) => void;
   exitFullscreen: () => void;
-
-  // Tab grouping actions
   createGroup: (windowId1: WindowId, windowId2: WindowId) => string | null;
   addToGroup: (groupId: string, windowId: WindowId) => void;
   removeFromGroup: (windowId: WindowId) => void;
   setActiveTab: (groupId: string, windowId: WindowId) => void;
-  getGroup: (groupId: string) => WindowGroup | undefined;
-  getWindowGroup: (windowId: WindowId) => WindowGroup | undefined;
+  getGroup: (groupId: string) => BBUIWindowGroup | undefined;
+  getWindowGroup: (windowId: WindowId) => BBUIWindowGroup | undefined;
 }
 
-export const useWindowStore = create<WindowStore>((set, get) => ({
-  windows: new Map(),
-  groups: new Map(),
-  focusedWindowId: null,
-  fullscreenWindowId: null,
-  nextZIndex: 1,
+// ═══════════════════════════════════════════════════════════════════════════
+// Create the Zustand store adapter
+// This wraps bb-ui's store and provides Backbay's API
+// ═══════════════════════════════════════════════════════════════════════════
 
-  openWindow: (id, appId, title, options = {}) => {
-    const { windows, nextZIndex } = get();
-
-    // If window already exists, just focus it
-    if (windows.has(id)) {
-      get().focusWindow(id);
-      return;
+export const useWindowStore = create<WindowStore>()((set, get) => {
+  // Subscribe to bb-ui store changes and sync to our adapter store
+  useBBUIWindowManagerStore.subscribe((bbuiState) => {
+    const windows = new Map<WindowId, WindowState>();
+    for (const [id, bbuiWindow] of bbuiState.windows) {
+      windows.set(id, toBBWindowState(bbuiWindow));
     }
-
-    const windowType = options.windowType ?? 'node';
-    const isCluster = windowType === 'cluster';
-
-    // Cluster windows get near full-screen centered positioning
-    // Node windows get cascading offset positioning
-    let x: number, y: number, width: number, height: number;
-
-    if (isCluster) {
-      // Clusters ALWAYS open near full-screen, ignoring defaultSize
-      const cluster = getClusterDimensions();
-      x = cluster.x;
-      y = cluster.y;
-      width = cluster.width;
-      height = cluster.height;
-    } else {
-      const defaultWidth = options.width ?? 640;
-      const defaultHeight = options.height ?? 480;
-      const offset = (windows.size % 8) * 32;
-
-      // Center node windows with slight cascade offset
-      const centerX = typeof globalThis.innerWidth !== 'undefined'
-        ? Math.max(60, (globalThis.innerWidth - defaultWidth) / 2 + offset)
-        : 100 + offset;
-      const centerY = typeof globalThis.innerHeight !== 'undefined'
-        ? Math.max(60, (globalThis.innerHeight - TASKBAR_HEIGHT - defaultHeight) / 2 + offset)
-        : 80 + offset;
-
-      x = options.x ?? centerX;
-      y = options.y ?? centerY;
-      width = defaultWidth;
-      height = defaultHeight;
-    }
-
-    // Get current active workspace for new window assignment
-    const activeWorkspaceId = useWorkspaceStore.getState().activeWorkspaceId;
-
-    const newWindow: WindowState = {
-      id,
-      appId,
-      title,
-      x,
-      y,
-      width,
-      height,
-      minWidth: options.minWidth ?? 320,
-      minHeight: options.minHeight ?? 240,
-      isMinimized: false,
-      isMaximized: false,
-      isFullscreen: false,
-      zIndex: nextZIndex,
-      windowType,
-      workspaceId: activeWorkspaceId,
-    };
-
-    set((state) => {
-      const newWindows = new Map(state.windows);
-      newWindows.set(id, newWindow);
-      return {
-        windows: newWindows,
-        focusedWindowId: id,
-        nextZIndex: state.nextZIndex + 1,
-      };
+    set({
+      windows,
+      groups: bbuiState.groups,
+      focusedWindowId: bbuiState.focusedId,
+      fullscreenWindowId: bbuiState.fullscreenId,
+      nextZIndex: bbuiState.nextZIndex,
     });
-  },
+  });
 
-  closeWindow: (id) => {
-    const { windows, groups, fullscreenWindowId } = get();
-    const window = windows.get(id);
-    const wasFullscreen = fullscreenWindowId === id || window?.isFullscreen;
+  // Initialize with current bb-ui state
+  const initialBBUIState = useBBUIWindowManagerStore.getState();
+  const initialWindows = new Map<WindowId, WindowState>();
+  for (const [id, bbuiWindow] of initialBBUIState.windows) {
+    initialWindows.set(id, toBBWindowState(bbuiWindow));
+  }
 
-    if (wasFullscreen) {
-      if (typeof document !== 'undefined' && document.exitFullscreen && document.fullscreenElement) {
-        document.exitFullscreen().catch(() => {
-          // Best-effort exit; continue closing regardless.
-        });
-      }
-    }
+  return {
+    windows: initialWindows,
+    groups: initialBBUIState.groups,
+    focusedWindowId: initialBBUIState.focusedId,
+    fullscreenWindowId: initialBBUIState.fullscreenId,
+    nextZIndex: initialBBUIState.nextZIndex,
 
-    // Handle group cleanup when closing a grouped window
-    if (window?.groupId) {
-      const group = groups.get(window.groupId);
-      if (group) {
-        if (group.windowIds.length <= 2) {
-          // Dissolve group if only 2 windows (closing 1 leaves 1)
-          const remainingWindowId = group.windowIds.find(wId => wId !== id);
-          if (remainingWindowId) {
-            get().removeFromGroup(remainingWindowId);
-          }
-        } else {
-          // Just remove this window from the group
-          get().removeFromGroup(id);
-        }
-      }
-    }
-
-    set((state) => {
-      const newWindows = new Map(state.windows);
-      newWindows.delete(id);
-
-      // If we closed the focused window, focus the topmost remaining window
-      let newFocusedId = state.focusedWindowId;
-      if (state.focusedWindowId === id) {
-        const remaining = Array.from(newWindows.values());
-        if (remaining.length > 0) {
-          const topmost = remaining.reduce((a, b) =>
-            a.zIndex > b.zIndex ? a : b
-          );
-          newFocusedId = topmost.id;
-        } else {
-          newFocusedId = null;
-        }
-      }
-
-      let nextFullscreenId = state.fullscreenWindowId;
-      if (wasFullscreen || (nextFullscreenId && !newWindows.has(nextFullscreenId))) {
-        nextFullscreenId = null;
-      }
-
-      return {
-        windows: newWindows,
-        focusedWindowId: newFocusedId,
-        fullscreenWindowId: nextFullscreenId,
-      };
-    });
-  },
-
-  focusWindow: (id) => {
-    const { windows, nextZIndex, focusedWindowId, groups } = get();
-    const window = windows.get(id);
-
-    if (!window || id === focusedWindowId) return;
-
-    // Restore if minimized
-    if (window.isMinimized) {
-      get().restoreWindow(id);
-      return;
-    }
-
-    // If window is in a group, also set it as the active tab
-    if (window.groupId) {
-      const group = groups.get(window.groupId);
-      if (group && group.activeWindowId !== id) {
-        get().setActiveTab(window.groupId, id);
-        return; // setActiveTab will handle focus
-      }
-    }
-
-    set((state) => {
-      const newWindows = new Map(state.windows);
-      newWindows.set(id, { ...window, zIndex: nextZIndex });
-      return {
-        windows: newWindows,
-        focusedWindowId: id,
-        nextZIndex: state.nextZIndex + 1,
-      };
-    });
-  },
-
-  minimizeWindow: (id) => {
-    const { windows, groups } = get();
-    const window = windows.get(id);
-    if (!window) return;
-
-    // If window is in a group, minimize all windows in the group
-    if (window.groupId) {
-      const group = groups.get(window.groupId);
-      if (group) {
-        set((state) => {
-          const newWindows = new Map(state.windows);
-          for (const windowId of group.windowIds) {
-            const w = newWindows.get(windowId);
-            if (w) {
-              newWindows.set(windowId, { ...w, isMinimized: true });
-            }
-          }
-
-          // Focus next topmost non-minimized window
-          const visible = Array.from(newWindows.values()).filter(
-            (w) => !w.isMinimized
-          );
-          const newFocusedId =
-            visible.length > 0
-              ? visible.reduce((a, b) => (a.zIndex > b.zIndex ? a : b)).id
-              : null;
-
-          return { windows: newWindows, focusedWindowId: newFocusedId };
-        });
-        return;
-      }
-    }
-
-    set((state) => {
-      const w = state.windows.get(id);
-      if (!w) return state;
-
-      const newWindows = new Map(state.windows);
-      newWindows.set(id, { ...w, isMinimized: true });
-
-      // Focus next topmost non-minimized window
-      const visible = Array.from(newWindows.values()).filter(
-        (w) => !w.isMinimized
-      );
-      const newFocusedId =
-        visible.length > 0
-          ? visible.reduce((a, b) => (a.zIndex > b.zIndex ? a : b)).id
-          : null;
-
-      return { windows: newWindows, focusedWindowId: newFocusedId };
-    });
-  },
-
-  maximizeWindow: (id) => {
-    set((state) => {
-      const window = state.windows.get(id);
-      if (!window || window.isMaximized) return state;
-
-      const newWindows = new Map(state.windows);
-
-      // If window is in a group, maximize all windows in the group
-      const groupId = window.groupId;
-      const group = groupId ? state.groups.get(groupId) : null;
-      const windowsToMaximize = group ? group.windowIds : [id];
-
-      for (const windowId of windowsToMaximize) {
-        const w = newWindows.get(windowId);
-        if (w && !w.isMaximized) {
-          newWindows.set(windowId, {
-            ...w,
-            isMaximized: true,
-            preMaximize: {
-              x: w.x,
-              y: w.y,
-              width: w.width,
-              height: w.height,
-            },
-            x: 0,
-            y: 0,
-            width: typeof globalThis.innerWidth !== 'undefined' ? globalThis.innerWidth : 1920,
-            height:
-              typeof globalThis.innerHeight !== 'undefined'
-                ? globalThis.innerHeight - 48
-                : 1080 - 48, // minus taskbar
-          });
-        }
-      }
-
-      return { windows: newWindows };
-    });
-  },
-
-  restoreWindow: (id) => {
-    const { windows, groups } = get();
-    const window = windows.get(id);
-    if (!window) return;
-
-    // If window is in a group, restore all windows in the group
-    if (window.groupId) {
-      const group = groups.get(window.groupId);
-      if (group) {
-        set((state) => {
-          const newWindows = new Map(state.windows);
-          for (const windowId of group.windowIds) {
-            const w = newWindows.get(windowId);
-            if (w) {
-              if (w.isMaximized && w.preMaximize) {
-                newWindows.set(windowId, {
-                  ...w,
-                  isMaximized: false,
-                  isMinimized: false,
-                  x: w.preMaximize.x,
-                  y: w.preMaximize.y,
-                  width: w.preMaximize.width,
-                  height: w.preMaximize.height,
-                  preMaximize: undefined,
-                  zIndex: state.nextZIndex,
-                });
-              } else {
-                newWindows.set(windowId, {
-                  ...w,
-                  isMinimized: false,
-                  zIndex: state.nextZIndex,
-                });
-              }
-            }
-          }
-
-          return {
-            windows: newWindows,
-            focusedWindowId: group.activeWindowId,
-            nextZIndex: state.nextZIndex + 1,
-          };
-        });
-        return;
-      }
-    }
-
-    set((state) => {
-      const w = state.windows.get(id);
-      if (!w) return state;
-
-      const newWindows = new Map(state.windows);
-
-      if (w.isMaximized && w.preMaximize) {
-        newWindows.set(id, {
-          ...w,
-          isMaximized: false,
-          isMinimized: false,
-          x: w.preMaximize.x,
-          y: w.preMaximize.y,
-          width: w.preMaximize.width,
-          height: w.preMaximize.height,
-          preMaximize: undefined,
-          zIndex: state.nextZIndex,
-        });
-      } else {
-        newWindows.set(id, {
-          ...w,
-          isMinimized: false,
-          zIndex: state.nextZIndex,
-        });
-      }
-
-      return {
-        windows: newWindows,
-        focusedWindowId: id,
-        nextZIndex: state.nextZIndex + 1,
-      };
-    });
-  },
-
-  updateWindowPosition: (id, x, y) => {
-    set((state) => {
-      const window = state.windows.get(id);
-      if (!window || window.isMaximized) return state;
-
-      const newWindows = new Map(state.windows);
-
-      // If window is in a group, update all windows in the group
-      const groupId = window.groupId;
-      const group = groupId ? state.groups.get(groupId) : null;
-
-      if (group) {
-        for (const windowId of group.windowIds) {
-          const w = newWindows.get(windowId);
-          if (w) {
-            newWindows.set(windowId, { ...w, x, y });
-          }
-        }
-      } else {
-        newWindows.set(id, { ...window, x, y });
-      }
-
-      return { windows: newWindows };
-    });
-  },
-
-  updateWindowSize: (id, width, height) => {
-    set((state) => {
-      const window = state.windows.get(id);
-      if (!window || window.isMaximized) return state;
-
-      const newWindows = new Map(state.windows);
-
-      // If window is in a group, update all windows in the group
-      const groupId = window.groupId;
-      const group = groupId ? state.groups.get(groupId) : null;
-
-      if (group) {
-        for (const windowId of group.windowIds) {
-          const w = newWindows.get(windowId);
-          if (w) {
-            newWindows.set(windowId, { ...w, width, height });
-          }
-        }
-      } else {
-        newWindows.set(id, { ...window, width, height });
-      }
-
-      return { windows: newWindows };
-    });
-  },
-
-  // Hyprland-style tiling implementation
-  tileWindow: (id, position) => {
-    set((state) => {
-      const window = state.windows.get(id);
-      if (!window) return state;
-
-      const tileDims = getTileDimensions(position);
-      const newWindows = new Map(state.windows);
-
-      // If window is in a group, tile all windows in the group
-      const groupId = window.groupId;
-      const group = groupId ? state.groups.get(groupId) : null;
-      const windowsToTile = group ? group.windowIds : [id];
-
-      for (const windowId of windowsToTile) {
-        const w = newWindows.get(windowId);
-        if (w) {
-          // Store pre-tile position only if not already tiled
-          const preTile = w.isTiled ? w.preTile : {
-            x: w.x,
-            y: w.y,
-            width: w.width,
-            height: w.height,
-          };
-
-          newWindows.set(windowId, {
-            ...w,
-            ...tileDims,
-            isTiled: position,
-            preTile,
-            isMaximized: false,
-            preMaximize: undefined,
-          });
-        }
-      }
-
-      return { windows: newWindows };
-    });
-  },
-
-  tileWindowLeft: (id) => {
-    get().tileWindow(id, 'left');
-  },
-
-  tileWindowRight: (id) => {
-    get().tileWindow(id, 'right');
-  },
-
-  untileWindow: (id) => {
-    set((state) => {
-      const window = state.windows.get(id);
-      if (!window || !window.isTiled || !window.preTile) return state;
-
-      const newWindows = new Map(state.windows);
-
-      // If window is in a group, untile all windows in the group
-      const groupId = window.groupId;
-      const group = groupId ? state.groups.get(groupId) : null;
-      const windowsToUntile = group ? group.windowIds : [id];
-
-      for (const windowId of windowsToUntile) {
-        const w = newWindows.get(windowId);
-        if (w && w.isTiled && w.preTile) {
-          newWindows.set(windowId, {
-            ...w,
-            x: w.preTile.x,
-            y: w.preTile.y,
-            width: w.preTile.width,
-            height: w.preTile.height,
-            isTiled: undefined,
-            preTile: undefined,
-          });
-        }
-      }
-
-      return { windows: newWindows };
-    });
-  },
-
-  cycleFocusNext: () => {
-    const { windows, focusedWindowId } = get();
-    const windowList = Array.from(windows.values())
-      .filter((w) => !w.isMinimized)
-      .sort((a, b) => b.zIndex - a.zIndex);
-
-    if (windowList.length <= 1) return;
-
-    // Find current index and move to next
-    const currentIndex = windowList.findIndex((w) => w.id === focusedWindowId);
-    const nextIndex = (currentIndex + 1) % windowList.length;
-    get().focusWindow(windowList[nextIndex].id);
-  },
-
-  getWindow: (id) => get().windows.get(id),
-
-  getWindowsByApp: (appId) =>
-    Array.from(get().windows.values()).filter((w) => w.appId === appId),
-
-  // Virtual workspace management
-  moveWindowToWorkspace: (windowId, workspaceId) => {
-    set((state) => {
-      const window = state.windows.get(windowId);
-      if (!window || window.workspaceId === workspaceId) return state;
-
-      const newWindows = new Map(state.windows);
-      newWindows.set(windowId, { ...window, workspaceId });
-
-      // If moving the focused window to a different workspace,
-      // focus the topmost remaining window in the current workspace
+    openWindow: (id, appId, title, options = {}) => {
+      // Store Backbay-specific metadata
       const activeWorkspaceId = useWorkspaceStore.getState().activeWorkspaceId;
-      let newFocusedId = state.focusedWindowId;
+      backbayWindowMeta.set(id, {
+        appId,
+        windowType: options.windowType ?? 'node',
+        workspaceId: options.workspaceId ?? activeWorkspaceId,
+      });
 
-      if (state.focusedWindowId === windowId && workspaceId !== activeWorkspaceId) {
-        const remaining = Array.from(newWindows.values()).filter(
-          (w) => w.workspaceId === activeWorkspaceId && !w.isMinimized
-        );
-        if (remaining.length > 0) {
-          newFocusedId = remaining.reduce((a, b) => (a.zIndex > b.zIndex ? a : b)).id;
-        } else {
-          newFocusedId = null;
-        }
+      // Check if window already exists, just focus it
+      const bbuiState = useBBUIWindowManagerStore.getState();
+      if (bbuiState.windows.has(id)) {
+        bbuiState._focus(id);
+        return;
       }
 
-      return { windows: newWindows, focusedWindowId: newFocusedId };
-    });
-  },
+      // Calculate position and size based on window type
+      const windowType = options.windowType ?? 'node';
+      const isCluster = windowType === 'cluster';
 
-  getWindowsByWorkspace: (workspaceId) =>
-    Array.from(get().windows.values()).filter((w) => w.workspaceId === workspaceId),
+      let position: { x: number; y: number } | undefined;
+      let size: { width: number; height: number };
 
-  // ═══════════════════════════════════════════════════════════════════════════
-  // Fullscreen Mode Implementation
-  // True fullscreen that hides the taskbar and fills the entire viewport
-  // ═══════════════════════════════════════════════════════════════════════════
-
-  fullscreenWindow: (id) => {
-    const { windows, fullscreenWindowId } = get();
-    const window = windows.get(id);
-    if (!window) return;
-
-    // Already in fullscreen? Exit first
-    if (fullscreenWindowId && fullscreenWindowId !== id) {
-      get().exitFullscreen();
-    }
-
-    // Already fullscreen for this window
-    if (window.isFullscreen) return;
-
-    // Request browser fullscreen
-    if (typeof document !== 'undefined' && document.documentElement.requestFullscreen) {
-      document.documentElement.requestFullscreen().catch(() => {
-        // Fullscreen request may fail (user gesture required, etc.)
-        // Continue with window-level fullscreen anyway
-      });
-    }
-
-    const screenWidth = typeof globalThis.innerWidth !== 'undefined' ? globalThis.innerWidth : 1920;
-    const screenHeight = typeof globalThis.innerHeight !== 'undefined' ? globalThis.innerHeight : 1080;
-
-    set((state) => {
-      const newWindows = new Map(state.windows);
-      const w = newWindows.get(id);
-      if (!w) return state;
-
-      newWindows.set(id, {
-        ...w,
-        isFullscreen: true,
-        isMaximized: false,
-        isTiled: undefined,
-        preFullscreen: {
-          x: w.x,
-          y: w.y,
-          width: w.width,
-          height: w.height,
-        },
-        x: 0,
-        y: 0,
-        width: screenWidth,
-        height: screenHeight,
-        zIndex: 10000, // Above everything including taskbar
-      });
-
-      return {
-        windows: newWindows,
-        fullscreenWindowId: id,
-        focusedWindowId: id,
-      };
-    });
-  },
-
-  exitFullscreen: () => {
-    const { windows, fullscreenWindowId } = get();
-    if (!fullscreenWindowId) return;
-
-    const window = windows.get(fullscreenWindowId);
-    if (!window) return;
-
-    // Exit browser fullscreen
-    if (typeof document !== 'undefined' && document.exitFullscreen && document.fullscreenElement) {
-      document.exitFullscreen().catch(() => {
-        // May fail but we still update our state
-      });
-    }
-
-    set((state) => {
-      const newWindows = new Map(state.windows);
-      const w = newWindows.get(fullscreenWindowId);
-      if (!w) return state;
-
-      const pre = w.preFullscreen;
-      newWindows.set(fullscreenWindowId, {
-        ...w,
-        isFullscreen: false,
-        x: pre?.x ?? 100,
-        y: pre?.y ?? 100,
-        width: pre?.width ?? 800,
-        height: pre?.height ?? 600,
-        preFullscreen: undefined,
-        zIndex: state.nextZIndex,
-      });
-
-      return {
-        windows: newWindows,
-        fullscreenWindowId: null,
-        nextZIndex: state.nextZIndex + 1,
-      };
-    });
-  },
-
-  // ═══════════════════════════════════════════════════════════════════════════
-  // Tab Grouping Implementation
-  // ═══════════════════════════════════════════════════════════════════════════
-
-  createGroup: (windowId1, windowId2) => {
-    const { windows } = get();
-    const window1 = windows.get(windowId1);
-    const window2 = windows.get(windowId2);
-
-    // Can't group non-existent windows
-    if (!window1 || !window2) return null;
-
-    // Can't group with self
-    if (windowId1 === windowId2) return null;
-
-    // If window1 is already in a group, add window2 to that group
-    if (window1.groupId) {
-      get().addToGroup(window1.groupId, windowId2);
-      return window1.groupId;
-    }
-
-    // If window2 is already in a group, add window1 to that group
-    if (window2.groupId) {
-      get().addToGroup(window2.groupId, windowId1);
-      return window2.groupId;
-    }
-
-    // Create new group
-    const groupId = generateGroupId();
-    const newGroup: WindowGroup = {
-      id: groupId,
-      windowIds: [windowId1, windowId2],
-      activeWindowId: windowId1, // First window becomes active
-    };
-
-    set((state) => {
-      const newWindows = new Map(state.windows);
-      const newGroups = new Map(state.groups);
-
-      // Update both windows with group info
-      // Use window2's position/size as the group container
-      const containerWindow = state.windows.get(windowId2);
-      if (!containerWindow) return state;
-
-      newWindows.set(windowId1, {
-        ...window1,
-        groupId,
-        isGroupActive: true,
-        // Match position/size to the target window
-        x: containerWindow.x,
-        y: containerWindow.y,
-        width: containerWindow.width,
-        height: containerWindow.height,
-      });
-
-      newWindows.set(windowId2, {
-        ...window2,
-        groupId,
-        isGroupActive: false,
-      });
-
-      newGroups.set(groupId, newGroup);
-
-      return {
-        windows: newWindows,
-        groups: newGroups,
-        focusedWindowId: windowId1,
-        nextZIndex: state.nextZIndex + 1,
-      };
-    });
-
-    return groupId;
-  },
-
-  addToGroup: (groupId, windowId) => {
-    const { windows, groups } = get();
-    const window = windows.get(windowId);
-    const group = groups.get(groupId);
-
-    if (!window || !group) return;
-
-    // Already in this group
-    if (window.groupId === groupId) return;
-
-    // If window is in another group, remove it first
-    if (window.groupId) {
-      get().removeFromGroup(windowId);
-    }
-
-    set((state) => {
-      const newWindows = new Map(state.windows);
-      const newGroups = new Map(state.groups);
-      const currentGroup = state.groups.get(groupId);
-      if (!currentGroup) return state;
-
-      // Get position/size from an existing group member
-      const existingMemberId = currentGroup.windowIds[0];
-      const existingMember = state.windows.get(existingMemberId);
-      if (!existingMember) return state;
-
-      // Add window to group
-      const updatedGroup: WindowGroup = {
-        ...currentGroup,
-        windowIds: [...currentGroup.windowIds, windowId],
-      };
-
-      newWindows.set(windowId, {
-        ...window,
-        groupId,
-        isGroupActive: false,
-        // Match position/size to the group
-        x: existingMember.x,
-        y: existingMember.y,
-        width: existingMember.width,
-        height: existingMember.height,
-      });
-
-      newGroups.set(groupId, updatedGroup);
-
-      return { windows: newWindows, groups: newGroups };
-    });
-  },
-
-  removeFromGroup: (windowId) => {
-    const { windows, groups } = get();
-    const window = windows.get(windowId);
-
-    if (!window || !window.groupId) return;
-
-    const group = groups.get(window.groupId);
-    if (!group) return;
-
-    set((state) => {
-      const newWindows = new Map(state.windows);
-      const newGroups = new Map(state.groups);
-      const currentGroup = state.groups.get(window.groupId!);
-      if (!currentGroup) return state;
-
-      // Remove window from group
-      const remainingWindowIds = currentGroup.windowIds.filter(id => id !== windowId);
-
-      // Clear group info from this window
-      newWindows.set(windowId, {
-        ...window,
-        groupId: undefined,
-        isGroupActive: undefined,
-      });
-
-      if (remainingWindowIds.length === 0) {
-        // No windows left, delete the group
-        newGroups.delete(window.groupId!);
-      } else if (remainingWindowIds.length === 1) {
-        // Only one window left, dissolve the group
-        const lastWindowId = remainingWindowIds[0];
-        const lastWindow = newWindows.get(lastWindowId);
-        if (lastWindow) {
-          newWindows.set(lastWindowId, {
-            ...lastWindow,
-            groupId: undefined,
-            isGroupActive: undefined,
-          });
-        }
-        newGroups.delete(window.groupId!);
+      if (isCluster) {
+        // Cluster windows get near full-screen centered positioning
+        const CLUSTER_PADDING = 48;
+        const TASKBAR_HEIGHT = 48;
+        const screenWidth = typeof globalThis.innerWidth !== 'undefined' ? globalThis.innerWidth : 1920;
+        const screenHeight = typeof globalThis.innerHeight !== 'undefined' ? globalThis.innerHeight : 1080;
+        position = { x: CLUSTER_PADDING, y: CLUSTER_PADDING };
+        size = {
+          width: screenWidth - CLUSTER_PADDING * 2,
+          height: screenHeight - TASKBAR_HEIGHT - CLUSTER_PADDING * 2,
+        };
       } else {
-        // Update group with remaining windows
-        let newActiveId = currentGroup.activeWindowId;
-        if (currentGroup.activeWindowId === windowId) {
-          // Active window was removed, activate the first remaining window
-          newActiveId = remainingWindowIds[0];
-          const newActiveWindow = newWindows.get(newActiveId);
-          if (newActiveWindow) {
-            // Update all windows' active state
-            for (const wId of remainingWindowIds) {
-              const w = newWindows.get(wId);
-              if (w) {
-                newWindows.set(wId, {
-                  ...w,
-                  isGroupActive: wId === newActiveId,
-                });
-              }
-            }
+        position = options.x !== undefined && options.y !== undefined
+          ? { x: options.x, y: options.y }
+          : undefined;
+        size = {
+          width: options.width ?? 640,
+          height: options.height ?? 480,
+        };
+      }
+
+      // Open via bb-ui store directly
+      useBBUIWindowManagerStore.setState((state) => {
+        const newWindows = new Map(state.windows);
+
+        // Check if already exists
+        if (newWindows.has(id)) {
+          return state;
+        }
+
+        const finalPosition = position ?? {
+          x: Math.max(60, ((typeof globalThis.innerWidth !== 'undefined' ? globalThis.innerWidth : 1920) - size.width) / 2 + (newWindows.size % 8) * 32),
+          y: Math.max(60, ((typeof globalThis.innerHeight !== 'undefined' ? globalThis.innerHeight - 48 : 1032) - size.height) / 2 + (newWindows.size % 8) * 32),
+        };
+
+        const newWindow: BBUIWindowState = {
+          id,
+          title,
+          icon: undefined,
+          position: finalPosition,
+          size,
+          minSize: options.minWidth || options.minHeight
+            ? { width: options.minWidth ?? 320, height: options.minHeight ?? 240 }
+            : { width: 320, height: 240 },
+          isMinimized: options.isMinimized ?? false,
+          isMaximized: options.isMaximized ?? false,
+          isFullscreen: options.isFullscreen ?? false,
+          isFocused: true,
+          zIndex: state.nextZIndex,
+        };
+
+        newWindows.set(id, newWindow);
+
+        // Unfocus previous window
+        if (state.focusedId && state.focusedId !== id) {
+          const prev = newWindows.get(state.focusedId);
+          if (prev) {
+            newWindows.set(state.focusedId, { ...prev, isFocused: false });
           }
         }
 
-        newGroups.set(window.groupId!, {
-          ...currentGroup,
-          windowIds: remainingWindowIds,
-          activeWindowId: newActiveId,
-        });
-      }
+        return {
+          windows: newWindows,
+          focusedId: id,
+          nextZIndex: state.nextZIndex + 1,
+        };
+      });
+    },
 
-      return { windows: newWindows, groups: newGroups };
-    });
-  },
+    closeWindow: (id) => {
+      backbayWindowMeta.delete(id);
+      useBBUIWindowManagerStore.getState()._close(id);
+    },
 
-  setActiveTab: (groupId, windowId) => {
-    const { windows, groups, nextZIndex } = get();
-    const group = groups.get(groupId);
-    const window = windows.get(windowId);
+    focusWindow: (id) => {
+      useBBUIWindowManagerStore.getState()._focus(id);
+    },
 
-    if (!group || !window) return;
-    if (!group.windowIds.includes(windowId)) return;
-    if (group.activeWindowId === windowId) return;
+    minimizeWindow: (id) => {
+      useBBUIWindowManagerStore.getState()._minimize(id);
+    },
 
-    set((state) => {
-      const newWindows = new Map(state.windows);
-      const newGroups = new Map(state.groups);
-      const currentGroup = state.groups.get(groupId);
-      if (!currentGroup) return state;
+    maximizeWindow: (id) => {
+      useBBUIWindowManagerStore.getState()._maximize(id);
+    },
 
-      // Update all windows in the group
-      for (const wId of currentGroup.windowIds) {
-        const w = newWindows.get(wId);
-        if (w) {
-          newWindows.set(wId, {
-            ...w,
-            isGroupActive: wId === windowId,
-            zIndex: wId === windowId ? nextZIndex : w.zIndex,
-          });
+    restoreWindow: (id) => {
+      useBBUIWindowManagerStore.getState()._restore(id);
+    },
+
+    updateWindowPosition: (id, x, y) => {
+      useBBUIWindowManagerStore.getState()._move(id, { x, y });
+    },
+
+    updateWindowSize: (id, width, height) => {
+      useBBUIWindowManagerStore.getState()._resize(id, { width, height });
+    },
+
+    tileWindow: (id, position) => {
+      useBBUIWindowManagerStore.getState()._tile(id, position);
+    },
+
+    tileWindowLeft: (id) => {
+      useBBUIWindowManagerStore.getState()._tile(id, 'left');
+    },
+
+    tileWindowRight: (id) => {
+      useBBUIWindowManagerStore.getState()._tile(id, 'right');
+    },
+
+    untileWindow: (id) => {
+      useBBUIWindowManagerStore.getState()._untile(id);
+    },
+
+    cycleFocusNext: () => {
+      useBBUIWindowManagerStore.getState()._cycleFocusNext();
+    },
+
+    getWindow: (id) => {
+      const bbuiWindow = useBBUIWindowManagerStore.getState().windows.get(id);
+      return bbuiWindow ? toBBWindowState(bbuiWindow) : undefined;
+    },
+
+    getWindowsByApp: (appId) => {
+      const results: WindowState[] = [];
+      const windows = getWindowsMap();
+      for (const window of windows.values()) {
+        if (window.appId === appId) {
+          results.push(window);
         }
       }
+      return results;
+    },
 
-      // Update group's active window
-      newGroups.set(groupId, {
-        ...currentGroup,
-        activeWindowId: windowId,
-      });
+    moveWindowToWorkspace: (windowId, workspaceId) => {
+      const meta = backbayWindowMeta.get(windowId);
+      if (meta) {
+        backbayWindowMeta.set(windowId, { ...meta, workspaceId });
+      }
+    },
 
-      return {
-        windows: newWindows,
-        groups: newGroups,
-        focusedWindowId: windowId,
-        nextZIndex: state.nextZIndex + 1,
-      };
-    });
-  },
+    getWindowsByWorkspace: (workspaceId) => {
+      const results: WindowState[] = [];
+      const windows = getWindowsMap();
+      for (const window of windows.values()) {
+        if (window.workspaceId === workspaceId) {
+          results.push(window);
+        }
+      }
+      return results;
+    },
 
-  getGroup: (groupId) => get().groups.get(groupId),
+    fullscreenWindow: (id) => {
+      useBBUIWindowManagerStore.getState()._fullscreen(id);
+    },
 
-  getWindowGroup: (windowId) => {
-    const { windows, groups } = get();
-    const window = windows.get(windowId);
-    if (!window?.groupId) return undefined;
-    return groups.get(window.groupId);
-  },
-}));
+    exitFullscreen: () => {
+      useBBUIWindowManagerStore.getState()._exitFullscreen();
+    },
 
-// =============================================================================
-// PERFORMANCE OPTIMIZATIONS: Selector Hooks
-// =============================================================================
-// These hooks use shallow equality checks to prevent unnecessary re-renders.
-// Use these instead of subscribing to the entire windows Map.
+    createGroup: (windowId1, windowId2) => {
+      return useBBUIWindowManagerStore.getState()._createGroup(windowId1, windowId2);
+    },
+
+    addToGroup: (groupId, windowId) => {
+      useBBUIWindowManagerStore.getState()._addToGroup(groupId, windowId);
+    },
+
+    removeFromGroup: (windowId) => {
+      useBBUIWindowManagerStore.getState()._removeFromGroup(windowId);
+    },
+
+    setActiveTab: (groupId, windowId) => {
+      useBBUIWindowManagerStore.getState()._setActiveTab(groupId, windowId);
+    },
+
+    getGroup: (groupId) => {
+      return useBBUIWindowManagerStore.getState().groups.get(groupId);
+    },
+
+    getWindowGroup: (windowId) => {
+      const bbuiState = useBBUIWindowManagerStore.getState();
+      const window = bbuiState.windows.get(windowId);
+      return window?.groupId ? bbuiState.groups.get(window.groupId) : undefined;
+    },
+  };
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Re-export optimized selector hooks with Backbay API
+// ═══════════════════════════════════════════════════════════════════════════
 
 /**
- * Get array of window IDs with shallow equality - only re-renders when IDs change
- * OPTIMIZATION: Prevents re-render when window properties change but list stays same
+ * Get array of window IDs - only re-renders when IDs change.
  */
 export function useWindowIds(): WindowId[] {
-  return useWindowStore(
-    useShallow((state) => Array.from(state.windows.keys()))
-  );
+  return useBBUIWindowIds();
 }
 
 /**
- * Get a single window by ID - only re-renders when that specific window changes
- * OPTIMIZATION: Avoids re-render when other windows change
+ * Get a single window by ID - only re-renders when that specific window changes.
  */
 export function useWindow(id: WindowId): WindowState | undefined {
-  return useWindowStore((state) => state.windows.get(id));
+  const bbuiWindow = useBBUIWindow(id);
+  if (!bbuiWindow) return undefined;
+  return toBBWindowState(bbuiWindow);
 }
 
 /**
- * Get window position only - for components that only care about position
- * OPTIMIZATION: Prevents re-render when other window properties change
+ * Get window position only - for components that only care about position.
  */
 export function useWindowPosition(id: WindowId): { x: number; y: number } | undefined {
-  return useWindowStore(
-    useShallow((state) => {
-      const w = state.windows.get(id);
-      return w ? { x: w.x, y: w.y } : undefined;
-    })
-  );
+  const bbuiWindow = useBBUIWindow(id);
+  return bbuiWindow ? bbuiWindow.position : undefined;
 }
 
 /**
- * Get window dimensions only - for components that only care about size
- * OPTIMIZATION: Prevents re-render when other window properties change
+ * Get window dimensions only - for components that only care about size.
  */
 export function useWindowDimensions(id: WindowId): { width: number; height: number } | undefined {
-  return useWindowStore(
-    useShallow((state) => {
-      const w = state.windows.get(id);
-      return w ? { width: w.width, height: w.height } : undefined;
-    })
-  );
+  const bbuiWindow = useBBUIWindow(id);
+  return bbuiWindow ? bbuiWindow.size : undefined;
 }
 
 /**
- * Get window visibility state - minimized status and zIndex
- * OPTIMIZATION: Only re-renders when visibility-related properties change
+ * Get window visibility state - minimized status and zIndex.
  */
 export function useWindowVisibility(id: WindowId): { isMinimized: boolean; zIndex: number } | undefined {
-  return useWindowStore(
-    useShallow((state) => {
-      const w = state.windows.get(id);
-      return w ? { isMinimized: w.isMinimized, zIndex: w.zIndex } : undefined;
-    })
-  );
+  const bbuiWindow = useBBUIWindow(id);
+  return bbuiWindow ? { isMinimized: bbuiWindow.isMinimized, zIndex: bbuiWindow.zIndex } : undefined;
 }
 
 /**
- * Check if a specific window is focused
- * OPTIMIZATION: Primitive comparison, only re-renders when focus changes
+ * Check if a specific window is focused.
  */
 export function useIsWindowFocused(id: WindowId): boolean {
-  return useWindowStore((state) => state.focusedWindowId === id);
+  return useBBUIIsWindowFocused(id);
 }
 
 /**
- * Check if any window is in fullscreen mode
- * OPTIMIZATION: Primitive comparison, only re-renders when fullscreen state changes
+ * Check if any window is in fullscreen mode.
  */
 export function useIsFullscreenActive(): boolean {
-  return useWindowStore((state) => state.fullscreenWindowId !== null);
+  return useBBUIIsFullscreenActive();
 }
 
 /**
- * Get the ID of the fullscreen window (if any)
+ * Get the ID of the fullscreen window (if any).
  */
 export function useFullscreenWindowId(): WindowId | null {
-  return useWindowStore((state) => state.fullscreenWindowId);
+  return useBBUIWindowManagerStore((state) => state.fullscreenId);
 }
 
 /**
- * Check if a specific window is in fullscreen mode
+ * Check if a specific window is in fullscreen mode.
  */
 export function useIsWindowFullscreen(id: WindowId): boolean {
-  return useWindowStore((state) => state.fullscreenWindowId === id);
+  return useBBUIIsWindowFullscreen(id);
 }
 
 /**
- * Get all window actions in one selector - memoized reference
- * OPTIMIZATION: Actions don't change, prevents re-subscription
+ * Get all window actions in one selector - memoized reference.
  */
 export function useWindowActions() {
   return useWindowStore(
@@ -1128,16 +537,14 @@ export function useWindowActions() {
 }
 
 /**
- * Get a window group by ID
- * OPTIMIZATION: Only re-renders when the specific group changes
+ * Get a window group by ID.
  */
-export function useWindowGroup(groupId: string | undefined): WindowGroup | undefined {
-  return useWindowStore((state) => groupId ? state.groups.get(groupId) : undefined);
+export function useWindowGroup(groupId: string | undefined): BBUIWindowGroup | undefined {
+  return useBBUIWindowGroup(groupId);
 }
 
 /**
- * Get all group actions in one selector - memoized reference
- * OPTIMIZATION: Actions don't change, prevents re-subscription
+ * Get all group actions in one selector - memoized reference.
  */
 export function useGroupActions() {
   return useWindowStore(

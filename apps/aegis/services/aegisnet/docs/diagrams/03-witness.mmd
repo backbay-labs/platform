@@ -1,0 +1,23 @@
+flowchart LR
+    subgraph request["Witness Request"]
+        REQ["aegis.spine.witness.sign.v1"]
+    end
+
+    subgraph witness["Witness Service"]
+        RECV["Request Handler"]
+        VERIFY["Checkpoint Parser"]
+        HASH["Hash:<br/>AegisNetCheckpointHashV1<br/>|| 0x00 || SHA256"]
+        SIGN["Ed25519 Signer"]
+    end
+
+    subgraph response["Witness Response"]
+        RESP["witness_signature.v1<br/>- witness_node_id<br/>- checkpoint_hash<br/>- signature"]
+    end
+
+    REQ --> RECV
+    RECV --> VERIFY
+    VERIFY --> HASH
+    HASH --> SIGN
+    SIGN --> RESP
+
+    style witness fill:#ede7f6,stroke:#7c4dff

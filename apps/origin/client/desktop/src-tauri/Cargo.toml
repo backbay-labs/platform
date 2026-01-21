@@ -24,8 +24,19 @@ tiny_http = "0.12.0"
 uuid = { version = "1.11.0", features = ["v4", "serde"] }
 walkdir = "2"
 
+# Aegis integration
+cyntra-trust = { path = "../../../../../crates/cyntra-trust" }
+tokio = { version = "1", features = ["sync", "rt-multi-thread", "process", "io-util", "time"] }
+chrono = { version = "0.4", features = ["serde"] }
+hex = "0.4"
+rand = "0.8"
+tracing = "0.1"
+
 [target.'cfg(target_os = "macos")'.dependencies]
 notify = { version = "6.1", default-features = false, features = ["macos_fsevent"] }
 
 [target.'cfg(not(target_os = "macos"))'.dependencies]
 notify = "6.1"
+
+[target.'cfg(unix)'.dependencies]
+nix = { version = "0.27", features = ["signal"] }

@@ -1,0 +1,23 @@
+flowchart LR
+    subgraph alerts["PrometheusRule: aegisnet-alerts"]
+        subgraph nats_alerts["NATS Alerts"]
+            A1["AegisNetNatsUnhealthy<br/>Server health down"]
+            A2["AegisNetJetStreamStorageHigh<br/>Storage > 80%"]
+            A3["AegisNetJetStreamMemoryHigh<br/>Memory > 80%"]
+            A4["AegisNetJetStreamApiErrors<br/>API errors in 10m"]
+            A5["AegisNetNatsSlowConsumers<br/>Slow consumer backlog"]
+        end
+
+        subgraph spire_alerts["SPIRE Alerts"]
+            B1["AegisNetSpireIssuanceProbeFailed<br/>SVID probe failing"]
+        end
+    end
+
+    subgraph probes["Health Probes"]
+        SPIRE_PROBE["CronJob: spire-svid-probe<br/>Every 5 minutes<br/>spire-agent api fetch x509"]
+    end
+
+    SPIRE_PROBE --> B1
+
+    style nats_alerts fill:#fff3e0
+    style spire_alerts fill:#e8f5e9

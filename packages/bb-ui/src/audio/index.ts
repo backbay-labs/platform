@@ -40,8 +40,8 @@ export type { AudioProofInput, AudioProofOutput, AudioProofValidationResult } fr
 // Planning
 // =============================================================================
 
-export { planSpeech } from './planner.js';
-export type { AudioPlannerInput, AudioPlannerSignals } from './planner.js';
+export { planSpeech, planSpeechFromCognition } from './planner.js';
+export type { AudioPlannerInput, AudioPlannerSignals, AudioPlannerCognitionInput } from './planner.js';
 
 // =============================================================================
 // Overlay
