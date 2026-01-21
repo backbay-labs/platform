@@ -1072,6 +1072,150 @@
   }
 
   /* ═══════════════════════════════════════════════════════════════
+     CONTEXT DRAWER - COLLAPSED STATE
+     ═══════════════════════════════════════════════════════════════ */
+
+  .context-drawer--collapsed {
+    /* Compact padding */
+  }
+
+  .context-drawer--collapsed .context-drawer-header {
+    padding: var(--space-2);
+  }
+
+  .context-drawer--collapsed .context-drawer-mode {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-1);
+  }
+
+  .context-drawer--collapsed .context-drawer-mode-info {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+
+  .context-drawer--collapsed .context-drawer-mode-name {
+    font-size: var(--text-xs);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+
+  .context-drawer--collapsed .context-drawer-mode-shortcut {
+    display: none;
+  }
+
+  .context-drawer--collapsed .context-drawer-mode-desc {
+    display: none;
+  }
+
+  /* Cockpit switcher collapsed */
+  .context-drawer--collapsed .cockpit-switcher-trigger {
+    padding: 6px 8px;
+    justify-content: center;
+  }
+
+  .context-drawer--collapsed .cockpit-name {
+    font-size: var(--text-xs);
+    text-align: center;
+  }
+
+  .context-drawer--collapsed .cockpit-switcher-trigger svg:last-child {
+    display: none;
+  }
+
+  /* Search collapsed - icon only */
+  .context-drawer--collapsed .context-drawer-search {
+    margin: var(--space-2);
+    padding: 0;
+    justify-content: center;
+    height: 32px;
+  }
+
+  .context-drawer--collapsed .context-drawer-search-input {
+    display: none;
+  }
+
+  /* New button collapsed */
+  .context-drawer--collapsed .context-drawer-new-btn {
+    margin: var(--space-1) var(--space-2);
+    padding: 0 var(--space-2);
+    height: 32px;
+    font-size: var(--text-xs);
+  }
+
+  .context-drawer--collapsed .context-drawer-new-btn span {
+    display: none;
+  }
+
+  /* Section headers collapsed */
+  .context-drawer--collapsed .session-section-header {
+    padding: var(--space-1) var(--space-2);
+    margin: var(--space-1) var(--space-1) 0;
+  }
+
+  .context-drawer--collapsed .session-section-header .label-caps {
+    font-size: 8px;
+  }
+
+  /* Session rows collapsed */
+  .context-drawer--collapsed .session-row {
+    margin: 2px var(--space-1);
+  }
+
+  .context-drawer--collapsed .session-row-main {
+    padding: var(--space-2);
+    gap: var(--space-2);
+  }
+
+  .context-drawer--collapsed .session-row-content {
+    min-width: 0;
+  }
+
+  .context-drawer--collapsed .session-row-title {
+    font-size: var(--text-xs);
+  }
+
+  .context-drawer--collapsed .session-row-subtitle {
+    display: none;
+  }
+
+  .context-drawer--collapsed .session-pin {
+    display: none;
+  }
+
+  /* Tooltip styles for collapsed items */
+  .context-drawer--collapsed [data-tooltip] {
+    position: relative;
+  }
+
+  .context-drawer--collapsed [data-tooltip]::before {
+    content: attr(data-tooltip);
+    position: absolute;
+    left: calc(100% + 8px);
+    top: 50%;
+    transform: translateY(-50%);
+    padding: 6px 10px;
+    background: var(--surface-primary);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    font-size: var(--text-xs);
+    color: var(--text-primary);
+    white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.15s ease;
+    z-index: 100;
+    box-shadow: var(--shadow-lg);
+  }
+
+  .context-drawer--collapsed [data-tooltip]:hover::before {
+    opacity: 1;
+  }
+
+  /* ═══════════════════════════════════════════════════════════════
      SESSION DRAWER (Legacy)
      ═══════════════════════════════════════════════════════════════ */
 
