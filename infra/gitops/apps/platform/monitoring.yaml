@@ -45,4 +45,5 @@ spec:
       selfHeal: true
     syncOptions:
       - CreateNamespace=true
-
+      # Avoid "metadata.annotations too long" errors on large CRDs (kube-prometheus-stack).
+      - ServerSideApply=true

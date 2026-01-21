@@ -86,8 +86,25 @@ class ComfyUIClient:
                 if resp.status_code >= 400:
                     raise ComfyUIError(f"History failed ({resp.status_code}): {resp.text}")
                 payload = resp.json()
-                if isinstance(payload, dict) and payload:
-                    return payload
+                entry: dict[str, Any] | None = None
+                if isinstance(payload, dict):
+                    if prompt_id in payload and isinstance(payload.get(prompt_id), dict):
+                        entry = payload.get(prompt_id)
+                    elif "status" in payload and isinstance(payload.get("status"), dict):
+                        # Some setups return the entry directly (not keyed by prompt_id).
+                        entry = payload
+
+                if isinstance(entry, dict):
+                    status = entry.get("status")
+                    if isinstance(status, dict):
+                        completed = status.get("completed")
+                        status_str = status.get("status_str")
+                        if completed is True or status_str in ("success", "error"):
+                            return payload
+
+                    outputs = entry.get("outputs")
+                    if isinstance(outputs, dict) and outputs:
+                        return payload
                 if (time.time() - start) > timeout:
                     raise ComfyUIError(f"Timed out waiting for prompt history: {prompt_id}")
                 time.sleep(0.5)

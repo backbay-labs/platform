@@ -11,14 +11,17 @@ spec:
   failedJobsHistoryLimit: 3
   jobTemplate:
     spec:
-      backoffLimit: 0
+      # SPIRE identity provisioning can be slightly async (entry creation for new pods),
+      # so we allow a few retries before declaring the probe failed.
+      backoffLimit: 10
+      activeDeadlineSeconds: 180
       template:
         metadata:
           labels:
             app: aegisnet-spire-svid-probe
         spec:
           serviceAccountName: aegisnet-spire-svid-probe
-          restartPolicy: Never
+          restartPolicy: OnFailure
           nodeSelector:
             workload: cpu
           containers:
@@ -33,7 +36,7 @@ spec:
                 - -socketPath
                 - /spiffe/spire-agent.sock
                 - -timeout
-                - 10s
+                - 30s
               volumeMounts:
                 - name: spiffe
                   mountPath: /spiffe
@@ -43,4 +46,3 @@ spec:
               csi:
                 driver: csi.spiffe.io
                 readOnly: true
-
