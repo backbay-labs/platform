@@ -122,6 +122,8 @@ AegisNet runs from AWS ECR:
 
 - `419659069643.dkr.ecr.us-east-1.amazonaws.com/aegisnet:sha-…`
 
+The `sha-…` tags are pushed by GitHub Actions (`.github/workflows/aegisnet-image.yml`).
+
 For EKS on EC2 node groups, **image pulls use the node IAM role** (not pod identity/IRSA).
 If you see `ImagePullBackOff` for ECR, check:
 
