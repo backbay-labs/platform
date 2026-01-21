@@ -201,16 +201,24 @@ def _polish_video(
     input_path: Path,
     output_path: Path,
     strength: float = 0.35,
+    brightness: float = 0.0,
     contrast: float = 1.03,
     saturation: float = 1.05,
+    deflicker_size: int | None = None,
+    deflicker_mode: str | None = None,
 ) -> str | None:
     # Keep it conservative and deterministic.
     # - `hqdn3d` reduces temporal shimmer (esp. low-sample Cycles noise).
     # - subtle contrast/sat bump for "filmic pop".
-    vf = (
-        f"hqdn3d={strength}:{strength}:{strength*4}:{strength*4},"
-        f"eq=contrast={contrast}:saturation={saturation}"
-    )
+    filters: list[str] = [f"hqdn3d={strength}:{strength}:{strength*4}:{strength*4}"]
+    if deflicker_size is not None and int(deflicker_size) >= 2:
+        mode = str(deflicker_mode or "am").strip().lower()
+        if mode not in {"am", "gm", "hm", "qm", "cm", "pm", "median"}:
+            mode = "am"
+        filters.append(f"deflicker=s={int(deflicker_size)}:m={mode}")
+
+    filters.append(f"eq=brightness={brightness}:contrast={contrast}:saturation={saturation}")
+    vf = ",".join(filters)
     cmd = [
         _ffmpeg(),
         "-y",
@@ -386,12 +394,17 @@ def execute(
         return {"success": True, "outputs": [str(hero_out)], "metadata": {"mode": "none"}, "errors": []}
 
     if mode == "polish":
+        deflicker_size = enhance.get("polish_deflicker_size")
+        deflicker_mode = enhance.get("polish_deflicker_mode")
         err = _polish_video(
             input_path=beauty_video,
             output_path=hero_out,
             strength=float(enhance.get("polish_strength", 0.35)),
+            brightness=float(enhance.get("polish_brightness", 0.0)),
             contrast=float(enhance.get("polish_contrast", 1.03)),
             saturation=float(enhance.get("polish_saturation", 1.05)),
+            deflicker_size=int(deflicker_size) if deflicker_size is not None else None,
+            deflicker_mode=str(deflicker_mode) if deflicker_mode is not None else None,
         )
         if err:
             errors.append(err)

@@ -149,12 +149,16 @@ struct ManagedProcess {
     config: ShellRunConfig,
     /// Start time
     started_at: chrono::DateTime<chrono::Utc>,
-    /// Event count
-    event_count: u64,
-    /// Violation count
-    violation_count: u64,
+    /// Event count (shared with async tasks)
+    event_count: Arc<std::sync::atomic::AtomicU64>,
+    /// Violation count (shared with async tasks)
+    violation_count: Arc<std::sync::atomic::AtomicU64>,
     /// Event sender for this run
     event_tx: mpsc::Sender<ShellEvent>,
+    /// Whether the process has finished
+    finished: Arc<std::sync::atomic::AtomicBool>,
+    /// Exit code if finished
+    exit_code: Arc<RwLock<Option<i32>>>,
 }
 
 /// Aegis Shell Manager
@@ -222,15 +226,29 @@ impl ShellManager {
             }
         }
 
-        // Development: check cargo target directory
+        // Development: check binaries directory and cargo target directory
+        let arch = std::env::consts::ARCH;
+        let os = std::env::consts::OS;
+        let sidecar_suffix = match (arch, os) {
+            ("aarch64", "macos") => "aarch64-apple-darwin",
+            ("x86_64", "macos") => "x86_64-apple-darwin",
+            ("x86_64", "linux") => "x86_64-unknown-linux-gnu",
+            ("x86_64", "windows") => "x86_64-pc-windows-msvc",
+            _ => "unknown",
+        };
+
         let dev_paths = [
-            "../../../../../crates/target/release/aegis-shell",
-            "../../../../../crates/target/debug/aegis-shell",
-            "../../../../../../crates/target/release/aegis-shell",
-            "../../../../../../crates/target/debug/aegis-shell",
+            // src-tauri/binaries/ directory (dev mode)
+            format!("../../binaries/aegis-shell-{}", sidecar_suffix),
+            "../../binaries/aegis-shell".to_string(),
+            // crates/target directory
+            "../../../../../crates/target/release/aegis-shell".to_string(),
+            "../../../../../crates/target/debug/aegis-shell".to_string(),
+            "../../../../../../crates/target/release/aegis-shell".to_string(),
+            "../../../../../../crates/target/debug/aegis-shell".to_string(),
         ];
 
-        for rel_path in dev_paths {
+        for rel_path in &dev_paths {
             if let Ok(exe_dir) = std::env::current_exe().map(|p| p.parent().unwrap().to_path_buf()) {
                 let dev_path = exe_dir.join(rel_path);
                 if dev_path.exists() {
@@ -313,12 +331,19 @@ impl ShellManager {
 
         let started_at = chrono::Utc::now();
 
+        // Shared counters for async tasks
+        let event_count = Arc::new(std::sync::atomic::AtomicU64::new(0));
+        let violation_count = Arc::new(std::sync::atomic::AtomicU64::new(0));
+        let finished = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let exit_code: Arc<RwLock<Option<i32>>> = Arc::new(RwLock::new(None));
+
         // Set up output processing
         let (run_event_tx, mut run_event_rx) = mpsc::channel::<ShellEvent>(100);
         let global_event_tx = self.event_tx.clone();
-        let _run_id_clone = run_id.clone();
 
         // Process stdout for JSON events
+        let event_count_clone = event_count.clone();
+        let violation_count_clone = violation_count.clone();
         if let Some(stdout) = child.stdout.take() {
             let run_event_tx_clone = run_event_tx.clone();
             let run_id_for_stdout = run_id.clone();
@@ -326,7 +351,13 @@ impl ShellManager {
                 let reader = BufReader::new(stdout);
                 let mut lines = reader.lines();
                 while let Ok(Some(line)) = lines.next_line().await {
+                    event_count_clone.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+
                     if let Ok(event) = serde_json::from_str::<ShellEvent>(&line) {
+                        // Check for violations
+                        if event.event_type == "violation" {
+                            violation_count_clone.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        }
                         let _ = run_event_tx_clone.send(event).await;
                     } else {
                         // Non-JSON output, wrap it
@@ -349,17 +380,104 @@ impl ShellManager {
             }
         });
 
-        // Store process
+        // Save config values before moving into ManagedProcess
+        let config_command = config.command.clone();
+        let config_args = config.args.clone();
+        let config_mode = config.mode;
+        let config_workdir = config.workdir.clone();
+        let config_issue_id = config.issue_id.clone();
+
+        // Store process first
         let managed = ManagedProcess {
             child,
             config,
             started_at,
-            event_count: 0,
-            violation_count: 0,
+            event_count,
+            violation_count,
             event_tx: run_event_tx,
+            finished: finished.clone(),
+            exit_code: exit_code.clone(),
         };
 
         self.processes.write().await.insert(run_id.clone(), managed);
+
+        // Emit run_started event
+        let started_event = ShellEvent {
+            event_type: "run_started".to_string(),
+            run_id: run_id.clone(),
+            timestamp: started_at.to_rfc3339(),
+            data: serde_json::json!({
+                "command": config_command,
+                "args": config_args,
+                "mode": format!("{:?}", config_mode).to_lowercase(),
+                "workdir": config_workdir,
+                "issue_id": config_issue_id,
+            }),
+        };
+        let _ = self.event_tx.send(started_event).await;
+
+        // Monitor process completion in background
+        let processes = self.processes.clone();
+        let global_event_tx = self.event_tx.clone();
+        let run_id_for_monitor = run_id.clone();
+        let command_for_monitor = config_command.clone();
+        tokio::spawn(async move {
+            // Wait a bit then check if process finished
+            loop {
+                tokio::time::sleep(tokio::time::Duration::from_millis(100)).await;
+
+                let mut procs = processes.write().await;
+                if let Some(managed) = procs.get_mut(&run_id_for_monitor) {
+                    match managed.child.try_wait() {
+                        Ok(Some(status)) => {
+                            managed.finished.store(true, std::sync::atomic::Ordering::Relaxed);
+                            let exit_code = status.code();
+                            *managed.exit_code.write().await = exit_code;
+
+                            // Get final event counts
+                            let final_event_count = managed.event_count.load(std::sync::atomic::Ordering::Relaxed);
+                            let final_violation_count = managed.violation_count.load(std::sync::atomic::Ordering::Relaxed);
+
+                            // Emit run_completed event
+                            let completed_event = ShellEvent {
+                                event_type: "run_completed".to_string(),
+                                run_id: run_id_for_monitor.clone(),
+                                timestamp: chrono::Utc::now().to_rfc3339(),
+                                data: serde_json::json!({
+                                    "exit_code": exit_code,
+                                    "command": command_for_monitor,
+                                    "event_count": final_event_count,
+                                    "violation_count": final_violation_count,
+                                }),
+                            };
+                            let _ = global_event_tx.send(completed_event).await;
+                            break;
+                        }
+                        Ok(None) => {
+                            // Still running
+                        }
+                        Err(_) => {
+                            managed.finished.store(true, std::sync::atomic::Ordering::Relaxed);
+
+                            // Emit run_completed with error
+                            let completed_event = ShellEvent {
+                                event_type: "run_completed".to_string(),
+                                run_id: run_id_for_monitor.clone(),
+                                timestamp: chrono::Utc::now().to_rfc3339(),
+                                data: serde_json::json!({
+                                    "error": "process monitoring failed",
+                                    "command": command_for_monitor,
+                                }),
+                            };
+                            let _ = global_event_tx.send(completed_event).await;
+                            break;
+                        }
+                    }
+                } else {
+                    break; // Process was removed
+                }
+            }
+        });
 
         Ok(run_id)
     }
@@ -397,16 +515,23 @@ impl ShellManager {
         let processes = self.processes.read().await;
 
         if let Some(managed) = processes.get(run_id) {
+            let is_finished = managed.finished.load(std::sync::atomic::Ordering::Relaxed);
+            let exit_code = if is_finished {
+                *managed.exit_code.read().await
+            } else {
+                None
+            };
+
             Some(ShellRunStatus {
                 run_id: run_id.to_string(),
-                running: true,
-                exit_code: None,
+                running: !is_finished,
+                exit_code,
                 started_at: managed.started_at.to_rfc3339(),
-                ended_at: None,
+                ended_at: if is_finished { Some(chrono::Utc::now().to_rfc3339()) } else { None },
                 mode: managed.config.mode,
                 command: managed.config.command.clone(),
-                event_count: managed.event_count,
-                violation_count: managed.violation_count,
+                event_count: managed.event_count.load(std::sync::atomic::Ordering::Relaxed),
+                violation_count: managed.violation_count.load(std::sync::atomic::Ordering::Relaxed),
             })
         } else {
             None
@@ -416,20 +541,30 @@ impl ShellManager {
     /// List all active runs
     pub async fn list_runs(&self) -> Vec<ShellRunStatus> {
         let processes = self.processes.read().await;
+        let mut results = Vec::new();
 
-        processes.values().map(|managed| {
-            ShellRunStatus {
+        for managed in processes.values() {
+            let is_finished = managed.finished.load(std::sync::atomic::Ordering::Relaxed);
+            let exit_code = if is_finished {
+                *managed.exit_code.read().await
+            } else {
+                None
+            };
+
+            results.push(ShellRunStatus {
                 run_id: managed.config.run_id.clone(),
-                running: true,
-                exit_code: None,
+                running: !is_finished,
+                exit_code,
                 started_at: managed.started_at.to_rfc3339(),
-                ended_at: None,
+                ended_at: if is_finished { Some(chrono::Utc::now().to_rfc3339()) } else { None },
                 mode: managed.config.mode,
                 command: managed.config.command.clone(),
-                event_count: managed.event_count,
-                violation_count: managed.violation_count,
-            }
-        }).collect()
+                event_count: managed.event_count.load(std::sync::atomic::Ordering::Relaxed),
+                violation_count: managed.violation_count.load(std::sync::atomic::Ordering::Relaxed),
+            });
+        }
+
+        results
     }
 
     /// Check if aegis-shell is available

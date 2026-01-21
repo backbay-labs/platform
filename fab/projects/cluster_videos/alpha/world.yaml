@@ -40,6 +40,8 @@ parameters:
       cfg: 3.5
       seed: 42
       control_strength: 1.0
+      # Polish tuning (used when enhance.mode=polish)
+      polish_brightness: 0.10
     publish:
       enabled: true
       public_subdir: "apps/backbay/client/web/public/videos/clusters"

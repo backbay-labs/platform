@@ -89,4 +89,42 @@ impl AegisState {
 
         Ok(())
     }
+
+    /// Start background event processor that publishes shell events to transparency log
+    pub fn start_event_processor(self: &Arc<Self>) {
+        let state = Arc::clone(self);
+
+        tokio::spawn(async move {
+            loop {
+                // Take the receiver temporarily
+                let mut rx_guard = state.shell_event_rx.write().await;
+                let event = if let Some(ref mut rx) = *rx_guard {
+                    rx.recv().await
+                } else {
+                    drop(rx_guard);
+                    tokio::time::sleep(tokio::time::Duration::from_secs(1)).await;
+                    continue;
+                };
+                drop(rx_guard);
+
+                // Process the event
+                if let Some(event) = event {
+                    // Publish to transparency log if running
+                    let local_service = state.local_service.read().await;
+                    if let Some(ref service) = *local_service {
+                        let fact = serde_json::json!({
+                            "schema": "aegis.fact.shell_event.v1",
+                            "event_type": event.event_type,
+                            "run_id": event.run_id,
+                            "timestamp": event.timestamp,
+                            "data": event.data,
+                        });
+                        if let Err(e) = service.publish(fact).await {
+                            tracing::warn!("Failed to publish shell event to transparency log: {}", e);
+                        }
+                    }
+                }
+            }
+        });
+    }
 }

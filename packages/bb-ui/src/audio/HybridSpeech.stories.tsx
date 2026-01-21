@@ -9,6 +9,7 @@ import { HttpSpeechSynthesisProvider } from './providers/httpSpeechSynthesisProv
 import type { AudioPolicy, VoiceCatalog } from './types.js';
 
 type Props = {
+  mockMode: boolean;
   baseUrl: string;
   apiKey: string;
   voiceId: string;
@@ -22,6 +23,60 @@ type Props = {
 
   bargeInThreshold: number;
 };
+
+/**
+ * Mock provider that simulates TTS without a real server.
+ * Useful for Storybook demos and testing UI without a backend.
+ */
+function createMockProvider(): import('./types.js').SpeechSynthesisProvider {
+  return {
+    providerId: 'mock',
+    synthesizeSpeech: async (request) => {
+      // Simulate network delay
+      await new Promise((resolve) => setTimeout(resolve, 300 + Math.random() * 200));
+
+      // Create a silent audio blob (minimal WAV header + silence)
+      const sampleRate = 22050;
+      const duration = Math.min(request.text.length * 0.05, 3); // ~50ms per char, max 3s
+      const numSamples = Math.floor(sampleRate * duration);
+      const buffer = new ArrayBuffer(44 + numSamples * 2);
+      const view = new DataView(buffer);
+
+      // WAV header
+      const writeString = (offset: number, str: string) => {
+        for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+      };
+      writeString(0, 'RIFF');
+      view.setUint32(4, 36 + numSamples * 2, true);
+      writeString(8, 'WAVE');
+      writeString(12, 'fmt ');
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, 1, true);
+      view.setUint32(24, sampleRate, true);
+      view.setUint32(28, sampleRate * 2, true);
+      view.setUint16(32, 2, true);
+      view.setUint16(34, 16, true);
+      writeString(36, 'data');
+      view.setUint32(40, numSamples * 2, true);
+      // Silence (zeros) for audio data
+
+      const blob = new Blob([buffer], { type: 'audio/wav' });
+
+      return {
+        audio: blob,
+        artifact: {
+          id: `mock_${Date.now()}`,
+          format: 'wav',
+          sha256: 'mock_hash',
+          durationMs: duration * 1000,
+          sampleRateHz: sampleRate,
+          channels: 1,
+        },
+      };
+    },
+  };
+}
 
 function createSingleVoiceCatalog(voiceId: string): VoiceCatalog {
   const entry = {
@@ -40,6 +95,7 @@ function createSingleVoiceCatalog(voiceId: string): VoiceCatalog {
 
 function HybridSpeechDemo(props: Props) {
   const {
+    mockMode,
     baseUrl,
     apiKey,
     voiceId,
@@ -68,11 +124,14 @@ function HybridSpeechDemo(props: Props) {
   }, [apiKey]);
 
   const provider = useMemo(() => {
+    if (mockMode) {
+      return createMockProvider();
+    }
     return new HttpSpeechSynthesisProvider({
       baseUrl,
       headers,
     });
-  }, [baseUrl, headers]);
+  }, [mockMode, baseUrl, headers]);
 
   const voices = useMemo(() => createSingleVoiceCatalog(voiceId), [voiceId]);
 
@@ -141,6 +200,11 @@ function HybridSpeechDemo(props: Props) {
   });
 
   const handlePrewarm = useCallback(async () => {
+    if (mockMode) {
+      setPrewarmStatus('mock mode - no prewarm needed');
+      return;
+    }
+
     setPrewarmStatus(null);
 
     const url = `${baseUrl.replace(/\/$/, '')}/v1/tts/prewarm`;
@@ -165,7 +229,7 @@ function HybridSpeechDemo(props: Props) {
     } catch (err) {
       setPrewarmStatus(err instanceof Error ? err.message : 'prewarm failed');
     }
-  }, [baseUrl, headers, voiceId]);
+  }, [mockMode, baseUrl, headers, voiceId]);
 
   const speakOverlayToken = useCallback(
     async (token: OverlayToken) => {
@@ -187,7 +251,7 @@ function HybridSpeechDemo(props: Props) {
     emit: (token, args) => emitRunCue(token, { runId: args.runId }),
   });
 
-  const disabled = !baseUrl || !voiceId;
+  const disabled = !mockMode && (!baseUrl || !voiceId);
 
   return (
     <div style={{ padding: 18, fontFamily: 'ui-sans-serif, system-ui', color: '#e7e7f0' }}>
@@ -197,6 +261,21 @@ function HybridSpeechDemo(props: Props) {
           <p style={{ marginTop: 8, opacity: 0.8, lineHeight: 1.35 }}>
             Uses a self-hosted `POST /v1/tts` provider for both lanes. Overlay lane is meant for short cues (ack/hold/done).
           </p>
+          {mockMode && (
+            <div
+              style={{
+                marginTop: 8,
+                padding: '8px 12px',
+                background: 'rgba(16, 185, 129, 0.15)',
+                border: '1px solid rgba(16, 185, 129, 0.3)',
+                borderRadius: 8,
+                fontSize: 12,
+                color: '#10b981',
+              }}
+            >
+              <strong>Mock Mode:</strong> Using simulated TTS (no server required). Disable mock mode in controls to use a real TTS server.
+            </div>
+          )}
 
           <label style={{ display: 'block', marginTop: 12, fontSize: 13, opacity: 0.9 }}>
             Main text
@@ -328,6 +407,7 @@ const meta: Meta<typeof HybridSpeechDemo> = {
   title: 'Systems/Audio/HybridSpeech',
   component: HybridSpeechDemo,
   args: {
+    mockMode: true,
     baseUrl: 'http://localhost:8080',
     apiKey: '',
     voiceId: 'default',
@@ -339,6 +419,10 @@ const meta: Meta<typeof HybridSpeechDemo> = {
     bargeInThreshold: 0.02,
   },
   argTypes: {
+    mockMode: {
+      description: 'Use mock TTS provider (no server required)',
+      control: { type: 'boolean' },
+    },
     bargeInThreshold: {
       control: { type: 'range', min: 0.001, max: 0.12, step: 0.001 },
     },

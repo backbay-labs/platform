@@ -101,8 +101,27 @@ def _make_shield_material(name: str) -> bpy.types.Material:
 
     ramp = nodes.new("ShaderNodeValToRGB")
     ramp.location = (-200, -200)
-    ramp.color_ramp.elements[0].position = 0.45
-    ramp.color_ramp.elements[1].position = 0.55
+    ramp.color_ramp.elements[0].position = 0.42
+    ramp.color_ramp.elements[1].position = 0.58
+    ramp.color_ramp.elements[0].color = (0.0, 0.0, 0.0, 1.0)
+    ramp.color_ramp.elements[1].color = (1.0, 1.0, 1.0, 1.0)
+
+    # Use the pattern to drive emission strength so the hex reads on camera.
+    ramp_bw = nodes.new("ShaderNodeRGBToBW")
+    ramp_bw.location = (0, -260)
+
+    ramp_to_strength = nodes.new("ShaderNodeMath")
+    ramp_to_strength.location = (200, -260)
+    ramp_to_strength.operation = "MULTIPLY"
+    ramp_to_strength.inputs[1].default_value = 2.0
+
+    emission_base = nodes.new("ShaderNodeValue")
+    emission_base.location = (-200, -380)
+    emission_base.outputs[0].default_value = 0.6
+
+    emission_strength = nodes.new("ShaderNodeMath")
+    emission_strength.location = (420, -380)
+    emission_strength.operation = "ADD"
 
     bump = nodes.new("ShaderNodeBump")
     bump.location = (0, -220)
@@ -121,6 +140,12 @@ def _make_shield_material(name: str) -> bpy.types.Material:
     links.new(ramp.outputs["Color"], bump.inputs["Height"])
     links.new(bump.outputs["Normal"], glass.inputs["Normal"])
 
+    links.new(ramp.outputs["Color"], ramp_bw.inputs["Color"])
+    links.new(ramp_bw.outputs["Val"], ramp_to_strength.inputs[0])
+    links.new(emission_base.outputs[0], emission_strength.inputs[0])
+    links.new(ramp_to_strength.outputs["Value"], emission_strength.inputs[1])
+    links.new(emission_strength.outputs["Value"], emission.inputs["Strength"])
+
     return mat
 
 
@@ -137,6 +162,21 @@ def _make_haze_material(name: str) -> bpy.types.Material:
     vol.inputs["Density"].default_value = 0.01
     vol.inputs["Anisotropy"].default_value = 0.2
     links.new(vol.outputs["Volume"], out.inputs["Volume"])
+    return mat
+
+
+def _make_emission(name: str, color: tuple[float, float, float], strength: float) -> bpy.types.Material:
+    mat = bpy.data.materials.new(name=name)
+    mat.use_nodes = True
+    nodes = mat.node_tree.nodes
+    links = mat.node_tree.links
+    nodes.clear()
+
+    out = nodes.new("ShaderNodeOutputMaterial")
+    emission = nodes.new("ShaderNodeEmission")
+    emission.inputs["Color"].default_value = (*color, 1.0)
+    emission.inputs["Strength"].default_value = float(strength)
+    links.new(emission.outputs["Emission"], out.inputs["Surface"])
     return mat
 
 
@@ -188,6 +228,29 @@ def execute(
         bsdf.inputs["Emission Strength"].default_value = 2.0
     core.data.materials.append(core_mat)
 
+    # Threat shards (outside the dome): gives contrast and "security" narrative.
+    threat_mat = _make_emission("Aegis_Threat", (0.95, 0.22, 0.22), 8.0)
+    threat_count = int((params.get("scene") or {}).get("threat_count", 28) or 28)
+    for i in range(max(0, threat_count)):
+        x = random.uniform(-7.0, 7.0)
+        y = random.uniform(-13.0, -4.5)
+        z = random.uniform(0.8, 8.0)
+        bpy.ops.mesh.primitive_ico_sphere_add(radius=random.uniform(0.08, 0.22), location=(x, y, z))
+        shard = bpy.context.active_object
+        shard.name = f"Threat_{i:02d}"
+        shard.scale = (
+            random.uniform(0.6, 1.8),
+            random.uniform(0.6, 1.8),
+            random.uniform(0.6, 2.6),
+        )
+        shard.rotation_euler = (
+            random.random() * math.tau,
+            random.random() * math.tau,
+            random.random() * math.tau,
+        )
+        bpy.ops.object.transform_apply(scale=True, rotation=True)
+        shard.data.materials.append(threat_mat)
+
     # Haze volume
     bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, 3.5))
     haze = bpy.context.active_object
@@ -212,6 +275,19 @@ def execute(
     rim.data.energy = 300
     rim.data.color = (0.29, 0.48, 0.97)
 
+    # Camera + target (avoid default-camera edge cases)
+    bpy.ops.object.empty_add(type="PLAIN_AXES", location=core.location)
+    target = bpy.context.active_object
+    target.name = "Camera_Target"
+
+    cam_data = bpy.data.cameras.new("HeroCamera")
+    cam_obj = bpy.data.objects.new("HeroCamera", cam_data)
+    scene.collection.objects.link(cam_obj)
+    scene.camera = cam_obj
+    cam_obj.location = (0.0, -14.0, 6.2)
+    cam_data.clip_start = 0.1
+    cam_data.clip_end = 200.0
+
     _configure_render(
         resolution=(1920, 1080),
         fps=24,
@@ -231,4 +307,3 @@ def execute(
     }
 
     return {"success": True, "outputs": [str(output_blend)], "metadata": metadata, "errors": []}
-

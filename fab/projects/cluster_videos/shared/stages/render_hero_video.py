@@ -262,6 +262,20 @@ def execute(
     bpy.ops.wm.open_mainfile(filepath=str(scene_blend))
     scene = bpy.context.scene
 
+    # Optional color-management overrides (useful for quick iteration without re-authoring scenes)
+    view_exposure = hero.get("view_exposure", hero.get("exposure"))
+    if view_exposure is not None:
+        try:
+            scene.view_settings.exposure = float(view_exposure)
+        except Exception:
+            pass
+    view_look = hero.get("view_look")
+    if isinstance(view_look, str) and view_look.strip():
+        try:
+            scene.view_settings.look = str(view_look)
+        except Exception:
+            pass
+
     # Render settings
     scene.render.engine = "CYCLES" if str(hero.get("engine", "CYCLES")).upper() == "CYCLES" else "BLENDER_EEVEE"
     if scene.render.engine == "CYCLES":

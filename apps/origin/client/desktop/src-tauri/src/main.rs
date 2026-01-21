@@ -4165,8 +4165,12 @@ async fn aegis_shell_run(
     Some(l) => return Err(format!("invalid proxy level: {}", l)),
   };
 
+  let run_id = format!("run-{}", uuid::Uuid::new_v4());
+  let command_str = params.command.clone();
+  let args_clone = params.args.clone().unwrap_or_default();
+
   let config = aegis::ShellRunConfig {
-    run_id: format!("run-{}", uuid::Uuid::new_v4()),
+    run_id: run_id.clone(),
     command: params.command,
     args: params.args.unwrap_or_default(),
     workdir: params.workdir.map(PathBuf::from),
@@ -4174,10 +4178,29 @@ async fn aegis_shell_run(
     proxy_level,
     policy_path: None,
     env: params.env.unwrap_or_default(),
-    issue_id: params.issue_id,
+    issue_id: params.issue_id.clone(),
   };
 
-  manager.start_run(config).await.map_err(|e| e.to_string())
+  let result = manager.start_run(config).await.map_err(|e| e.to_string())?;
+
+  // Publish "sandbox_run_started" fact to transparency log if running
+  let local_service = state.local_service.read().await;
+  if let Some(ref service) = *local_service {
+    let fact = serde_json::json!({
+      "schema": "aegis.fact.sandbox_run_started.v1",
+      "run_id": run_id,
+      "command": command_str,
+      "args": args_clone,
+      "mode": format!("{:?}", mode).to_lowercase(),
+      "issue_id": params.issue_id,
+      "started_at": chrono::Utc::now().to_rfc3339(),
+    });
+    if let Err(e) = service.publish(fact).await {
+      tracing::warn!("Failed to publish sandbox_run_started fact: {}", e);
+    }
+  }
+
+  Ok(result)
 }
 
 /// Stop an aegis-shell run
@@ -4190,7 +4213,24 @@ async fn aegis_shell_stop(
   let manager = shell_manager.as_ref()
     .ok_or_else(|| "shell manager not initialized".to_string())?;
 
-  manager.stop_run(&params.run_id).await.map_err(|e| e.to_string())
+  let exit_code = manager.stop_run(&params.run_id).await.map_err(|e| e.to_string())?;
+
+  // Publish "sandbox_run_stopped" fact to transparency log if running
+  let local_service = state.local_service.read().await;
+  if let Some(ref service) = *local_service {
+    let fact = serde_json::json!({
+      "schema": "aegis.fact.sandbox_run_stopped.v1",
+      "run_id": params.run_id,
+      "exit_code": exit_code,
+      "stopped_at": chrono::Utc::now().to_rfc3339(),
+      "reason": "user_requested",
+    });
+    if let Err(e) = service.publish(fact).await {
+      tracing::warn!("Failed to publish sandbox_run_stopped fact: {}", e);
+    }
+  }
+
+  Ok(exit_code)
 }
 
 /// Get status of a specific run
@@ -4300,6 +4340,7 @@ fn main() {
   // Aegis state (transparency log)
   let aegis_config = AegisConfig::load().unwrap_or_default();
   let aegis_state = Arc::new(AegisState::new(aegis_config));
+  let aegis_state_for_setup = aegis_state.clone();
 
   tauri::Builder::default()
     .manage(server)
@@ -4402,6 +4443,10 @@ fn main() {
       if let Some(url) = initial_deeplink.clone() {
         let _ = app.emit("cyntra://open", url);
       }
+
+      // Start shell event processor (publishes events to transparency log when both are running)
+      aegis_state_for_setup.start_event_processor();
+
       Ok(())
     })
     .run(tauri::generate_context!())
