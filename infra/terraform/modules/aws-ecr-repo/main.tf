@@ -29,10 +29,10 @@ resource "aws_ecr_lifecycle_policy" "this" {
         rulePriority = 2
         description  = "Keep last 200 sha-* images"
         selection = {
-          tagStatus         = "tagged"
-          tagPrefixList     = ["sha-"]
-          countType         = "imageCountMoreThan"
-          countNumber       = 200
+          tagStatus     = "tagged"
+          tagPrefixList = ["sha-"]
+          countType     = "imageCountMoreThan"
+          countNumber   = 200
         }
         action = { type = "expire" }
       }
