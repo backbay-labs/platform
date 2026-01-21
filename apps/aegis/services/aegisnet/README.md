@@ -36,6 +36,12 @@ The services and CLI are implemented in Rust under:
   - `aegisnet-proofs-api`
   - `aegisctl` (publish / verify / e2e)
 
+## Images
+
+Kubernetes deploys use AWS ECR images pinned to immutable tags:
+
+- `419659069643.dkr.ecr.us-east-1.amazonaws.com/aegisnet:sha-…`
+
 ### Bootstrap keys (dev)
 
 The checkpointer and witness require Ed25519 seeds stored as Kubernetes Secrets.

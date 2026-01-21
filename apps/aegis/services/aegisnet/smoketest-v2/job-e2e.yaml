@@ -13,13 +13,11 @@ spec:
         app: aegisnet-smoketest-v2
     spec:
       restartPolicy: Never
-      imagePullSecrets:
-        - name: ghcr-pull-secret
       nodeSelector:
         workload: cpu
       containers:
         - name: e2e
-          image: ghcr.io/connorwhelan11/cyntra/aegisnet:main
+          image: 419659069643.dkr.ecr.us-east-1.amazonaws.com/aegisnet:sha-e9a1b70
           imagePullPolicy: Always
           command: ["/usr/local/bin/aegisctl"]
           args:

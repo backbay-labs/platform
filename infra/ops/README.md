@@ -116,20 +116,18 @@ infra/scripts/aegisnet_smoketest.sh
 
 ### AegisNet services + E2E smoke test
 
-#### GHCR image pulls (if private)
+#### Images (ECR)
 
-If you see `ImagePullBackOff` with a `403 Forbidden` from `https://ghcr.io/token`, the
-`ghcr.io/<owner>/<repo>/aegisnet` package is private and the cluster needs a pull secret.
+AegisNet runs from AWS ECR:
 
-Create (or update) the pull secret in the required namespaces:
+- `419659069643.dkr.ecr.us-east-1.amazonaws.com/aegisnet:sha-…`
 
-```bash
-export GHCR_USERNAME="<github-username>"
-export GHCR_TOKEN="<github-pat>"
-infra/scripts/aegisnet_bootstrap_ghcr_pull_secret.sh
-```
+For EKS on EC2 node groups, **image pulls use the node IAM role** (not pod identity/IRSA).
+If you see `ImagePullBackOff` for ECR, check:
 
-Alternative: make the `aegisnet` GHCR package public in GitHub package settings.
+- ECR repo exists (Terraform env: `infra/terraform/envs/dev/us-east-1/glia-dev/registry/`)
+- the referenced `sha-…` tag has been pushed by CI
+- nodes can reach ECR (NAT/VPC endpoints) and have `AmazonEC2ContainerRegistryReadOnly`
 
 Bootstrap dev keys (required for checkpointer + witness):
 
