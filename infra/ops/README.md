@@ -175,6 +175,23 @@ To add email alerts:
 
 The dev cluster installs `kube-prometheus-stack` in the `monitoring` namespace via Argo CD.
 
+### Prometheus Operator CRDs
+
+We **do not** let Argo/Helm apply Prometheus Operator CRDs because client-side apply adds a
+huge `kubectl.kubernetes.io/last-applied-configuration` annotation and can trip the 256KiB
+Kubernetes annotation limit.
+
+If you see errors like:
+- `metadata.annotations: Too long`
+- `no matches for kind "Prometheus" in version "monitoring.coreos.com/v1"`
+
+Install/upgrade the CRDs once with server-side apply:
+
+```bash
+infra/scripts/monitoring_install_prom_operator_crds.sh
+kubectl -n argocd annotate application root argocd.argoproj.io/refresh=hard --overwrite
+```
+
 ```bash
 kubectl -n monitoring get pods
 kubectl -n monitoring get svc
