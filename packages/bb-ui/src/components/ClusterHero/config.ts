@@ -172,7 +172,7 @@ export const CLUSTER_CONFIGS: Record<ClusterId, ClusterConfig> = {
       { label: 'Status', href: '/status/kdot', variant: 'ghost' },
     ],
     // Briefing
-    description: 'Kernel Design of Thought is a runtime for the age of agent labor. Turn your thoughts into will in a space where autonomy becomes industry.',
+    description: 'Kernel Design of Thought is the runtime for agent labor. Compile thought into will, in a space where autonomy becomes industry.',
     capabilities: ['DESIGN', 'SYNTHESIZE', 'ALIGN'],
     fastPath: { label: 'Open the Kernel', href: '/clusters/kdot/topology' },
     status: { network: 'OPTIMAL', verification: 'ON', fees: '0.1%' },
