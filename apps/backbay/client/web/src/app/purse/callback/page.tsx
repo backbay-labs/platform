@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import styled from 'styled-components';
 import { usePurseStore } from '@/state/purseStore';
@@ -20,7 +20,7 @@ const Container = styled.div`
   text-transform: uppercase;
 `;
 
-export default function PurseCallbackPage() {
+function PurseCallbackContent() {
   const params = useSearchParams();
   const router = useRouter();
   const setConnection = usePurseStore((state) => state.setConnection);
@@ -58,4 +58,12 @@ export default function PurseCallbackPage() {
   }, [params, router, setConnection, connectWallet]);
 
   return <Container>{message}</Container>;
+}
+
+export default function PurseCallbackPage() {
+  return (
+    <Suspense fallback={<Container>Syncing purse session...</Container>}>
+      <PurseCallbackContent />
+    </Suspense>
+  );
 }
