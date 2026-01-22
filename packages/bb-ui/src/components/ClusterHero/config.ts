@@ -64,7 +64,7 @@ export const CLUSTER_CONFIGS: Record<ClusterId, ClusterConfig> = {
       { label: 'Governance', href: '/governance/alpha', variant: 'ghost' },
     ],
     // Briefing
-    description: 'The centralized quant finance marketplace. Discover strategies, test them, and deploy execution with institutional-grade controls.',
+    description: 'A social exchange for research-grade finance. Models, signals, and playbooks—shared, challenged, and refined in public.',
     capabilities: ['BACKTEST', 'PRICE', 'EXECUTE'],
     fastPath: { label: 'Explore strategy marketplace', href: '/clusters/alpha/market' },
     status: { network: 'STABLE', verification: 'ON', fees: '1.5%' },
@@ -103,7 +103,7 @@ export const CLUSTER_CONFIGS: Record<ClusterId, ClusterConfig> = {
       { label: 'Governance', href: '/governance/opus', variant: 'ghost' },
     ],
     // Briefing
-    description: 'The decentralized healthcare technology exchange. Autonomous production of medical systems, diagnostics, and care coordination protocols.',
+    description: 'The clinic-to-code commons. Practical health systems, shared and iterated together.',
     capabilities: ['DIAGNOSE', 'COORDINATE', 'PRODUCE'],
     fastPath: { label: 'Explore the Exchange', href: '/clusters/opus/exchange' },
     status: { network: 'STABLE', verification: 'HIPAA', fees: '2%' },
@@ -138,7 +138,7 @@ export const CLUSTER_CONFIGS: Record<ClusterId, ClusterConfig> = {
       { label: 'Governance', href: '/governance/baia', variant: 'ghost' },
     ],
     // Briefing
-    description: 'The generative AI art and music exchange. Autonomous production of visual works, soundscapes, and multimedia experiences.',
+    description: 'A social market for generative culture. Artists and builders publish, collaborate, and curate evolving collections.',
     capabilities: ['GENERATE', 'COMPOSE', 'RENDER'],
     fastPath: { label: 'Open the Studio', href: '/clusters/baia/studio' },
     status: { network: 'STABLE', verification: 'ON', fees: '2.5%' },
@@ -172,7 +172,7 @@ export const CLUSTER_CONFIGS: Record<ClusterId, ClusterConfig> = {
       { label: 'Status', href: '/status/kdot', variant: 'ghost' },
     ],
     // Briefing
-    description: 'Kernel Design of Thought. A transcendent substrate for reasoning architectures—where machine, god, and human converge into coherent intent.',
+    description: 'Kernel Design of Thought is a runtime for the age of agent labor. Turn your thoughts into will in a space where autonomy becomes industry.',
     capabilities: ['DESIGN', 'SYNTHESIZE', 'ALIGN'],
     fastPath: { label: 'Open the Kernel', href: '/clusters/kdot/topology' },
     status: { network: 'OPTIMAL', verification: 'ON', fees: '0.1%' },
@@ -206,7 +206,7 @@ export const CLUSTER_CONFIGS: Record<ClusterId, ClusterConfig> = {
       { label: 'Audit', href: '/audit/aegis', variant: 'ghost' },
     ],
     // Briefing
-    description: 'The security operations center. Multi-layered defense with AI-powered threat detection.',
+    description: 'The EDR layer for agent economies. Aegis is a trust-minimized distributed security mesh to enable autonomous production at scale.',
     capabilities: ['PROTECT', 'DETECT', 'RESPOND'],
     fastPath: { label: 'View threat dashboard', href: '/clusters/aegis/threats' },
     status: { network: 'SECURE', verification: 'ENFORCED', fees: '1%' },
@@ -245,7 +245,7 @@ export const CLUSTER_CONFIGS: Record<ClusterId, ClusterConfig> = {
       { label: 'Docs', href: '/docs/providence', variant: 'secondary' },
       { label: 'Threat Intel', href: '/providence/threats', variant: 'ghost' },
     ],
-    description: 'Predictive cybersecurity operations center. Threat intelligence, incident response, and security posture management with autonomous defense.',
+    description: 'The EDR layer for agent economies. Aegis is a trust-minimized security distributed security for autonomous production.',
     capabilities: ['PREDICT', 'RESPOND', 'DEFEND'],
     fastPath: { label: 'View threat dashboard', href: '/clusters/providence/threats' },
     status: { network: 'SECURE', verification: 'ENFORCED', fees: '1%' },
