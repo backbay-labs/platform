@@ -8,9 +8,9 @@ variable "github_subjects" {
   description = "Allowed GitHub OIDC subject claims (token.actions.githubusercontent.com:sub)."
 }
 
-variable "ecr_repository_arn" {
-  type        = string
-  description = "ECR repository ARN the role can push to."
+variable "ecr_repository_arns" {
+  type        = list(string)
+  description = "ECR repository ARNs the role can push to."
 }
 
 variable "tags" {

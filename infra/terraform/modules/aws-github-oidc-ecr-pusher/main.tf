@@ -58,7 +58,7 @@ data "aws_iam_policy_document" "ecr_push" {
       "ecr:PutImage",
       "ecr:UploadLayerPart",
     ]
-    resources = [var.ecr_repository_arn]
+    resources = var.ecr_repository_arns
   }
 }
 

@@ -4,12 +4,6 @@ variable "region" {
   default     = "us-east-1"
 }
 
-variable "ecr_repo_name" {
-  type        = string
-  description = "ECR repository name for AegisNet."
-  default     = "aegisnet"
-}
-
 variable "github_repo" {
   type        = string
   description = "GitHub repo in <owner>/<name> form allowed to push images."
