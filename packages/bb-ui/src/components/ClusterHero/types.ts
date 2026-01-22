@@ -1,4 +1,4 @@
-export type ClusterId = 'alexandria' | 'alpha' | 'opus' | 'baia' | 'kdot' | 'aegis';
+export type ClusterId = 'alexandria' | 'alpha' | 'opus' | 'baia' | 'kdot' | 'aegis' | 'providence';
 
 export type LiveModuleType = 'market' | 'live' | 'governance' | 'progress';
 

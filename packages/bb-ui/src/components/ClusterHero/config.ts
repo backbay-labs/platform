@@ -44,8 +44,8 @@ export const CLUSTER_CONFIGS: Record<ClusterId, ClusterConfig> = {
   alpha: {
     id: 'alpha',
     name: 'Alpha',
-    tagline: 'The origin of everything',
-    latinMotto: 'AB INITIO',
+    tagline: 'Where signals become strategy',
+    latinMotto: 'ALPHA IN MOTU',
     sigilSrc: '/sigils/alpha.svg',
     videoSrc: '/videos/clusters/alpha.mp4',
     videoPoster: '/videos/clusters/alpha-poster.jpg',
@@ -64,13 +64,13 @@ export const CLUSTER_CONFIGS: Record<ClusterId, ClusterConfig> = {
       { label: 'Governance', href: '/governance/alpha', variant: 'ghost' },
     ],
     // Briefing
-    description: 'The foundational compute layer. Elastic infrastructure that scales from prototype to planet.',
-    capabilities: ['DEPLOY', 'SCALE', 'MONITOR'],
-    fastPath: { label: 'Deploy your first service', href: '/clusters/alpha/deploy/new' },
+    description: 'The centralized quant finance marketplace. Discover strategies, test them, and deploy execution with institutional-grade controls.',
+    capabilities: ['BACKTEST', 'PRICE', 'EXECUTE'],
+    fastPath: { label: 'Explore strategy marketplace', href: '/clusters/alpha/market' },
     status: { network: 'STABLE', verification: 'ON', fees: '1.5%' },
     // Live
     liveModule: 'live',
-    liveContent: '1,247 services running across 89 regions',
+    liveContent: 'Live: 218 strategies • 24h volume $3.1B',
     // Metrics
     metrics: { realms: 234, output24h: '4.8M', rank: 3 },
   },
@@ -152,8 +152,8 @@ export const CLUSTER_CONFIGS: Record<ClusterId, ClusterConfig> = {
   kdot: {
     id: 'kdot',
     name: 'KDoT',
-    tagline: 'The mesh that connects',
-    latinMotto: 'CONNEXIO PERPETUA',
+    tagline: 'Kernel design of thought',
+    latinMotto: 'MENS • MACHINA • DEUS',
     sigilSrc: '/sigils/kdot.svg',
     videoSrc: '/videos/clusters/kdot.mp4',
     videoPoster: '/videos/clusters/kdot-poster.jpg',
@@ -172,13 +172,13 @@ export const CLUSTER_CONFIGS: Record<ClusterId, ClusterConfig> = {
       { label: 'Status', href: '/status/kdot', variant: 'ghost' },
     ],
     // Briefing
-    description: 'The resilient network mesh. Self-healing topology that routes around failure automatically.',
-    capabilities: ['CONNECT', 'ROUTE', 'OBSERVE'],
-    fastPath: { label: 'View network topology', href: '/clusters/kdot/topology' },
+    description: 'Kernel Design of Thought. A transcendent substrate for reasoning architectures—where machine, god, and human converge into coherent intent.',
+    capabilities: ['DESIGN', 'SYNTHESIZE', 'ALIGN'],
+    fastPath: { label: 'Open the Kernel', href: '/clusters/kdot/topology' },
     status: { network: 'OPTIMAL', verification: 'ON', fees: '0.1%' },
     // Live
     liveModule: 'live',
-    liveContent: '1.2M nodes connected • 47ms avg latency',
+    liveContent: 'The Cathedral awakens • 12 kernels compiled today',
     // Metrics
     metrics: { realms: 1247, output24h: '8.4PB', rank: 1 },
   },
@@ -215,6 +215,43 @@ export const CLUSTER_CONFIGS: Record<ClusterId, ClusterConfig> = {
     liveContent: 'Security Proposal #7 — Policy update pending review',
     // Metrics
     metrics: { realms: 312, output24h: '2.1B threats blocked', rank: 2 },
+  },
+
+  providence: {
+    id: 'providence',
+    name: 'Providence',
+    tagline: 'Care that finds you',
+    latinMotto: 'SALUS OMNIBUS',
+    sigilSrc: '/sigils/providence.svg',
+    videoSrc: '/videos/clusters/providence.mp4',
+    videoPoster: '/videos/clusters/providence-poster.jpg',
+    accentColor: '#00D4AA',
+    accentColorRGB: '0, 212, 170',
+    atmosphere: {
+      light: {
+        type: 'godrays',
+        color: '#C9A227',
+        intensity: 0.5,
+        source: { x: 0.55, y: 0.05 },
+      },
+      fog: {
+        type: 'mist',
+        color: '#00D4AA',
+        intensity: 0.25,
+      },
+    },
+    buttons: [
+      { label: 'Launch', href: '/clusters/providence', variant: 'primary' },
+      { label: 'Docs', href: '/docs/providence', variant: 'secondary' },
+      { label: 'Governance', href: '/governance/providence', variant: 'ghost' },
+    ],
+    description: 'The decentralized healthcare marketplace. Discover providers, exchange data permissions, and settle care with transparent pricing.',
+    capabilities: ['DISCOVER', 'MATCH', 'SETTLE'],
+    fastPath: { label: 'Explore the network', href: '/clusters/providence/explore' },
+    status: { network: 'STABLE', verification: 'ON', fees: '1%' },
+    liveModule: 'market',
+    liveContent: 'New clinics onboarding • 24h wait times down 12%',
+    metrics: { realms: 96, output24h: '38K', rank: 19 },
   },
 };
 
