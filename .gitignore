@@ -85,7 +85,7 @@ storybook-static/
 # Bun (if used)
 ###############################################################################
 .bun/
-bun.lockb
+# bun.lockb - committed for Vercel builds (OOM without lockfile)
 
 ###############################################################################
 # Godot (4.x)
