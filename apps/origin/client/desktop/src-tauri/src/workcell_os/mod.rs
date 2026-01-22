@@ -1,10 +1,12 @@
 // apps/origin/client/desktop/src-tauri/src/workcell_os/mod.rs
+pub mod commands;
 pub mod protocol;
 pub mod types;
 
 use std::collections::HashMap;
 use tokio::sync::RwLock;
 
+pub use commands::*;
 pub use types::*;
 
 /// Global state for workcell OS connections

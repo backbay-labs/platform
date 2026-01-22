@@ -4445,6 +4445,12 @@ fn main() {
       aegis_permission_status,
       aegis_permission_request,
       aegis_permission_grant,
+      // Workcell OS
+      workcell_os::connect_workcell_os,
+      workcell_os::disconnect_workcell_os,
+      workcell_os::get_workcell_os_state,
+      workcell_os::send_workcell_input,
+      workcell_os::send_workcell_chat,
     ])
     .setup(move |app| {
       if let Some(url) = initial_deeplink.clone() {
