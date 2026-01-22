@@ -12,6 +12,7 @@ pub mod aegis_emitter;
 pub mod chat_handler;
 pub mod config;
 pub mod frame_streamer;
+pub mod guard;
 pub mod input_receiver;
 pub mod protocol;
 pub mod renderer;

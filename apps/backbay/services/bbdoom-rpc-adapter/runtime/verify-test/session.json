@@ -1,0 +1,19 @@
+{
+  "session_id": "verify-test",
+  "run_id": "verify-run",
+  "scenario_id": null,
+  "mode": "mock",
+  "runtime_dir": "/Users/connor/Medica/glia-fab/apps/backbay/services/bbdoom-rpc-adapter/runtime/verify-test",
+  "commands_path": "/Users/connor/Medica/glia-fab/apps/backbay/services/bbdoom-rpc-adapter/runtime/verify-test/commands.jsonl",
+  "observation_path": "/Users/connor/Medica/glia-fab/apps/backbay/services/bbdoom-rpc-adapter/runtime/verify-test/observations.json",
+  "events_path": "/Users/connor/Medica/glia-fab/apps/backbay/services/bbdoom-rpc-adapter/runtime/verify-test/events.json",
+  "state_path": "/Users/connor/Medica/glia-fab/apps/backbay/services/bbdoom-rpc-adapter/runtime/verify-test/state.json",
+  "receipts_path": "/Users/connor/Medica/glia-fab/apps/backbay/services/bbdoom-rpc-adapter/receipts/verify-test/verify-run.jsonl",
+  "stream": {
+    "ingress_url": "rtmp://live:1935/test",
+    "ingress_key": "key123",
+    "room_id": "room1"
+  },
+  "gzdoom_pid": null,
+  "created_at": "2026-01-22T07:40:57.646Z"
+}

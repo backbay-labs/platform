@@ -21,7 +21,7 @@
 //! ┌─────────────────────────────────────────────────────────────┐
 //! │  Execution Backend                                          │
 //! │  - Local subprocess (current)                               │
-//! │  - Wasmtime component (Phase 2)                             │
+//! │  - Wasmtime WASI (in-process)                               │
 //! └─────────────────────────────────────────────────────────────┘
 //! ```
 //!
@@ -29,20 +29,21 @@
 //!
 //! - IRM policy enforcement: ✅ Implemented
 //! - Local subprocess execution: ✅ Implemented
-//! - Wasmtime component support: 🚧 Phase 2 (requires Wasm Component Model)
-//!
-//! The key security value comes from the IRM layer which enforces policy
-//! checks before and during execution, regardless of the backend.
+//! - Wasmtime WASI support: ✅ Implemented (WASI Preview 1 sandbox)
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::sync::Once;
+use std::time::Instant;
 
 use async_trait::async_trait;
 use chrono::Utc;
 use sha2::{Sha256, Digest};
 use tokio::sync::RwLock;
 use tracing::{debug, info, warn};
+use wasmtime::{Engine, Linker, Module, Store};
+use wasmtime_wasi::{DirPerms, FilePerms, WasiCtxBuilder};
+use wasmtime_wasi::pipe::MemoryOutputPipe;
 
 use cyntra_trust::Hash;
 use cyntra_trust::receipt::{
@@ -65,6 +66,7 @@ pub struct WasmRunner {
     violation_count: AtomicUsize,
     events: Arc<RwLock<Vec<IrmEvent>>>,
     irm_router: Arc<IrmRouter>,
+    last_backend_is_wasi: AtomicBool,
     /// Local runner for subprocess execution
     local_fallback: super::local::LocalRunner,
 }
@@ -87,6 +89,7 @@ impl WasmRunner {
             violation_count: AtomicUsize::new(0),
             events: Arc::new(RwLock::new(Vec::new())),
             irm_router,
+            last_backend_is_wasi: AtomicBool::new(false),
             local_fallback,
         })
     }
@@ -115,6 +118,178 @@ impl WasmRunner {
         ];
         !blocked.contains(&key)
     }
+
+    fn resolve_module_path(&self, command: &str) -> std::path::PathBuf {
+        let path = std::path::PathBuf::from(command);
+        if path.is_absolute() {
+            path
+        } else {
+            self.config.workdir.join(path)
+        }
+    }
+
+    async fn run_wasi_module(
+        &self,
+        module_path: std::path::PathBuf,
+        args: Vec<String>,
+    ) -> Result<ExecutionResult> {
+        let config = self.config.clone();
+        let start = Instant::now();
+
+        let output = tokio::task::spawn_blocking(move || run_wasi_module_sync(&config, &module_path, &args))
+            .await
+            .map_err(|e| ShellError::Execution(format!("Wasm execution task failed: {}", e)))??;
+
+        Ok(ExecutionResult {
+            exit_code: output.exit_code,
+            stdout: output.stdout,
+            stderr: output.stderr,
+            duration_ms: start.elapsed().as_millis() as u64,
+            terminated: false,
+            termination_reason: None,
+        })
+    }
+}
+
+struct WasiOutput {
+    exit_code: i32,
+    stdout: String,
+    stderr: String,
+}
+
+fn run_wasi_module_sync(
+    config: &RunnerConfig,
+    module_path: &std::path::Path,
+    args: &[String],
+) -> Result<WasiOutput> {
+    if !module_path.exists() {
+        return Err(ShellError::Execution(format!(
+            "Wasm module not found: {}",
+            module_path.display()
+        )));
+    }
+
+    // Configure Wasmtime engine with fuel to prevent unbounded execution.
+    let mut wasm_config = wasmtime::Config::new();
+    wasm_config.consume_fuel(true);
+    let engine = Engine::new(&wasm_config)
+        .map_err(|e| ShellError::Execution(format!("Failed to create Wasmtime engine: {}", e)))?;
+
+    // Build WASI context.
+    let mut argv: Vec<String> = Vec::with_capacity(1 + args.len());
+    argv.push(module_path.to_string_lossy().to_string());
+    argv.extend_from_slice(args);
+
+    let pipe_capacity = config.policy.limits.max_output_bytes as usize;
+    let stdout_pipe = MemoryOutputPipe::new(pipe_capacity);
+    let stderr_pipe = MemoryOutputPipe::new(pipe_capacity);
+
+    fn env_allowed(key: &str) -> bool {
+        // Block sensitive environment variables.
+        let blocked = [
+            "SSH_AUTH_SOCK",
+            "AWS_SECRET_ACCESS_KEY",
+            "GITHUB_TOKEN",
+            "OPENAI_API_KEY",
+            "ANTHROPIC_API_KEY",
+            "GOOGLE_APPLICATION_CREDENTIALS",
+        ];
+        !blocked.contains(&key)
+    }
+
+    let mut builder = WasiCtxBuilder::new();
+    builder.inherit_stdin();
+    builder.args(&argv);
+    builder.stdout(stdout_pipe.clone());
+    builder.stderr(stderr_pipe.clone());
+
+    for (k, v) in &config.env {
+        if !env_allowed(k) {
+            continue;
+        }
+        if !k.is_empty() && !v.is_empty() {
+            builder.env(k, v);
+        }
+    }
+
+    // Preopen the workdir as /workspace by default.
+    // Additional preopens can be controlled via policy.filesystem.allowed_roots.
+    let workdir_host = &config.workdir;
+    let workdir_guest = "/workspace";
+    if config
+        .policy
+        .filesystem
+        .allowed_roots
+        .iter()
+        .any(|p| p == workdir_guest)
+    {
+        builder
+            .preopened_dir(workdir_host, workdir_guest, DirPerms::all(), FilePerms::all())
+            .map_err(|e| {
+                ShellError::Execution(format!("Failed to preopen {}: {}", workdir_guest, e))
+            })?;
+    }
+
+    // Optional /tmp preopen.
+    if config
+        .policy
+        .filesystem
+        .allowed_roots
+        .iter()
+        .any(|p| p == "/tmp")
+    {
+        builder
+            .preopened_dir("/tmp", "/tmp", DirPerms::all(), FilePerms::all())
+            .map_err(|e| ShellError::Execution(format!("Failed to preopen /tmp: {}", e)))?;
+    }
+
+    let wasi = builder.build_p1();
+
+    // Store state is just WASI for now.
+    struct State {
+        wasi: wasmtime_wasi::preview1::WasiP1Ctx,
+    }
+
+    let mut store = Store::new(&engine, State { wasi });
+    let fuel = config.policy.limits.max_execution_seconds.saturating_mul(50_000_000);
+    store
+        .set_fuel(fuel)
+        .map_err(|e| ShellError::Execution(format!("Failed to set Wasm fuel: {}", e)))?;
+
+    let mut linker = Linker::new(&engine);
+    wasmtime_wasi::preview1::add_to_linker_sync(&mut linker, |s: &mut State| &mut s.wasi)
+        .map_err(|e| ShellError::Execution(format!("Failed to add WASI to linker: {}", e)))?;
+
+    let module = Module::from_file(&engine, module_path)
+        .map_err(|e| ShellError::Execution(format!("Failed to load Wasm module: {}", e)))?;
+
+    let instance = linker
+        .instantiate(&mut store, &module)
+        .map_err(|e| ShellError::Execution(format!("Failed to instantiate Wasm module: {}", e)))?;
+
+    let start = instance
+        .get_typed_func::<(), ()>(&mut store, "_start")
+        .map_err(|e| ShellError::Execution(format!("Wasm module missing _start: {}", e)))?;
+
+    let exit_code = match start.call(&mut store, ()) {
+        Ok(()) => 0,
+        Err(trap) => {
+            if let Some(exit) = trap.downcast_ref::<wasmtime_wasi::I32Exit>() {
+                exit.0
+            } else {
+                return Err(ShellError::Execution(format!("Wasm trapped: {}", trap)));
+            }
+        }
+    };
+
+    let stdout = String::from_utf8_lossy(stdout_pipe.contents().as_ref()).to_string();
+    let stderr = String::from_utf8_lossy(stderr_pipe.contents().as_ref()).to_string();
+
+    Ok(WasiOutput {
+        exit_code,
+        stdout,
+        stderr,
+    })
 }
 
 #[async_trait]
@@ -125,11 +300,12 @@ impl Runner for WasmRunner {
         // Determine execution mode
         let is_wasm = self.is_wasm_module(command);
         let mode = if is_wasm { "wasm" } else { "subprocess" };
+        self.last_backend_is_wasi.store(is_wasm, Ordering::SeqCst);
         if !is_wasm {
             static WARN_ONCE: Once = Once::new();
             WARN_ONCE.call_once(|| {
                 warn!(
-                    "Wasm mode currently uses a subprocess backend (not a full sandbox). \
+                    "Non-wasm commands run as a subprocess backend (not a sandbox). \
 Use --mode microvm for strong isolation."
                 );
             });
@@ -151,68 +327,122 @@ Use --mode microvm for strong isolation."
 
         self.running.store(true, Ordering::SeqCst);
 
-        // Handle Wasm modules differently (Phase 2)
-        if is_wasm {
-            warn!(
-                "Direct Wasm execution not yet implemented. \
-                Wasm Component Model support coming in Phase 2."
-            );
-            return Err(ShellError::NotImplemented(
-                "Wasm Component Model execution. Use native CLI for now.".to_string()
-            ));
-        }
+        let result: Result<ExecutionResult> = if is_wasm {
+            let module_path = self.resolve_module_path(command);
 
-        // Pre-flight policy check via IRM
-        let call = HostCall {
-            function: "command_exec".to_string(),
-            args: vec![
-                serde_json::json!(command),
-                serde_json::json!(args),
-            ],
-            metadata: HostCallMetadata {
-                timestamp: Utc::now(),
-                ..Default::default()
-            },
-        };
-
-        let (decision, monitors) = self.irm_router.evaluate(&call).await;
-        debug!("IRM pre-flight check: {:?} (monitors: {:?})", decision, monitors);
-
-        // Record the pre-flight check
-        let event = self.irm_router.create_event(&call, decision.clone(), &self.config.run_id);
-        self.record_event(event).await;
-
-        // Execute based on IRM decision
-        let result = match decision {
-            PolicyDecision::Deny { reason, guard } => {
-                warn!("Command blocked by IRM: {} (guard: {})", reason, guard);
-
-                // Record command execution event with denial
-                self.record_event(IrmEvent {
-                    event_id: uuid::Uuid::new_v4().to_string(),
-                    event_type: crate::irm::EventType::CommandExec,
+            // Pre-flight: treat module execution as a "command_exec" for execution policy checks.
+            let call = HostCall {
+                function: "command_exec".to_string(),
+                args: vec![
+                    serde_json::json!(module_path.to_string_lossy()),
+                    serde_json::json!(args),
+                ],
+                metadata: HostCallMetadata {
                     timestamp: Utc::now(),
-                    run_id: self.config.run_id.clone(),
-                    data: serde_json::json!({
-                        "command": command,
-                        "args": args,
-                        "blocked": true,
-                        "guard": guard,
-                        "reason": reason,
-                    }),
-                    decision: PolicyDecision::Deny { reason: reason.clone(), guard: guard.clone() },
-                }).await;
+                    ..Default::default()
+                },
+            };
 
+            let (decision, monitors) = self.irm_router.evaluate(&call).await;
+            debug!("IRM pre-flight (wasm): {:?} (monitors: {:?})", decision, monitors);
+            let event = self.irm_router.create_event(&call, decision.clone(), &self.config.run_id);
+            self.record_event(event).await;
+
+            if let PolicyDecision::Deny { reason, guard } = decision {
                 Err(ShellError::PolicyViolation(format!(
-                    "Command blocked by {}: {}", guard, reason
+                    "Wasm module blocked by {}: {}",
+                    guard, reason
                 )))
+            } else {
+                if let PolicyDecision::Warn { message } = decision {
+                    warn!("IRM warning (wasm): {}", message);
+                }
+
+                // Pre-flight: preopen checks for filesystem monitor visibility.
+                let mut preopen_denied: Option<ShellError> = None;
+                for guest in &self.config.policy.filesystem.allowed_roots {
+                    let call = HostCall {
+                        function: "path_open".to_string(),
+                        args: vec![serde_json::json!(guest)],
+                        metadata: HostCallMetadata {
+                            timestamp: Utc::now(),
+                            ..Default::default()
+                        },
+                    };
+                    let (decision, monitors) = self.irm_router.evaluate(&call).await;
+                    debug!("IRM pre-flight (preopen): {:?} (monitors: {:?})", decision, monitors);
+                    let event =
+                        self.irm_router.create_event(&call, decision.clone(), &self.config.run_id);
+                    self.record_event(event).await;
+
+                    if let PolicyDecision::Deny { reason, guard } = decision {
+                        preopen_denied = Some(ShellError::PolicyViolation(format!(
+                            "Filesystem preopen blocked by {}: {}",
+                            guard, reason
+                        )));
+                        break;
+                    }
+                }
+
+                if let Some(err) = preopen_denied {
+                    Err(err)
+                } else {
+                    self.run_wasi_module(module_path, args.to_vec()).await
+                }
             }
-            PolicyDecision::Warn { message } => {
-                warn!("IRM warning: {}", message);
-                self.local_fallback.run(command, args).await
-            }
-            PolicyDecision::Allow => {
-                self.local_fallback.run(command, args).await
+        } else {
+            // Pre-flight policy check via IRM
+            let call = HostCall {
+                function: "command_exec".to_string(),
+                args: vec![
+                    serde_json::json!(command),
+                    serde_json::json!(args),
+                ],
+                metadata: HostCallMetadata {
+                    timestamp: Utc::now(),
+                    ..Default::default()
+                },
+            };
+
+            let (decision, monitors) = self.irm_router.evaluate(&call).await;
+            debug!("IRM pre-flight check: {:?} (monitors: {:?})", decision, monitors);
+
+            // Record the pre-flight check
+            let event = self.irm_router.create_event(&call, decision.clone(), &self.config.run_id);
+            self.record_event(event).await;
+
+            // Execute based on IRM decision
+            match decision {
+                PolicyDecision::Deny { reason, guard } => {
+                    warn!("Command blocked by IRM: {} (guard: {})", reason, guard);
+
+                    // Record command execution event with denial
+                    self.record_event(IrmEvent {
+                        event_id: uuid::Uuid::new_v4().to_string(),
+                        event_type: crate::irm::EventType::CommandExec,
+                        timestamp: Utc::now(),
+                        run_id: self.config.run_id.clone(),
+                        data: serde_json::json!({
+                            "command": command,
+                            "args": args,
+                            "blocked": true,
+                            "guard": guard,
+                            "reason": reason,
+                        }),
+                        decision: PolicyDecision::Deny { reason: reason.clone(), guard: guard.clone() },
+                    }).await;
+
+                    Err(ShellError::PolicyViolation(format!(
+                        "Command blocked by {}: {}", guard, reason
+                    )))
+                }
+                PolicyDecision::Warn { message } => {
+                    warn!("IRM warning: {}", message);
+                    self.local_fallback.run(command, args).await
+                }
+                PolicyDecision::Allow => {
+                    self.local_fallback.run(command, args).await
+                }
             }
         };
 
@@ -270,8 +500,16 @@ Use --mode microvm for strong isolation."
                 name: "Aegis Shell".to_string(),
             },
             world: WorldRef {
-                id: "wasm".to_string(),
-                name: "Wasm Sandbox".to_string(),
+                id: if self.last_backend_is_wasi.load(Ordering::SeqCst) {
+                    "irm-wasi".to_string()
+                } else {
+                    "irm-subprocess".to_string()
+                },
+                name: if self.last_backend_is_wasi.load(Ordering::SeqCst) {
+                    "IRM (Wasmtime WASI)".to_string()
+                } else {
+                    "IRM (Subprocess Backend)".to_string()
+                },
                 version: Some(env!("CARGO_PKG_VERSION").to_string()),
             },
             run: RunRef {

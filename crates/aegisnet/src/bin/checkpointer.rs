@@ -14,7 +14,7 @@ use aegisnet::{
     nats,
     spine,
 };
-use cyntra_trust::{CtMerkleTree, Hash, Keypair};
+use cyntra_trust::{CtMerkleTree, Hash, Keypair, PublicKey, Signature, sha256_hex};
 
 #[derive(Parser, Debug)]
 #[command(name = "aegisnet-checkpointer")]
@@ -43,6 +43,14 @@ struct Args {
     /// KV bucket storing checkpoints (keys: latest, checkpoint/<seq>)
     #[arg(long, default_value = "AEGISNET_CHECKPOINTS")]
     checkpoint_bucket: String,
+
+    /// KV bucket storing SignedEnvelope payloads (keyed by envelope_hash)
+    #[arg(long, default_value = "AEGISNET_ENVELOPES")]
+    envelope_bucket: String,
+
+    /// KV bucket indexing facts (policy hashes, versions, run_ids) to envelope hashes
+    #[arg(long, default_value = "AEGISNET_FACT_INDEX")]
+    fact_index_bucket: String,
 
     /// Subject to publish log checkpoint envelopes
     #[arg(long, default_value = "aegis.spine.envelope.log_checkpoint.v1")]
@@ -75,6 +83,58 @@ struct Args {
 
 fn normalize_seed_hex(seed: &str) -> String {
     seed.trim().strip_prefix("0x").unwrap_or(seed.trim()).to_string()
+}
+
+fn verify_signed_envelope(envelope: &Value) -> Result<(String, Vec<u8>)> {
+    let envelope_hash = envelope
+        .get("envelope_hash")
+        .and_then(|v| v.as_str())
+        .context("envelope missing envelope_hash")?
+        .to_string();
+
+    let issuer = envelope
+        .get("issuer")
+        .and_then(|v| v.as_str())
+        .context("envelope missing issuer")?;
+
+    let signature_hex = envelope
+        .get("signature")
+        .and_then(|v| v.as_str())
+        .context("envelope missing signature")?;
+
+    let mut unsigned = envelope.clone();
+    let Some(obj) = unsigned.as_object_mut() else {
+        return Err(anyhow::anyhow!("envelope must be a JSON object"));
+    };
+    obj.remove("envelope_hash");
+    obj.remove("signature");
+
+    let canonical = spine::envelope_signing_bytes(&unsigned)?;
+    let computed_hash = sha256_hex(&canonical);
+    if computed_hash != envelope_hash {
+        return Err(anyhow::anyhow!(
+            "envelope_hash mismatch (computed {}, got {})",
+            computed_hash,
+            envelope_hash
+        ));
+    }
+
+    let pubkey_hex = spine::parse_node_id_pubkey_hex(issuer)?;
+    let pubkey = PublicKey::from_hex(&pubkey_hex)?;
+    let sig = Signature::from_hex(signature_hex)?;
+    if !pubkey.verify(&canonical, &sig) {
+        return Err(anyhow::anyhow!("envelope signature invalid for issuer={issuer}"));
+    }
+
+    Ok((envelope_hash, canonical))
+}
+
+fn is_safe_index_key_token(s: &str, max_len: usize) -> bool {
+    if s.is_empty() || s.len() > max_len {
+        return false;
+    }
+    s.chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-' || c == '.')
 }
 
 async fn load_latest_checkpoint(
@@ -299,6 +359,92 @@ async fn maybe_checkpoint(
     Ok(())
 }
 
+async fn maybe_index_fact(
+    fact_index_kv: &async_nats::jetstream::kv::Store,
+    envelope: &Value,
+    envelope_hash: &str,
+) -> Result<()> {
+    let Some(fact) = envelope.get("fact") else {
+        return Ok(());
+    };
+    let schema = fact.get("schema").and_then(|v| v.as_str()).unwrap_or("");
+
+    match schema {
+        "aegis.spine.fact.policy.v1" => {
+            let Some(policy_hash) = fact.get("policy_hash").and_then(|v| v.as_str()) else {
+                return Ok(());
+            };
+            if !is_safe_index_key_token(policy_hash, 128) {
+                return Ok(());
+            }
+
+            // policy.<policy_hash> -> envelope_hash
+            let _ = fact_index_kv
+                .put(
+                    &format!("policy.{policy_hash}"),
+                    envelope_hash.as_bytes().to_vec().into(),
+                )
+                .await;
+
+            // policy_version.<version> -> policy_hash
+            if let Some(version) = fact.get("policy_version").and_then(|v| v.as_str()) {
+                if is_safe_index_key_token(version, 200) {
+                    let _ = fact_index_kv
+                        .put(
+                            &format!("policy_version.{version}"),
+                            policy_hash.as_bytes().to_vec().into(),
+                        )
+                        .await;
+                }
+            }
+        }
+        "aegis.run_receipt.v1" => {
+            let Some(run_id) = fact.get("run_id").and_then(|v| v.as_str()) else {
+                return Ok(());
+            };
+            if !is_safe_index_key_token(run_id, 256) {
+                return Ok(());
+            }
+            // run_receipt.<run_id> -> envelope_hash
+            let _ = fact_index_kv
+                .put(
+                    &format!("run_receipt.{run_id}"),
+                    envelope_hash.as_bytes().to_vec().into(),
+                )
+                .await;
+        }
+        "aegis.spine.fact.receipt_verification.v1" => {
+            let Some(target) = fact.get("target_envelope_hash").and_then(|v| v.as_str()) else {
+                return Ok(());
+            };
+            if !is_safe_index_key_token(target, 128) {
+                return Ok(());
+            }
+            let Some(verifier_node_id) = fact.get("verifier_node_id").and_then(|v| v.as_str()) else {
+                return Ok(());
+            };
+            let verifier_pk = match spine::parse_node_id_pubkey_hex(verifier_node_id) {
+                Ok(p) => p,
+                Err(_) => return Ok(()),
+            };
+            if !is_safe_index_key_token(&verifier_pk, 128) {
+                return Ok(());
+            }
+
+            // receipt_verification.<target_envelope_hash>.<verifier_pubkey_hex> -> envelope_hash
+            let _ = fact_index_kv
+                .put(
+                    &format!("receipt_verification.{target}.{verifier_pk}"),
+                    envelope_hash.as_bytes().to_vec().into(),
+                )
+                .await;
+        }
+        _ => {}
+    }
+
+    Ok(())
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     fmt()
@@ -327,6 +473,8 @@ async fn main() -> Result<()> {
 
     let index_kv = nats::ensure_kv(&js, &args.index_bucket, args.replicas).await?;
     let checkpoint_kv = nats::ensure_kv(&js, &args.checkpoint_bucket, args.replicas).await?;
+    let envelope_kv = nats::ensure_kv(&js, &args.envelope_bucket, args.replicas).await?;
+    let fact_index_kv = nats::ensure_kv(&js, &args.fact_index_bucket, args.replicas).await?;
 
     // Initialize checkpoint state from KV (if present).
     let mut last_checkpoint_tree_size: u64 = 0;
@@ -386,10 +534,26 @@ async fn main() -> Result<()> {
             }
             msg = sub.next() => {
                 let Some(msg) = msg else { break; };
-                let envelope_hash_hex = match spine::extract_envelope_hash(&msg.payload) {
-                    Ok(h) => h,
+                let envelope: Value = match serde_json::from_slice(&msg.payload) {
+                    Ok(v) => v,
                     Err(_) => continue,
                 };
+                let (envelope_hash_hex, _canonical_bytes) = match verify_signed_envelope(&envelope) {
+                    Ok(v) => v,
+                    Err(err) => {
+                        warn!("rejected invalid envelope: {err:#}");
+                        continue;
+                    }
+                };
+
+                // Store envelope payload (dedupe by envelope_hash).
+                if envelope_kv.get(&envelope_hash_hex).await?.is_none() {
+                    let _ = envelope_kv.put(&envelope_hash_hex, msg.payload.clone()).await;
+                }
+
+                // Maintain auxiliary fact indexes for verifier convenience.
+                let _ = maybe_index_fact(&fact_index_kv, &envelope, &envelope_hash_hex).await;
+
                 let h = match Hash::from_hex(&envelope_hash_hex) {
                     Ok(v) => v,
                     Err(_) => continue,

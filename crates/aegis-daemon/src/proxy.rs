@@ -8,18 +8,27 @@
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::Arc;
+#[cfg(target_os = "linux")]
+use std::sync::{Mutex, OnceLock};
+#[cfg(target_os = "linux")]
+use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
 use ipnet::IpNet;
 use serde::{Deserialize, Serialize};
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream, UdpSocket};
 use tokio::sync::RwLock;
 use tracing::{debug, info, warn};
+use uuid::Uuid;
 
 use crate::config::PolicyConfig;
 use crate::error::Result;
+use crate::error::Severity;
+use crate::guards::{EventData, EventType, ExecutionEvent, GuardResult, NetworkEventData};
+use crate::ledger::Ledger;
 use crate::policy::EgressMode;
+use crate::telemetry::CgroupMapper;
 
 /// Per-run policy mapping for egress filtering
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -114,6 +123,10 @@ pub struct EgressProxy {
     policy: Arc<RwLock<PolicyConfig>>,
     /// Per-run mapping store
     run_mappings: Arc<RunMappingStore>,
+    /// Optional Linux PID→run_id attribution via cgroups
+    cgroup_mapper: Option<Arc<CgroupMapper>>,
+    /// Fail closed for loopback-sourced traffic when run attribution fails.
+    fail_closed_loopback_unattributed: bool,
     /// DNS proxy listen address
     dns_listen: SocketAddr,
     /// HTTP/HTTPS proxy listen address
@@ -122,6 +135,12 @@ pub struct EgressProxy {
     upstream_dns: SocketAddr,
     /// Blocked connection log
     blocked_log: Arc<RwLock<Vec<BlockedConnection>>>,
+    /// Optional ledger for recording proxy network decisions
+    ledger: Option<Arc<Ledger>>,
+    /// Record allowed proxy decisions into the ledger
+    record_allowed: bool,
+    /// Record denied proxy decisions into the ledger
+    record_denied: bool,
     /// Proxy health status
     health_status: Arc<RwLock<ProxyHealthStatus>>,
 }
@@ -180,10 +199,15 @@ impl EgressProxy {
         Self {
             policy,
             run_mappings: Arc::new(RunMappingStore::new()),
+            cgroup_mapper: None,
+            fail_closed_loopback_unattributed: false,
             dns_listen,
             http_listen,
             upstream_dns,
             blocked_log: Arc::new(RwLock::new(Vec::new())),
+            ledger: None,
+            record_allowed: false,
+            record_denied: true,
             health_status: Arc::new(RwLock::new(ProxyHealthStatus::default())),
         }
     }
@@ -199,10 +223,44 @@ impl EgressProxy {
         Self {
             policy,
             run_mappings,
+            cgroup_mapper: None,
+            fail_closed_loopback_unattributed: false,
             dns_listen,
             http_listen,
             upstream_dns,
             blocked_log: Arc::new(RwLock::new(Vec::new())),
+            ledger: None,
+            record_allowed: false,
+            record_denied: true,
+            health_status: Arc::new(RwLock::new(ProxyHealthStatus::default())),
+        }
+    }
+
+    /// Create a new egress proxy with run mappings and cgroup attribution (Linux).
+    pub fn with_mappings_and_cgroup_mapper(
+        policy: Arc<RwLock<PolicyConfig>>,
+        run_mappings: Arc<RunMappingStore>,
+        cgroup_mapper: Arc<CgroupMapper>,
+        dns_listen: SocketAddr,
+        http_listen: SocketAddr,
+        upstream_dns: SocketAddr,
+        fail_closed_loopback_unattributed: bool,
+        ledger: Option<Arc<Ledger>>,
+        record_allowed: bool,
+        record_denied: bool,
+    ) -> Self {
+        Self {
+            policy,
+            run_mappings,
+            cgroup_mapper: Some(cgroup_mapper),
+            fail_closed_loopback_unattributed,
+            dns_listen,
+            http_listen,
+            upstream_dns,
+            blocked_log: Arc::new(RwLock::new(Vec::new())),
+            ledger,
+            record_allowed,
+            record_denied,
             health_status: Arc::new(RwLock::new(ProxyHealthStatus::default())),
         }
     }
@@ -291,9 +349,20 @@ impl EgressProxy {
     }
 
     /// Start DNS proxy
-    async fn start_dns_proxy(&self, health: Arc<RwLock<ProxyHealthStatus>>) -> Result<()> {
-        let socket = UdpSocket::bind(&self.dns_listen).await?;
-        let mut buf = [0u8; 512];
+	    async fn start_dns_proxy(&self, health: Arc<RwLock<ProxyHealthStatus>>) -> Result<()> {
+	        let udp_socket = UdpSocket::bind(&self.dns_listen).await?;
+	        let udp_local = udp_socket.local_addr()?;
+	        let tcp_listener = TcpListener::bind(&self.dns_listen).await?;
+	        let cgroup_mapper = self.cgroup_mapper.as_ref().map(Arc::clone);
+	        let ledger = self.ledger.as_ref().map(Arc::clone);
+	        let record_allowed = self.record_allowed;
+	        let record_denied = self.record_denied;
+	        let upstream_dns = self.upstream_dns;
+	        let fail_closed = self.fail_closed_loopback_unattributed;
+	        let policy = Arc::clone(&self.policy);
+	        let run_mappings = Arc::clone(&self.run_mappings);
+	        let blocked_log = Arc::clone(&self.blocked_log);
+	        let mut buf = [0u8; 512];
 
         // Mark DNS as listening
         {
@@ -301,63 +370,136 @@ impl EgressProxy {
             status.dns_listening = true;
             status.healthy = status.dns_listening && status.http_listening;
         }
-        info!("DNS proxy listening on {}", self.dns_listen);
+        info!("DNS proxy listening on UDP:{} TCP:{}", udp_local, self.dns_listen);
 
         loop {
-            let (len, src) = socket.recv_from(&mut buf).await?;
-            let query = &buf[..len];
+            tokio::select! {
+                res = udp_socket.recv_from(&mut buf) => {
+                    let (len, src) = res?;
+                    let query = &buf[..len];
 
-            // Parse DNS query to extract domain
-            if let Some(domain) = parse_dns_query(query) {
-                let effective = effective_egress_policy_for_source(
-                    src,
-                    Arc::clone(&self.policy),
-                    Arc::clone(&self.run_mappings),
-                )
-                .await;
-                
-                // Track request
-                {
-                    let mut status = health.write().await;
-                    status.requests_handled += 1;
-                }
+                    // Parse DNS query to extract domain
+                    if let Some(domain) = parse_dns_query(query) {
+                        let effective = effective_egress_policy_for_dns_packet(
+                            src,
+                            udp_local,
+                            Arc::clone(&policy),
+                            Arc::clone(&run_mappings),
+                            cgroup_mapper.as_ref().map(Arc::clone),
+                            fail_closed,
+                        )
+                        .await;
 
-                if is_domain_allowed(&domain, &effective) {
-                    // Forward to upstream DNS
-                    let upstream = UdpSocket::bind("0.0.0.0:0").await?;
-                    upstream.send_to(query, self.upstream_dns).await?;
-                    
-                    let (rlen, _) = upstream.recv_from(&mut buf).await?;
-                    socket.send_to(&buf[..rlen], &src).await?;
-                    
-                    debug!(
-                        "DNS: Allowed query for {} (run_id={:?})",
-                        domain, effective.run_id
-                    );
-                } else {
-                    // Return NXDOMAIN (fail-closed: deny unknown)
-                    let response = build_nxdomain_response(query);
-                    socket.send_to(&response, &src).await?;
-                    
-                    // Track blocked request
-                    {
-                        let mut status = health.write().await;
-                        status.requests_blocked += 1;
-                    }
-                    
-                    warn!(
-                        "DNS: Blocked query for {} (run_id={:?})",
-                        domain, effective.run_id
-                    );
-                    self.log_blocked(src.to_string(), domain, 53, "DNS query blocked by policy").await;
+                        // Track request
+                        {
+                            let mut status = health.write().await;
+                            status.requests_handled += 1;
+                        }
+
+	                        if is_domain_allowed(&domain, &effective) {
+	                            record_proxy_network_decision(
+	                                &ledger,
+	                                record_allowed,
+	                                record_denied,
+	                                effective.run_id.clone(),
+	                                Some(src.to_string()),
+	                                domain.clone(),
+	                                53,
+	                                Some("udp".to_string()),
+	                                "allow",
+	                                None,
+	                            )
+	                            .await;
+	                            // Forward to upstream DNS
+	                            let upstream = UdpSocket::bind("0.0.0.0:0").await?;
+	                            upstream.send_to(query, upstream_dns).await?;
+
+                            let (rlen, _) = upstream.recv_from(&mut buf).await?;
+                            udp_socket.send_to(&buf[..rlen], &src).await?;
+
+                            debug!(
+                                "DNS: Allowed query for {} (run_id={:?})",
+                                domain, effective.run_id
+                            );
+	                        } else {
+	                            let deny_reason = dns_deny_reason(
+	                                &domain,
+	                                &effective,
+	                                fail_closed,
+	                                src,
+	                            );
+	                            record_proxy_network_decision(
+	                                &ledger,
+	                                record_allowed,
+	                                record_denied,
+	                                effective.run_id.clone(),
+	                                Some(src.to_string()),
+	                                domain.clone(),
+	                                53,
+	                                Some("udp".to_string()),
+	                                "deny",
+	                                Some(deny_reason.clone()),
+	                            )
+	                            .await;
+	                            // Return NXDOMAIN (fail-closed: deny unknown)
+	                            let response = build_nxdomain_response(query);
+	                            udp_socket.send_to(&response, &src).await?;
+
+                            // Track blocked request
+                            {
+                                let mut status = health.write().await;
+                                status.requests_blocked += 1;
+                            }
+
+	                            warn!(
+	                                "DNS: Blocked query for {} (run_id={:?})",
+	                                domain, effective.run_id
+	                            );
+	                            self.log_blocked(src.to_string(), domain, 53, &deny_reason).await;
+	                        }
+	                    }
+	                }
+
+                res = tcp_listener.accept() => {
+                    let (stream, src) = res?;
+	                    let policy = Arc::clone(&policy);
+	                    let run_mappings = Arc::clone(&run_mappings);
+	                    let cgroup_mapper = cgroup_mapper.as_ref().map(Arc::clone);
+	                    let ledger = ledger.as_ref().map(Arc::clone);
+	                    let blocked_log = Arc::clone(&blocked_log);
+	                    let health_clone = Arc::clone(&health);
+	                    tokio::spawn(async move {
+	                        if let Err(e) = handle_dns_tcp_connection(
+	                            stream,
+	                            src,
+	                            policy,
+	                            run_mappings,
+	                            cgroup_mapper,
+	                            fail_closed,
+	                            upstream_dns,
+	                            ledger,
+	                            record_allowed,
+	                            record_denied,
+	                            blocked_log,
+	                            health_clone,
+	                        )
+	                        .await
+	                        {
+                            debug!("DNS TCP proxy connection error: {}", e);
+                        }
+                    });
                 }
             }
         }
     }
 
     /// Start HTTP/HTTPS transparent proxy
-    async fn start_http_proxy(&self, health: Arc<RwLock<ProxyHealthStatus>>) -> Result<()> {
-        let listener = TcpListener::bind(&self.http_listen).await?;
+	    async fn start_http_proxy(&self, health: Arc<RwLock<ProxyHealthStatus>>) -> Result<()> {
+	        let listener = TcpListener::bind(&self.http_listen).await?;
+	        let fail_closed = self.fail_closed_loopback_unattributed;
+	        let ledger = self.ledger.as_ref().map(Arc::clone);
+	        let record_allowed = self.record_allowed;
+	        let record_denied = self.record_denied;
 
         // Mark HTTP as listening
         {
@@ -369,19 +511,35 @@ impl EgressProxy {
 
         loop {
             let (stream, src) = listener.accept().await?;
-            let policy = Arc::clone(&self.policy);
-            let run_mappings = Arc::clone(&self.run_mappings);
-            let blocked_log = Arc::clone(&self.blocked_log);
-            let health_clone = Arc::clone(&health);
-            
-            tokio::spawn(async move {
+	            let policy = Arc::clone(&self.policy);
+	            let run_mappings = Arc::clone(&self.run_mappings);
+	            let cgroup_mapper = self.cgroup_mapper.as_ref().map(Arc::clone);
+	            let ledger = ledger.as_ref().map(Arc::clone);
+	            let blocked_log = Arc::clone(&self.blocked_log);
+	            let health_clone = Arc::clone(&health);
+	            
+	            tokio::spawn(async move {
                 // Track request
                 {
                     let mut status = health_clone.write().await;
                     status.requests_handled += 1;
                 }
                 
-                if let Err(e) = handle_http_connection(stream, src, policy, run_mappings, blocked_log, health_clone).await {
+	                if let Err(e) = handle_http_connection(
+	                    stream,
+	                    src,
+	                    policy,
+	                    run_mappings,
+	                    cgroup_mapper,
+	                    fail_closed,
+	                    ledger,
+	                    record_allowed,
+	                    record_denied,
+	                    blocked_log,
+	                    health_clone,
+	                )
+	                .await
+	                {
                     debug!("HTTP proxy connection error: {}", e);
                 }
             });
@@ -422,9 +580,15 @@ async fn handle_http_connection(
     src: SocketAddr,
     policy: Arc<RwLock<PolicyConfig>>,
     run_mappings: Arc<RunMappingStore>,
+    cgroup_mapper: Option<Arc<CgroupMapper>>,
+    fail_closed_loopback_unattributed: bool,
+    ledger: Option<Arc<Ledger>>,
+    record_allowed: bool,
+    record_denied: bool,
     blocked_log: Arc<RwLock<Vec<BlockedConnection>>>,
     health: Arc<RwLock<ProxyHealthStatus>>,
 ) -> Result<()> {
+    let local = stream.local_addr().unwrap_or_else(|_| "0.0.0.0:0".parse().unwrap());
     let mut buf = [0u8; 4096];
     let n = stream.peek(&mut buf).await?;
     
@@ -445,16 +609,51 @@ async fn handle_http_connection(
         (host, 80u16)
     };
 
+    let effective = effective_egress_policy_for_connection(
+        src,
+        local,
+        policy,
+        run_mappings,
+        cgroup_mapper,
+        fail_closed_loopback_unattributed,
+    )
+    .await;
+
     if host.is_empty() {
         // Can't determine destination, block
+        record_proxy_network_decision(
+            &ledger,
+            record_allowed,
+            record_denied,
+            effective.run_id.clone(),
+            Some(src.to_string()),
+            "<unknown>".to_string(),
+            port,
+            Some("tcp".to_string()),
+            "deny",
+            Some("Unable to determine destination host".to_string()),
+        )
+        .await;
         stream.shutdown().await?;
         return Ok(());
     }
 
-    let effective = effective_egress_policy_for_source(src, policy, run_mappings).await;
     let (allowed, deny_reason) = is_connection_allowed(&host, port, &effective).await;
 
     if allowed {
+        record_proxy_network_decision(
+            &ledger,
+            record_allowed,
+            record_denied,
+            effective.run_id.clone(),
+            Some(src.to_string()),
+            host.clone(),
+            port,
+            Some("tcp".to_string()),
+            "allow",
+            None,
+        )
+        .await;
         // Forward to destination
         let dest = format!("{}:{}", host, port);
         match TcpStream::connect(&dest).await {
@@ -475,6 +674,19 @@ async fn handle_http_connection(
             }
         }
     } else {
+        record_proxy_network_decision(
+            &ledger,
+            record_allowed,
+            record_denied,
+            effective.run_id.clone(),
+            Some(src.to_string()),
+            host.clone(),
+            port,
+            Some("tcp".to_string()),
+            "deny",
+            deny_reason.clone(),
+        )
+        .await;
         // Block and log
         warn!(
             "Blocked connection to {} (run_id={:?})",
@@ -516,13 +728,251 @@ async fn handle_http_connection(
     Ok(())
 }
 
+/// Handle a DNS-over-TCP connection (RFC 7766 framing).
+async fn handle_dns_tcp_connection(
+    mut stream: TcpStream,
+    src: SocketAddr,
+    policy: Arc<RwLock<PolicyConfig>>,
+    run_mappings: Arc<RunMappingStore>,
+    cgroup_mapper: Option<Arc<CgroupMapper>>,
+    fail_closed_loopback_unattributed: bool,
+    upstream_dns: SocketAddr,
+    ledger: Option<Arc<Ledger>>,
+    record_allowed: bool,
+    record_denied: bool,
+    blocked_log: Arc<RwLock<Vec<BlockedConnection>>>,
+    health: Arc<RwLock<ProxyHealthStatus>>,
+) -> Result<()> {
+    let local = stream
+        .local_addr()
+        .unwrap_or_else(|_| "0.0.0.0:0".parse().unwrap());
+
+    // Read length-prefixed DNS message (single query per connection; close afterwards).
+    let mut len_buf = [0u8; 2];
+    if stream.read_exact(&mut len_buf).await.is_err() {
+        return Ok(());
+    }
+
+    let msg_len = u16::from_be_bytes(len_buf) as usize;
+    if msg_len == 0 || msg_len > 4096 {
+        return Ok(());
+    }
+
+    let mut query = vec![0u8; msg_len];
+    stream.read_exact(&mut query).await?;
+
+    let domain = match parse_dns_query(&query) {
+        Some(d) => d,
+        None => return Ok(()),
+    };
+
+    let effective = effective_egress_policy_for_connection(
+        src,
+        local,
+        policy,
+        run_mappings,
+        cgroup_mapper,
+        fail_closed_loopback_unattributed,
+    )
+    .await;
+
+    // Track request
+    {
+        let mut status = health.write().await;
+        status.requests_handled += 1;
+    }
+
+    if is_domain_allowed(&domain, &effective) {
+        record_proxy_network_decision(
+            &ledger,
+            record_allowed,
+            record_denied,
+            effective.run_id.clone(),
+            Some(src.to_string()),
+            domain.clone(),
+            53,
+            Some("tcp".to_string()),
+            "allow",
+            None,
+        )
+        .await;
+        // Forward to upstream DNS via TCP.
+        let mut upstream = TcpStream::connect(upstream_dns).await?;
+        upstream.write_all(&len_buf).await?;
+        upstream.write_all(&query).await?;
+
+        let mut resp_len_buf = [0u8; 2];
+        upstream.read_exact(&mut resp_len_buf).await?;
+        let resp_len = u16::from_be_bytes(resp_len_buf) as usize;
+        if resp_len == 0 {
+            return Ok(());
+        }
+
+        let mut response = vec![0u8; resp_len];
+        upstream.read_exact(&mut response).await?;
+
+        stream.write_all(&resp_len_buf).await?;
+        stream.write_all(&response).await?;
+
+        debug!(
+            "DNS(TCP): Allowed query for {} (run_id={:?})",
+            domain, effective.run_id
+        );
+	    } else {
+	        let deny_reason =
+	            dns_deny_reason(&domain, &effective, fail_closed_loopback_unattributed, src);
+	        record_proxy_network_decision(
+	            &ledger,
+	            record_allowed,
+	            record_denied,
+	            effective.run_id.clone(),
+	            Some(src.to_string()),
+	            domain.clone(),
+	            53,
+	            Some("tcp".to_string()),
+	            "deny",
+	            Some(deny_reason.clone()),
+	        )
+	        .await;
+        // Return NXDOMAIN (fail-closed).
+        let response = build_nxdomain_response(&query);
+        let resp_len = (response.len() as u16).to_be_bytes();
+        stream.write_all(&resp_len).await?;
+        stream.write_all(&response).await?;
+
+        // Track blocked request
+        {
+            let mut status = health.write().await;
+            status.requests_blocked += 1;
+        }
+
+        warn!(
+            "DNS(TCP): Blocked query for {} (run_id={:?})",
+            domain, effective.run_id
+        );
+
+	        let record = BlockedConnection {
+	            timestamp: chrono::Utc::now(),
+	            source: src.to_string(),
+	            destination: domain,
+	            port: 53,
+	            reason: deny_reason,
+	        };
+        let mut log = blocked_log.write().await;
+        log.push(record);
+        if log.len() > 1000 {
+            log.drain(0..100);
+        }
+    }
+
+    Ok(())
+}
+
 #[derive(Debug, Clone)]
-struct EffectiveEgressPolicy {
+pub(crate) struct EffectiveEgressPolicy {
+    pub(crate) run_id: Option<String>,
+    pub(crate) egress_mode: EgressMode,
+    pub(crate) allowed_domains: Vec<String>,
+    pub(crate) deny_domains: Vec<String>,
+    pub(crate) allowed_ip_cidrs: Vec<String>,
+}
+
+async fn record_proxy_network_decision(
+    ledger: &Option<Arc<Ledger>>,
+    record_allowed: bool,
+    record_denied: bool,
     run_id: Option<String>,
-    egress_mode: EgressMode,
-    allowed_domains: Vec<String>,
-    deny_domains: Vec<String>,
-    allowed_ip_cidrs: Vec<String>,
+    source: Option<String>,
+    host: String,
+    port: u16,
+    protocol: Option<String>,
+    decision: &str,
+    reason: Option<String>,
+) {
+    let should_record = match decision {
+        "allow" => record_allowed,
+        "deny" => record_denied,
+        _ => false,
+    };
+    if !should_record {
+        return;
+    }
+
+    let Some(ledger) = ledger.as_ref() else {
+        return;
+    };
+
+    let reason_text = reason
+        .clone()
+        .unwrap_or_else(|| "Blocked by proxy policy".to_string());
+
+    let event = ExecutionEvent {
+        event_id: Uuid::new_v4().to_string(),
+        event_type: EventType::NetworkEgress,
+        timestamp: Utc::now(),
+        run_id,
+        data: EventData::Network(NetworkEventData {
+            host,
+            port,
+            protocol,
+            decision: Some(decision.to_string()),
+            reason,
+            source,
+            ..Default::default()
+        }),
+    };
+
+    if let Err(e) = ledger.record_event(&event).await {
+        debug!("Failed to record proxy network event: {}", e);
+        return;
+    }
+
+    let guard_name = "egress_proxy".to_string();
+    let guard_result = if decision == "deny" {
+        GuardResult::Deny {
+            reason: reason_text.clone(),
+            severity: Severity::Medium,
+        }
+    } else {
+        GuardResult::Allow
+    };
+
+    let results = vec![(guard_name.clone(), guard_result)];
+    let _ = ledger.record_guard_results(&event.event_id, &results).await;
+
+    if decision == "deny" {
+        let _ = ledger
+            .record_violation(
+                &event.event_id,
+                &guard_name,
+                &reason_text,
+                Severity::Medium,
+                "Deny",
+            )
+            .await;
+    }
+}
+
+fn dns_deny_reason(
+    domain: &str,
+    policy: &EffectiveEgressPolicy,
+    fail_closed_loopback_unattributed: bool,
+    src: SocketAddr,
+) -> String {
+    if policy.egress_mode == EgressMode::DenyAll {
+        if fail_closed_loopback_unattributed && policy.run_id.is_none() && src.ip().is_loopback() {
+            return "DNS query blocked (missing run attribution; fail-closed)".to_string();
+        }
+        return "All network egress is blocked".to_string();
+    }
+
+    for deny in &policy.deny_domains {
+        if domain == deny || domain.ends_with(&format!(".{}", deny)) {
+            return format!("Domain '{}' is explicitly blocked", domain);
+        }
+    }
+
+    format!("Domain '{}' is not allowed by policy", domain)
 }
 
 fn is_domain_allowed(domain: &str, policy: &EffectiveEgressPolicy) -> bool {
@@ -609,7 +1059,371 @@ async fn effective_egress_policy_for_source(
     }
 }
 
-async fn is_connection_allowed(host: &str, port: u16, policy: &EffectiveEgressPolicy) -> (bool, Option<String>) {
+async fn effective_egress_policy_for_connection(
+    src: SocketAddr,
+    local: SocketAddr,
+    policy: Arc<RwLock<PolicyConfig>>,
+    run_mappings: Arc<RunMappingStore>,
+    cgroup_mapper: Option<Arc<CgroupMapper>>,
+    fail_closed_loopback_unattributed: bool,
+) -> EffectiveEgressPolicy {
+    if let Some(mapper) = cgroup_mapper {
+        if let Some(run_id) = infer_run_id_for_tcp_connection(src, local, &mapper).await {
+            if let Some(mapping) = run_mappings.get_by_run_id(&run_id).await {
+                return EffectiveEgressPolicy {
+                    run_id: Some(mapping.run_id),
+                    egress_mode: mapping.egress_mode,
+                    allowed_domains: mapping.allowed_domains,
+                    deny_domains: mapping.deny_domains,
+                    allowed_ip_cidrs: mapping.allowed_ip_cidrs,
+                };
+            }
+        }
+
+        if fail_closed_loopback_unattributed && src.ip().is_loopback() {
+            return EffectiveEgressPolicy {
+                run_id: None,
+                egress_mode: EgressMode::DenyAll,
+                allowed_domains: vec![],
+                deny_domains: vec![],
+                allowed_ip_cidrs: vec![],
+            };
+        }
+    }
+
+    effective_egress_policy_for_source(src, policy, run_mappings).await
+}
+
+async fn effective_egress_policy_for_dns_packet(
+    src: SocketAddr,
+    local: SocketAddr,
+    policy: Arc<RwLock<PolicyConfig>>,
+    run_mappings: Arc<RunMappingStore>,
+    cgroup_mapper: Option<Arc<CgroupMapper>>,
+    fail_closed_loopback_unattributed: bool,
+) -> EffectiveEgressPolicy {
+    if let Some(mapper) = cgroup_mapper {
+        if let Some(run_id) = infer_run_id_for_udp_datagram(src, local, &mapper).await {
+            if let Some(mapping) = run_mappings.get_by_run_id(&run_id).await {
+                return EffectiveEgressPolicy {
+                    run_id: Some(mapping.run_id),
+                    egress_mode: mapping.egress_mode,
+                    allowed_domains: mapping.allowed_domains,
+                    deny_domains: mapping.deny_domains,
+                    allowed_ip_cidrs: mapping.allowed_ip_cidrs,
+                };
+            }
+        }
+
+        if fail_closed_loopback_unattributed && src.ip().is_loopback() {
+            return EffectiveEgressPolicy {
+                run_id: None,
+                egress_mode: EgressMode::DenyAll,
+                allowed_domains: vec![],
+                deny_domains: vec![],
+                allowed_ip_cidrs: vec![],
+            };
+        }
+    }
+
+    effective_egress_policy_for_source(src, policy, run_mappings).await
+}
+
+#[cfg(target_os = "linux")]
+#[derive(Debug, Clone)]
+struct UdpPidCacheEntry {
+    pid: u32,
+    cached_at: Instant,
+}
+
+#[cfg(target_os = "linux")]
+const UDP_PID_CACHE_TTL: Duration = Duration::from_secs(30);
+
+#[cfg(target_os = "linux")]
+static UDP_PID_CACHE: OnceLock<Mutex<HashMap<String, UdpPidCacheEntry>>> = OnceLock::new();
+
+#[cfg(target_os = "linux")]
+fn udp_pid_cache() -> &'static Mutex<HashMap<String, UdpPidCacheEntry>> {
+    UDP_PID_CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+#[cfg(target_os = "linux")]
+fn cached_udp_pid(src: &SocketAddr) -> Option<u32> {
+    let key = src.to_string();
+    let cache = udp_pid_cache().lock().ok()?;
+    let entry = cache.get(&key)?;
+    if entry.cached_at.elapsed() <= UDP_PID_CACHE_TTL {
+        Some(entry.pid)
+    } else {
+        None
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn store_udp_pid(src: &SocketAddr, pid: u32) {
+    let key = src.to_string();
+    let mut cache = match udp_pid_cache().lock() {
+        Ok(c) => c,
+        Err(_) => return,
+    };
+    if cache.len() > 2048 {
+        cache.clear();
+    }
+    cache.insert(
+        key,
+        UdpPidCacheEntry {
+            pid,
+            cached_at: Instant::now(),
+        },
+    );
+}
+
+#[cfg(target_os = "linux")]
+fn invalidate_udp_pid(src: &SocketAddr) {
+    let key = src.to_string();
+    if let Ok(mut cache) = udp_pid_cache().lock() {
+        cache.remove(&key);
+    }
+}
+
+#[cfg(target_os = "linux")]
+async fn infer_run_id_for_tcp_connection(
+    src: SocketAddr,
+    local: SocketAddr,
+    cgroup_mapper: &CgroupMapper,
+) -> Option<String> {
+    let pid = tokio::task::spawn_blocking(move || pid_for_tcp_connection(src, local))
+        .await
+        .ok()
+        .flatten()?;
+    cgroup_mapper.get_run_id(pid).await
+}
+
+#[cfg(not(target_os = "linux"))]
+async fn infer_run_id_for_tcp_connection(
+    _src: SocketAddr,
+    _local: SocketAddr,
+    _cgroup_mapper: &CgroupMapper,
+) -> Option<String> {
+    None
+}
+
+#[cfg(target_os = "linux")]
+async fn infer_run_id_for_udp_datagram(
+    src: SocketAddr,
+    local: SocketAddr,
+    cgroup_mapper: &CgroupMapper,
+) -> Option<String> {
+    if let Some(pid) = cached_udp_pid(&src) {
+        if let Some(run_id) = cgroup_mapper.get_run_id(pid).await {
+            return Some(run_id);
+        }
+        invalidate_udp_pid(&src);
+    }
+
+    let pid = tokio::task::spawn_blocking(move || pid_for_udp_datagram(src, local))
+        .await
+        .ok()
+        .flatten()?;
+
+    let run_id = cgroup_mapper.get_run_id(pid).await;
+    if run_id.is_some() {
+        store_udp_pid(&src, pid);
+    }
+    run_id
+}
+
+#[cfg(not(target_os = "linux"))]
+async fn infer_run_id_for_udp_datagram(
+    _src: SocketAddr,
+    _local: SocketAddr,
+    _cgroup_mapper: &CgroupMapper,
+) -> Option<String> {
+    None
+}
+
+#[cfg(target_os = "linux")]
+fn pid_for_tcp_connection(src: SocketAddr, local: SocketAddr) -> Option<u32> {
+    match (src, local) {
+        (SocketAddr::V4(s), SocketAddr::V4(l)) => {
+            let local_hex = socket_addr_v4_to_proc_hex(std::net::SocketAddrV4::new(*s.ip(), s.port()));
+            let rem_hex = socket_addr_v4_to_proc_hex(std::net::SocketAddrV4::new(*l.ip(), l.port()));
+            let inode = find_inode_in_proc_net("/proc/net/tcp", &local_hex, Some(&rem_hex), None)?;
+            find_pid_by_socket_inode(inode)
+        }
+        (SocketAddr::V6(s), SocketAddr::V6(l)) => {
+            let local_hex = socket_addr_v6_to_proc_hex(s);
+            let rem_hex = socket_addr_v6_to_proc_hex(l);
+            let inode = find_inode_in_proc_net("/proc/net/tcp6", &local_hex, Some(&rem_hex), None)?;
+            find_pid_by_socket_inode(inode)
+        }
+        _ => None,
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn pid_for_udp_datagram(src: SocketAddr, local: SocketAddr) -> Option<u32> {
+    match src {
+        SocketAddr::V4(s) => {
+            let local_hex = socket_addr_v4_to_proc_hex(std::net::SocketAddrV4::new(*s.ip(), s.port()));
+            let inode = find_inode_in_proc_net_udp_v4(&local_hex, local)?;
+            find_pid_by_socket_inode(inode)
+        }
+        SocketAddr::V6(s) => {
+            let local_hex = socket_addr_v6_to_proc_hex(s);
+            let inode = find_inode_in_proc_net_udp_v6(&local_hex, local)?;
+            find_pid_by_socket_inode(inode)
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn socket_addr_v4_to_proc_hex(addr: std::net::SocketAddrV4) -> String {
+    let ip = addr.ip().octets();
+    let ip_hex = format!("{:02X}{:02X}{:02X}{:02X}", ip[3], ip[2], ip[1], ip[0]);
+    let port_hex = format!("{:04X}", addr.port());
+    format!("{}:{}", ip_hex, port_hex)
+}
+
+#[cfg(target_os = "linux")]
+fn socket_addr_v6_to_proc_hex(addr: std::net::SocketAddrV6) -> String {
+    use std::fmt::Write;
+
+    let ip = addr.ip().octets();
+    let mut ip_hex = String::with_capacity(32);
+    for chunk in ip.chunks_exact(4) {
+        // /proc/net/*6 renders the address as 4 little-endian u32 words.
+        let _ = write!(
+            &mut ip_hex,
+            "{:02X}{:02X}{:02X}{:02X}",
+            chunk[3], chunk[2], chunk[1], chunk[0]
+        );
+    }
+    let port_hex = format!("{:04X}", addr.port());
+    format!("{}:{}", ip_hex, port_hex)
+}
+
+#[cfg(target_os = "linux")]
+fn find_inode_in_proc_net(
+    proc_path: &str,
+    local_hex: &str,
+    remote_preferred: Option<&str>,
+    remote_any: Option<&str>,
+) -> Option<u64> {
+    let content = std::fs::read_to_string(proc_path).ok()?;
+    let mut lines = content.lines();
+    let header = lines.next()?;
+
+    let cols: Vec<&str> = header.split_whitespace().collect();
+    let local_idx = cols.iter().position(|c| *c == "local_address")?;
+    let remote_idx = cols.iter().position(|c| *c == "rem_address")?;
+    let inode_idx = cols.iter().position(|c| *c == "inode")?;
+
+    let mut fallback_inode: Option<u64> = None;
+    let mut any_inode: Option<u64> = None;
+
+    for line in lines {
+        let parts: Vec<&str> = line.split_whitespace().collect();
+        if parts.len() <= inode_idx || parts.len() <= remote_idx || parts.len() <= local_idx {
+            continue;
+        }
+        if parts[local_idx] != local_hex {
+            continue;
+        }
+
+        let inode = match parts[inode_idx].parse::<u64>() {
+            Ok(v) => v,
+            Err(_) => continue,
+        };
+        let remote = parts[remote_idx];
+
+        if let Some(preferred) = remote_preferred {
+            if remote == preferred {
+                return Some(inode);
+            }
+        }
+
+        if let Some(any_remote) = remote_any {
+            if remote == any_remote {
+                fallback_inode = Some(inode);
+            }
+        }
+
+        if any_inode.is_none() {
+            any_inode = Some(inode);
+        }
+    }
+
+    fallback_inode.or(any_inode)
+}
+
+#[cfg(target_os = "linux")]
+fn find_inode_in_proc_net_udp_v4(local_hex: &str, local: SocketAddr) -> Option<u64> {
+    let remote_any = "00000000:0000";
+    let remote_preferred = match local {
+        SocketAddr::V4(v4) => Some(socket_addr_v4_to_proc_hex(std::net::SocketAddrV4::new(
+            *v4.ip(),
+            v4.port(),
+        ))),
+        _ => None,
+    };
+
+    find_inode_in_proc_net(
+        "/proc/net/udp",
+        local_hex,
+        remote_preferred.as_deref(),
+        Some(remote_any),
+    )
+}
+
+#[cfg(target_os = "linux")]
+fn find_inode_in_proc_net_udp_v6(local_hex: &str, local: SocketAddr) -> Option<u64> {
+    let remote_any = "00000000000000000000000000000000:0000";
+    let remote_preferred = match local {
+        SocketAddr::V6(v6) => Some(socket_addr_v6_to_proc_hex(v6)),
+        _ => None,
+    };
+
+    find_inode_in_proc_net(
+        "/proc/net/udp6",
+        local_hex,
+        remote_preferred.as_deref(),
+        Some(remote_any),
+    )
+}
+
+#[cfg(target_os = "linux")]
+fn find_pid_by_socket_inode(inode: u64) -> Option<u32> {
+    let needle = format!("socket:[{}]", inode);
+    let proc = std::fs::read_dir("/proc").ok()?;
+    for entry in proc.flatten() {
+        let file_name = entry.file_name();
+        let pid: u32 = match file_name.to_string_lossy().parse() {
+            Ok(p) => p,
+            Err(_) => continue,
+        };
+
+        let fd_dir = entry.path().join("fd");
+        let fds = match std::fs::read_dir(fd_dir) {
+            Ok(it) => it,
+            Err(_) => continue,
+        };
+        for fd in fds.flatten() {
+            if let Ok(target) = std::fs::read_link(fd.path()) {
+                if target.to_string_lossy() == needle {
+                    return Some(pid);
+                }
+            }
+        }
+    }
+    None
+}
+
+pub(crate) async fn is_connection_allowed(
+    host: &str,
+    port: u16,
+    policy: &EffectiveEgressPolicy,
+) -> (bool, Option<String>) {
     let host = host.split(':').next().unwrap_or(host);
 
     // EgressMode::DenyAll is absolute.
@@ -770,6 +1584,129 @@ fn parse_dns_query(data: &[u8]) -> Option<String> {
         None
     } else {
         Some(domain_parts.join("."))
+    }
+}
+
+#[cfg(test)]
+mod parsing_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_dns_rebinding_blocks_localhost_without_allowed_cidrs() {
+        let policy = EffectiveEgressPolicy {
+            run_id: Some("test-run".to_string()),
+            egress_mode: EgressMode::Allowlist,
+            allowed_domains: vec!["localhost".to_string()],
+            deny_domains: vec![],
+            allowed_ip_cidrs: vec![],
+        };
+
+        let (ok, reason) = is_connection_allowed("localhost", 80, &policy).await;
+        assert!(!ok, "expected localhost to be blocked without allowed_ip_cidrs");
+        assert!(
+            reason
+                .unwrap_or_default()
+                .contains("resolved to private/local IP"),
+            "expected DNS rebinding reason"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_dns_rebinding_allows_localhost_when_explicitly_allowed() {
+        let policy = EffectiveEgressPolicy {
+            run_id: Some("test-run".to_string()),
+            egress_mode: EgressMode::Allowlist,
+            allowed_domains: vec!["localhost".to_string()],
+            deny_domains: vec![],
+            allowed_ip_cidrs: vec!["127.0.0.0/8".to_string(), "::1/128".to_string()],
+        };
+
+        let (ok, reason) = is_connection_allowed("localhost", 80, &policy).await;
+        assert!(ok, "expected localhost to be allowed; reason={:?}", reason);
+    }
+}
+
+#[cfg(test)]
+mod egress_policy_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_is_connection_allowed_blocks_direct_ip_not_in_cidrs() {
+        let policy = EffectiveEgressPolicy {
+            run_id: None,
+            egress_mode: EgressMode::Allowlist,
+            allowed_domains: vec![],
+            deny_domains: vec![],
+            allowed_ip_cidrs: vec![],
+        };
+
+        let (allowed, _reason) = is_connection_allowed("1.2.3.4", 443, &policy).await;
+        assert!(!allowed);
+    }
+
+    #[tokio::test]
+    async fn test_is_connection_allowed_blocks_dns_rebinding_to_localhost() {
+        let policy = EffectiveEgressPolicy {
+            run_id: None,
+            egress_mode: EgressMode::Allowlist,
+            allowed_domains: vec!["localhost".to_string()],
+            deny_domains: vec![],
+            allowed_ip_cidrs: vec![],
+        };
+
+        let (allowed, reason) = is_connection_allowed("localhost", 80, &policy).await;
+        assert!(!allowed);
+        let reason = reason.unwrap_or_default();
+        assert!(reason.contains("private/local IP") || reason.contains("resolve"));
+    }
+
+    #[tokio::test]
+    async fn test_is_connection_allowed_allows_localhost_when_explicitly_permitted() {
+        let policy = EffectiveEgressPolicy {
+            run_id: None,
+            egress_mode: EgressMode::Allowlist,
+            allowed_domains: vec!["localhost".to_string()],
+            deny_domains: vec![],
+            allowed_ip_cidrs: vec!["127.0.0.0/8".to_string(), "::1".to_string()],
+        };
+
+        let (allowed, reason) = is_connection_allowed("localhost", 80, &policy).await;
+        assert!(
+            allowed,
+            "Expected localhost to be allowed when 127.0.0.0/8 and ::1 are explicitly allowed; reason={:?}",
+            reason
+        );
+    }
+}
+
+#[cfg(test)]
+mod ledger_capture_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_proxy_records_denied_decision_as_violation() {
+        let dir = tempfile::tempdir().unwrap();
+        let ledger = Arc::new(crate::ledger::Ledger::open(dir.path().to_str().unwrap()).await.unwrap());
+        let run_id = "proxy-ledger-test";
+        ledger.start_run(run_id).await.unwrap();
+
+        record_proxy_network_decision(
+            &Some(Arc::clone(&ledger)),
+            false,
+            true,
+            Some(run_id.to_string()),
+            Some("127.0.0.1:12345".to_string()),
+            "example.com".to_string(),
+            443,
+            Some("tcp".to_string()),
+            "deny",
+            Some("Blocked by policy".to_string()),
+        )
+        .await;
+
+        let root = ledger.complete_run(run_id, "completed").await.unwrap();
+        assert_eq!(root.event_count, 1);
+        assert_eq!(root.violation_count, 1);
     }
 }
 

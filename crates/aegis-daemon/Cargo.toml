@@ -50,6 +50,8 @@ shell-words = "1"
 
 # Cyntra trust (for receipts)
 cyntra-trust = { path = "../cyntra-trust" }
+## AegisNet spine (SignedEnvelope publishing)
+aegisnet = { path = "../aegisnet" }
 
 # Hashing
 sha2 = "0.10"

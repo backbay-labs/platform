@@ -2,12 +2,14 @@
 
 **Secure your Claude coworkers.**
 
-Aegis Shell is a CLI wrapper that runs AI coding agents in provably sandboxed environments with policy enforcement, tamper-evident logging, and cryptographic receipts.
+Aegis Shell is a CLI wrapper that runs AI coding agents with policy enforcement, tamper-evident logging, and cryptographic receipts.
+
+`--mode microvm` provides strong isolation. `--mode wasm` runs `.wasm` modules via Wasmtime+WASI (no native exec; no network by default). Non-Wasm commands still use a subprocess backend with IRM preflight checks.
 
 ## Quick Start
 
 ```bash
-# Run Claude Code in a sandbox
+# Run Claude Code with policy enforcement (default mode)
 aegis-shell -- claude-code
 
 # Initialize a policy file
@@ -19,7 +21,7 @@ aegis-shell status
 
 ## Features
 
-- **Sandbox Execution**: Run agents in rWasm sandboxes or Firecracker microVMs
+- **Isolation Options**: Strong isolation via Firecracker microVMs (recommended for high risk)
 - **Policy Enforcement**: Default-deny networking, path restrictions, command blocking
 - **Inline Reference Monitors (IRM)**: Real-time policy enforcement at every host call
 - **Tamper-Evident Logging**: SHA-256 hash-chained event ledger
@@ -53,11 +55,14 @@ aegis-shell -- echo "hello world"
 ### Execution Modes
 
 ```bash
-# Default: Wasm sandbox (fast, secure)
+# Default: IRM-enforced subprocess mode (not a kernel sandbox)
 aegis-shell -- claude-code
 
-# High security: Firecracker microVM
+# Strong isolation: Firecracker microVM
 aegis-shell --mode microvm -- claude-code
+
+# WASI sandbox: run a `.wasm` module
+aegis-shell --mode wasm -- ./agent.wasm
 
 # Development: Local execution with guards only
 aegis-shell --mode local -- echo "test"

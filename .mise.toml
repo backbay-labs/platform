@@ -160,13 +160,17 @@ run = "cd apps/backbay/services/play-session-gateway && bun run dev"
 description = "Backbay OpenRCT2 RPC adapter"
 run = "cd apps/backbay/services/openrct2-rpc-adapter && bun run dev"
 
+[tasks.dev-backbay-bbdoom-adapter]
+description = "Backbay BB DOOM RPC adapter"
+run = "cd apps/backbay/services/bbdoom-rpc-adapter && bun run dev"
+
 [tasks.dev-membrane]
 description = "Membrane service (wallet auth + attestations)"
 run = "cd packages/membrane && bun run dev"
 
 [tasks.dev-backbay]
 description = "Backbay clients + services"
-run = "mise run -j 9 dev-backbay-web ::: dev-backbay-bff ::: dev-backbay-play-session-gateway ::: dev-backbay-openrct2-adapter ::: dev-membrane"
+run = "mise run -j 9 dev-backbay-web ::: dev-backbay-bff ::: dev-backbay-play-session-gateway ::: dev-backbay-openrct2-adapter ::: dev-backbay-bbdoom-adapter ::: dev-membrane"
 
 [tasks.dev-origin-web]
 description = "Origin web client"

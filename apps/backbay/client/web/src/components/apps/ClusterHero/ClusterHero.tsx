@@ -10,8 +10,15 @@ interface ClusterHeroAppProps {
 export function ClusterHero({ documentId = 'alexandria' }: ClusterHeroAppProps) {
   return (
     <UiThemeProvider>
-      <div style={{ width: '100%', height: '100%', overflow: 'hidden' }}>
-        <BBClusterHero cluster={documentId as ClusterId} className="!min-h-full h-full" />
+      <div style={{
+        position: 'absolute',
+        inset: 0,
+        overflow: 'hidden',
+      }}>
+        <BBClusterHero
+          cluster={documentId as ClusterId}
+          className="!min-h-0 !h-full w-full"
+        />
       </div>
     </UiThemeProvider>
   );

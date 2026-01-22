@@ -505,7 +505,7 @@ mod tests {
         let attestation = SystemAttestation::minimal();
         let hash = attestation.hash();
         assert!(!hash.is_empty());
-        assert_eq!(hash.len(), 32); // MD5 hex length
+        assert_eq!(hash.len(), 64); // SHA-256 hex length
     }
 
     #[test]

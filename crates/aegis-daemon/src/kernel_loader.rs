@@ -9,17 +9,30 @@ use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
 use tracing::{debug, warn};
+use uuid::Uuid;
 
 use crate::error::{AegisError, Result};
+use crate::policy::EgressMode;
 use crate::run_policy::{AppArmorProfile, NftablesRuleset};
 
+use cyntra_trust::{Keypair, canonicalize_json, sha256};
+
 /// Default kernel loader socket path
-const DEFAULT_SOCKET: &str = "/run/aegis/kernel-loader.sock";
+const DEFAULT_SOCKET: &str = "/run/aegis-kernel-loader/kernel-loader.sock";
+
+const KERNEL_LOADER_RPC_DOMAIN: &[u8] = b"AegisKernelLoaderRpcV1";
+
+#[derive(Clone)]
+struct KernelLoaderAuth {
+    keypair: Keypair,
+    public_key_hex: String,
+}
 
 /// Client for the aegis-kernel-loader service
 pub struct KernelLoaderClient {
     socket_path: PathBuf,
     timeout_secs: u64,
+    auth: Option<KernelLoaderAuth>,
 }
 
 impl KernelLoaderClient {
@@ -28,12 +41,48 @@ impl KernelLoaderClient {
         Self {
             socket_path: socket_path.unwrap_or_else(|| PathBuf::from(DEFAULT_SOCKET)),
             timeout_secs: 30,
+            auth: None,
         }
+    }
+
+    /// Enable signed RPC requests to the kernel loader.
+    pub fn with_auth(mut self, keypair: Keypair, public_key_hex: String) -> Self {
+        self.auth = Some(KernelLoaderAuth {
+            keypair,
+            public_key_hex,
+        });
+        self
     }
 
     /// Check if the kernel loader is available
     pub fn is_available(&self) -> bool {
         self.socket_path.exists()
+    }
+
+    fn signing_bytes(
+        method: &str,
+        params: &serde_json::Value,
+        id: i64,
+        timestamp_ms: u64,
+        nonce: &str,
+    ) -> Result<Vec<u8>> {
+        let to_sign = serde_json::json!({
+            "jsonrpc": "2.0",
+            "method": method,
+            "params": params,
+            "id": id,
+            "timestamp_ms": timestamp_ms,
+            "nonce": nonce,
+        });
+        let canonical = canonicalize_json(&to_sign)
+            .map_err(|e| AegisError::Policy(format!("Failed to canonicalize auth payload: {}", e)))?;
+        let digest = sha256(canonical.as_bytes());
+
+        let mut msg = Vec::with_capacity(KERNEL_LOADER_RPC_DOMAIN.len() + 1 + 32);
+        msg.extend_from_slice(KERNEL_LOADER_RPC_DOMAIN);
+        msg.push(0x00);
+        msg.extend_from_slice(digest.as_bytes());
+        Ok(msg)
     }
 
     /// Send an RPC request to the kernel loader
@@ -42,12 +91,31 @@ impl KernelLoaderClient {
         method: &str,
         params: serde_json::Value,
     ) -> Result<serde_json::Value> {
-        let request = serde_json::json!({
+        let id: i64 = 1;
+        let mut request = serde_json::json!({
             "jsonrpc": "2.0",
             "method": method,
             "params": params,
-            "id": 1
+            "id": id
         });
+
+        if let Some(auth) = &self.auth {
+            let timestamp_ms = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_err(|e| AegisError::Policy(format!("System time error: {}", e)))?
+                .as_millis() as u64;
+            let nonce = Uuid::new_v4().to_string();
+
+            let sign_bytes = Self::signing_bytes(method, &request["params"], id, timestamp_ms, &nonce)?;
+            let signature = auth.keypair.sign(&sign_bytes).to_hex_prefixed();
+
+            request["auth"] = serde_json::json!({
+                "public_key_hex": auth.public_key_hex.clone(),
+                "timestamp_ms": timestamp_ms,
+                "nonce": nonce,
+                "signature": signature,
+            });
+        }
 
         let stream = tokio::time::timeout(
             std::time::Duration::from_secs(self.timeout_secs),
@@ -152,6 +220,76 @@ impl KernelLoaderClient {
         debug!("Applied nftables ruleset for run {}", run_id);
 
         Ok(())
+    }
+
+    /// Apply per-run cgroup-scoped egress filtering via nftables template (kernel.apply_nftables_cgroup_egress).
+    ///
+    /// This is intended as a safer alternative to uploading arbitrary nftables rulesets.
+    pub async fn apply_nftables_cgroup_egress(
+        &self,
+        run_id: &str,
+        mode: EgressMode,
+        allowed_destinations: Vec<String>,
+        loopback_tcp_ports: Vec<u16>,
+        loopback_udp_ports: Vec<u16>,
+    ) -> Result<serde_json::Value> {
+        if !self.is_available() {
+            warn!("Kernel loader not available, skipping cgroup-scoped nftables application");
+            return Ok(serde_json::json!({
+                "status": "skipped",
+                "reason": "kernel_loader_unavailable",
+            }));
+        }
+
+        debug!(
+            "Applying cgroup-scoped nftables egress rules for run {} (mode={:?}, allowed_destinations={})",
+            run_id,
+            mode,
+            allowed_destinations.len()
+        );
+
+        let params = serde_json::json!({
+            "run_id": run_id,
+            "mode": mode,
+            "allowed_destinations": allowed_destinations,
+            "loopback_tcp_ports": loopback_tcp_ports,
+            "loopback_udp_ports": loopback_udp_ports,
+        });
+
+        self.send_request("kernel.apply_nftables_cgroup_egress", params)
+            .await
+    }
+
+    /// Apply per-run cgroup-scoped transparent redirect to the local proxy (kernel.apply_nftables_cgroup_redirect).
+    pub async fn apply_nftables_cgroup_redirect(
+        &self,
+        run_id: &str,
+        enabled: bool,
+        dns_port: Option<u16>,
+        proxy_port: Option<u16>,
+    ) -> Result<serde_json::Value> {
+        if !self.is_available() {
+            warn!("Kernel loader not available, skipping cgroup-scoped nftables redirect");
+            return Ok(serde_json::json!({
+                "status": "skipped",
+                "reason": "kernel_loader_unavailable",
+            }));
+        }
+
+        debug!(
+            "Applying cgroup-scoped nftables redirect for run {} (enabled={}, dns_port={:?}, proxy_port={:?})",
+            run_id, enabled, dns_port, proxy_port
+        );
+
+        let params = serde_json::json!({
+            "run_id": run_id,
+            "enabled": enabled,
+            "dns_port": dns_port,
+            "proxy_port": proxy_port,
+        });
+
+        self.send_request("kernel.apply_nftables_cgroup_redirect", params)
+            .await
     }
 
     /// Remove an nftables table

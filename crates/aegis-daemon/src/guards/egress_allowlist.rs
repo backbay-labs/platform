@@ -131,19 +131,20 @@ mod tests {
     use chrono::Utc;
     use crate::guards::NetworkEventData;
 
-    fn make_network_event(host: &str, port: u16) -> ExecutionEvent {
-        ExecutionEvent {
-            event_id: "test-event".to_string(),
-            event_type: EventType::NetworkEgress,
-            timestamp: Utc::now(),
-            run_id: None,
-            data: EventData::Network(NetworkEventData {
-                host: host.to_string(),
-                port,
-                protocol: Some("https".to_string()),
-            }),
-        }
-    }
+	    fn make_network_event(host: &str, port: u16) -> ExecutionEvent {
+	        ExecutionEvent {
+	            event_id: "test-event".to_string(),
+	            event_type: EventType::NetworkEgress,
+	            timestamp: Utc::now(),
+	            run_id: None,
+	            data: EventData::Network(NetworkEventData {
+	                host: host.to_string(),
+	                port,
+	                protocol: Some("https".to_string()),
+	                ..Default::default()
+	            }),
+	        }
+	    }
 
     #[tokio::test]
     async fn test_allows_allowlisted_domain() {

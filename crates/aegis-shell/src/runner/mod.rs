@@ -3,7 +3,7 @@
 //! Runners manage the lifecycle of agent execution in different isolation modes:
 //!
 //! - **Local**: Direct subprocess execution with guard checks only (development)
-//! - **Wasm**: rWasm sandbox with inline reference monitors (default)
+//! - **Wasm**: Wasmtime WASI sandbox for `.wasm` modules (no native exec; no network by default)
 //! - **MicroVm**: Firecracker microVM for maximum isolation (high security)
 //!
 //! # Example
@@ -52,7 +52,7 @@ pub use microvm::MicroVmRunner;
 pub enum ExecutionMode {
     /// Direct subprocess execution (development only)
     Local,
-    /// rWasm sandbox with IRM
+    /// Wasmtime WASI sandbox for `.wasm` modules (falls back to subprocess for non-Wasm commands)
     Wasm,
     /// Firecracker microVM
     MicroVm,

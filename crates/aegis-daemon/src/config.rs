@@ -9,6 +9,10 @@ use serde::{Deserialize, Serialize};
 use crate::error::AegisError;
 use crate::policy::{EgressMode, ViolationAction};
 
+fn default_true() -> bool {
+    true
+}
+
 /// Root configuration
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Config {
@@ -22,6 +26,8 @@ pub struct Config {
     pub telemetry: TelemetryConfig,
     #[serde(default)]
     pub replicator: ReplicatorConfig,
+    #[serde(default)]
+    pub aegisnet: AegisNetConfig,
     #[serde(default)]
     pub defender_swarm: DefenderSwarmConfig,
 }
@@ -49,6 +55,7 @@ impl Config {
             proxy: ProxyConfig::default(),
             telemetry: TelemetryConfig::default(),
             replicator: ReplicatorConfig::default(),
+            aegisnet: AegisNetConfig::default(),
             defender_swarm: DefenderSwarmConfig::default(),
         }
     }
@@ -63,6 +70,9 @@ pub struct DaemonConfig {
     /// Optional hex-encoded 32-byte Ed25519 seed for signing (0x prefix allowed)
     #[serde(default)]
     pub identity_seed_hex: Option<String>,
+    /// Optional path to a file containing a hex-encoded 32-byte Ed25519 seed (0x prefix allowed)
+    #[serde(default)]
+    pub identity_seed_file: Option<String>,
 }
 
 impl Default for DaemonConfig {
@@ -72,6 +82,7 @@ impl Default for DaemonConfig {
             log_level: "info".to_string(),
             ledger_path: "/var/lib/aegis/ledger".to_string(),
             identity_seed_hex: None,
+            identity_seed_file: None,
         }
     }
 }
@@ -186,6 +197,18 @@ pub struct ProxyConfig {
     pub http_listen: String,
     /// Upstream DNS server
     pub upstream_dns: String,
+    /// Fail closed for loopback-sourced traffic when per-run attribution fails.
+    ///
+    /// This prevents a local run from falling back to the global policy if the proxy
+    /// cannot reliably map the request to a run_id.
+    #[serde(default = "default_true")]
+    pub fail_closed_loopback_unattributed: bool,
+    /// Record allowed network decisions from the proxy into the ledger (can be noisy).
+    #[serde(default)]
+    pub record_allowed: bool,
+    /// Record denied network decisions from the proxy into the ledger.
+    #[serde(default = "default_true")]
+    pub record_denied: bool,
 }
 
 impl Default for ProxyConfig {
@@ -195,6 +218,34 @@ impl Default for ProxyConfig {
             dns_listen: "127.0.0.1:5353".to_string(),
             http_listen: "127.0.0.1:8080".to_string(),
             upstream_dns: "8.8.8.8:53".to_string(),
+            fail_closed_loopback_unattributed: true,
+            record_allowed: false,
+            record_denied: true,
+        }
+    }
+}
+
+/// AegisNet publishing configuration (optional)
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AegisNetConfig {
+    /// Enable publishing receipts to AegisNet (NATS)
+    pub enabled: bool,
+    /// NATS server URL
+    pub nats_url: String,
+    /// Subject for run receipt envelopes
+    pub run_receipt_subject: String,
+    /// Subject for policy envelopes
+    pub policy_subject: String,
+}
+
+impl Default for AegisNetConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            nats_url: "nats://aegisnet-nats.aegisnet.svc.cluster.local:4222".to_string(),
+            run_receipt_subject: "aegis.spine.envelope.run_receipt.v1".to_string(),
+            policy_subject: "aegis.spine.envelope.policy.v1".to_string(),
         }
     }
 }

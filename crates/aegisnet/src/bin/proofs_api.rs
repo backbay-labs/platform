@@ -36,6 +36,14 @@ struct Args {
     #[arg(long, default_value = "AEGISNET_CHECKPOINTS")]
     checkpoint_bucket: String,
 
+    /// KV bucket storing SignedEnvelope payloads (keyed by envelope_hash)
+    #[arg(long, default_value = "AEGISNET_ENVELOPES")]
+    envelope_bucket: String,
+
+    /// KV bucket indexing facts (policy hashes, versions, run_ids) to envelope hashes
+    #[arg(long, default_value = "AEGISNET_FACT_INDEX")]
+    fact_index_bucket: String,
+
     /// Bind address (host:port)
     #[arg(long, default_value = "0.0.0.0:8080")]
     listen: String,
@@ -45,6 +53,8 @@ struct Args {
 struct AppState {
     index_kv: async_nats::jetstream::kv::Store,
     checkpoint_kv: async_nats::jetstream::kv::Store,
+    envelope_kv: async_nats::jetstream::kv::Store,
+    fact_index_kv: async_nats::jetstream::kv::Store,
 }
 
 #[derive(Debug)]
@@ -286,6 +296,126 @@ async fn v1_log_inclusion_proof(
     .await
 }
 
+fn normalize_hash_like(s: &str) -> String {
+    s.trim().strip_prefix("0x").unwrap_or(s.trim()).to_string()
+}
+
+async fn kv_get_utf8(
+    kv: &async_nats::jetstream::kv::Store,
+    key: &str,
+) -> Result<Option<String>, ApiError> {
+    let entry = kv
+        .get(key)
+        .await
+        .map_err(|_| ApiError::internal("failed to read KV"))?;
+    let Some(bytes) = entry else { return Ok(None) };
+    let s = std::str::from_utf8(&bytes)
+        .map_err(|_| ApiError::internal("invalid UTF-8 in KV value"))?
+        .trim()
+        .to_string();
+    if s.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(s))
+}
+
+async fn v1_envelope_by_hash(
+    State(state): State<Arc<AppState>>,
+    Path(envelope_hash): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    let key = normalize_hash_like(&envelope_hash);
+    let bytes = state
+        .envelope_kv
+        .get(&key)
+        .await
+        .map_err(|_| ApiError::internal("failed to read envelope KV"))?;
+    let bytes = bytes.ok_or_else(|| ApiError::not_found("envelope not found"))?;
+    let envelope: Value = serde_json::from_slice(&bytes)
+        .map_err(|_| ApiError::internal("invalid envelope JSON"))?;
+    Ok(Json(envelope))
+}
+
+async fn v1_policy_by_hash(
+    State(state): State<Arc<AppState>>,
+    Path(policy_hash): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    let policy_hash = normalize_hash_like(&policy_hash);
+    let key = format!("policy.{}", policy_hash);
+    let Some(envelope_hash) = kv_get_utf8(&state.fact_index_kv, &key).await? else {
+        return Err(ApiError::not_found("policy hash not indexed"));
+    };
+    v1_envelope_by_hash(State(state), Path(envelope_hash)).await
+}
+
+async fn v1_policy_by_version(
+    State(state): State<Arc<AppState>>,
+    Path(version): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    let key = format!("policy_version.{}", version);
+    let Some(policy_hash) = kv_get_utf8(&state.fact_index_kv, &key).await? else {
+        return Err(ApiError::not_found("policy version not indexed"));
+    };
+    v1_policy_by_hash(State(state), Path(policy_hash)).await
+}
+
+async fn v1_run_receipt_by_run_id(
+    State(state): State<Arc<AppState>>,
+    Path(run_id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    let key = format!("run_receipt.{}", run_id);
+    let Some(envelope_hash) = kv_get_utf8(&state.fact_index_kv, &key).await? else {
+        return Err(ApiError::not_found("run_id not indexed"));
+    };
+    v1_envelope_by_hash(State(state), Path(envelope_hash)).await
+}
+
+async fn v1_receipt_verifications_by_target(
+    State(state): State<Arc<AppState>>,
+    Path(target_envelope_hash): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    let target = normalize_hash_like(&target_envelope_hash);
+    let prefix = format!("receipt_verification.{}.", target);
+
+    let keys = state
+        .fact_index_kv
+        .keys()
+        .await
+        .map_err(|_| ApiError::internal("failed to list fact index keys"))?
+        .try_collect::<Vec<String>>()
+        .await
+        .map_err(|_| ApiError::internal("failed to collect fact index keys"))?;
+
+    let mut out: Vec<Value> = Vec::new();
+    for key in keys {
+        if !key.starts_with(&prefix) {
+            continue;
+        }
+        let verifier_pubkey_hex = key.strip_prefix(&prefix).unwrap_or("").to_string();
+        let Some(env_hash) = kv_get_utf8(&state.fact_index_kv, &key).await? else {
+            continue;
+        };
+        let bytes = state
+            .envelope_kv
+            .get(&env_hash)
+            .await
+            .map_err(|_| ApiError::internal("failed to read envelope KV"))?;
+        let Some(bytes) = bytes else { continue; };
+        let envelope: Value =
+            serde_json::from_slice(&bytes).map_err(|_| ApiError::internal("invalid envelope JSON"))?;
+        out.push(json!({
+            "verifier_pubkey_hex": verifier_pubkey_hex,
+            "envelope_hash": env_hash,
+            "envelope": envelope,
+        }));
+    }
+
+    Ok(Json(json!({
+        "schema": "aegis.spine.query.receipt_verifications.v1",
+        "target_envelope_hash": target,
+        "verifications": out,
+    })))
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     fmt()
@@ -301,13 +431,20 @@ async fn main() -> Result<()> {
     // Only create buckets if missing; checkpointer is the writer.
     let index_kv = nats::ensure_kv(&js, &args.index_bucket, 3).await?;
     let checkpoint_kv = nats::ensure_kv(&js, &args.checkpoint_bucket, 3).await?;
+    let envelope_kv = nats::ensure_kv(&js, &args.envelope_bucket, 3).await?;
+    let fact_index_kv = nats::ensure_kv(&js, &args.fact_index_bucket, 3).await?;
 
-    let state = Arc::new(AppState { index_kv, checkpoint_kv });
+    let state = Arc::new(AppState { index_kv, checkpoint_kv, envelope_kv, fact_index_kv });
 
     let app = Router::new()
         .route("/healthz", get(healthz))
         .route("/v1/checkpoints/latest", get(v1_checkpoint_latest))
         .route("/v1/checkpoints/:seq", get(v1_checkpoint_by_seq))
+        .route("/v1/envelopes/:envelope_hash", get(v1_envelope_by_hash))
+        .route("/v1/policies/by-hash/:policy_hash", get(v1_policy_by_hash))
+        .route("/v1/policies/by-version/:version", get(v1_policy_by_version))
+        .route("/v1/run-receipts/by-run-id/:run_id", get(v1_run_receipt_by_run_id))
+        .route("/v1/receipt-verifications/by-target/:target_envelope_hash", get(v1_receipt_verifications_by_target))
         .route("/v1/proofs/inclusion", get(v1_inclusion_proof))
         .route("/v1/logs/:log_id/checkpoints/latest", get(v1_log_checkpoint_latest))
         .route("/v1/logs/:log_id/checkpoints/:seq", get(v1_log_checkpoint_by_seq))

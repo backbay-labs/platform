@@ -16,3 +16,8 @@ resources:
   - ../../../../apps/workloads/aegisnet-checkpointer.yaml
   - ../../../../apps/workloads/aegisnet-proofs-api.yaml
   - ../../../../apps/workloads/aegisnet-observability.yaml
+  # Backbay services
+  - ../../../../apps/workloads/backbay-bff.yaml
+  - ../../../../apps/workloads/backbay-play-session-gateway.yaml
+  - ../../../../apps/workloads/backbay-openrct2-adapter.yaml
+  - ../../../../apps/workloads/backbay-bbdoom-adapter.yaml

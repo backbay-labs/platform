@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: backbay-openrct2-adapter
+  labels:
+    app: backbay-openrct2-adapter
+spec:
+  type: ClusterIP
+  selector:
+    app: backbay-openrct2-adapter
+  ports:
+    - name: http
+      port: 9877
+      targetPort: http

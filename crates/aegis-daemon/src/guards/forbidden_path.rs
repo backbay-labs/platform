@@ -47,8 +47,7 @@ impl ForbiddenPathGuard {
         }
     }
 
-    fn check_path(&self, path: &str, policy: &PolicyConfig) -> GuardResult {
-        // Check against explicit forbidden paths
+    fn check_path_string(&self, path: &str, policy: &PolicyConfig) -> GuardResult {
         for forbidden in &policy.forbidden_paths {
             if path.contains(forbidden) || path.starts_with(forbidden) {
                 debug!("Path {} matches forbidden pattern {}", path, forbidden);
@@ -59,12 +58,41 @@ impl ForbiddenPathGuard {
             }
         }
 
-        // Check against sensitive glob patterns
         if self.sensitive_globs.is_match(path) {
             return GuardResult::Deny {
                 reason: format!("Path '{}' matches sensitive file pattern", path),
                 severity: Severity::Critical,
             };
+        }
+
+        GuardResult::Allow
+    }
+
+    async fn check_path(&self, path: &str, policy: &PolicyConfig) -> GuardResult {
+        // Always check the original path string first.
+        let direct = self.check_path_string(path, policy);
+        if direct.is_denied() {
+            return direct;
+        }
+
+        // Best-effort symlink/path traversal defense: canonicalize and re-check.
+        //
+        // If the path doesn't exist (common for patch paths), fall back to string checks only.
+        match tokio::fs::canonicalize(path).await {
+            Ok(real) => {
+                let real = real.to_string_lossy().to_string();
+                let resolved = self.check_path_string(&real, policy);
+                if resolved.is_denied() {
+                    return GuardResult::Deny {
+                        reason: format!(
+                            "Path '{}' resolves to forbidden target '{}'",
+                            path, real
+                        ),
+                        severity: Severity::Critical,
+                    };
+                }
+            }
+            Err(_) => {}
         }
 
         GuardResult::Allow
@@ -86,10 +114,10 @@ impl Guard for ForbiddenPathGuard {
     async fn check(&self, event: &ExecutionEvent, policy: &PolicyConfig) -> GuardResult {
         match (&event.event_type, &event.data) {
             (EventType::FileRead | EventType::FileWrite, EventData::File(data)) => {
-                self.check_path(&data.path, policy)
+                self.check_path(&data.path, policy).await
             }
             (EventType::PatchApply, EventData::Patch(data)) => {
-                self.check_path(&data.file_path, policy)
+                self.check_path(&data.file_path, policy).await
             }
             _ => GuardResult::Allow,
         }

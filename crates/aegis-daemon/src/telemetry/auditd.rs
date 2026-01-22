@@ -350,20 +350,21 @@ impl AuditdIngestor {
                             }),
                         )
                     }
-                    Some("connect") | Some("sendto") | Some("bind") => {
-                        // For network events, try to get address from saddr field
-                        let host = record.fields.get("saddr")
-                            .cloned()
-                            .unwrap_or_else(|| "unknown".to_string());
-                        (
-                            EventType::NetworkEgress,
-                            EventData::Network(NetworkEventData {
-                                host,
-                                port: 0,
-                                protocol: Some("tcp".to_string()),
-                            }),
-                        )
-                    }
+	                    Some("connect") | Some("sendto") | Some("bind") => {
+	                        // For network events, try to get address from saddr field
+	                        let host = record.fields.get("saddr")
+	                            .cloned()
+	                            .unwrap_or_else(|| "unknown".to_string());
+	                        (
+	                            EventType::NetworkEgress,
+	                            EventData::Network(NetworkEventData {
+	                                host,
+	                                port: 0,
+	                                protocol: Some("tcp".to_string()),
+	                                ..Default::default()
+	                            }),
+	                        )
+	                    }
                     _ => {
                         // Default: treat as command
                         let cmd = record.exe.clone().unwrap_or_else(|| "<unknown>".to_string());
@@ -411,19 +412,20 @@ impl AuditdIngestor {
                     }),
                 )
             }
-            "SOCKADDR" => {
-                let host = record.fields.get("saddr")
-                    .cloned()
-                    .unwrap_or_else(|| "unknown".to_string());
-                (
-                    EventType::NetworkEgress,
-                    EventData::Network(NetworkEventData {
-                        host,
-                        port: 0,
-                        protocol: None,
-                    }),
-                )
-            }
+	            "SOCKADDR" => {
+	                let host = record.fields.get("saddr")
+	                    .cloned()
+	                    .unwrap_or_else(|| "unknown".to_string());
+	                (
+	                    EventType::NetworkEgress,
+	                    EventData::Network(NetworkEventData {
+	                        host,
+	                        port: 0,
+	                        protocol: None,
+	                        ..Default::default()
+	                    }),
+	                )
+	            }
             _ => {
                 // Default case
                 let cmd = record.exe.clone().unwrap_or_else(|| "<unknown>".to_string());

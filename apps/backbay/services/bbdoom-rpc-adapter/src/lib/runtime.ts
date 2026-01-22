@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { spawn, type ChildProcessWithoutNullStreams, type ChildProcess } from "node:child_process";
 import fs from "node:fs/promises";
 import { createWriteStream } from "node:fs";
 import path from "node:path";
@@ -94,6 +94,7 @@ interface DoomSessionRecord {
   scenarioId?: string;
   mode?: string;
   runtimeDir: string;
+  display?: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -119,7 +120,14 @@ const DEFAULT_OBJECTIVES: DoomObjective[] = [
 
 export class DoomRuntimeManager {
   private sessions = new Map<string, DoomRuntimeSession>();
+  private displayCursor = env.DISPLAY_BASE;
   private cleanupTimer = setInterval(() => void this.cleanupExpired(), 60_000);
+
+  private allocateDisplay() {
+    const display = this.displayCursor;
+    this.displayCursor += 1;
+    return display;
+  }
 
   async startSession(input: DoomSessionStart): Promise<DoomRuntimeSession> {
     const existing = this.sessions.get(input.session_id);
@@ -128,12 +136,15 @@ export class DoomRuntimeManager {
       return existing;
     }
 
+    const display = env.MODE !== "mock" ? this.allocateDisplay() : undefined;
+
     const record: DoomSessionRecord = {
       sessionId: input.session_id,
       runId: input.run_id,
       scenarioId: input.scenario_id,
       mode: input.mode,
       runtimeDir: path.join(env.RUNTIME_ROOT, input.session_id),
+      display,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
@@ -192,7 +203,10 @@ export class DoomRuntimeSession {
   private state: DoomObservation;
   private events: DoomEvent[] = [];
   private liveState?: DoomRuntimeStateFile;
-  private process?: ChildProcessWithoutNullStreams;
+  private process?: ChildProcess;
+  private xvfb?: ChildProcess;
+  private ffmpeg?: ChildProcess;
+  private display?: number;
 
   constructor(private record: DoomSessionRecord, private stream?: DoomStreamConfig) {
     this.runtimeDir = record.runtimeDir;
@@ -203,6 +217,7 @@ export class DoomRuntimeSession {
     this.statePath = path.join(this.runtimeDir, "state.json");
     this.sessionPath = path.join(this.runtimeDir, "session.json");
     this.streamPath = path.join(this.runtimeDir, "stream.json");
+    this.display = record.display;
 
     this.state = buildInitialObservation(record.scenarioId);
   }
@@ -238,7 +253,11 @@ export class DoomRuntimeSession {
     }
 
     if (env.MODE !== "mock") {
+      await this.startDisplay(logsDir);
       await this.startGzdoom(logsDir);
+      if (this.stream?.ingress_url) {
+        await this.startStreaming(logsDir);
+      }
       this.liveState = await waitForReadyState(this.statePath, {
         timeoutMs: env.READY_TIMEOUT_MS,
         sessionId: this.record.sessionId,
@@ -264,8 +283,12 @@ export class DoomRuntimeSession {
   }
 
   async stop() {
+    await stopProcess(this.ffmpeg);
     await stopProcess(this.process);
+    await stopProcess(this.xvfb);
+    this.ffmpeg = undefined;
     this.process = undefined;
+    this.xvfb = undefined;
     if (env.MODE === "mock") {
       await this.writeObservation();
       await this.writeEvents();
@@ -314,6 +337,21 @@ export class DoomRuntimeSession {
     return { ok: true, tick: postState.player.tick, message: "command queued" };
   }
 
+  private async startDisplay(logsDir: string) {
+    const display = this.display ?? env.DISPLAY_BASE;
+    this.display = display;
+    const screen = `${env.STREAM_WIDTH}x${env.STREAM_HEIGHT}x24`;
+    const logPath = path.join(logsDir, "xvfb.log");
+    const xvfb = spawn(env.XVFB_BIN, [`:${display}`, "-screen", "0", screen, "-nolisten", "tcp"], {
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    xvfb.stdout.pipe(createWriteStream(logPath, { flags: "a" }));
+    xvfb.stderr.pipe(createWriteStream(logPath, { flags: "a" }));
+    this.xvfb = xvfb;
+    // Give Xvfb a moment to start
+    await delay(500);
+  }
+
   private async startGzdoom(logsDir: string) {
     if (!env.GZDOOM_BIN) {
       throw new Error("GZDOOM_BIN is required for live mode");
@@ -342,6 +380,7 @@ export class DoomRuntimeSession {
       stdio: ["ignore", "pipe", "pipe"],
       env: {
         ...process.env,
+        DISPLAY: this.display ? `:${this.display}` : process.env.DISPLAY,
       },
     });
     gzdoom.stdout.pipe(createWriteStream(logPath, { flags: "a" }));
@@ -355,9 +394,68 @@ export class DoomRuntimeSession {
       room_id: this.stream.room_id ?? null,
       ingress_url: this.stream.ingress_url,
       ingress_key: this.stream.ingress_key ?? null,
+      width: env.STREAM_WIDTH,
+      height: env.STREAM_HEIGHT,
+      fps: env.STREAM_FPS,
+      video_kbps: env.STREAM_VIDEO_KBPS,
+      audio_kbps: env.STREAM_AUDIO_KBPS,
       created_at: new Date().toISOString(),
     };
     await fs.writeFile(this.streamPath, JSON.stringify(payload, null, 2), "utf8");
+  }
+
+  private async startStreaming(logsDir: string) {
+    if (!this.stream?.ingress_url) return;
+
+    const output = buildIngressTarget(this.stream.ingress_url, this.stream.ingress_key);
+    if (!output) return;
+
+    const logPath = path.join(logsDir, "ffmpeg.log");
+    const inputDisplay = this.display ? `:${this.display}.0` : ":0.0";
+
+    const args = [
+      "-y",
+      "-f",
+      "x11grab",
+      "-video_size",
+      `${env.STREAM_WIDTH}x${env.STREAM_HEIGHT}`,
+      "-framerate",
+      String(env.STREAM_FPS),
+      "-i",
+      inputDisplay,
+      "-f",
+      "lavfi",
+      "-i",
+      "anullsrc=channel_layout=stereo:sample_rate=48000",
+      "-c:v",
+      "libx264",
+      "-preset",
+      "veryfast",
+      "-tune",
+      "zerolatency",
+      "-b:v",
+      `${env.STREAM_VIDEO_KBPS}k`,
+      "-maxrate",
+      `${env.STREAM_VIDEO_KBPS}k`,
+      "-bufsize",
+      `${env.STREAM_VIDEO_KBPS * 2}k`,
+      "-pix_fmt",
+      "yuv420p",
+      "-c:a",
+      "aac",
+      "-b:a",
+      `${env.STREAM_AUDIO_KBPS}k`,
+      "-f",
+      "flv",
+      output,
+    ];
+
+    const ffmpeg = spawn(env.FFMPEG_BIN, args, {
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    ffmpeg.stdout.pipe(createWriteStream(logPath, { flags: "a" }));
+    ffmpeg.stderr.pipe(createWriteStream(logPath, { flags: "a" }));
+    this.ffmpeg = ffmpeg;
   }
 
   private async writeSessionMetadata() {
@@ -727,7 +825,7 @@ async function waitForReadyState(
   throw new Error("BB DOOM runtime did not report ready state in time");
 }
 
-async function stopProcess(process?: ChildProcessWithoutNullStreams) {
+async function stopProcess(process?: ChildProcess) {
   if (!process) return;
   return new Promise<void>((resolve) => {
     process.once("exit", () => resolve());
@@ -790,6 +888,13 @@ function buildGzdoomArgs(options: {
 
 function delay(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function buildIngressTarget(url: string, key?: string) {
+  if (!url) return null;
+  if (!key) return url;
+  if (url.endsWith("/")) return `${url}${key}`;
+  return `${url}/${key}`;
 }
 
 function cloneState<T>(value: T): T {

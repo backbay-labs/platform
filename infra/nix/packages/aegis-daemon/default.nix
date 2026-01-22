@@ -47,6 +47,7 @@ rustPlatform.buildRustPackage rec {
   # Build the daemon and its helper CLIs
   cargoBuildFlags = [
     "--bin" "aegis-daemon"
+    "--bin" "aegis-local-exec"
     "--bin" "aegis-microvm-exec"
   ];
 

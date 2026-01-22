@@ -270,6 +270,8 @@ mod tests {
                 sha256: "abc123".to_string(),
                 timestamp: "2026-01-21T00:00:00Z".to_string(),
                 prev_hash: None,
+                signature: String::new(),
+                public_key: String::new(),
             },
         };
 
@@ -311,6 +313,8 @@ mod tests {
                 sha256: "deadbeef".to_string(),
                 timestamp: "2026-01-22T00:00:00Z".to_string(),
                 prev_hash: Some("cafebabe".to_string()),
+                signature: String::new(),
+                public_key: String::new(),
             },
         };
 

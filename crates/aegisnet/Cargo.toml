@@ -23,6 +23,10 @@ path = "src/bin/proofs_api.rs"
 name = "aegisctl"
 path = "src/bin/aegisctl.rs"
 
+[[bin]]
+name = "aegisnet-verifier"
+path = "src/bin/verifier.rs"
+
 [dependencies]
 anyhow.workspace = true
 chrono.workspace = true

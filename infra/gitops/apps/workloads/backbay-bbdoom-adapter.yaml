@@ -1,0 +1,23 @@
+# Workload: Backbay BB DOOM RPC Adapter (game adapter for GZDoom).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: backbay-bbdoom-adapter
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/ConnorWhelan11/cyntra.git
+    targetRevision: main
+    path: apps/backbay/services/bbdoom-rpc-adapter/k8s
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: backbay
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

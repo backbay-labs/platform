@@ -11,6 +11,8 @@ use tokio::net::{UnixListener, UnixStream};
 use tokio::sync::RwLock;
 use tracing::{debug, error, info, warn};
 
+use aegisnet::{nats, spine};
+
 use crate::attestation::SystemAttestation;
 use crate::error::Result;
 use crate::guards::{ExecutionEvent, GuardResult};
@@ -119,8 +121,10 @@ async fn process_request(
         "aegis.record_event" => record_event(request, state).await,
         "aegis.get_policy" => get_policy(state).await,
         "aegis.get_system_attestation" => get_system_attestation().await,
+        "aegis.get_identity" => get_identity(request, state).await,
         "aegis.start_run" => start_run(request, state).await,
         "aegis.complete_run" => complete_run(request, state).await,
+        "aegis.complete_run_receipt" => complete_run_receipt(request, state).await,
         "aegis.get_run_events" => get_run_events(request, state).await,
         "aegis.get_run_violations" => get_run_violations(request, state).await,
         "aegis.verify_integrity" => verify_integrity(request, state).await,
@@ -138,6 +142,9 @@ async fn process_request(
         "aegis.revoke_run_secrets" => revoke_run_secrets(request, state).await,
         "aegis.stats" => get_stats(request, state).await,
         "aegis.proxy_health" => get_proxy_health(request, state).await,
+        "aegis.apply_cgroup_egress" => apply_cgroup_egress(request, state).await,
+        "aegis.apply_cgroup_redirect" => apply_cgroup_redirect(request, state).await,
+        "aegis.apply_run_network_enforcement" => apply_run_network_enforcement(request, state).await,
         _ => RpcResponse::error(-32601, format!("Method not found: {}", request.method)),
     }
 }
@@ -233,6 +240,22 @@ async fn get_system_attestation() -> RpcResponse {
     }
 }
 
+async fn get_identity(
+    request: &RpcRequest,
+    state: &Arc<RwLock<DaemonState>>,
+) -> RpcResponse {
+    let state = state.read().await;
+    RpcResponse::success(
+        request.id,
+        serde_json::json!({
+            "node_id": state.signer_node_id.clone(),
+            "public_key_hex": state.signer_public_key_hex.clone(),
+            "hardware_id": state.hardware_id.clone(),
+            "tpm_quote": state.signer_tpm_quote.clone(),
+        }),
+    )
+}
+
 async fn start_run(
     request: &RpcRequest,
     state: &Arc<RwLock<DaemonState>>,
@@ -263,6 +286,183 @@ async fn complete_run(
         Ok(root) => RpcResponse::success(request.id, serde_json::to_value(root).unwrap()),
         Err(e) => RpcResponse::error(-32000, format!("Failed to complete run: {}", e)),
     }
+}
+
+async fn publish_fact_envelope_to_aegisnet(
+    state: &DaemonState,
+    subject: &str,
+    fact: serde_json::Value,
+) -> std::result::Result<String, String> {
+    let mut publish_state = state.aegisnet_publish_state.lock().await;
+
+    let seq = publish_state.last_seq.saturating_add(1).max(1);
+    let prev = publish_state.last_envelope_hash.clone();
+    let issued_at = spine::now_rfc3339();
+
+    let envelope = spine::build_signed_envelope(
+        &state.signing_key,
+        seq,
+        prev,
+        fact,
+        issued_at,
+    )
+    .map_err(|e| format!("failed to build SignedEnvelope: {e}"))?;
+
+    let env_hash = envelope
+        .get("envelope_hash")
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| "SignedEnvelope missing envelope_hash".to_string())?
+        .to_string();
+
+    let client = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        nats::connect(&state.config.aegisnet.nats_url),
+    )
+    .await
+    .map_err(|_| "NATS connect timed out".to_string())?
+    .map_err(|e| format!("NATS connect failed: {e}"))?;
+
+    let payload = serde_json::to_vec(&envelope).map_err(|e| format!("serialize envelope: {e}"))?;
+    tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        client.publish(subject.to_string(), payload.into()),
+    )
+    .await
+    .map_err(|_| "NATS publish timed out".to_string())?
+    .map_err(|e| format!("NATS publish failed: {e}"))?;
+
+    publish_state.last_seq = seq;
+    publish_state.last_envelope_hash = Some(env_hash.clone());
+
+    let bytes = serde_json::to_vec_pretty(&*publish_state)
+        .map_err(|e| format!("serialize publish state: {e}"))?;
+    let tmp = state.aegisnet_publish_state_path.with_extension("tmp");
+    std::fs::write(&tmp, bytes).map_err(|e| format!("write publish state: {e}"))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
+    }
+    std::fs::rename(&tmp, &state.aegisnet_publish_state_path)
+        .map_err(|e| format!("rename publish state: {e}"))?;
+
+    Ok(env_hash)
+}
+
+async fn publish_run_receipt_to_aegisnet(
+    state: &DaemonState,
+    receipt: &serde_json::Value,
+) -> std::result::Result<String, String> {
+    publish_fact_envelope_to_aegisnet(
+        state,
+        &state.config.aegisnet.run_receipt_subject,
+        receipt.clone(),
+    )
+    .await
+}
+
+async fn publish_policy_to_aegisnet(
+    state: &DaemonState,
+    policy: &SecurityPolicy,
+    policy_hash: &str,
+) -> std::result::Result<String, String> {
+    let policy_value =
+        serde_json::to_value(policy).map_err(|e| format!("serialize policy: {e}"))?;
+    let fact = serde_json::json!({
+        "schema": "aegis.spine.fact.policy.v1",
+        "policy_hash": policy_hash,
+        "policy_version": policy.policy_version,
+        "policy": policy_value,
+        "issued_at": spine::now_rfc3339(),
+    });
+    publish_fact_envelope_to_aegisnet(state, &state.config.aegisnet.policy_subject, fact).await
+}
+
+pub(crate) async fn publish_identity_to_aegisnet(
+    state: &DaemonState,
+) -> std::result::Result<String, String> {
+    let fact = serde_json::json!({
+        "schema": "aegis.spine.fact.identity.v1",
+        "node_id": state.signer_node_id.clone(),
+        "public_key_hex": state.signer_public_key_hex.clone(),
+        "hardware_id": state.hardware_id.clone(),
+        "tpm_quote": state.signer_tpm_quote.clone(),
+        "issued_at": spine::now_rfc3339(),
+    });
+    publish_fact_envelope_to_aegisnet(state, "aegis.spine.envelope.identity.v1", fact).await
+}
+
+async fn complete_run_receipt(
+    request: &RpcRequest,
+    state: &Arc<RwLock<DaemonState>>,
+) -> RpcResponse {
+    let params: CompleteRunParams = match serde_json::from_value(request.params.clone()) {
+        Ok(p) => p,
+        Err(e) => return RpcResponse::error(-32602, format!("Invalid params: {}", e)),
+    };
+
+    let state = state.read().await;
+
+    let root = match state.ledger.complete_run(&params.run_id, &params.status).await {
+        Ok(root) => root,
+        Err(e) => return RpcResponse::error(-32000, format!("Failed to complete run: {}", e)),
+    };
+
+    let (policy_hash, policy_version) = match state.run_store.get_run_policy(&params.run_id).await {
+        Ok(Some(p)) => (
+            p.policy_active
+                .as_ref()
+                .map(|c| c.policy_hash.clone())
+                .unwrap_or_else(|| "<unknown>".to_string()),
+            p.policy_requested.policy_version.clone(),
+        ),
+        Ok(None) => ("<none>".to_string(), None),
+        Err(_) => ("<unknown>".to_string(), None),
+    };
+
+    let run_tpm_quote = if state.hardware_id.is_some() {
+        crate::attestation::TpmAttestation::generate_quote(&root.root_hash)
+    } else {
+        None
+    };
+
+    let unsigned = serde_json::json!({
+        "schema": "aegis.run_receipt.v1",
+        "run_id": root.run_id,
+        "status": params.status,
+        "policy_hash": policy_hash,
+        "policy_version": policy_version,
+        "ledger_root": root.root_hash,
+        "event_count": root.event_count,
+        "violation_count": root.violation_count,
+        "signer_node_id": state.signer_node_id.clone(),
+        "hardware_id": state.hardware_id.clone(),
+        "run_tpm_quote": run_tpm_quote,
+        "issued_at": chrono::Utc::now().to_rfc3339(),
+    });
+
+    let signature = match state.sign_run_receipt_v1(&unsigned) {
+        Ok(sig) => sig,
+        Err(e) => return RpcResponse::error(-32000, format!("Failed to sign run receipt: {}", e)),
+    };
+
+    let mut signed = unsigned;
+    signed["signature"] = serde_json::json!(signature);
+
+    if state.config.aegisnet.enabled {
+        match publish_run_receipt_to_aegisnet(&state, &signed).await {
+            Ok(env_hash) => info!(
+                "Published run receipt to AegisNet run_id={} envelope_hash={}",
+                params.run_id, env_hash
+            ),
+            Err(e) => warn!(
+                "Failed to publish run receipt to AegisNet run_id={}: {}",
+                params.run_id, e
+            ),
+        }
+    }
+
+    RpcResponse::success(request.id, signed)
 }
 
 async fn get_run_events(
@@ -359,9 +559,24 @@ async fn create_run(
     ).await {
         Ok(mut handle) => {
             if let Some(policy) = policy_for_anchor {
-                if let Err(e) = state.anchor.enforce_policy(&params.run_id, &policy).await {
-                    warn!("Failed to enforce policy for run {}: {}", params.run_id, e);
+                match state.anchor.enforce_policy(&params.run_id, &policy).await {
+                    Ok(compiled) => {
+                        if state.config.aegisnet.enabled {
+                            match publish_policy_to_aegisnet(&state, &policy, &compiled.policy_hash).await {
+                                Ok(env_hash) => info!(
+                                    "Published policy to AegisNet run_id={} policy_hash={} envelope_hash={}",
+                                    params.run_id, compiled.policy_hash, env_hash
+                                ),
+                                Err(e) => warn!(
+                                    "Failed to publish policy to AegisNet run_id={} policy_hash={}: {}",
+                                    params.run_id, compiled.policy_hash, e
+                                ),
+                            }
+                        }
+                    }
+                    Err(e) => warn!("Failed to enforce policy for run {}: {}", params.run_id, e),
                 }
+
                 // Return an execution handle that reflects the now-active policy (systemd/AppArmor/etc).
                 match state.run_store.execution_handle(&params.run_id).await {
                     Ok(updated) => handle = updated,
@@ -450,12 +665,30 @@ async fn set_run_policy(
     };
 
     let state = state.read().await;
-    
-    match state.anchor.enforce_policy(&params.run_id, &params.policy).await {
+
+    let mut policy = params.policy;
+    if policy.policy_version.is_none() {
+        policy.policy_version = params.policy_version;
+    }
+
+    match state.anchor.enforce_policy(&params.run_id, &policy).await {
         Ok(compiled) => {
+            if state.config.aegisnet.enabled {
+                match publish_policy_to_aegisnet(&state, &policy, &compiled.policy_hash).await {
+                    Ok(env_hash) => info!(
+                        "Published policy to AegisNet run_id={} policy_hash={} envelope_hash={}",
+                        params.run_id, compiled.policy_hash, env_hash
+                    ),
+                    Err(e) => warn!(
+                        "Failed to publish policy to AegisNet run_id={} policy_hash={}: {}",
+                        params.run_id, compiled.policy_hash, e
+                    ),
+                }
+            }
             RpcResponse::success(request.id, serde_json::json!({
                 "status": "policy_updated",
                 "artifact_hash": compiled.artifact_hash,
+                "policy_hash": compiled.policy_hash,
                 "compiled_at": compiled.compiled_at.to_rfc3339(),
             }))
         }
@@ -563,6 +796,34 @@ async fn close_run(
                     if let Err(e) = state.kernel_loader.remove_nftables(&nftables.table).await {
                         warn!("Failed to remove nftables table for run {}: {}", params.run_id, e);
                     }
+                }
+
+                // Best-effort cleanup of per-run cgroup-scoped nftables templates (redirect + egress).
+                if let Err(e) = state
+                    .kernel_loader
+                    .apply_nftables_cgroup_redirect(&params.run_id, false, None, None)
+                    .await
+                {
+                    warn!(
+                        "Failed to remove cgroup redirect nftables table for run {}: {}",
+                        params.run_id, e
+                    );
+                }
+                if let Err(e) = state
+                    .kernel_loader
+                    .apply_nftables_cgroup_egress(
+                        &params.run_id,
+                        crate::policy::EgressMode::Open,
+                        Vec::new(),
+                        Vec::new(),
+                        Vec::new(),
+                    )
+                    .await
+                {
+                    warn!(
+                        "Failed to remove cgroup egress nftables table for run {}: {}",
+                        params.run_id, e
+                    );
                 }
             }
         }
@@ -803,6 +1064,299 @@ async fn microvm_execute(
     }
 }
 
+async fn apply_cgroup_egress(
+    request: &RpcRequest,
+    state: &Arc<RwLock<DaemonState>>,
+) -> RpcResponse {
+    let params: ApplyCgroupEgressParams = match serde_json::from_value(request.params.clone()) {
+        Ok(p) => p,
+        Err(e) => return RpcResponse::error(-32602, format!("Invalid params: {}", e)),
+    };
+
+    let state = state.read().await;
+
+    if !state.kernel_loader.is_available() {
+        return RpcResponse::error(
+            -32000,
+            "Kernel loader unavailable; cannot apply cgroup-scoped nftables egress".into(),
+        );
+    }
+
+    let run_policy = match state.run_store.get_run_policy(&params.run_id).await {
+        Ok(Some(policy)) => policy,
+        Ok(None) => return RpcResponse::error(-32000, "Run has no policy".into()),
+        Err(e) => return RpcResponse::error(-32000, format!("Failed to get run policy: {}", e)),
+    };
+
+    let compiled = match run_policy.policy_active {
+        Some(compiled) => compiled,
+        None => return RpcResponse::error(-32000, "No active compiled policy for run".into()),
+    };
+
+    let mut allowed_destinations = compiled.systemd_overrides.ip_allow.clone();
+    // Loopback is handled separately via port-scoped rules; don't allow broad loopback CIDRs here.
+    allowed_destinations.retain(|d| d != "127.0.0.0/8" && d != "127.0.0.1" && d != "::1");
+    let mode = compiled.source_policy.egress_mode.clone();
+
+    let (loopback_tcp_ports, loopback_udp_ports) = if state.config.proxy.enabled
+        && mode != crate::policy::EgressMode::Open
+    {
+        let dns_listen: std::net::SocketAddr = match state.config.proxy.dns_listen.parse() {
+            Ok(a) => a,
+            Err(e) => {
+                return RpcResponse::error(
+                    -32000,
+                    format!("Invalid proxy.dns_listen '{}': {}", state.config.proxy.dns_listen, e),
+                )
+            }
+        };
+        let http_listen: std::net::SocketAddr = match state.config.proxy.http_listen.parse() {
+            Ok(a) => a,
+            Err(e) => {
+                return RpcResponse::error(
+                    -32000,
+                    format!(
+                        "Invalid proxy.http_listen '{}': {}",
+                        state.config.proxy.http_listen, e
+                    ),
+                )
+            }
+        };
+        (
+            vec![dns_listen.port(), http_listen.port()],
+            vec![dns_listen.port()],
+        )
+    } else {
+        (Vec::new(), Vec::new())
+    };
+
+    match state
+        .kernel_loader
+        .apply_nftables_cgroup_egress(
+            &params.run_id,
+            mode,
+            allowed_destinations,
+            loopback_tcp_ports,
+            loopback_udp_ports,
+        )
+        .await
+    {
+        Ok(result) => RpcResponse::success(request.id, result),
+        Err(e) => RpcResponse::error(-32000, format!("Failed to apply cgroup egress: {}", e)),
+    }
+}
+
+async fn apply_cgroup_redirect(
+    request: &RpcRequest,
+    state: &Arc<RwLock<DaemonState>>,
+) -> RpcResponse {
+    let params: ApplyCgroupRedirectParams = match serde_json::from_value(request.params.clone()) {
+        Ok(p) => p,
+        Err(e) => return RpcResponse::error(-32602, format!("Invalid params: {}", e)),
+    };
+
+    let state = state.read().await;
+
+    if !state.kernel_loader.is_available() {
+        return RpcResponse::error(
+            -32000,
+            "Kernel loader unavailable; cannot apply cgroup-scoped nftables redirect".into(),
+        );
+    }
+
+    if params.enabled && !state.config.proxy.enabled {
+        return RpcResponse::error(-32000, "Proxy disabled; cannot enable redirect".into());
+    }
+
+    let dns_listen: std::net::SocketAddr = match state.config.proxy.dns_listen.parse() {
+        Ok(a) => a,
+        Err(e) => {
+            return RpcResponse::error(
+                -32000,
+                format!("Invalid proxy.dns_listen '{}': {}", state.config.proxy.dns_listen, e),
+            )
+        }
+    };
+    let http_listen: std::net::SocketAddr = match state.config.proxy.http_listen.parse() {
+        Ok(a) => a,
+        Err(e) => {
+            return RpcResponse::error(
+                -32000,
+                format!(
+                    "Invalid proxy.http_listen '{}': {}",
+                    state.config.proxy.http_listen, e
+                ),
+            )
+        }
+    };
+
+    let dns_port = dns_listen.port();
+    let proxy_port = http_listen.port();
+
+    let (dns_port_opt, proxy_port_opt) = if params.enabled {
+        (Some(dns_port), Some(proxy_port))
+    } else {
+        (None, None)
+    };
+
+    match state
+        .kernel_loader
+        .apply_nftables_cgroup_redirect(&params.run_id, params.enabled, dns_port_opt, proxy_port_opt)
+        .await
+    {
+        Ok(result) => RpcResponse::success(request.id, result),
+        Err(e) => RpcResponse::error(-32000, format!("Failed to apply cgroup redirect: {}", e)),
+    }
+}
+
+async fn apply_run_network_enforcement(
+    request: &RpcRequest,
+    state: &Arc<RwLock<DaemonState>>,
+) -> RpcResponse {
+    let params: ApplyRunNetworkEnforcementParams =
+        match serde_json::from_value(request.params.clone()) {
+            Ok(p) => p,
+            Err(e) => return RpcResponse::error(-32602, format!("Invalid params: {}", e)),
+        };
+
+    let state = state.read().await;
+
+    if !state.kernel_loader.is_available() {
+        return RpcResponse::error(
+            -32000,
+            "Kernel loader unavailable; cannot apply run network enforcement".into(),
+        );
+    }
+
+    let run_policy = match state.run_store.get_run_policy(&params.run_id).await {
+        Ok(Some(policy)) => policy,
+        Ok(None) => return RpcResponse::error(-32000, "Run has no policy".into()),
+        Err(e) => return RpcResponse::error(-32000, format!("Failed to get run policy: {}", e)),
+    };
+
+    let compiled = match run_policy.policy_active {
+        Some(compiled) => compiled,
+        None => return RpcResponse::error(-32000, "No active compiled policy for run".into()),
+    };
+
+    let mut allowed_destinations = compiled.systemd_overrides.ip_allow.clone();
+    // Loopback is handled separately via port-scoped rules; don't allow broad loopback CIDRs here.
+    allowed_destinations.retain(|d| d != "127.0.0.0/8" && d != "127.0.0.1" && d != "::1");
+    let mode = compiled.source_policy.egress_mode.clone();
+
+    let (dns_listen, http_listen) = if state.config.proxy.enabled && mode != crate::policy::EgressMode::Open {
+        let dns_listen: std::net::SocketAddr = match state.config.proxy.dns_listen.parse() {
+            Ok(a) => a,
+            Err(e) => {
+                return RpcResponse::error(
+                    -32000,
+                    format!(
+                        "Invalid proxy.dns_listen '{}': {}",
+                        state.config.proxy.dns_listen, e
+                    ),
+                )
+            }
+        };
+        let http_listen: std::net::SocketAddr = match state.config.proxy.http_listen.parse() {
+            Ok(a) => a,
+            Err(e) => {
+                return RpcResponse::error(
+                    -32000,
+                    format!(
+                        "Invalid proxy.http_listen '{}': {}",
+                        state.config.proxy.http_listen, e
+                    ),
+                )
+            }
+        };
+        (Some(dns_listen), Some(http_listen))
+    } else {
+        (None, None)
+    };
+
+    let (loopback_tcp_ports, loopback_udp_ports) = if let (Some(dns_listen), Some(http_listen)) =
+        (dns_listen, http_listen)
+    {
+        (
+            vec![dns_listen.port(), http_listen.port()],
+            vec![dns_listen.port()],
+        )
+    } else {
+        (Vec::new(), Vec::new())
+    };
+
+    let egress_result = match state
+        .kernel_loader
+        .apply_nftables_cgroup_egress(
+            &params.run_id,
+            mode.clone(),
+            allowed_destinations,
+            loopback_tcp_ports,
+            loopback_udp_ports,
+        )
+        .await
+    {
+        Ok(v) => v,
+        Err(e) => {
+            return RpcResponse::error(-32000, format!("Failed to apply cgroup egress: {}", e))
+        }
+    };
+
+    // Enable redirect whenever policy is not Open, so domain checks are enforceable via proxy.
+    let redirect_enabled = state.config.proxy.enabled && mode != crate::policy::EgressMode::Open;
+
+    let redirect_result = if redirect_enabled {
+        let (dns_listen, http_listen) = match (dns_listen, http_listen) {
+            (Some(dns), Some(http)) => (dns, http),
+            _ => return RpcResponse::error(-32000, "Proxy listen addresses missing".into()),
+        };
+
+        match state
+            .kernel_loader
+            .apply_nftables_cgroup_redirect(
+                &params.run_id,
+                true,
+                Some(dns_listen.port()),
+                Some(http_listen.port()),
+            )
+            .await
+        {
+            Ok(v) => v,
+            Err(e) => {
+                return RpcResponse::error(
+                    -32000,
+                    format!("Failed to apply cgroup redirect: {}", e),
+                )
+            }
+        }
+    } else {
+        match state
+            .kernel_loader
+            .apply_nftables_cgroup_redirect(&params.run_id, false, None, None)
+            .await
+        {
+            Ok(v) => v,
+            Err(e) => {
+                return RpcResponse::error(
+                    -32000,
+                    format!("Failed to remove cgroup redirect: {}", e),
+                )
+            }
+        }
+    };
+
+    RpcResponse::success(
+        request.id,
+        serde_json::json!({
+            "status": "applied",
+            "run_id": params.run_id,
+            "redirect_enabled": redirect_enabled,
+            "egress": egress_result,
+            "redirect": redirect_result,
+        }),
+    )
+}
+
 // === Request/Response Types ===
 
 #[derive(Debug, Deserialize)]
@@ -876,6 +1430,27 @@ struct MicrovmExecuteParams {
     args: Vec<String>,
     workdir: Option<String>,
     env: Option<std::collections::HashMap<String, String>>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ApplyCgroupEgressParams {
+    run_id: String,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+#[derive(Debug, Deserialize)]
+struct ApplyCgroupRedirectParams {
+    run_id: String,
+    #[serde(default = "default_true")]
+    enabled: bool,
+}
+
+#[derive(Debug, Deserialize)]
+struct ApplyRunNetworkEnforcementParams {
+    run_id: String,
 }
 
 #[derive(Debug, Deserialize)]

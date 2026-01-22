@@ -19,7 +19,7 @@ in
 
     socketPath = mkOption {
       type = types.str;
-      default = "/run/aegis/kernel-loader.sock";
+      default = "/run/aegis-kernel-loader/kernel-loader.sock";
       description = "Path to the Unix socket for RPC communication.";
     };
 
@@ -34,12 +34,44 @@ in
       default = "info";
       description = "Logging level.";
     };
+
+    requireSignedRequests = mkOption {
+      type = types.bool;
+      default = false;
+      description = "Require daemon-signed JSON-RPC requests (Ed25519) for privileged operations.";
+    };
+
+    daemonPublicKeyHex = mkOption {
+      type = types.nullOr types.str;
+      default = null;
+      description = "Trusted daemon Ed25519 public key (hex, 32 bytes) used to verify signed requests.";
+    };
+
+    daemonPublicKeyFile = mkOption {
+      type = types.nullOr types.path;
+      default = null;
+      description = "Path to a file containing the trusted daemon Ed25519 public key hex (32 bytes).";
+    };
+
+    maxAuthSkewMs = mkOption {
+      type = types.int;
+      default = 60000;
+      description = "Maximum allowed clock skew (ms) for signed RPC requests.";
+    };
   };
 
   config = mkIf cfg.enable {
+    assertions = [
+      {
+        assertion = (cfg.daemonPublicKeyHex == null) || (cfg.daemonPublicKeyFile == null);
+        message = "services.aegis-kernel-loader: set only one of daemonPublicKeyHex or daemonPublicKeyFile";
+      }
+    ];
+
     # Ensure directories exist
     systemd.tmpfiles.rules = [
       "d ${cfg.artifactDir} 0750 root aegis -"
+      "d /run/aegis-kernel-loader 0750 root aegis -"
     ];
 
     # Create aegis group if needed
@@ -57,6 +89,10 @@ in
           ${cfg.package}/bin/aegis-kernel-loader \
             --socket ${cfg.socketPath} \
             --artifact-dir ${cfg.artifactDir} \
+            ${lib.optionalString cfg.requireSignedRequests "--require-signed-requests"} \
+            ${lib.optionalString (cfg.daemonPublicKeyHex != null) "--daemon-public-key-hex ${cfg.daemonPublicKeyHex}"} \
+            ${lib.optionalString (cfg.daemonPublicKeyFile != null) "--daemon-public-key-file ${cfg.daemonPublicKeyFile}"} \
+            --max-auth-skew-ms ${toString cfg.maxAuthSkewMs} \
             --log-level ${cfg.logLevel}
         '';
         Restart = "always";
@@ -71,7 +107,7 @@ in
         ProtectKernelModules = true;
         ProtectControlGroups = false; # May need cgroup access
         ReadWritePaths = [
-          "/run/aegis"
+          "/run/aegis-kernel-loader"
           cfg.artifactDir
           "/etc/apparmor.d"
           "/run/apparmor"

@@ -24,6 +24,7 @@ let
       socket_path = cfg.socketPath;
       log_level = cfg.logLevel;
       ledger_path = cfg.ledgerPath;
+      identity_seed_file = cfg.identitySeedFile;
     };
     policy = {
       egress_mode = cfg.policy.egressMode;
@@ -48,6 +49,12 @@ let
       e2b = cfg.providers.e2b.enable;
       modal = cfg.providers.modal.enable;
       microvm = cfg.providers.microvm.enable;
+    };
+    aegisnet = {
+      enabled = cfg.aegisnet.enable;
+      nats_url = cfg.aegisnet.natsUrl;
+      run_receipt_subject = cfg.aegisnet.runReceiptSubject;
+      policy_subject = cfg.aegisnet.policySubject;
     };
   });
 
@@ -82,6 +89,34 @@ in {
       type = types.path;
       default = "/var/lib/aegis/ledger";
       description = "Path for persistent ledger storage.";
+    };
+
+    identitySeedFile = mkOption {
+      type = types.nullOr types.path;
+      default = "/var/lib/aegis/identity/daemon_ed25519.seed";
+      description = "Path to a file containing the daemon Ed25519 seed (hex). If set, the daemon will create it on first start.";
+    };
+
+    aegisnet = {
+      enable = mkEnableOption "Publish run receipts to AegisNet (NATS)";
+
+      natsUrl = mkOption {
+        type = types.str;
+        default = "nats://aegisnet-nats.aegisnet.svc.cluster.local:4222";
+        description = "NATS server URL for AegisNet publishing.";
+      };
+
+      runReceiptSubject = mkOption {
+        type = types.str;
+        default = "aegis.spine.envelope.run_receipt.v1";
+        description = "NATS subject for run receipt SignedEnvelopes.";
+      };
+
+      policySubject = mkOption {
+        type = types.str;
+        default = "aegis.spine.envelope.policy.v1";
+        description = "NATS subject for policy SignedEnvelopes.";
+      };
     };
 
     # Security Policy Options (mirrors SecurityPolicy from kernel)
@@ -276,6 +311,7 @@ in {
       "d /run/aegis 0750 aegis aegis -"
       "d /var/lib/aegis 0750 aegis aegis -"
       "d /var/lib/aegis/ledger 0750 aegis aegis -"
+      "d /var/lib/aegis/identity 0750 aegis aegis -"
       "d /var/lib/cyntra 0750 cyntra cyntra -"
       "d /var/lib/cyntra/runs 0750 cyntra cyntra -"
     ];

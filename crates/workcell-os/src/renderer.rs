@@ -117,6 +117,8 @@ impl Renderer {
                 sha256: String::new(), // Filled by AegisEmitter
                 timestamp: String::new(),
                 prev_hash: None,
+                signature: String::new(), // Filled by AegisEmitter
+                public_key: String::new(), // Filled by AegisEmitter
             },
         }
     }

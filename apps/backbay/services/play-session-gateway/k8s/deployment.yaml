@@ -1,0 +1,82 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backbay-play-session-gateway
+  labels:
+    app: backbay-play-session-gateway
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: backbay-play-session-gateway
+  template:
+    metadata:
+      labels:
+        app: backbay-play-session-gateway
+    spec:
+      serviceAccountName: backbay-play-session-gateway
+      nodeSelector:
+        workload: cpu
+      containers:
+        - name: gateway
+          image: 419659069643.dkr.ecr.us-east-1.amazonaws.com/backbay-play-session-gateway:latest
+          imagePullPolicy: Always
+          env:
+            - name: PLAY_GATEWAY_PORT
+              value: "7345"
+            - name: NODE_ENV
+              value: production
+            - name: GAME_RPC_URL
+              value: http://backbay-openrct2-adapter.backbay.svc.cluster.local:9877
+            - name: LIVEKIT_URL
+              valueFrom:
+                secretKeyRef:
+                  name: backbay-play-secrets
+                  key: livekit-url
+                  optional: true
+            - name: LIVEKIT_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: backbay-play-secrets
+                  key: livekit-api-key
+                  optional: true
+            - name: LIVEKIT_API_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: backbay-play-secrets
+                  key: livekit-api-secret
+                  optional: true
+            - name: PLAY_CAPABILITY_PRIVATE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: backbay-play-secrets
+                  key: capability-private-key
+                  optional: true
+            - name: PLAY_CAPABILITY_PUBLIC_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: backbay-play-secrets
+                  key: capability-public-key
+                  optional: true
+          ports:
+            - name: http
+              containerPort: 7345
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "256Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"

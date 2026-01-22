@@ -537,9 +537,20 @@ mod tests {
             dns_listen: "127.0.0.1:0".to_string(),
             http_listen: "127.0.0.1:0".to_string(),
             upstream_dns: DEFAULT_UPSTREAM_DNS.to_string(),
+            fail_closed_loopback_unattributed: true,
+            record_allowed: false,
+            record_denied: true,
         };
 
-        let endpoint = proxy.start(&config).await.unwrap();
+        let endpoint = match proxy.start(&config).await {
+            Ok(endpoint) => endpoint,
+            Err(ProxyError::BindFailed { source, .. })
+                if source.kind() == std::io::ErrorKind::PermissionDenied =>
+            {
+                return;
+            }
+            Err(e) => panic!("Failed to start DNS proxy: {e:?}"),
+        };
 
         // Should have DNS endpoint set
         assert!(endpoint.dns_server.is_some());
@@ -646,9 +657,20 @@ mod tests {
             dns_listen: "127.0.0.1:0".to_string(),
             http_listen: "127.0.0.1:0".to_string(),
             upstream_dns: DEFAULT_UPSTREAM_DNS.to_string(),
+            fail_closed_loopback_unattributed: true,
+            record_allowed: false,
+            record_denied: true,
         };
 
-        let endpoint = proxy.start(&config).await.unwrap();
+        let endpoint = match proxy.start(&config).await {
+            Ok(endpoint) => endpoint,
+            Err(ProxyError::BindFailed { source, .. })
+                if source.kind() == std::io::ErrorKind::PermissionDenied =>
+            {
+                return;
+            }
+            Err(e) => panic!("Failed to start DNS proxy: {e:?}"),
+        };
         let dns_addr = endpoint.dns_server.unwrap();
 
         // Give time for handler to start

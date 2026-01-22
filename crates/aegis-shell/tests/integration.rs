@@ -88,7 +88,7 @@ fn test_run_with_mode_wasm() {
         .args(["--mode", "wasm", "--no-proxy", "--", "echo", "wasm mode"])
         .assert()
         .success()
-        .stdout(predicate::str::contains("Wasm sandbox"))
+        .stdout(predicate::str::contains("Wasmtime WASI"))
         .stdout(predicate::str::contains("PASSED"));
 }
 

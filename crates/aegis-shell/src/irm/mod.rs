@@ -1,13 +1,19 @@
 //! Inline Reference Monitors (IRM)
 //!
-//! IRMs intercept host calls from sandboxed modules and enforce policy at runtime.
-//! They provide the inner layer of defense, complementing the outer sandbox boundary.
+//! IRMs are intended to intercept host calls from sandboxed modules and enforce policy at runtime.
+//!
+//! Note: `aegis-shell` can execute `.wasm` modules directly using Wasmtime + WASI, which provides a
+//! capability-style sandbox (explicit preopens for filesystem; no ambient networking by default).
+//! However, IRM evaluation is still primarily *preflight + telemetry* today: the router is not yet
+//! wired into Wasmtime host-call interception for per-operation runtime enforcement/monitoring. For
+//! non-Wasm commands (subprocess execution), the IRM cannot observe filesystem or network activity
+//! at runtime and should be treated as best-effort.
 //!
 //! # Architecture
 //!
 //! ```text
 //! ┌─────────────────────────────────────────────────────────────┐
-//! │  Sandboxed Module (Wasm/rWasm)                              │
+//! │  Sandboxed Module (planned: Wasm Component Model)           │
 //! └──────────────────────────┬──────────────────────────────────┘
 //!                            │ host call
 //!                            ▼

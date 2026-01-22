@@ -141,12 +141,21 @@ pub struct CommandEventData {
     pub pattern: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct NetworkEventData {
     pub host: String,
     pub port: u16,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub protocol: Option<String>,
+    /// Optional policy decision recorded by the proxy/guards ("allow" | "deny").
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub decision: Option<String>,
+    /// Optional reason associated with a deny decision.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// Optional source address as observed by the proxy.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -382,17 +391,18 @@ mod integration_tests {
         let policy = test_policy();
         let registry = GuardRegistry::new(&config);
 
-        let event = ExecutionEvent {
-            event_id: uuid::Uuid::new_v4().to_string(),
-            event_type: EventType::NetworkEgress,
-            timestamp: Utc::now(),
-            run_id: Some("test-run".to_string()),
-            data: EventData::Network(NetworkEventData {
-                host: "api.github.com".to_string(),
-                port: 443,
-                protocol: None,
-            }),
-        };
+	        let event = ExecutionEvent {
+	            event_id: uuid::Uuid::new_v4().to_string(),
+	            event_type: EventType::NetworkEgress,
+	            timestamp: Utc::now(),
+	            run_id: Some("test-run".to_string()),
+	            data: EventData::Network(NetworkEventData {
+	                host: "api.github.com".to_string(),
+	                port: 443,
+	                protocol: None,
+	                ..Default::default()
+	            }),
+	        };
 
         let (allowed, _) = registry.is_allowed(&event, &policy).await;
         assert!(allowed, "Allowed domain should pass");
@@ -404,17 +414,18 @@ mod integration_tests {
         let policy = test_policy();
         let registry = GuardRegistry::new(&config);
 
-        let event = ExecutionEvent {
-            event_id: uuid::Uuid::new_v4().to_string(),
-            event_type: EventType::NetworkEgress,
-            timestamp: Utc::now(),
-            run_id: Some("test-run".to_string()),
-            data: EventData::Network(NetworkEventData {
-                host: "malware.example.com".to_string(),
-                port: 443,
-                protocol: None,
-            }),
-        };
+	        let event = ExecutionEvent {
+	            event_id: uuid::Uuid::new_v4().to_string(),
+	            event_type: EventType::NetworkEgress,
+	            timestamp: Utc::now(),
+	            run_id: Some("test-run".to_string()),
+	            data: EventData::Network(NetworkEventData {
+	                host: "malware.example.com".to_string(),
+	                port: 443,
+	                protocol: None,
+	                ..Default::default()
+	            }),
+	        };
 
         let (allowed, _) = registry.is_allowed(&event, &policy).await;
         assert!(!allowed, "Denied domain should be blocked");
@@ -426,17 +437,18 @@ mod integration_tests {
         let policy = test_policy();
         let registry = GuardRegistry::new(&config);
 
-        let event = ExecutionEvent {
-            event_id: uuid::Uuid::new_v4().to_string(),
-            event_type: EventType::NetworkEgress,
-            timestamp: Utc::now(),
-            run_id: Some("test-run".to_string()),
-            data: EventData::Network(NetworkEventData {
-                host: "unknown-evil-site.com".to_string(),
-                port: 443,
-                protocol: None,
-            }),
-        };
+	        let event = ExecutionEvent {
+	            event_id: uuid::Uuid::new_v4().to_string(),
+	            event_type: EventType::NetworkEgress,
+	            timestamp: Utc::now(),
+	            run_id: Some("test-run".to_string()),
+	            data: EventData::Network(NetworkEventData {
+	                host: "unknown-evil-site.com".to_string(),
+	                port: 443,
+	                protocol: None,
+	                ..Default::default()
+	            }),
+	        };
 
         let (allowed, _) = registry.is_allowed(&event, &policy).await;
         assert!(!allowed, "Unknown domain should be blocked in allowlist mode");

@@ -59,6 +59,9 @@ impl RunPolicy {
 /// This matches the SecurityPolicy in kernel/src/cyntra/manifests/schema.py
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SecurityPolicy {
+    /// Optional policy version identifier (human-readable, e.g. "backbay-v0.1.3")
+    #[serde(default)]
+    pub policy_version: Option<String>,
     /// Egress network mode
     #[serde(default)]
     pub egress_mode: EgressMode,
@@ -95,6 +98,7 @@ pub struct SecurityPolicy {
 impl Default for SecurityPolicy {
     fn default() -> Self {
         Self {
+            policy_version: None,
             egress_mode: EgressMode::Allowlist,
             allowed_domains: vec![
                 "api.openai.com".to_string(),
@@ -129,6 +133,8 @@ impl Default for SecurityPolicy {
 pub struct CompiledPolicy {
     /// Source policy config (for guards)
     pub source_policy: PolicyConfig,
+    /// Canonical SHA-256 hash of the source policy (portable provenance identifier)
+    pub policy_hash: String,
     /// AppArmor profile content (for file/exec enforcement)
     pub apparmor_profile: Option<AppArmorProfile>,
     /// Systemd unit overrides (for seccomp/cgroups)
@@ -275,6 +281,9 @@ impl PolicyCompiler {
         // Convert to PolicyConfig for guards
         let source_policy = self.to_policy_config(policy);
 
+        // Compute canonical policy hash (stable across serializers/platforms).
+        let policy_hash = self.compute_policy_hash(policy)?;
+
         // Generate AppArmor profile
         let apparmor_profile = self.generate_apparmor(run_id, policy)?;
 
@@ -297,6 +306,7 @@ impl PolicyCompiler {
 
         Ok(CompiledPolicy {
             source_policy,
+            policy_hash,
             apparmor_profile: Some(apparmor_profile),
             systemd_overrides,
             nftables_ruleset: None, // Generated separately for microVMs
@@ -641,13 +651,29 @@ impl PolicyCompiler {
 
     /// Compute cryptographic hash of compiled artifacts (SHA-256)
     fn compute_hash(&self, run_id: &str, policy: &SecurityPolicy) -> String {
-        use sha2::{Sha256, Digest};
-        
+        use sha2::{Digest, Sha256};
+
+        // Keep this stable across platforms/serializers by hashing the canonical policy hash.
+        let policy_hash = self
+            .compute_policy_hash(policy)
+            .unwrap_or_else(|_| "<invalid_policy>".to_string());
+
         let mut hasher = Sha256::new();
+        hasher.update(b"AegisCompiledPolicyArtifactsV1");
+        hasher.update([0x00]);
         hasher.update(run_id.as_bytes());
-        hasher.update(serde_json::to_string(policy).unwrap_or_default().as_bytes());
-        
+        hasher.update([0x00]);
+        hasher.update(policy_hash.as_bytes());
+
         format!("{:x}", hasher.finalize())
+    }
+
+    fn compute_policy_hash(&self, policy: &SecurityPolicy) -> Result<String> {
+        let value = serde_json::to_value(policy)
+            .map_err(|e| AegisError::Policy(format!("Policy serialization failed: {}", e)))?;
+        let canonical = cyntra_trust::canonicalize_json(&value)
+            .map_err(|e| AegisError::Policy(format!("Policy canonicalization failed: {}", e)))?;
+        Ok(cyntra_trust::sha256_hex(canonical.as_bytes()))
     }
 }
 

@@ -89,7 +89,7 @@ This aligns with the repo’s current Aegis direction:
 - **MicroVM scaffolding** (Nix module + optional daemon feature):
   - NixOS microVM templates: `aegis-nix/modules/ranges/default.nix`
   - Firecracker manager (feature-gated): `crates/aegis-daemon/src/microvm.rs`
-- **Egress proxy prototype** (not wired up to daemon lifecycle):
+- **Egress proxy** (wired into daemon lifecycle; per-run mapping + fail-closed; records deny decisions into the ledger):
   - `crates/aegis-daemon/src/proxy.rs`
 
 ### Key gaps this spec fills
@@ -280,6 +280,7 @@ To keep blast radius low and avoid “daemon needs CAP_SYS_ADMIN”:
 
 The loader should:
 - accept only bounded, versioned “compiled artifacts”
+- verify the caller identity (peer credentials + optional Ed25519-signed RPC)
 - be restartable and idempotent
 - never parse rich policies
 

@@ -40,6 +40,10 @@ pub struct AegisEnvelope {
     pub sha256: String,
     pub timestamp: String,
     pub prev_hash: Option<String>,
+    /// Base64-encoded Ed25519 signature of "frame_seq:sha256:timestamp"
+    pub signature: String,
+    /// Base64-encoded Ed25519 public key for verification
+    pub public_key: String,
 }
 
 /// Input event from Origin to workcell

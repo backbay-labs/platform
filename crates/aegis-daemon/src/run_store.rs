@@ -26,16 +26,19 @@ pub struct RunStore {
     lkg_policy: RwLock<Option<CompiledPolicy>>,
     /// Base directory for run data
     base_dir: PathBuf,
+    /// Daemon socket path for local exec helpers
+    daemon_socket_path: String,
 }
 
 impl RunStore {
     /// Create a new run store
-    pub fn new(base_dir: PathBuf, proxy_ip: IpAddr) -> Self {
+    pub fn new(base_dir: PathBuf, proxy_ip: IpAddr, daemon_socket_path: String) -> Self {
         Self {
             runs: RwLock::new(HashMap::new()),
             compiler: PolicyCompiler::new(base_dir.clone(), proxy_ip),
             lkg_policy: RwLock::new(None),
             base_dir,
+            daemon_socket_path,
         }
     }
 
@@ -294,6 +297,7 @@ impl RunStore {
     fn create_execution_handle(&self, state: &RunState) -> ExecutionHandle {
         let mut env = HashMap::new();
         env.insert("CYNTRA_RUN_ID".to_string(), state.run_id.clone());
+        env.insert("AEGIS_SOCKET".to_string(), self.daemon_socket_path.clone());
         
         if let Some(workdir) = &state.workdir {
             env.insert("CYNTRA_RUN_DIR".to_string(), workdir.to_string_lossy().to_string());
@@ -382,6 +386,19 @@ impl RunStore {
                     }
 
                     args.push("--".to_string());
+                    // If a compiled policy is active, execute via a small wrapper inside the scope
+                    // so kernel enforcement can be applied before the actual command runs.
+                    let has_active_policy = state
+                        .policy
+                        .as_ref()
+                        .and_then(|p| p.policy_active.as_ref())
+                        .is_some();
+                    if has_active_policy {
+                        args.push("aegis-local-exec".to_string());
+                        args.push("--run-id".to_string());
+                        args.push(state.run_id.clone());
+                        args.push("--".to_string());
+                    }
                     args
                 } else {
                     vec![]
@@ -429,6 +446,7 @@ mod tests {
         let store = RunStore::new(
             PathBuf::from("/tmp/aegis-test"),
             "127.0.0.1".parse().unwrap(),
+            "/run/aegis/aegis.sock".to_string(),
         );
 
         let handle = store.create_run(
@@ -448,6 +466,7 @@ mod tests {
         let store = RunStore::new(
             PathBuf::from("/tmp/aegis-test"),
             "127.0.0.1".parse().unwrap(),
+            "/run/aegis/aegis.sock".to_string(),
         );
 
         // Create
@@ -474,6 +493,7 @@ mod tests {
         let store = RunStore::new(
             PathBuf::from("/tmp/aegis-test"),
             "127.0.0.1".parse().unwrap(),
+            "/run/aegis/aegis.sock".to_string(),
         );
 
         // First run with valid policy establishes LKG

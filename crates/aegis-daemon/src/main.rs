@@ -35,11 +35,13 @@ mod microvm;
 #[cfg(feature = "firecracker")]
 use crate::microvm::MicrovmManager;
 
+use std::io::ErrorKind;
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use clap::Parser;
-use tokio::sync::RwLock;
+use serde::{Deserialize, Serialize};
+use tokio::sync::{Mutex, RwLock};
 use tracing::info;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt, EnvFilter};
 
@@ -80,6 +82,23 @@ struct Args {
     log_level: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct AegisNetPublishState {
+    issuer: String,
+    last_seq: u64,
+    last_envelope_hash: Option<String>,
+}
+
+impl AegisNetPublishState {
+    fn new(issuer: String) -> Self {
+        Self {
+            issuer,
+            last_seq: 0,
+            last_envelope_hash: None,
+        }
+    }
+}
+
 /// Shared daemon state
 pub struct DaemonState {
     pub config: Config,
@@ -87,6 +106,20 @@ pub struct DaemonState {
     pub guard_registry: GuardRegistry,
     pub ledger: Arc<Ledger>,
     pub run_store: Arc<RunStore>,
+    /// Node ID used for signing receipts/verdicts
+    pub signer_node_id: String,
+    /// Public key hex for signer_node_id
+    pub signer_public_key_hex: String,
+    /// Hardware identity (TPM-derived when available)
+    pub hardware_id: Option<String>,
+    /// Optional TPM quote bound to the signer public key hash
+    pub signer_tpm_quote: Option<crate::attestation::TpmQuote>,
+    /// Private signing key (Ed25519) for issuing receipts/verdicts
+    signing_key: Keypair,
+    /// AegisNet publisher state path (persisted sequence/prev hash)
+    pub aegisnet_publish_state_path: PathBuf,
+    /// AegisNet publisher state (sequence/prev hash)
+    pub aegisnet_publish_state: Mutex<AegisNetPublishState>,
     /// Run mappings shared with proxy (for egress policy per-run)
     pub run_mappings: Arc<RunMappingStore>,
     /// Kernel loader client for applying AppArmor/nftables
@@ -135,15 +168,8 @@ impl DaemonState {
                 .unwrap_or(std::path::Path::new("/var/lib/aegis"))
                 .to_path_buf(),
             proxy_ip,
+            config.daemon.socket_path.clone(),
         ));
-
-        // Initialize kernel loader client
-        let kernel_loader = Arc::new(KernelLoaderClient::new(None));
-        if kernel_loader.is_available() {
-            info!("Kernel loader is available at default socket");
-        } else {
-            info!("Kernel loader not available, kernel-level enforcement disabled");
-        }
 
         // Initialize telemetry components
         let cgroup_mapper = Arc::new(CgroupMapper::new());
@@ -207,24 +233,122 @@ impl DaemonState {
             None
         };
 
-        let signing_key = match config.daemon.identity_seed_hex.as_deref() {
-            Some(seed_hex) => {
+        if config.aegisnet.enabled
+            && config.daemon.identity_seed_hex.is_none()
+            && config.daemon.identity_seed_file.is_none()
+        {
+            return Err(anyhow::anyhow!(
+                "aegisnet.enabled=true requires daemon.identity_seed_file (preferred) or daemon.identity_seed_hex"
+            ));
+        }
+
+        let signing_key = match (
+            config.daemon.identity_seed_hex.as_deref(),
+            config.daemon.identity_seed_file.as_deref(),
+        ) {
+            (Some(seed_hex), _) => {
                 let seed_hex = seed_hex.trim().strip_prefix("0x").unwrap_or(seed_hex.trim());
                 Keypair::from_hex(seed_hex)?
             }
-            None => {
-                info!("No daemon.identity_seed_hex configured; generating ephemeral signing key (not suitable for multi-node verification)");
+            (None, Some(seed_file)) => {
+                let path = PathBuf::from(seed_file);
+                match std::fs::read_to_string(&path) {
+                    Ok(contents) => {
+                        let seed_hex = contents.trim().strip_prefix("0x").unwrap_or(contents.trim());
+                        Keypair::from_hex(seed_hex)?
+                    }
+                    Err(e) if e.kind() == ErrorKind::NotFound => {
+                        // First boot: generate a persistent identity key for multi-node verification.
+                        let keypair = Keypair::generate();
+                        let seed_hex = keypair.to_hex();
+                        if let Some(parent) = path.parent() {
+                            std::fs::create_dir_all(parent)?;
+                        }
+
+                        let tmp = path.with_extension("tmp");
+                        std::fs::write(&tmp, format!("{}\n", seed_hex))?;
+                        #[cfg(unix)]
+                        {
+                            use std::os::unix::fs::PermissionsExt;
+                            let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
+                        }
+                        std::fs::rename(&tmp, &path)?;
+
+                        info!(
+                            "Generated daemon identity key and wrote seed to {}",
+                            path.display()
+                        );
+                        keypair
+                    }
+                    Err(e) => return Err(anyhow::anyhow!("Failed to read identity_seed_file {}: {}", path.display(), e)),
+                }
+            }
+            (None, None) => {
+                info!("No daemon.identity_seed_hex or daemon.identity_seed_file configured; generating ephemeral signing key (not suitable for multi-node verification)");
                 Keypair::generate()
             }
         };
-        let signer_node_id = format!("aegis:ed25519:{}", signing_key.public_key().to_hex());
+        let signer_public_key_hex = signing_key.public_key().to_hex();
+        let signer_node_id = format!("aegis:ed25519:{}", signer_public_key_hex);
         info!("Anchor signer_node_id={}", signer_node_id);
+
+        // Initialize kernel loader client (sign all requests using the daemon identity key).
+        let kernel_loader = Arc::new(
+            KernelLoaderClient::new(None)
+                .with_auth(signing_key.clone(), signer_public_key_hex.clone()),
+        );
+        if kernel_loader.is_available() {
+            info!("Kernel loader is available at default socket");
+        } else {
+            info!("Kernel loader not available, kernel-level enforcement disabled");
+        }
+
+        let tpm = crate::attestation::TpmAttestation::collect();
+        let hardware_id = tpm.as_ref().map(|t| t.get_hardware_id());
+        let signer_tpm_quote = if tpm.is_some() {
+            use sha2::{Digest, Sha256};
+            let mut hasher = Sha256::new();
+            hasher.update(signer_public_key_hex.as_bytes());
+            let nonce = format!("{:x}", hasher.finalize());
+            crate::attestation::TpmAttestation::generate_quote(&nonce)
+        } else {
+            None
+        };
+
+        // Initialize AegisNet publisher state (sequence + prev hash) for SignedEnvelope emission.
+        let aegisnet_publish_state_path =
+            PathBuf::from(&config.daemon.ledger_path).join("aegisnet_publish_state.json");
+        let _ = std::fs::create_dir_all(&config.daemon.ledger_path);
+        let mut aegisnet_publish_state = match std::fs::read_to_string(&aegisnet_publish_state_path)
+        {
+            Ok(contents) => serde_json::from_str::<AegisNetPublishState>(&contents)
+                .unwrap_or_else(|_| AegisNetPublishState::new(signer_node_id.clone())),
+            Err(e) if e.kind() == ErrorKind::NotFound => {
+                AegisNetPublishState::new(signer_node_id.clone())
+            }
+            Err(e) => {
+                tracing::warn!(
+                    "Failed to read AegisNet publish state {}: {}; resetting",
+                    aegisnet_publish_state_path.display(),
+                    e
+                );
+                AegisNetPublishState::new(signer_node_id.clone())
+            }
+        };
+        if aegisnet_publish_state.issuer != signer_node_id {
+            tracing::warn!(
+                "AegisNet publish state issuer mismatch (state={}, daemon={}); resetting",
+                aegisnet_publish_state.issuer,
+                signer_node_id
+            );
+            aegisnet_publish_state = AegisNetPublishState::new(signer_node_id.clone());
+        }
 
         let anchor: Arc<dyn Anchor> = Arc::new(AnchorService::new(
             Arc::clone(&run_store),
             Arc::clone(&kernel_loader),
             Arc::clone(&ledger),
-            signing_key,
+            signing_key.clone(),
         ));
 
         let incident_manager = Arc::new(IncidentManager::new(
@@ -252,6 +376,13 @@ impl DaemonState {
             guard_registry,
             ledger,
             run_store,
+            signer_node_id,
+            signer_public_key_hex,
+            hardware_id,
+            signer_tpm_quote,
+            signing_key,
+            aegisnet_publish_state_path,
+            aegisnet_publish_state: Mutex::new(aegisnet_publish_state),
             run_mappings,
             kernel_loader,
             cgroup_mapper,
@@ -295,6 +426,20 @@ impl DaemonState {
             }
         }
     }
+
+    pub fn sign_run_receipt_v1(&self, unsigned_receipt: &serde_json::Value) -> anyhow::Result<String> {
+        let canonical = cyntra_trust::canonicalize_json(unsigned_receipt)
+            .map_err(|e| anyhow::anyhow!("Failed to canonicalize run receipt: {e}"))?;
+        let digest = cyntra_trust::sha256(canonical.as_bytes());
+
+        // Domain-separated signature over the receipt digest.
+        let mut msg = Vec::with_capacity("AegisRunReceiptV1".len() + 1 + 32);
+        msg.extend_from_slice(b"AegisRunReceiptV1");
+        msg.push(0x00);
+        msg.extend_from_slice(digest.as_bytes());
+
+        Ok(self.signing_key.sign(&msg).to_hex_prefixed())
+    }
 }
 
 #[tokio::main]
@@ -330,6 +475,14 @@ async fn main() -> anyhow::Result<()> {
     let (daemon_state, replicator_rx) = DaemonState::new(config.clone(), Arc::clone(&run_mappings)).await
         .map_err(|e| anyhow::anyhow!("Failed to initialize daemon: {}", e))?;
     let state = Arc::new(RwLock::new(daemon_state));
+
+    if config.aegisnet.enabled {
+        let state_r = state.read().await;
+        match crate::server::publish_identity_to_aegisnet(&state_r).await {
+            Ok(env_hash) => info!("Published daemon identity to AegisNet envelope_hash={}", env_hash),
+            Err(e) => tracing::warn!("Failed to publish daemon identity to AegisNet: {}", e),
+        }
+    }
 
     // Start server
     let server = Server::new(socket_path, Arc::clone(&state));
@@ -391,8 +544,8 @@ async fn main() -> anyhow::Result<()> {
         None
     };
 
-    // Start egress proxy if enabled
-    let proxy_handle = if config.proxy.enabled {
+	    // Start egress proxy if enabled
+	    let proxy_handle = if config.proxy.enabled {
         let dns_listen: std::net::SocketAddr = config.proxy.dns_listen.parse()
             .map_err(|e| anyhow::anyhow!("Invalid DNS listen address: {}", e))?;
         let http_listen: std::net::SocketAddr = config.proxy.http_listen.parse()
@@ -401,14 +554,27 @@ async fn main() -> anyhow::Result<()> {
             .map_err(|e| anyhow::anyhow!("Invalid upstream DNS address: {}", e))?;
         
         let policy = Arc::new(RwLock::new(config.policy.clone()));
-        // Use shared run mappings so server can register runs for proxy enforcement
-        let proxy = Arc::new(EgressProxy::with_mappings(
-            policy,
-            Arc::clone(&run_mappings),
-            dns_listen,
-            http_listen,
-            upstream_dns,
-        ));
+	        let cgroup_mapper = {
+	            let state_r = state.read().await;
+	            Arc::clone(&state_r.cgroup_mapper)
+	        };
+	        let ledger = {
+	            let state_r = state.read().await;
+	            Arc::clone(&state_r.ledger)
+	        };
+	        // Use shared run mappings so server can register runs for proxy enforcement
+	        let proxy = Arc::new(EgressProxy::with_mappings_and_cgroup_mapper(
+	            policy,
+	            Arc::clone(&run_mappings),
+	            cgroup_mapper,
+	            dns_listen,
+	            http_listen,
+	            upstream_dns,
+	            config.proxy.fail_closed_loopback_unattributed,
+	            Some(ledger),
+	            config.proxy.record_allowed,
+	            config.proxy.record_denied,
+	        ));
         
         // Store proxy reference in daemon state for health checks
         {

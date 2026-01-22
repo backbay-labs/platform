@@ -1,6 +1,0 @@
-fastapi==0.112.2
-uvicorn[standard]==0.30.6
-pillow==10.4.0
-numpy==2.1.1
-opencv-python-headless==4.10.0.84
-torchvision==0.19.1

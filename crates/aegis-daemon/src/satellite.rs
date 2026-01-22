@@ -14,7 +14,6 @@ use tokio::sync::RwLock;
 use tracing::{debug, info, warn};
 use sha2::{Digest, Sha256};
 
-use md5;
 use crate::config::{ForensicConfig, HealerConfig};
 use crate::error::{Result, Severity};
 use crate::guards::{EventData, EventType, ExecutionEvent};

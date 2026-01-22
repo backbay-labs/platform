@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
-use cyntra_trust::{CtInclusionProof, Hash, Keypair};
+use cyntra_trust::{CtInclusionProof, Hash, Keypair, PublicKey, Signature, sha256, sha256_hex};
 use serde_json::{Value, json};
 use tracing::info;
 use tracing_subscriber::{EnvFilter, fmt};
@@ -64,10 +64,174 @@ enum Commands {
         #[arg(long, default_value = "60")]
         wait_sec: u64,
     },
+
+    /// Compute canonical policy hash (sha256 over canonical JSON)
+    PolicyHash {
+        /// Path to policy JSON file (SecurityPolicy shape)
+        #[arg(long)]
+        policy_file: String,
+    },
+
+    /// Verify a signed Aegis run receipt (aegis.run_receipt.v1)
+    ReceiptVerify {
+        /// Path to receipt JSON file
+        #[arg(long)]
+        receipt_file: String,
+
+        /// Optional policy JSON file to compare against receipt.policy_hash
+        #[arg(long)]
+        policy_file: Option<String>,
+    },
+
+    /// Publish a signed run receipt as a SignedEnvelope to NATS (AegisNet)
+    PublishReceipt {
+        /// NATS server URL
+        #[arg(long, env = "NATS_URL", default_value = "nats://aegisnet-nats.aegisnet.svc.cluster.local:4222")]
+        nats_url: String,
+
+        /// Subject to publish to
+        #[arg(long, default_value = "aegis.spine.envelope.run_receipt.v1")]
+        subject: String,
+
+        /// Hex-encoded 32-byte Ed25519 seed for issuer (should match the receipt signer)
+        #[arg(long, env = "AEGISCTL_SEED_HEX")]
+        seed_hex: String,
+
+        /// Path to receipt JSON file
+        #[arg(long)]
+        receipt_file: String,
+    },
+
+    /// Verify a run receipt via AegisNet proofs API (fetch envelope + verify inclusion + policy)
+    ReceiptVerifyAegisnet {
+        /// Proofs API base URL (e.g. http://aegisnet-proofs-api.aegisnet.svc.cluster.local:8080)
+        #[arg(long, env = "AEGISNET_PROOFS_URL")]
+        proofs_url: String,
+
+        /// Envelope hash to verify (mutually exclusive with --run-id)
+        #[arg(long)]
+        envelope_hash: Option<String>,
+
+        /// Run ID to verify (resolved via proofs API index; mutually exclusive with --envelope-hash)
+        #[arg(long)]
+        run_id: Option<String>,
+
+        /// Optional policy JSON file to compare against receipt.policy_hash
+        #[arg(long)]
+        policy_file: Option<String>,
+    },
 }
 
 fn normalize_seed_hex(seed: &str) -> String {
     seed.trim().strip_prefix("0x").unwrap_or(seed.trim()).to_string()
+}
+
+fn read_json_file(path: &str) -> Result<Value> {
+    let bytes = std::fs::read(path).with_context(|| format!("failed to read {}", path))?;
+    Ok(serde_json::from_slice(&bytes)?)
+}
+
+fn canonical_sha256_hex(value: &Value) -> Result<String> {
+    let bytes = spine::canonical_json_bytes(value)?;
+    Ok(sha256_hex(&bytes))
+}
+
+fn verify_run_receipt_signature(receipt: &Value) -> Result<bool> {
+    let signer_node_id = receipt
+        .get("signer_node_id")
+        .and_then(|v| v.as_str())
+        .context("receipt missing signer_node_id")?;
+    let signature_hex = receipt
+        .get("signature")
+        .and_then(|v| v.as_str())
+        .context("receipt missing signature")?;
+
+    let mut unsigned = receipt.clone();
+    let Some(obj) = unsigned.as_object_mut() else {
+        return Err(anyhow::anyhow!("receipt must be a JSON object"));
+    };
+    obj.remove("signature");
+
+    let canonical = spine::canonical_json_bytes(&unsigned)?;
+    let digest = sha256(&canonical);
+
+    let mut msg = Vec::with_capacity("AegisRunReceiptV1".len() + 1 + 32);
+    msg.extend_from_slice(b"AegisRunReceiptV1");
+    msg.push(0x00);
+    msg.extend_from_slice(digest.as_bytes());
+
+    let pubkey_hex = spine::parse_node_id_pubkey_hex(signer_node_id)?;
+    let pubkey = PublicKey::from_hex(&pubkey_hex)?;
+    let sig = Signature::from_hex(signature_hex)?;
+    Ok(pubkey.verify(&msg, &sig))
+}
+
+fn verify_signed_envelope(envelope: &Value) -> Result<String> {
+    let issuer = envelope
+        .get("issuer")
+        .and_then(|v| v.as_str())
+        .context("envelope missing issuer")?;
+    let signature_hex = envelope
+        .get("signature")
+        .and_then(|v| v.as_str())
+        .context("envelope missing signature")?;
+    let envelope_hash = envelope
+        .get("envelope_hash")
+        .and_then(|v| v.as_str())
+        .context("envelope missing envelope_hash")?;
+
+    let mut unsigned = envelope.clone();
+    let Some(obj) = unsigned.as_object_mut() else {
+        return Err(anyhow::anyhow!("envelope must be a JSON object"));
+    };
+    obj.remove("envelope_hash");
+    obj.remove("signature");
+
+    let canonical = spine::envelope_signing_bytes(&unsigned)?;
+    let computed = sha256_hex(&canonical);
+    if computed != envelope_hash {
+        return Err(anyhow::anyhow!(
+            "envelope_hash mismatch: computed={} got={}",
+            computed,
+            envelope_hash
+        ));
+    }
+
+    let pubkey_hex = spine::parse_node_id_pubkey_hex(issuer)?;
+    let pubkey = PublicKey::from_hex(&pubkey_hex)?;
+    let sig = Signature::from_hex(signature_hex)?;
+    if !pubkey.verify(&canonical, &sig) {
+        return Err(anyhow::anyhow!("envelope signature invalid for issuer={issuer}"));
+    }
+
+    Ok(envelope_hash.to_string())
+}
+
+async fn fetch_envelope_by_hash(proofs_url: &str, envelope_hash: &str) -> Result<Value> {
+    let url = format!(
+        "{}/v1/envelopes/{}",
+        proofs_url.trim_end_matches('/'),
+        urlencoding::encode(envelope_hash),
+    );
+    http_get_json(&url).await
+}
+
+async fn fetch_run_receipt_envelope_by_run_id(proofs_url: &str, run_id: &str) -> Result<Value> {
+    let url = format!(
+        "{}/v1/run-receipts/by-run-id/{}",
+        proofs_url.trim_end_matches('/'),
+        urlencoding::encode(run_id),
+    );
+    http_get_json(&url).await
+}
+
+async fn fetch_policy_envelope_by_hash(proofs_url: &str, policy_hash: &str) -> Result<Value> {
+    let url = format!(
+        "{}/v1/policies/by-hash/{}",
+        proofs_url.trim_end_matches('/'),
+        urlencoding::encode(policy_hash),
+    );
+    http_get_json(&url).await
 }
 
 async fn http_get_json(url: &str) -> Result<Value> {
@@ -295,6 +459,161 @@ async fn main() -> Result<()> {
                     "checkpoint_seq": checkpoint_seq,
                     "tree_size": checkpoint_fact.get("tree_size").and_then(|v| v.as_u64()).unwrap_or(0),
                     "envelope_hash": last,
+                }))?
+            );
+        }
+
+        Commands::PolicyHash { policy_file } => {
+            let policy = read_json_file(&policy_file)?;
+            let h = canonical_sha256_hex(&policy)?;
+            println!("{}", serde_json::to_string_pretty(&json!({ "policy_hash": h }))?);
+        }
+
+        Commands::ReceiptVerify { receipt_file, policy_file } => {
+            let receipt = read_json_file(&receipt_file)?;
+            let ok = verify_run_receipt_signature(&receipt)?;
+            if !ok {
+                return Err(anyhow::anyhow!("receipt signature invalid"));
+            }
+
+            if let Some(policy_file) = policy_file {
+                let policy = read_json_file(&policy_file)?;
+                let expected = canonical_sha256_hex(&policy)?;
+                let claimed = receipt
+                    .get("policy_hash")
+                    .and_then(|v| v.as_str())
+                    .context("receipt missing policy_hash")?;
+                if claimed != expected {
+                    return Err(anyhow::anyhow!(
+                        "policy hash mismatch: receipt={} computed={}",
+                        claimed,
+                        expected
+                    ));
+                }
+            }
+
+            println!("{}", serde_json::to_string_pretty(&json!({ "valid": true }))?);
+        }
+
+        Commands::PublishReceipt { nats_url, subject, seed_hex, receipt_file } => {
+            let keypair = Keypair::from_hex(&normalize_seed_hex(&seed_hex))?;
+            let client = nats::connect(&nats_url).await?;
+            let receipt = read_json_file(&receipt_file)?;
+
+            let env = spine::build_signed_envelope(
+                &keypair,
+                1,
+                None,
+                receipt,
+                spine::now_rfc3339(),
+            )?;
+
+            let env_hash = env
+                .get("envelope_hash")
+                .and_then(|v| v.as_str())
+                .context("missing envelope_hash")?
+                .to_string();
+
+            client
+                .publish(subject, serde_json::to_vec(&env)?.into())
+                .await?;
+
+            println!("{}", serde_json::to_string_pretty(&json!({ "published": env_hash }))?);
+        }
+
+        Commands::ReceiptVerifyAegisnet { proofs_url, envelope_hash, run_id, policy_file } => {
+            if envelope_hash.is_some() == run_id.is_some() {
+                return Err(anyhow::anyhow!("provide exactly one of --envelope-hash or --run-id"));
+            }
+
+            let envelope = if let Some(h) = envelope_hash {
+                fetch_envelope_by_hash(&proofs_url, &h).await?
+            } else {
+                fetch_run_receipt_envelope_by_run_id(&proofs_url, run_id.as_deref().unwrap()).await?
+            };
+
+            let env_hash = verify_signed_envelope(&envelope)?;
+            let receipt = envelope
+                .get("fact")
+                .context("envelope missing fact")?
+                .clone();
+
+            let schema = receipt
+                .get("schema")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            if schema != "aegis.run_receipt.v1" {
+                return Err(anyhow::anyhow!("unexpected receipt schema: {schema}"));
+            }
+
+            if !verify_run_receipt_signature(&receipt)? {
+                return Err(anyhow::anyhow!("receipt signature invalid"));
+            }
+
+            // Optional policy verification.
+            let claimed_policy_hash = receipt
+                .get("policy_hash")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            if let Some(policy_file) = policy_file {
+                let policy = read_json_file(&policy_file)?;
+                let expected = canonical_sha256_hex(&policy)?;
+                if claimed_policy_hash != expected {
+                    return Err(anyhow::anyhow!(
+                        "policy hash mismatch: receipt={} computed={}",
+                        claimed_policy_hash,
+                        expected
+                    ));
+                }
+            } else if claimed_policy_hash.len() == 64
+                && claimed_policy_hash.chars().all(|c| c.is_ascii_hexdigit())
+            {
+                let policy_env = fetch_policy_envelope_by_hash(&proofs_url, claimed_policy_hash).await?;
+                let _policy_env_hash = verify_signed_envelope(&policy_env)?;
+                let fact = policy_env.get("fact").context("policy envelope missing fact")?;
+                let fact_schema = fact.get("schema").and_then(|v| v.as_str()).unwrap_or("");
+                if fact_schema != "aegis.spine.fact.policy.v1" {
+                    return Err(anyhow::anyhow!("unexpected policy fact schema: {fact_schema}"));
+                }
+                let policy_hash = fact
+                    .get("policy_hash")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
+                if policy_hash != claimed_policy_hash {
+                    return Err(anyhow::anyhow!(
+                        "policy envelope hash mismatch: receipt={} envelope={}",
+                        claimed_policy_hash,
+                        policy_hash
+                    ));
+                }
+                let policy = fact.get("policy").context("policy fact missing policy")?;
+                let computed = canonical_sha256_hex(policy)?;
+                if computed != claimed_policy_hash {
+                    return Err(anyhow::anyhow!(
+                        "policy canonical hash mismatch: expected={} computed={}",
+                        claimed_policy_hash,
+                        computed
+                    ));
+                }
+            }
+
+            // Inclusion proof against latest checkpoint.
+            let checkpoint_url = format!("{}/v1/checkpoints/latest", proofs_url.trim_end_matches('/'));
+            let checkpoint_envelope = http_get_json(&checkpoint_url).await?;
+            let (_statement, checkpoint_fact) = verify_checkpoint_witnesses(&checkpoint_envelope)?;
+            let checkpoint_seq = checkpoint_fact
+                .get("checkpoint_seq")
+                .and_then(|v| v.as_u64())
+                .context("missing checkpoint_seq")?;
+            let proof = http_get_inclusion_proof(&proofs_url, &env_hash, checkpoint_seq).await?;
+            verify_inclusion_proof(&proof, &checkpoint_fact)?;
+
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&json!({
+                    "status": "PASS",
+                    "envelope_hash": env_hash,
+                    "checkpoint_seq": checkpoint_seq,
                 }))?
             );
         }

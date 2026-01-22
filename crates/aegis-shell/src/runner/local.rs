@@ -118,20 +118,23 @@ impl LocalRunner {
 
         // Create proxy manager and start
         let manager = ProxyManager::new(backend);
-        let daemon_config = DaemonProxyConfig {
-            enabled: true,
-            dns_listen: format!(
-                "{}:{}",
-                proxy_config.settings.standalone_bind_address,
-                proxy_config.settings.standalone_dns_port
-            ),
-            http_listen: format!(
-                "{}:{}",
-                proxy_config.settings.standalone_bind_address,
-                proxy_config.settings.standalone_http_port
-            ),
-            upstream_dns: "8.8.8.8:53".to_string(),
-        };
+	        let daemon_config = DaemonProxyConfig {
+	            enabled: true,
+	            dns_listen: format!(
+	                "{}:{}",
+	                proxy_config.settings.standalone_bind_address,
+	                proxy_config.settings.standalone_dns_port
+	            ),
+	            http_listen: format!(
+	                "{}:{}",
+	                proxy_config.settings.standalone_bind_address,
+	                proxy_config.settings.standalone_http_port
+	            ),
+	            upstream_dns: "8.8.8.8:53".to_string(),
+	            fail_closed_loopback_unattributed: true,
+	            record_allowed: false,
+	            record_denied: true,
+	        };
 
         let endpoint = manager.start(&daemon_config).await.map_err(|e| {
             ShellError::Execution(format!("Failed to start proxy: {}", e))

@@ -161,6 +161,7 @@ mod tests {
 
     use super::*;
     use crate::config::{EgressMode, EgressPolicy, Policy};
+    use crate::proxy::error::ProxyError;
 
     fn test_policy() -> Policy {
         Policy {
@@ -204,10 +205,21 @@ mod tests {
             dns_listen: "127.0.0.1:0".to_string(),
             http_listen: "127.0.0.1:0".to_string(),
             upstream_dns: "8.8.8.8:53".to_string(),
+            fail_closed_loopback_unattributed: true,
+            record_allowed: false,
+            record_denied: true,
         };
 
         // Start
-        let endpoint = backend.start(&config).await.unwrap();
+        let endpoint = match backend.start(&config).await {
+            Ok(endpoint) => endpoint,
+            Err(ProxyError::BindFailed { source, .. })
+                if source.kind() == std::io::ErrorKind::PermissionDenied =>
+            {
+                return;
+            }
+            Err(e) => panic!("Failed to start standalone DNS-only backend: {e:?}"),
+        };
         assert!(endpoint.dns_server.is_some());
 
         // Give time for startup
@@ -254,10 +266,21 @@ mod tests {
             dns_listen: "127.0.0.1:0".to_string(),
             http_listen: "127.0.0.1:0".to_string(),
             upstream_dns: "8.8.8.8:53".to_string(),
+            fail_closed_loopback_unattributed: true,
+            record_allowed: false,
+            record_denied: true,
         };
 
         // Start
-        let endpoint = backend.start(&config).await.unwrap();
+        let endpoint = match backend.start(&config).await {
+            Ok(endpoint) => endpoint,
+            Err(ProxyError::BindFailed { source, .. })
+                if source.kind() == std::io::ErrorKind::PermissionDenied =>
+            {
+                return;
+            }
+            Err(e) => panic!("Failed to start standalone full-proxy backend: {e:?}"),
+        };
         assert!(endpoint.dns_server.is_some());
         assert!(endpoint.http_proxy.is_some());
         assert!(endpoint.https_proxy.is_some());
@@ -306,10 +329,21 @@ mod tests {
             dns_listen: "127.0.0.1:0".to_string(),
             http_listen: "127.0.0.1:0".to_string(),
             upstream_dns: "8.8.8.8:53".to_string(),
+            fail_closed_loopback_unattributed: true,
+            record_allowed: false,
+            record_denied: true,
         };
 
         // Start
-        let endpoint = backend.start(&config).await.unwrap();
+        let endpoint = match backend.start(&config).await {
+            Ok(endpoint) => endpoint,
+            Err(ProxyError::BindFailed { source, .. })
+                if source.kind() == std::io::ErrorKind::PermissionDenied =>
+            {
+                return;
+            }
+            Err(e) => panic!("Failed to start standalone logging backend: {e:?}"),
+        };
         // Logging proxy provides both DNS and HTTP endpoints
         assert!(endpoint.dns_server.is_some());
         assert!(endpoint.http_proxy.is_some());

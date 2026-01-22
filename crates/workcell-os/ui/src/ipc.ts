@@ -216,6 +216,52 @@ export interface TelemetryEvent {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
+// Aegis Security Event Types
+// ═══════════════════════════════════════════════════════════════════════════
+
+export type AegisEventType = 'frame' | 'checkpoint' | 'guard_violation' | 'permission_request';
+
+export interface AegisEventBase {
+  id: string;
+  timestamp: string;
+}
+
+export interface FrameEvent extends AegisEventBase {
+  type: 'frame';
+  frame_seq: number;
+  sha256?: string;
+  signature?: string;
+  signature_valid?: boolean;
+  prev_hash?: string;
+}
+
+export interface CheckpointEvent extends AegisEventBase {
+  type: 'checkpoint';
+  checkpoint_id: number;
+  frame_range?: [number, number];
+  merkle_root?: string;
+}
+
+export interface GuardViolationEvent extends AegisEventBase {
+  type: 'guard_violation';
+  guard_name: string;
+  severity?: 'warning' | 'block' | 'critical';
+  violation_message?: string;
+  action?: string;
+  resource?: string;
+}
+
+export interface PermissionRequestEvent extends AegisEventBase {
+  type: 'permission_request';
+  requested_permission: string;
+  status?: 'pending' | 'granted' | 'denied';
+  guard_name?: string;
+  resource?: string;
+}
+
+export type AegisEvent = FrameEvent | CheckpointEvent | GuardViolationEvent | PermissionRequestEvent;
+
+// ═══════════════════════════════════════════════════════════════════════════
 // IPC Interface
 // ═══════════════════════════════════════════════════════════════════════════
 
@@ -311,6 +357,63 @@ function generateMockTimelineEvents(): TimelineEvent[] {
   }
 
   return events;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Mock Aegis Event Generator
+// ═══════════════════════════════════════════════════════════════════════════
+
+function generateMockAegisEvents(): AegisEvent[] {
+  const events: AegisEvent[] = [];
+  const now = Date.now();
+
+  // Generate some frame events
+  for (let i = 0; i < 10; i++) {
+    events.push({
+      id: crypto.randomUUID(),
+      type: 'frame',
+      timestamp: new Date(now - i * 33).toISOString(), // ~30fps
+      frame_seq: 100 - i,
+      sha256: Array.from({ length: 64 }, () => Math.floor(Math.random() * 16).toString(16)).join(''),
+      signature_valid: Math.random() > 0.1,
+      prev_hash: i < 9 ? Array.from({ length: 64 }, () => Math.floor(Math.random() * 16).toString(16)).join('') : undefined,
+    });
+  }
+
+  // Add a checkpoint
+  events.push({
+    id: crypto.randomUUID(),
+    type: 'checkpoint',
+    timestamp: new Date(now - 5000).toISOString(),
+    checkpoint_id: 5,
+    frame_range: [50, 100],
+    merkle_root: Array.from({ length: 64 }, () => Math.floor(Math.random() * 16).toString(16)).join(''),
+  });
+
+  // Add a guard violation
+  events.push({
+    id: crypto.randomUUID(),
+    type: 'guard_violation',
+    timestamp: new Date(now - 10000).toISOString(),
+    guard_name: 'sandbox_write',
+    severity: 'warning',
+    violation_message: 'Attempted write outside workcell sandbox: /etc/passwd',
+    action: 'write',
+    resource: '/etc/passwd',
+  });
+
+  // Add a permission request
+  events.push({
+    id: crypto.randomUUID(),
+    type: 'permission_request',
+    timestamp: new Date(now - 15000).toISOString(),
+    requested_permission: 'network_access',
+    status: 'pending',
+    guard_name: 'network_access',
+    resource: 'https://api.github.com',
+  });
+
+  return events.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -503,6 +606,9 @@ index 0000000..1111111
         console.log('[IPC] Resuming workcell');
         return undefined as T;
 
+      case 'get_aegis_events':
+        return generateMockAegisEvents() as T;
+
       default:
         return null as T;
     }
@@ -640,6 +746,53 @@ if (typeof window !== 'undefined' && !window.ipc) {
       telemetryListeners.forEach(cb => cb(event));
     }
   }, 5000);
+
+  // Simulate Aegis events
+  setInterval(() => {
+    const aegisListeners = listeners.get('aegis_event');
+    if (aegisListeners && aegisListeners.size > 0) {
+      const eventTypes: AegisEvent['type'][] = ['frame', 'guard_violation', 'permission_request'];
+      const type = eventTypes[Math.floor(Math.random() * eventTypes.length)];
+
+      let event: AegisEvent;
+
+      switch (type) {
+        case 'frame':
+          event = {
+            id: crypto.randomUUID(),
+            type: 'frame',
+            timestamp: new Date().toISOString(),
+            frame_seq: Math.floor(Math.random() * 10000),
+            sha256: Array.from({ length: 64 }, () => Math.floor(Math.random() * 16).toString(16)).join(''),
+            signature_valid: Math.random() > 0.05,
+          };
+          break;
+        case 'guard_violation':
+          event = {
+            id: crypto.randomUUID(),
+            type: 'guard_violation',
+            timestamp: new Date().toISOString(),
+            guard_name: ['sandbox_write', 'network_access', 'shell_command'][Math.floor(Math.random() * 3)],
+            severity: ['warning', 'block', 'critical'][Math.floor(Math.random() * 3)] as 'warning' | 'block' | 'critical',
+            violation_message: 'Mock guard violation detected',
+          };
+          break;
+        case 'permission_request':
+          event = {
+            id: crypto.randomUUID(),
+            type: 'permission_request',
+            timestamp: new Date().toISOString(),
+            requested_permission: ['network_access', 'file_write', 'shell_execute'][Math.floor(Math.random() * 3)],
+            status: 'pending',
+          };
+          break;
+        default:
+          return;
+      }
+
+      aegisListeners.forEach(cb => cb(event));
+    }
+  }, 10000); // Every 10 seconds
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -887,4 +1040,23 @@ export async function sendGuidance(content: string): Promise<void> {
 export function onAgentTelemetry(callback: IPCCallback<TelemetryEvent>): () => void {
   getIPC().on('agent_telemetry', callback);
   return () => getIPC().off('agent_telemetry', callback);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Aegis Security API
+// ═══════════════════════════════════════════════════════════════════════════
+
+/**
+ * Get historical Aegis events.
+ */
+export async function getAegisEvents(): Promise<AegisEvent[]> {
+  return getIPC().invoke<AegisEvent[]>('get_aegis_events');
+}
+
+/**
+ * Subscribe to live Aegis events.
+ */
+export function onAegisEvent(callback: IPCCallback<AegisEvent>): () => void {
+  getIPC().on('aegis_event', callback);
+  return () => getIPC().off('aegis_event', callback);
 }

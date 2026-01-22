@@ -23,19 +23,6 @@ const fadeIn = keyframes`
   to { opacity: 1; transform: translateY(0); }
 `;
 
-const expandRemix = keyframes`
-  from {
-    opacity: 0;
-    max-height: 0;
-    transform: translateY(-8px);
-  }
-  to {
-    opacity: 1;
-    max-height: 120px;
-    transform: translateY(0);
-  }
-`;
-
 const pulseGlow = keyframes`
   0%, 100% { box-shadow: 0 0 8px rgba(220, 20, 60, 0.3); }
   50% { box-shadow: 0 0 16px rgba(220, 20, 60, 0.5); }
@@ -263,69 +250,6 @@ const HeroDescription = styled.p`
 const HeroActions = styled.div`
   display: flex;
   gap: 12px;
-`;
-
-const RemixSection = styled.div<{ $expanded: boolean }>`
-  margin-top: 16px;
-  overflow: hidden;
-  animation: ${({ $expanded }) => $expanded ? css`${expandRemix} 0.35s ease-out forwards` : 'none'};
-  opacity: ${({ $expanded }) => $expanded ? 1 : 0};
-  max-height: ${({ $expanded }) => $expanded ? '120px' : '0'};
-`;
-
-const RemixLabel = styled.div`
-  font-family: ${({ theme }) => theme.fonts.mono};
-  font-size: 10px;
-  letter-spacing: 0.15em;
-  text-transform: uppercase;
-  color: ${({ theme }) => theme.colors.crimson};
-  margin-bottom: 10px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-
-  &::before, &::after {
-    content: '';
-    flex: 0 0 12px;
-    height: 1px;
-    background: ${({ theme }) => theme.colors.crimson};
-    opacity: 0.5;
-  }
-`;
-
-const RemixButtons = styled.div`
-  display: flex;
-  gap: 10px;
-`;
-
-const RemixButton = styled.button<{ $delay: number }>`
-  padding: 10px 18px;
-  font-family: ${({ theme }) => theme.fonts.mono};
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.05em;
-  background: ${({ theme }) => theme.colors.bgRaised};
-  border: 1px solid ${({ theme }) => theme.colors.crimsonDim};
-  border-radius: 2px;
-  color: ${({ theme }) => theme.colors.textBase};
-  cursor: pointer;
-  transition: all 0.2s ease;
-  opacity: 0;
-  transform: translateY(8px);
-  animation: ${fadeIn} 0.3s ease-out forwards;
-  animation-delay: ${({ $delay }) => $delay}ms;
-
-  &:hover {
-    background: ${({ theme }) => theme.colors.crimsonDim};
-    border-color: ${({ theme }) => theme.colors.crimson};
-    color: ${({ theme }) => theme.colors.textBright};
-    animation: ${pulseGlow} 1.5s ease-in-out infinite;
-  }
-`;
-
-const RemixIcon = styled.span`
-  margin-right: 6px;
-  font-size: 12px;
 `;
 
 const PlayButton = styled.button`
@@ -609,11 +533,11 @@ const DetailOverlay = styled.div`
 const DetailModal = styled.div`
   width: 90%;
   max-width: 600px;
-  max-height: 80%;
+  max-height: 85vh;
   background: ${({ theme }) => theme.colors.bgBase};
   border: 1px solid ${({ theme }) => theme.colors.borderMid};
   border-radius: 8px;
-  overflow: hidden;
+  overflow-y: auto;
   animation: ${fadeIn} 0.2s ease-out;
 `;
 
@@ -764,8 +688,8 @@ const EmbeddedGameClose = styled.button`
   transition: all 0.15s ease;
 
   &:hover {
-    background: ${({ theme }) => theme.colors.bgHover};
-    color: ${({ theme }) => theme.colors.textNormal};
+    background: ${({ theme }) => theme.colors.bgSurface};
+    color: ${({ theme }) => theme.colors.textBase};
   }
 `;
 
@@ -774,6 +698,71 @@ const EmbeddedGameFrame = styled.iframe`
   width: 100%;
   border: none;
   background: #000;
+`;
+
+const EmbeddedGamePlaceholder = styled.div`
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  background: ${({ theme }) => theme.colors.bgVoid};
+`;
+
+const PlaceholderIcon = styled.div`
+  font-size: 64px;
+  opacity: 0.5;
+`;
+
+const PlaceholderText = styled.div`
+  font-family: ${({ theme }) => theme.fonts.display};
+  font-size: 24px;
+  color: ${({ theme }) => theme.colors.textBright};
+`;
+
+const PlaceholderSubtext = styled.div`
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: 12px;
+  color: ${({ theme }) => theme.colors.textMuted};
+`;
+
+const EmbeddedGameStatus = styled.span`
+  margin-left: 12px;
+  padding: 2px 8px;
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: 10px;
+  background: ${({ theme }) => theme.colors.crimson};
+  color: ${({ theme }) => theme.colors.textBright};
+  border-radius: 4px;
+  text-transform: uppercase;
+`;
+
+const EmbeddedGameStream = styled.div`
+  flex: 1;
+  position: relative;
+  background: #000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+`;
+
+const EmbeddedVideo = styled.video`
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+`;
+
+const StreamOverlay = styled.div`
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  background: rgba(0, 0, 0, 0.8);
 `;
 
 const AgentModal = styled.div`
@@ -978,7 +967,6 @@ export function Play({ id }: PlayProps) {
   const [view, setView] = useState<ViewType>('store');
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [selectedGame, setSelectedGame] = useState<Game | null>(null);
-  const [remixExpanded, setRemixExpanded] = useState(false);
   const [agentOpen, setAgentOpen] = useState(false);
   const [agentMode, setAgentMode] = useState<PlaySessionMode>('builder');
   const [agentSubject, setAgentSubject] = useState('user:web');
@@ -1000,6 +988,10 @@ export function Play({ id }: PlayProps) {
   const [embeddedGame, setEmbeddedGame] = useState<Game | null>(null);
 
   const featuredGame = stubGames.find((game) => game.id === 'aegis-protocol') ?? stubGames[0];
+
+  // Check if game uses adapter streaming (BB DOOM, OpenRCT2)
+  // Adapter games use RPC streaming; games with launchUrl use iframe instead
+  const isAdapterGame = (game: Game) => !game.launchUrl && (game.id.startsWith('bbdoom') || game.id.startsWith('openrct2'));
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -1047,23 +1039,6 @@ export function Play({ id }: PlayProps) {
       setRpcParams('{}');
     }
   }, [rpcMethod]);
-
-  const handleRemixLaunch = (platform: 'chatgpt' | 'claude' | 'cod3x') => {
-    const urls = {
-      chatgpt: 'https://chat.openai.com',
-      claude: 'https://claude.ai',
-      cod3x: 'https://cod3x.dev',
-    };
-    window.open(urls[platform], '_blank');
-  };
-
-  const openAgentPanel = (game: Game) => {
-    setAgentOpen(true);
-    setAgentTitleId(game.id);
-    setAgentParkName(game.title);
-    setAgentEngine(game.id.startsWith('bbdoom') ? 'gzdoom' : 'openrct2');
-    setReceiptPayload(null);
-  };
 
   const handleImportAssets = async () => {
     if (!assetSourcePath) return;
@@ -1142,6 +1117,39 @@ export function Play({ id }: PlayProps) {
     const payload = await endSession({ publish: false });
     setReceiptPayload(payload);
     disconnect();
+  };
+
+  // Start playing an adapter-based game (BB DOOM, OpenRCT2)
+  const handlePlayAdapterGame = async (game: Game) => {
+    setEmbeddedGame(game);
+    setSelectedGame(null);
+
+    const engine = game.id.startsWith('bbdoom') ? 'gzdoom' : 'openrct2';
+    const scenarioId = game.id.startsWith('bbdoom') ? 'aegis_drill' : 'forest_frontiers';
+
+    const created = await createSession({
+      mode: 'full' as PlaySessionMode,
+      subject: 'user:web',
+      title_id: game.id,
+      scenario_id: scenarioId,
+      park_name: game.title,
+      engine,
+    });
+
+    if (created) {
+      const token = await mintLiveKitToken({ identity: 'viewer:web' });
+      await connect({ url: token.url, token: token.token });
+    }
+  };
+
+  // Stop playing and cleanup
+  const handleStopPlaying = async () => {
+    if (session) {
+      await endSession({ publish: false });
+    }
+    disconnect();
+    reset();
+    setEmbeddedGame(null);
   };
 
   const handleCloseAgent = () => {
@@ -1238,29 +1246,19 @@ export function Play({ id }: PlayProps) {
                 <HeroTitle>{featuredGame.title}</HeroTitle>
                 <HeroDescription>{featuredGame.shortDescription}</HeroDescription>
                 <HeroActions>
-                  {featuredGame.installed ? (
-                    <PlayButton onClick={() => setRemixExpanded(!remixExpanded)}>Play Now</PlayButton>
+                  {isAdapterGame(featuredGame) ? (
+                    <PlayButton onClick={() => handlePlayAdapterGame(featuredGame)} disabled={busy}>
+                      {busy ? 'Starting...' : 'Play Now'}
+                    </PlayButton>
+                  ) : featuredGame.installed ? (
+                    <PlayButton onClick={() => setEmbeddedGame(featuredGame)}>Play Now</PlayButton>
                   ) : featuredGame.owned ? (
-                    <PlayButton onClick={() => setRemixExpanded(!remixExpanded)}>Install</PlayButton>
+                    <PlayButton disabled>Install</PlayButton>
                   ) : (
-                    <PlayButton onClick={() => setRemixExpanded(!remixExpanded)}>Buy ${featuredGame.price}</PlayButton>
+                    <PlayButton disabled>Buy ${featuredGame.price}</PlayButton>
                   )}
                   <SecondaryButton onClick={() => setSelectedGame(featuredGame)}>View Details</SecondaryButton>
                 </HeroActions>
-                <RemixSection $expanded={remixExpanded}>
-                  <RemixLabel>remix?</RemixLabel>
-                  <RemixButtons>
-                    <RemixButton $delay={100} onClick={() => handleRemixLaunch('chatgpt')}>
-                      <RemixIcon>◯</RemixIcon>ChatGPT
-                    </RemixButton>
-                    <RemixButton $delay={200} onClick={() => handleRemixLaunch('claude')}>
-                      <RemixIcon>◈</RemixIcon>Claude
-                    </RemixButton>
-                    <RemixButton $delay={300} onClick={() => handleRemixLaunch('cod3x')}>
-                      <RemixIcon>⬡</RemixIcon>Cod3x
-                    </RemixButton>
-                  </RemixButtons>
-                </RemixSection>
               </HeroContent>
             </HeroSection>
 
@@ -1400,38 +1398,23 @@ export function Play({ id }: PlayProps) {
                 </StatBlock>
               </DetailStats>
               <DetailActions>
-                {selectedGame.launchUrl ? (
+                {isAdapterGame(selectedGame) ? (
+                  <PlayButton style={{ flex: 1 }} onClick={() => handlePlayAdapterGame(selectedGame)} disabled={busy}>
+                    {busy ? 'Starting...' : 'Play Now'}
+                  </PlayButton>
+                ) : selectedGame.launchUrl ? (
                   <PlayButton style={{ flex: 1 }} onClick={() => { setEmbeddedGame(selectedGame); setSelectedGame(null); }}>Play Now</PlayButton>
                 ) : selectedGame.installed ? (
-                  <PlayButton style={{ flex: 1 }} onClick={() => setRemixExpanded(!remixExpanded)}>Play Now</PlayButton>
+                  <PlayButton style={{ flex: 1 }} onClick={() => { setEmbeddedGame(selectedGame); setSelectedGame(null); }}>Play Now</PlayButton>
                 ) : selectedGame.owned ? (
-                  <PlayButton style={{ flex: 1 }} onClick={() => setRemixExpanded(!remixExpanded)}>Install</PlayButton>
+                  <PlayButton style={{ flex: 1 }} disabled>Install</PlayButton>
                 ) : (
-                  <PlayButton style={{ flex: 1 }} onClick={() => setRemixExpanded(!remixExpanded)}>
+                  <PlayButton style={{ flex: 1 }} disabled>
                     {selectedGame.price === 0 ? 'Get Free' : `Buy $${selectedGame.price.toFixed(2)}`}
-                  </PlayButton>
-                )}
-                {selectedGame.id === 'openrct2-parkops' && (
-                  <PlayButton style={{ flex: 1 }} onClick={() => openAgentPanel(selectedGame)}>
-                    Run with Agent
                   </PlayButton>
                 )}
                 <SecondaryButton>Add to Wishlist</SecondaryButton>
               </DetailActions>
-              <RemixSection $expanded={remixExpanded}>
-                <RemixLabel>remix?</RemixLabel>
-                <RemixButtons>
-                  <RemixButton $delay={100} onClick={() => handleRemixLaunch('chatgpt')}>
-                    <RemixIcon>◯</RemixIcon>ChatGPT
-                  </RemixButton>
-                  <RemixButton $delay={200} onClick={() => handleRemixLaunch('claude')}>
-                    <RemixIcon>◈</RemixIcon>Claude
-                  </RemixButton>
-                  <RemixButton $delay={300} onClick={() => handleRemixLaunch('cod3x')}>
-                    <RemixIcon>⬡</RemixIcon>Cod3x
-                  </RemixButton>
-                </RemixButtons>
-              </RemixSection>
             </DetailContent>
           </DetailModal>
         </DetailOverlay>
@@ -1572,19 +1555,42 @@ export function Play({ id }: PlayProps) {
         </AgentOverlay>
       )}
 
-      {embeddedGame && embeddedGame.launchUrl && (
+      {embeddedGame && (
         <EmbeddedGameOverlay>
           <EmbeddedGameHeader>
-            <EmbeddedGameTitle>{embeddedGame.title}</EmbeddedGameTitle>
-            <EmbeddedGameClose onClick={() => setEmbeddedGame(null)}>
+            <EmbeddedGameTitle>
+              {embeddedGame.title}
+              {isAdapterGame(embeddedGame) && session && (
+                <EmbeddedGameStatus>{streamStatus === 'connected' ? 'Live' : streamStatus}</EmbeddedGameStatus>
+              )}
+            </EmbeddedGameTitle>
+            <EmbeddedGameClose onClick={isAdapterGame(embeddedGame) ? handleStopPlaying : () => setEmbeddedGame(null)}>
               Exit Game
             </EmbeddedGameClose>
           </EmbeddedGameHeader>
-          <EmbeddedGameFrame
-            src={embeddedGame.launchUrl}
-            title={embeddedGame.title}
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
-          />
+          {isAdapterGame(embeddedGame) ? (
+            <EmbeddedGameStream>
+              <EmbeddedVideo ref={videoRef} autoPlay playsInline />
+              {!videoTrack && (
+                <StreamOverlay>
+                  <PlaceholderIcon>🎮</PlaceholderIcon>
+                  <PlaceholderText>{busy ? 'Starting game...' : 'Connecting to stream...'}</PlaceholderText>
+                </StreamOverlay>
+              )}
+            </EmbeddedGameStream>
+          ) : embeddedGame.launchUrl ? (
+            <EmbeddedGameFrame
+              src={embeddedGame.launchUrl}
+              title={embeddedGame.title}
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+            />
+          ) : (
+            <EmbeddedGamePlaceholder>
+              <PlaceholderIcon>🎮</PlaceholderIcon>
+              <PlaceholderText>Coming Soon</PlaceholderText>
+              <PlaceholderSubtext>Browser version in development</PlaceholderSubtext>
+            </EmbeddedGamePlaceholder>
+          )}
         </EmbeddedGameOverlay>
       )}
     </Container>

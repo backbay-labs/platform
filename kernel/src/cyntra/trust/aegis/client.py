@@ -491,6 +491,21 @@ class AegisClient:
         )
         return LedgerRoot.from_dict(result)
 
+    async def complete_run_receipt(self, run_id: str, status: str = "completed") -> dict[str, Any]:
+        """
+        Complete a run and return a signed run receipt (aegis.run_receipt.v1).
+
+        This is suitable for offline verification and/or publishing to AegisNet.
+        """
+        return await self._send_request(
+            "aegis.complete_run_receipt",
+            {"run_id": run_id, "status": status},
+        )
+
+    async def get_identity(self) -> dict[str, Any]:
+        """Get daemon identity (node_id, public key, optional TPM quote)."""
+        return await self._send_request("aegis.get_identity", {})
+
     async def verify_integrity(self, run_id: str | None = None) -> dict[str, Any]:
         """Verify ledger integrity for a run or globally."""
         return await self._send_request(

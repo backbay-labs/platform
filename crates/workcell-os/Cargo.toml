@@ -27,6 +27,7 @@ rand = "0.8"
 base64 = "0.22"
 crossbeam-channel = "0.5"
 dpi = "0.1"
+uuid = { version = "1", features = ["v4"] }
 
 # macOS frame capture
 [target.'cfg(target_os = "macos")'.dependencies]

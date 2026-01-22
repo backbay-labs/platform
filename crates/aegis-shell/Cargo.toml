@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Aegis Shell - Secure CLI wrapper for AI agents with provable sandboxing"
+description = "Aegis Shell - Secure CLI wrapper for AI agents with policy enforcement and optional strong isolation"
 
 [[bin]]
 name = "aegis-shell"
@@ -61,9 +61,9 @@ sha2 = "0.10"
 hex = "0.4"
 regex = "1"
 
-# Wasm runtime (Phase 2 - requires Wasm Component Model)
-# wasmtime = { version = "30", optional = true }
-# wasmtime-wasi = { version = "30", optional = true }
+# Wasm runtime (in-process sandbox via WASI)
+wasmtime = "30"
+wasmtime-wasi = "30"
 
 [dev-dependencies]
 tempfile = "3"
@@ -73,6 +73,4 @@ predicates = "3"
 
 [features]
 default = []
-# Wasm Component Model support (Phase 2)
-# wasm = ["dep:wasmtime", "dep:wasmtime-wasi"]
 microvm = ["aegis-daemon/firecracker"]

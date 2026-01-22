@@ -42,6 +42,11 @@ const Baia = dynamic(
   { ssr: false }
 );
 
+const SigilForge = dynamic(
+  () => import('@/components/apps/Baia').then((mod) => mod.Baia),
+  { ssr: false }
+);
+
 const Play = dynamic(
   () => import('@/components/apps/Play').then((mod) => mod.Play),
   { ssr: false }
@@ -141,12 +146,20 @@ export const processRegistry: Record<string, ProcessDefinition> = {
     windowType: 'cluster',
   },
   baia: {
-    Component: Baia,
+    Component: ClusterHero,
     title: 'Baia',
+    icon: 'baia',
+    defaultSize: { width: 900, height: 700 },
+    minSize: { width: 800, height: 600 },
+    windowType: 'cluster', // Generative art cluster hero
+  },
+  sigilforge: {
+    Component: SigilForge,
+    title: 'Sigil Forge',
     icon: 'baia',
     defaultSize: { width: 600, height: 500 },
     minSize: { width: 500, height: 400 },
-    windowType: 'cluster', // Generative art cluster
+    windowType: 'node', // Sigil art tool
   },
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -370,7 +383,7 @@ export const desktopIcons: DesktopIconConfig[] = [
   { id: 'alexandria', processId: 'clusterhero', icon: 'dossier', label: 'Alexandria', documentId: 'alexandria', svgIcon: '/alexandria.svg' },
   { id: 'alpha', processId: 'clusterhero', icon: 'dossier', label: 'Alpha', documentId: 'alpha', svgIcon: '/alpha.svg' },
   { id: 'opus', processId: 'clusterhero', icon: 'dossier', label: 'Opus', documentId: 'opus', svgIcon: '/opus.svg' },
-  { id: 'baia', processId: 'baia', icon: 'baia', label: 'Baia', svgIcon: '/baia.svg' },
+  { id: 'baia', processId: 'baia', icon: 'baia', label: 'Baia', documentId: 'baia', svgIcon: '/baia.svg' },
   // Nodes (infrastructure)
   { id: 'kdot', processId: 'clusterhero', icon: 'dossier', label: 'KDoT', documentId: 'kdot', svgIcon: '/kdot.svg' },
   { id: 'aegis', processId: 'clusterhero', icon: 'dossier', label: 'Aegis', documentId: 'aegis', svgIcon: '/aegis.svg' },
@@ -424,6 +437,7 @@ export const iconGroups: IconGroup[] = [
         processId: 'baia',
         icon: 'baia',
         label: 'Baia',
+        documentId: 'baia',
         classification: 'CLUSTER',
         status: 'ACTIVE',
         svgIcon: '/baia.svg',
@@ -486,7 +500,7 @@ export const allApps: DesktopIconConfig[] = [
 export const taskbarApps: DesktopIconConfig[] = [
   { id: 'terminal', processId: 'terminal', icon: 'terminal', label: 'Terminal', classification: 'SYS', status: 'ACTIVE' },
   { id: 'musicae', processId: 'musicae', icon: 'musicae', label: 'Musicae', classification: 'CIV', status: 'ACTIVE' },
-  { id: 'baia', processId: 'baia', icon: 'baia', label: 'Baia', classification: 'CIV', status: 'ACTIVE' },
+  { id: 'sigilforge', processId: 'sigilforge', icon: 'baia', label: 'Sigil Forge', classification: 'CIV', status: 'ACTIVE' },
   { id: 'play', processId: 'play', icon: 'play', label: 'Play', classification: 'CIV', status: 'ACTIVE' },
 ];
 

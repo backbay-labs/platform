@@ -1,0 +1,11 @@
+{
+  "ready": true,
+  "session_id": "verify-test",
+  "run_id": "verify-run",
+  "scenario_id": "aegis_drill",
+  "tick": 0,
+  "last_command_line": 0,
+  "last_command_id": "",
+  "pending_move_ticks": 0,
+  "timestamp": "2026-01-22T07:40:57.648Z"
+}

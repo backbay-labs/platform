@@ -10,6 +10,7 @@ use aegis_daemon::kernel_loader::KernelLoaderClient;
 use aegis_daemon::ledger::Ledger;
 use aegis_daemon::run_store::RunStore;
 use aegis_daemon::satellite::{Hypothesis, SatelliteHealer, SatelliteId, SatelliteRegistry, SatelliteReport};
+use cyntra_trust::Keypair;
 
 #[tokio::test]
 async fn test_defender_swarm_escalation_and_healer() {
@@ -42,12 +43,14 @@ async fn test_defender_swarm_escalation_and_healer() {
     let run_store = Arc::new(RunStore::new(
         dir.path().join("runs"),
         "127.0.0.1".parse().unwrap(),
+        "/run/aegis/aegis.sock".to_string(),
     ));
     let kernel_loader = Arc::new(KernelLoaderClient::new(None));
     let anchor: Arc<dyn Anchor> = Arc::new(AnchorService::new(
         Arc::clone(&run_store),
         Arc::clone(&kernel_loader),
         Arc::clone(&ledger),
+        Keypair::generate(),
     ));
 
     let incident_manager = IncidentManager::new(Arc::clone(&ledger), anchor, None);

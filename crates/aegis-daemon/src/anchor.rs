@@ -60,7 +60,8 @@ impl AnchorService {
 
     fn sign_verdict(&self, verdict: &AnchorVerdict) -> Result<String> {
         let v = serde_json::to_value(verdict)?;
-        let canonical = canonicalize_json(&v)?;
+        let canonical = canonicalize_json(&v)
+            .map_err(|e| AegisError::Server(format!("Failed to canonicalize verdict: {e}")))?;
         let digest = sha256(canonical.as_bytes());
 
         // Domain-separated signature.

@@ -1,10 +1,10 @@
 //! Aegis Shell - Secure CLI wrapper for AI agents
 //!
-//! Run AI agents in provably sandboxed environments with:
-//! - rWasm memory-safe execution
-//! - Inline Reference Monitors (IRM)
-//! - Policy enforcement
-//! - Tamper-evident logging
+//! Run AI agents with policy enforcement, tamper-evident logging, and optional
+//! strong isolation (microVM).
+//!
+//! Note: `--mode wasm` runs `.wasm` modules via Wasmtime+WASI (no native exec; no network by default).
+//! Non-Wasm commands fall back to a subprocess backend with IRM preflight checks.
 //!
 //! # Usage
 //!
@@ -47,11 +47,13 @@ static LOCK: Emoji<'_, '_> = Emoji("🔒 ", "");
 const LONG_ABOUT: &str = r#"
 Aegis Shell - Secure your Claude coworkers
 
-Run AI coding agents in provably sandboxed environments with policy enforcement,
-tamper-evident logging, and cryptographic receipts.
+Run AI coding agents with policy enforcement, tamper-evident logging, and cryptographic receipts.
+Use `--mode microvm` for strong isolation. `--mode wasm` runs `.wasm` modules via Wasmtime+WASI
+(no native exec; no network by default). Non-Wasm commands fall back to a subprocess backend
+with IRM preflight checks.
 
 EXAMPLES:
-    # Run Claude Code in a sandbox
+    # Run Claude Code with policy enforcement (default mode)
     aegis-shell -- claude-code
 
     # Run with custom policy file
@@ -162,9 +164,9 @@ struct Cli {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
 enum CliExecutionMode {
-    /// rWasm sandbox (default, fast)
+    /// Wasmtime WASI sandbox for `.wasm` modules (subprocess fallback for non-Wasm commands)
     Wasm,
-    /// Firecracker microVM (high security)
+    /// Firecracker microVM (strong isolation)
     Microvm,
     /// Local execution with guards only (development)
     Local,
@@ -485,7 +487,7 @@ async fn run(cli: Cli) -> Result<()> {
                 println!("Secure your Claude coworkers");
                 println!();
                 println!("{}", style("Quick Start:").yellow());
-                println!("  aegis-shell -- claude-code     Run Claude Code in a sandbox");
+                println!("  aegis-shell -- claude-code     Run Claude Code with policy enforcement");
                 println!("  aegis-shell init                Create a policy file");
                 println!("  aegis-shell status              Show current configuration");
                 println!();
@@ -545,7 +547,7 @@ async fn run_agent(
 
     // Print startup banner
     let mode_str = match mode {
-        ExecutionMode::Wasm => "Wasm sandbox",
+        ExecutionMode::Wasm => "Wasmtime WASI (.wasm) + IRM subprocess fallback",
         ExecutionMode::MicroVm => "Firecracker microVM",
         ExecutionMode::Local => "Local (dev mode)",
     };
@@ -835,7 +837,7 @@ async fn show_status(config: &ShellConfig) -> Result<()> {
         style("disabled").dim()
     );
     println!(
-        "   {} Wasm sandbox: {}",
+        "   {} IRM subprocess mode: {}",
         LOCK,
         style("enabled").green()
     );

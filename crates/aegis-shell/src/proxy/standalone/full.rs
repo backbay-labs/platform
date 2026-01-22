@@ -1098,9 +1098,20 @@ mod tests {
             dns_listen: "127.0.0.1:0".to_string(),
             http_listen: "127.0.0.1:0".to_string(),
             upstream_dns: DEFAULT_UPSTREAM_DNS.to_string(),
+            fail_closed_loopback_unattributed: true,
+            record_allowed: false,
+            record_denied: true,
         };
 
-        let endpoint = proxy.start(&config).await.unwrap();
+        let endpoint = match proxy.start(&config).await {
+            Ok(endpoint) => endpoint,
+            Err(ProxyError::BindFailed { source, .. })
+                if source.kind() == std::io::ErrorKind::PermissionDenied =>
+            {
+                return;
+            }
+            Err(e) => panic!("Failed to start full proxy: {e:?}"),
+        };
 
         // Should have all endpoints set
         assert!(endpoint.dns_server.is_some());
@@ -1203,9 +1214,20 @@ mod tests {
             dns_listen: "127.0.0.1:0".to_string(),
             http_listen: "127.0.0.1:0".to_string(),
             upstream_dns: DEFAULT_UPSTREAM_DNS.to_string(),
+            fail_closed_loopback_unattributed: true,
+            record_allowed: false,
+            record_denied: true,
         };
 
-        let endpoint = proxy.start(&config).await.unwrap();
+        let endpoint = match proxy.start(&config).await {
+            Ok(endpoint) => endpoint,
+            Err(ProxyError::BindFailed { source, .. })
+                if source.kind() == std::io::ErrorKind::PermissionDenied =>
+            {
+                return;
+            }
+            Err(e) => panic!("Failed to start full proxy: {e:?}"),
+        };
         let http_addr = endpoint.http_proxy.unwrap();
 
         // Give time for handler to start
@@ -1262,9 +1284,20 @@ mod tests {
             dns_listen: "127.0.0.1:0".to_string(),
             http_listen: "127.0.0.1:0".to_string(),
             upstream_dns: DEFAULT_UPSTREAM_DNS.to_string(),
+            fail_closed_loopback_unattributed: true,
+            record_allowed: false,
+            record_denied: true,
         };
 
-        let endpoint = proxy.start(&config).await.unwrap();
+        let endpoint = match proxy.start(&config).await {
+            Ok(endpoint) => endpoint,
+            Err(ProxyError::BindFailed { source, .. })
+                if source.kind() == std::io::ErrorKind::PermissionDenied =>
+            {
+                return;
+            }
+            Err(e) => panic!("Failed to start full proxy: {e:?}"),
+        };
         let http_addr = endpoint.http_proxy.unwrap();
 
         tokio::time::sleep(Duration::from_millis(100)).await;

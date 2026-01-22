@@ -1,0 +1,48 @@
+{
+  "tick": 0,
+  "timestamp": "2026-01-22T07:35:37.697Z",
+  "player": {
+    "tick": 0,
+    "position": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+    },
+    "angle": {
+      "yaw": 0,
+      "pitch": 0
+    },
+    "health": 100,
+    "armor": 0,
+    "ammo": {
+      "bullets": 50,
+      "shells": 0,
+      "rockets": 0,
+      "cells": 0
+    },
+    "weapon": "pistol",
+    "autopilot": false
+  },
+  "objectives": {
+    "scenario_id": "aegis_drill",
+    "title": "Aegis Drill",
+    "objectives": [
+      {
+        "id": "reach_console",
+        "description": "Locate the Aegis console in the drill chamber.",
+        "status": "pending"
+      },
+      {
+        "id": "power_drill",
+        "description": "Power the Aegis Drill and hold position.",
+        "status": "pending"
+      },
+      {
+        "id": "extract_core",
+        "description": "Extract the data core and return to the lift.",
+        "status": "pending"
+      }
+    ],
+    "tick": 0
+  }
+}
