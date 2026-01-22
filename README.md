@@ -136,7 +136,7 @@ Complete Godot 4 project template in `fab/godot/`:
 
 - beehave (behavior trees), gaea (procedural terrain)
 - limboai, terrain3d, godot_jolt (physics)
-- Dojo/Starknet integration for onchain game state
+- Dojo/Starknet integration for onchain game state.
 
 ### Quality Gates
 
