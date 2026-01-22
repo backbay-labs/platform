@@ -4,7 +4,7 @@ import { motion, useInView } from "framer-motion";
 import { useRef } from "react";
 import { cn } from "../../../lib/utils";
 import type { ClusterId } from "../types";
-import { getClusterConfig } from "../config";
+import { getClusterConfigWithResolvedUrls } from "../config";
 
 export interface CTASectionProps {
   /** Which cluster this CTA belongs to */
@@ -105,7 +105,7 @@ export function CTASection({ clusterId, className }: CTASectionProps) {
   const ref = useRef<HTMLElement>(null);
   const isInView = useInView(ref, { once: true, margin: "-100px" });
 
-  const config = getClusterConfig(clusterId);
+  const config = getClusterConfigWithResolvedUrls(clusterId);
   const content = CTA_CONTENT[clusterId];
 
   return (

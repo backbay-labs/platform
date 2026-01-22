@@ -1,5 +1,31 @@
 import type { ClusterConfig, ClusterId } from './types.js';
 
+/**
+ * Local development ports for each cluster app.
+ * Used when NODE_ENV=development to route to localhost instead of subdomains.
+ */
+export const CLUSTER_DEV_PORTS: Record<ClusterId, number> = {
+  alexandria: 3001,
+  alpha: 3002,
+  opus: 3003,
+  baia: 3004,
+  kdot: 3005,
+  aegis: 3006,
+  providence: 3007,
+};
+
+/**
+ * Returns the docs URL for a cluster, respecting development vs production.
+ * In development: http://localhost:{port}
+ * In production: https://{cluster}.backbay.io
+ */
+export function getClusterDocsUrl(clusterId: ClusterId): string {
+  if (typeof window !== 'undefined' && window.location.hostname === 'localhost') {
+    return `http://localhost:${CLUSTER_DEV_PORTS[clusterId]}`;
+  }
+  return `https://${clusterId}.backbay.io`;
+}
+
 export const CLUSTER_CONFIGS: Record<ClusterId, ClusterConfig> = {
   alexandria: {
     id: 'alexandria',
@@ -26,7 +52,7 @@ export const CLUSTER_CONFIGS: Record<ClusterId, ClusterConfig> = {
     },
     buttons: [
       { label: 'Launch', href: '/clusters/alexandria', variant: 'primary' },
-      { label: 'Docs', href: '/docs/alexandria', variant: 'secondary' },
+      { label: 'Docs', href: 'https://alexandria.backbay.io', variant: 'secondary', external: true },
       { label: 'Governance', href: '/governance/alexandria', variant: 'ghost' },
     ],
     // Briefing
@@ -60,7 +86,7 @@ export const CLUSTER_CONFIGS: Record<ClusterId, ClusterConfig> = {
     },
     buttons: [
       { label: 'Launch', href: '/clusters/alpha', variant: 'primary' },
-      { label: 'Docs', href: '/docs/alpha', variant: 'secondary' },
+      { label: 'Docs', href: 'https://alpha.backbay.io', variant: 'secondary', external: true },
       { label: 'Governance', href: '/governance/alpha', variant: 'ghost' },
     ],
     // Briefing
@@ -99,7 +125,7 @@ export const CLUSTER_CONFIGS: Record<ClusterId, ClusterConfig> = {
     },
     buttons: [
       { label: 'Launch', href: '/clusters/opus', variant: 'primary' },
-      { label: 'Docs', href: '/docs/opus', variant: 'secondary' },
+      { label: 'Docs', href: 'https://opus.backbay.io', variant: 'secondary', external: true },
       { label: 'Governance', href: '/governance/opus', variant: 'ghost' },
     ],
     // Briefing
@@ -134,7 +160,7 @@ export const CLUSTER_CONFIGS: Record<ClusterId, ClusterConfig> = {
     },
     buttons: [
       { label: 'Launch', href: '/clusters/baia', variant: 'primary' },
-      { label: 'Docs', href: '/docs/baia', variant: 'secondary' },
+      { label: 'Docs', href: 'https://baia.backbay.io', variant: 'secondary', external: true },
       { label: 'Governance', href: '/governance/baia', variant: 'ghost' },
     ],
     // Briefing
@@ -168,11 +194,11 @@ export const CLUSTER_CONFIGS: Record<ClusterId, ClusterConfig> = {
     },
     buttons: [
       { label: 'Launch', href: '/clusters/kdot', variant: 'primary' },
-      { label: 'Docs', href: '/docs/kdot', variant: 'secondary' },
+      { label: 'Docs', href: 'https://kdot.backbay.io', variant: 'secondary', external: true },
       { label: 'Status', href: '/status/kdot', variant: 'ghost' },
     ],
     // Briefing
-    description: 'Kernel Design of Thought is the runtime for agent labor. Compile thought into will, in a space where autonomy becomes industry.',
+    description: 'Compile thought into territory. Ship verifiable services. Forge living culture. Spin up economies.\nKernel Design of Thought: where creativity becomes industry.',
     capabilities: ['DESIGN', 'SYNTHESIZE', 'ALIGN'],
     fastPath: { label: 'Open the Kernel', href: '/clusters/kdot/topology' },
     status: { network: 'OPTIMAL', verification: 'ON', fees: '0.1%' },
@@ -202,7 +228,7 @@ export const CLUSTER_CONFIGS: Record<ClusterId, ClusterConfig> = {
     },
     buttons: [
       { label: 'Launch', href: '/clusters/aegis', variant: 'primary' },
-      { label: 'Docs', href: '/docs/aegis', variant: 'secondary' },
+      { label: 'Docs', href: 'https://aegis.backbay.io', variant: 'secondary', external: true },
       { label: 'Audit', href: '/audit/aegis', variant: 'ghost' },
     ],
     // Briefing
@@ -242,7 +268,7 @@ export const CLUSTER_CONFIGS: Record<ClusterId, ClusterConfig> = {
     },
     buttons: [
       { label: 'Launch', href: '/clusters/providence', variant: 'primary' },
-      { label: 'Docs', href: '/docs/providence', variant: 'secondary' },
+      { label: 'Docs', href: 'https://providence.backbay.io', variant: 'secondary', external: true },
       { label: 'Threat Intel', href: '/providence/threats', variant: 'ghost' },
     ],
     description: 'The EDR layer for agent economies. Aegis is a trust-minimized security distributed security for autonomous production.',
@@ -257,4 +283,22 @@ export const CLUSTER_CONFIGS: Record<ClusterId, ClusterConfig> = {
 
 export function getClusterConfig(clusterId: ClusterId): ClusterConfig {
   return CLUSTER_CONFIGS[clusterId];
+}
+
+/**
+ * Returns cluster config with docs URLs resolved for the current environment.
+ * Call this on the client side to get URLs that work in development.
+ */
+export function getClusterConfigWithResolvedUrls(clusterId: ClusterId): ClusterConfig {
+  const config = CLUSTER_CONFIGS[clusterId];
+  const docsUrl = getClusterDocsUrl(clusterId);
+
+  return {
+    ...config,
+    buttons: config.buttons.map(button =>
+      button.label === 'Docs'
+        ? { ...button, href: docsUrl }
+        : button
+    ),
+  };
 }

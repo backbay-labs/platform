@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -9,7 +10,7 @@ use serde_json::{Value, json};
 use tracing::{info, warn};
 use tracing_subscriber::{EnvFilter, fmt};
 
-use aegisnet::{checkpoint, nats, spine};
+use aegisnet::{checkpoint, hash, nats, spine, trust};
 use cyntra_trust::{CtInclusionProof, Hash, Keypair, PublicKey, Signature, sha256, sha256_hex};
 
 #[derive(Parser, Debug)]
@@ -23,6 +24,10 @@ struct Args {
     /// Proofs API base URL (optional; enables inclusion + policy verification)
     #[arg(long, env = "AEGISNET_PROOFS_URL")]
     proofs_url: Option<String>,
+
+    /// Trust bundle JSON (optional; enforces membership/quorum)
+    #[arg(long, env = "AEGISNET_TRUST_BUNDLE")]
+    trust_bundle: Option<PathBuf>,
 
     /// Subscribe subject for run receipts
     #[arg(long, default_value = "aegis.spine.envelope.run_receipt.v1")]
@@ -192,14 +197,46 @@ async fn try_http_get_json(url: &str) -> Result<Option<Value>> {
     Ok(Some(serde_json::from_str(&body)?))
 }
 
-fn verify_checkpoint_witnesses(checkpoint_envelope: &Value) -> Result<Value> {
+fn verify_checkpoint_witnesses(
+    checkpoint_envelope: &Value,
+    trust_bundle: Option<&trust::TrustBundle>,
+) -> Result<Value> {
+    let _checkpoint_env_hash = verify_signed_envelope(checkpoint_envelope)
+        .context("checkpoint envelope signature invalid")?;
+
+    let issuer = checkpoint_envelope
+        .get("issuer")
+        .and_then(|v| v.as_str())
+        .context("checkpoint envelope missing issuer")?;
+
     let fact = checkpoint_envelope
         .get("fact")
         .context("checkpoint envelope missing fact")?;
 
+    let schema = fact.get("schema").and_then(|v| v.as_str()).unwrap_or("");
+    if schema != "aegis.spine.fact.log_checkpoint.v1" {
+        return Err(anyhow::anyhow!("unexpected checkpoint fact schema: {schema}"));
+    }
+
     let log_id = fact.get("log_id").and_then(|v| v.as_str()).context("missing log_id")?;
-    let checkpoint_seq = fact.get("checkpoint_seq").and_then(|v| v.as_u64()).context("missing checkpoint_seq")?;
-    let prev_checkpoint_hash = fact.get("prev_checkpoint_hash").and_then(|v| v.as_str()).map(|s| s.to_string());
+    if issuer != log_id {
+        return Err(anyhow::anyhow!(
+            "checkpoint issuer mismatch (issuer={} log_id={})",
+            issuer,
+            log_id
+        ));
+    }
+
+    if let Some(tb) = trust_bundle {
+        if !tb.log_id_allowed(log_id) {
+            return Err(anyhow::anyhow!("checkpoint log_id not allowed: {log_id}"));
+        }
+    }
+
+    let checkpoint_seq =
+        fact.get("checkpoint_seq").and_then(|v| v.as_u64()).context("missing checkpoint_seq")?;
+    let prev_checkpoint_hash =
+        fact.get("prev_checkpoint_hash").and_then(|v| v.as_str()).map(|s| s.to_string());
     let merkle_root = fact.get("merkle_root").and_then(|v| v.as_str()).context("missing merkle_root")?;
     let tree_size = fact.get("tree_size").and_then(|v| v.as_u64()).context("missing tree_size")?;
     let issued_at = fact.get("issued_at").and_then(|v| v.as_str()).context("missing issued_at")?;
@@ -221,13 +258,38 @@ fn verify_checkpoint_witnesses(checkpoint_envelope: &Value) -> Result<Value> {
         return Err(anyhow::anyhow!("checkpoint has no witnesses"));
     }
 
+    let quorum = trust_bundle.map_or(1, |tb| tb.witness_quorum);
+    let mut valid_allowed: HashSet<String> = HashSet::new();
+
     for w in witnesses {
-        let witness_node_id = w.get("witness_node_id").and_then(|v| v.as_str()).context("witness missing witness_node_id")?;
-        let sig = w.get("signature").and_then(|v| v.as_str()).context("witness missing signature")?;
+        let witness_node_id = w
+            .get("witness_node_id")
+            .and_then(|v| v.as_str())
+            .context("witness missing witness_node_id")?;
+        let sig = w
+            .get("signature")
+            .and_then(|v| v.as_str())
+            .context("witness missing signature")?;
+
+        if let Some(tb) = trust_bundle {
+            if !tb.witness_allowed(witness_node_id) {
+                continue;
+            }
+        }
+
         let ok = checkpoint::verify_witness_signature(&statement, witness_node_id, sig)?;
         if !ok {
             return Err(anyhow::anyhow!("witness signature invalid: {witness_node_id}"));
         }
+        valid_allowed.insert(witness_node_id.to_string());
+    }
+
+    if valid_allowed.len() < quorum {
+        return Err(anyhow::anyhow!(
+            "checkpoint witness quorum not met (got {} need {})",
+            valid_allowed.len(),
+            quorum
+        ));
     }
 
     Ok(fact.clone())
@@ -265,6 +327,7 @@ async fn verify_inclusion_with_retry(
     proofs_url: &str,
     envelope_hash: &str,
     max_wait: Duration,
+    trust_bundle: Option<&trust::TrustBundle>,
 ) -> Result<()> {
     let deadline = tokio::time::Instant::now() + max_wait;
 
@@ -281,7 +344,7 @@ async fn verify_inclusion_with_retry(
                 continue;
             }
         };
-        let checkpoint_fact = verify_checkpoint_witnesses(&checkpoint_env)?;
+        let checkpoint_fact = verify_checkpoint_witnesses(&checkpoint_env, trust_bundle)?;
         let checkpoint_seq = checkpoint_fact
             .get("checkpoint_seq")
             .and_then(|v| v.as_u64())
@@ -346,6 +409,11 @@ async fn main() -> Result<()> {
         .context("invalid AEGISNET_VERIFIER_SEED_HEX")?;
     let verifier_node_id = spine::issuer_from_keypair(&keypair);
 
+    let trust_bundle = match &args.trust_bundle {
+        Some(path) => Some(trust::TrustBundle::load(path)?),
+        None => None,
+    };
+
     info!(
         "starting verifier node_id={} nats={} subscribe={} publish={}",
         verifier_node_id, args.nats_url, args.subscribe_subject, args.publish_subject
@@ -402,14 +470,29 @@ async fn main() -> Result<()> {
             .and_then(|v| v.as_str())
             .map(|s| s.to_string());
 
+        if let Some(tb) = trust_bundle.as_ref() {
+            match receipt_signer.as_deref() {
+                Some(signer_node_id) => {
+                    if !tb.receipt_signer_allowed(signer_node_id) {
+                        receipt_ok = false;
+                        errors.push("receipt_verify: signer_not_allowed".to_string());
+                    }
+                }
+                None => {
+                    receipt_ok = false;
+                    errors.push("receipt_verify: missing_signer_node_id".to_string());
+                }
+            }
+        }
+
         if let Some(ref proofs_url) = args.proofs_url {
             // Policy verification (best-effort).
-            if let Some(policy_hash) = receipt.get("policy_hash").and_then(|v| v.as_str()) {
-                if policy_hash.len() == 64 && policy_hash.chars().all(|c| c.is_ascii_hexdigit()) {
+            if let Some(policy_hash_raw) = receipt.get("policy_hash").and_then(|v| v.as_str()) {
+                if let Some(policy_hash) = hash::normalize_hash_hex(policy_hash_raw) {
                     let url = format!(
                         "{}/v1/policies/by-hash/{}",
                         proofs_url.trim_end_matches('/'),
-                        urlencoding::encode(policy_hash),
+                        urlencoding::encode(&policy_hash),
                     );
                     match http_get_json(&url).await {
                         Ok(policy_env) => {
@@ -439,7 +522,14 @@ async fn main() -> Result<()> {
             }
 
             // Inclusion proof (best-effort).
-            match verify_inclusion_with_retry(proofs_url, &env_hash, max_wait).await {
+            match verify_inclusion_with_retry(
+                proofs_url,
+                &env_hash,
+                max_wait,
+                trust_bundle.as_ref(),
+            )
+            .await
+            {
                 Ok(()) => inclusion_ok = Some(true),
                 Err(e) => {
                     inclusion_ok = Some(false);
@@ -479,4 +569,3 @@ async fn main() -> Result<()> {
 
     Ok(())
 }
-

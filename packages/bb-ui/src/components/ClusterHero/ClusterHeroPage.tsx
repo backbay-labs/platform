@@ -4,7 +4,7 @@ import { useRef } from "react";
 import { motion, useScroll, useTransform } from "framer-motion";
 import { cn } from "../../lib/utils";
 import { ClusterHero } from "./ClusterHero.js";
-import { getClusterConfig } from "./config.js";
+import { getClusterConfigWithResolvedUrls } from "./config.js";
 import type { ClusterId, ClusterConfig } from "./types.js";
 
 // ============================================================================
@@ -355,7 +355,7 @@ export function CTASection({ clusterId, config }: SectionProps) {
  */
 export function ClusterHeroPage({ clusterId, className }: ClusterHeroPageProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const config = getClusterConfig(clusterId);
+  const config = getClusterConfigWithResolvedUrls(clusterId);
 
   const { scrollYProgress } = useScroll({
     target: containerRef,

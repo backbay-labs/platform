@@ -6,7 +6,7 @@
 //! Supports per-run policy mapping via source IP/vsock CID attribution.
 
 use std::collections::HashMap;
-use std::net::SocketAddr;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
 #[cfg(target_os = "linux")]
 use std::sync::{Mutex, OnceLock};
@@ -14,11 +14,13 @@ use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
+use globset::Glob;
 use ipnet::IpNet;
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream, UdpSocket};
-use tokio::sync::RwLock;
+use tokio::sync::{Mutex as TokioMutex, RwLock};
+use tokio::task::JoinHandle;
 use tracing::{debug, info, warn};
 use uuid::Uuid;
 
@@ -143,6 +145,13 @@ pub struct EgressProxy {
     record_denied: bool,
     /// Proxy health status
     health_status: Arc<RwLock<ProxyHealthStatus>>,
+    /// Per-run DNS listeners keyed by run_id (used to avoid best-effort UDP attribution).
+    per_run_dns_listeners: TokioMutex<HashMap<String, PerRunDnsListener>>,
+}
+
+struct PerRunDnsListener {
+    addr: SocketAddr,
+    task: JoinHandle<()>,
 }
 
 /// Proxy health status (for fail-closed behavior - spec §12.3)
@@ -209,6 +218,7 @@ impl EgressProxy {
             record_allowed: false,
             record_denied: true,
             health_status: Arc::new(RwLock::new(ProxyHealthStatus::default())),
+            per_run_dns_listeners: TokioMutex::new(HashMap::new()),
         }
     }
 
@@ -233,6 +243,7 @@ impl EgressProxy {
             record_allowed: false,
             record_denied: true,
             health_status: Arc::new(RwLock::new(ProxyHealthStatus::default())),
+            per_run_dns_listeners: TokioMutex::new(HashMap::new()),
         }
     }
 
@@ -262,6 +273,75 @@ impl EgressProxy {
             record_allowed,
             record_denied,
             health_status: Arc::new(RwLock::new(ProxyHealthStatus::default())),
+            per_run_dns_listeners: TokioMutex::new(HashMap::new()),
+        }
+    }
+
+    /// Ensure a dedicated per-run DNS listener exists and return its bound address.
+    ///
+    /// When runs use cgroup-scoped nftables redirect, redirecting DNS to a unique local port
+    /// makes run attribution kernel-authoritative (no /proc inode scanning needed).
+    pub async fn ensure_run_dns_listener(&self, run_id: &str) -> Result<SocketAddr> {
+        let mut listeners = self.per_run_dns_listeners.lock().await;
+        if let Some(existing) = listeners.get(run_id) {
+            return Ok(existing.addr);
+        }
+
+        // Always bind per-run listeners to loopback to avoid widening the proxy surface.
+        let bind_ip = match self.dns_listen.ip() {
+            IpAddr::V4(_) => IpAddr::V4(Ipv4Addr::LOCALHOST),
+            IpAddr::V6(_) => IpAddr::V6(Ipv6Addr::LOCALHOST),
+        };
+        let bind_addr = SocketAddr::new(bind_ip, 0);
+        let udp_socket = UdpSocket::bind(bind_addr).await?;
+        let udp_local = udp_socket.local_addr()?;
+        let tcp_listener = TcpListener::bind(udp_local).await?;
+
+        let run_mappings = Arc::clone(&self.run_mappings);
+        let upstream_dns = self.upstream_dns;
+        let ledger = self.ledger.as_ref().map(Arc::clone);
+        let record_allowed = self.record_allowed;
+        let record_denied = self.record_denied;
+        let blocked_log = Arc::clone(&self.blocked_log);
+        let health = Arc::clone(&self.health_status);
+        let run_id_owned = run_id.to_string();
+
+        let task = tokio::spawn(async move {
+            if let Err(e) = run_dns_proxy_loop(
+                run_id_owned.clone(),
+                udp_socket,
+                tcp_listener,
+                run_mappings,
+                upstream_dns,
+                ledger,
+                record_allowed,
+                record_denied,
+                blocked_log,
+                health,
+            )
+            .await
+            {
+                warn!("Per-run DNS proxy stopped for run_id={} err={}", run_id_owned, e);
+            }
+        });
+
+        listeners.insert(
+            run_id.to_string(),
+            PerRunDnsListener {
+                addr: udp_local,
+                task,
+            },
+        );
+
+        info!("Per-run DNS proxy listening run_id={} addr={}", run_id, udp_local);
+        Ok(udp_local)
+    }
+
+    /// Stop a per-run DNS listener (best-effort).
+    pub async fn stop_run_dns_listener(&self, run_id: &str) {
+        let mut listeners = self.per_run_dns_listeners.lock().await;
+        if let Some(listener) = listeners.remove(run_id) {
+            listener.task.abort();
         }
     }
 
@@ -574,6 +654,162 @@ impl EgressProxy {
     }
 }
 
+async fn effective_egress_policy_for_run_id(
+    run_id: &str,
+    run_mappings: Arc<RunMappingStore>,
+) -> EffectiveEgressPolicy {
+    if let Some(mapping) = run_mappings.get_by_run_id(run_id).await {
+        return EffectiveEgressPolicy {
+            run_id: Some(mapping.run_id),
+            egress_mode: mapping.egress_mode,
+            allowed_domains: mapping.allowed_domains,
+            deny_domains: mapping.deny_domains,
+            allowed_ip_cidrs: mapping.allowed_ip_cidrs,
+        };
+    }
+
+    warn!(
+        "No per-run mapping found for run_id={} in dedicated DNS listener; failing closed",
+        run_id
+    );
+    EffectiveEgressPolicy {
+        run_id: Some(run_id.to_string()),
+        egress_mode: EgressMode::DenyAll,
+        allowed_domains: vec![],
+        deny_domains: vec![],
+        allowed_ip_cidrs: vec![],
+    }
+}
+
+async fn run_dns_proxy_loop(
+    run_id: String,
+    udp_socket: UdpSocket,
+    tcp_listener: TcpListener,
+    run_mappings: Arc<RunMappingStore>,
+    upstream_dns: SocketAddr,
+    ledger: Option<Arc<Ledger>>,
+    record_allowed: bool,
+    record_denied: bool,
+    blocked_log: Arc<RwLock<Vec<BlockedConnection>>>,
+    health: Arc<RwLock<ProxyHealthStatus>>,
+) -> Result<()> {
+    let udp_local = udp_socket.local_addr()?;
+    let mut buf = [0u8; 512];
+
+    loop {
+        tokio::select! {
+            res = udp_socket.recv_from(&mut buf) => {
+                let (len, src) = res?;
+                let query = &buf[..len];
+
+                if let Some(domain) = parse_dns_query(query) {
+                    let effective = effective_egress_policy_for_run_id(
+                        &run_id,
+                        Arc::clone(&run_mappings),
+                    ).await;
+
+                    // Track request
+                    {
+                        let mut status = health.write().await;
+                        status.requests_handled += 1;
+                    }
+
+                    if is_domain_allowed(&domain, &effective) {
+                        record_proxy_network_decision(
+                            &ledger,
+                            record_allowed,
+                            record_denied,
+                            effective.run_id.clone(),
+                            Some(src.to_string()),
+                            domain.clone(),
+                            53,
+                            Some("udp".to_string()),
+                            "allow",
+                            None,
+                        ).await;
+
+                        let upstream = UdpSocket::bind("0.0.0.0:0").await?;
+                        upstream.send_to(query, upstream_dns).await?;
+                        let (rlen, _) = upstream.recv_from(&mut buf).await?;
+                        udp_socket.send_to(&buf[..rlen], &src).await?;
+
+                        debug!(
+                            "DNS(run): Allowed query for {} (run_id={}, local={})",
+                            domain, run_id, udp_local
+                        );
+                    } else {
+                        let deny_reason = dns_deny_reason(&domain, &effective, false, src);
+                        record_proxy_network_decision(
+                            &ledger,
+                            record_allowed,
+                            record_denied,
+                            effective.run_id.clone(),
+                            Some(src.to_string()),
+                            domain.clone(),
+                            53,
+                            Some("udp".to_string()),
+                            "deny",
+                            Some(deny_reason.clone()),
+                        ).await;
+
+                        let response = build_nxdomain_response(query);
+                        udp_socket.send_to(&response, &src).await?;
+
+                        // Track blocked request
+                        {
+                            let mut status = health.write().await;
+                            status.requests_blocked += 1;
+                        }
+
+                        warn!(
+                            "DNS(run): Blocked query for {} (run_id={}, local={})",
+                            domain, run_id, udp_local
+                        );
+
+                        let record = BlockedConnection {
+                            timestamp: chrono::Utc::now(),
+                            source: src.to_string(),
+                            destination: domain,
+                            port: 53,
+                            reason: deny_reason,
+                        };
+                        let mut log = blocked_log.write().await;
+                        log.push(record);
+                        if log.len() > 1000 {
+                            log.drain(0..100);
+                        }
+                    }
+                }
+            }
+
+            res = tcp_listener.accept() => {
+                let (stream, src) = res?;
+                let run_mappings = Arc::clone(&run_mappings);
+                let ledger = ledger.as_ref().map(Arc::clone);
+                let blocked_log = Arc::clone(&blocked_log);
+                let health_clone = Arc::clone(&health);
+                let run_id_clone = run_id.clone();
+                tokio::spawn(async move {
+                    if let Err(e) = handle_dns_tcp_connection_for_run(
+                        stream,
+                        src,
+                        run_id_clone,
+                        run_mappings,
+                        upstream_dns,
+                        ledger,
+                        record_allowed,
+                        record_denied,
+                        blocked_log,
+                        health_clone,
+                    ).await {
+                        debug!("DNS TCP per-run connection error: {}", e);
+                    }
+                });
+            }
+        }
+    }
+}
+
 /// Handle an HTTP/HTTPS connection
 async fn handle_http_connection(
     mut stream: TcpStream,
@@ -873,6 +1109,135 @@ async fn handle_dns_tcp_connection(
     Ok(())
 }
 
+/// Handle a DNS-over-TCP connection where the run_id is already known (per-run listener).
+async fn handle_dns_tcp_connection_for_run(
+    mut stream: TcpStream,
+    src: SocketAddr,
+    run_id: String,
+    run_mappings: Arc<RunMappingStore>,
+    upstream_dns: SocketAddr,
+    ledger: Option<Arc<Ledger>>,
+    record_allowed: bool,
+    record_denied: bool,
+    blocked_log: Arc<RwLock<Vec<BlockedConnection>>>,
+    health: Arc<RwLock<ProxyHealthStatus>>,
+) -> Result<()> {
+    let local = stream
+        .local_addr()
+        .unwrap_or_else(|_| "0.0.0.0:0".parse().unwrap());
+
+    // Read length-prefixed DNS message (single query per connection; close afterwards).
+    let mut len_buf = [0u8; 2];
+    if stream.read_exact(&mut len_buf).await.is_err() {
+        return Ok(());
+    }
+
+    let msg_len = u16::from_be_bytes(len_buf) as usize;
+    if msg_len == 0 || msg_len > 4096 {
+        return Ok(());
+    }
+
+    let mut query = vec![0u8; msg_len];
+    stream.read_exact(&mut query).await?;
+
+    let domain = match parse_dns_query(&query) {
+        Some(d) => d,
+        None => return Ok(()),
+    };
+
+    let effective = effective_egress_policy_for_run_id(&run_id, run_mappings).await;
+
+    // Track request
+    {
+        let mut status = health.write().await;
+        status.requests_handled += 1;
+    }
+
+    if is_domain_allowed(&domain, &effective) {
+        record_proxy_network_decision(
+            &ledger,
+            record_allowed,
+            record_denied,
+            effective.run_id.clone(),
+            Some(src.to_string()),
+            domain.clone(),
+            53,
+            Some("tcp".to_string()),
+            "allow",
+            None,
+        )
+        .await;
+        // Forward to upstream DNS via TCP.
+        let mut upstream = TcpStream::connect(upstream_dns).await?;
+        upstream.write_all(&len_buf).await?;
+        upstream.write_all(&query).await?;
+
+        let mut resp_len_buf = [0u8; 2];
+        upstream.read_exact(&mut resp_len_buf).await?;
+        let resp_len = u16::from_be_bytes(resp_len_buf) as usize;
+        if resp_len == 0 {
+            return Ok(());
+        }
+
+        let mut response = vec![0u8; resp_len];
+        upstream.read_exact(&mut response).await?;
+
+        stream.write_all(&resp_len_buf).await?;
+        stream.write_all(&response).await?;
+
+        debug!(
+            "DNS(TCP,run): Allowed query for {} (run_id={}, local={})",
+            domain, run_id, local
+        );
+    } else {
+        let deny_reason = dns_deny_reason(&domain, &effective, false, src);
+        record_proxy_network_decision(
+            &ledger,
+            record_allowed,
+            record_denied,
+            effective.run_id.clone(),
+            Some(src.to_string()),
+            domain.clone(),
+            53,
+            Some("tcp".to_string()),
+            "deny",
+            Some(deny_reason.clone()),
+        )
+        .await;
+        // Return NXDOMAIN (fail-closed).
+        let response = build_nxdomain_response(&query);
+        let resp_len = (response.len() as u16).to_be_bytes();
+        stream.write_all(&resp_len).await?;
+        stream.write_all(&response).await?;
+
+        // Track blocked request
+        {
+            let mut status = health.write().await;
+            status.requests_blocked += 1;
+        }
+
+        warn!(
+            "DNS(TCP,run): Blocked query for {} (run_id={}, local={})",
+            domain, run_id, local
+        );
+
+        let record = BlockedConnection {
+            timestamp: chrono::Utc::now(),
+            source: src.to_string(),
+            destination: domain,
+            port: 53,
+            reason: deny_reason,
+        };
+        let mut log = blocked_log.write().await;
+        log.push(record);
+        if log.len() > 1000 {
+            log.drain(0..100);
+        }
+    }
+
+    Ok(())
+}
+
 #[derive(Debug, Clone)]
 pub(crate) struct EffectiveEgressPolicy {
     pub(crate) run_id: Option<String>,
@@ -958,12 +1323,45 @@ async fn record_proxy_network_decision(
     }
 }
 
+fn normalize_domain_for_match(domain: &str) -> String {
+    domain.trim().trim_end_matches('.').to_ascii_lowercase()
+}
+
+fn normalize_domain_pattern(pattern: &str) -> String {
+    normalize_domain_for_match(pattern).trim_start_matches('.').to_string()
+}
+
+fn has_glob_meta(pattern: &str) -> bool {
+    pattern.chars().any(|c| matches!(c, '*' | '?' | '['))
+}
+
+fn pattern_matches_domain(domain: &str, pattern: &str) -> bool {
+    if domain.is_empty() {
+        return false;
+    }
+    let pattern = normalize_domain_pattern(pattern);
+    if pattern.is_empty() {
+        return false;
+    }
+
+    if has_glob_meta(&pattern) {
+        Glob::new(&pattern)
+            .ok()
+            .map(|g| g.compile_matcher().is_match(domain))
+            .unwrap_or(false)
+    } else {
+        domain == pattern || domain.ends_with(&format!(".{pattern}"))
+    }
+}
+
 fn dns_deny_reason(
     domain: &str,
     policy: &EffectiveEgressPolicy,
     fail_closed_loopback_unattributed: bool,
     src: SocketAddr,
 ) -> String {
+    let domain_norm = normalize_domain_for_match(domain);
+
     if policy.egress_mode == EgressMode::DenyAll {
         if fail_closed_loopback_unattributed && policy.run_id.is_none() && src.ip().is_loopback() {
             return "DNS query blocked (missing run attribution; fail-closed)".to_string();
@@ -972,18 +1370,23 @@ fn dns_deny_reason(
     }
 
     for deny in &policy.deny_domains {
-        if domain == deny || domain.ends_with(&format!(".{}", deny)) {
-            return format!("Domain '{}' is explicitly blocked", domain);
+        if pattern_matches_domain(&domain_norm, deny) {
+            return format!("Domain '{}' is explicitly blocked", domain_norm);
         }
     }
 
-    format!("Domain '{}' is not allowed by policy", domain)
+    format!("Domain '{}' is not allowed by policy", domain_norm)
 }
 
 fn is_domain_allowed(domain: &str, policy: &EffectiveEgressPolicy) -> bool {
-    // Deny list takes precedence
+    let domain_norm = normalize_domain_for_match(domain);
+    if domain_norm.is_empty() {
+        return false;
+    }
+
+    // Deny list takes precedence.
     for deny in &policy.deny_domains {
-        if domain == deny || domain.ends_with(&format!(".{}", deny)) {
+        if pattern_matches_domain(&domain_norm, deny) {
             return false;
         }
     }
@@ -991,9 +1394,10 @@ fn is_domain_allowed(domain: &str, policy: &EffectiveEgressPolicy) -> bool {
     match policy.egress_mode {
         EgressMode::Open => true,
         EgressMode::DenyAll => false,
-        EgressMode::Allowlist => policy.allowed_domains.iter().any(|allowed| {
-            domain == allowed || domain.ends_with(&format!(".{}", allowed))
-        }),
+        EgressMode::Allowlist => policy
+            .allowed_domains
+            .iter()
+            .any(|allowed| pattern_matches_domain(&domain_norm, allowed)),
     }
 }
 
@@ -1717,6 +2121,69 @@ mod egress_policy_tests {
 }
 
 #[cfg(test)]
+mod domain_matching_tests {
+    use super::*;
+
+    #[test]
+    fn test_is_domain_allowed_is_case_insensitive_and_suffix_matches() {
+        let policy = EffectiveEgressPolicy {
+            run_id: None,
+            egress_mode: EgressMode::Allowlist,
+            allowed_domains: vec!["Example.COM".to_string()],
+            deny_domains: vec![],
+            allowed_ip_cidrs: vec![],
+        };
+
+        assert!(is_domain_allowed("example.com", &policy));
+        assert!(is_domain_allowed("Sub.Example.COM", &policy));
+        assert!(is_domain_allowed("sub.example.com.", &policy));
+    }
+
+    #[test]
+    fn test_is_domain_allowed_supports_globs() {
+        let policy = EffectiveEgressPolicy {
+            run_id: None,
+            egress_mode: EgressMode::Allowlist,
+            allowed_domains: vec!["*.onion".to_string()],
+            deny_domains: vec![],
+            allowed_ip_cidrs: vec![],
+        };
+
+        assert!(is_domain_allowed("example.onion", &policy));
+        assert!(is_domain_allowed("a.b.onion", &policy));
+        assert!(!is_domain_allowed("onion", &policy));
+    }
+
+    #[test]
+    fn test_deny_domains_override_allowlist() {
+        let policy = EffectiveEgressPolicy {
+            run_id: None,
+            egress_mode: EgressMode::Allowlist,
+            allowed_domains: vec!["*.onion".to_string()],
+            deny_domains: vec!["bad.onion".to_string()],
+            allowed_ip_cidrs: vec![],
+        };
+
+        assert!(!is_domain_allowed("bad.onion", &policy));
+        assert!(is_domain_allowed("good.onion", &policy));
+    }
+
+    #[test]
+    fn test_deny_glob_can_block_subdomains_only() {
+        let policy = EffectiveEgressPolicy {
+            run_id: None,
+            egress_mode: EgressMode::Allowlist,
+            allowed_domains: vec!["example.com".to_string()],
+            deny_domains: vec!["*.example.com".to_string()],
+            allowed_ip_cidrs: vec![],
+        };
+
+        assert!(is_domain_allowed("example.com", &policy));
+        assert!(!is_domain_allowed("sub.example.com", &policy));
+    }
+}
+
+#[cfg(test)]
 mod ledger_capture_tests {
     use super::*;
 
@@ -1744,6 +2211,134 @@ mod ledger_capture_tests {
         let root = ledger.complete_run(run_id, "completed").await.unwrap();
         assert_eq!(root.event_count, 1);
         assert_eq!(root.violation_count, 1);
+    }
+}
+
+#[cfg(test)]
+mod per_run_dns_listener_tests {
+    use super::*;
+    use tokio::time::{timeout, Duration};
+
+    async fn local_sockets_available() -> bool {
+        match UdpSocket::bind("127.0.0.1:0").await {
+            Ok(sock) => drop(sock),
+            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => return false,
+            Err(e) => panic!("udp bind probe failed: {}", e),
+        }
+
+        match TcpListener::bind("127.0.0.1:0").await {
+            Ok(listener) => drop(listener),
+            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => return false,
+            Err(e) => panic!("tcp bind probe failed: {}", e),
+        }
+
+        true
+    }
+
+    fn build_query_for(domain: &str) -> Vec<u8> {
+        let mut out = vec![
+            0x00, 0x00, // Transaction ID
+            0x01, 0x00, // Flags
+            0x00, 0x01, // Questions
+            0x00, 0x00, // Answers
+            0x00, 0x00, // Authority
+            0x00, 0x00, // Additional
+        ];
+        for part in domain.split('.') {
+            out.push(part.len() as u8);
+            out.extend_from_slice(part.as_bytes());
+        }
+        out.push(0x00); // Root
+        out
+    }
+
+    #[tokio::test]
+    async fn test_per_run_dns_listener_denies_using_run_mapping_without_udp_pid_inference() {
+        if !local_sockets_available().await {
+            return;
+        }
+
+        let policy = Arc::new(RwLock::new(PolicyConfig::default()));
+        let run_mappings = Arc::new(RunMappingStore::new());
+
+        run_mappings
+            .register(RunMapping {
+                run_id: "run-1".to_string(),
+                source_ip: None,
+                vsock_cid: None,
+                allowed_domains: vec!["allowed.example".to_string()],
+                deny_domains: vec![],
+                allowed_ip_cidrs: vec![],
+                egress_mode: EgressMode::Allowlist,
+                created_at: chrono::Utc::now(),
+            })
+            .await;
+
+        let proxy = EgressProxy::with_mappings(
+            policy,
+            Arc::clone(&run_mappings),
+            "127.0.0.1:0".parse().unwrap(),
+            "127.0.0.1:0".parse().unwrap(),
+            "127.0.0.1:0".parse().unwrap(), // unused for deny case
+        );
+
+        let addr = proxy.ensure_run_dns_listener("run-1").await.unwrap();
+        let addr2 = proxy.ensure_run_dns_listener("run-1").await.unwrap();
+        assert_eq!(addr, addr2);
+
+        let query = build_query_for("blocked.example");
+        let client = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        client.send_to(&query, addr).await.unwrap();
+
+        let mut buf = [0u8; 512];
+        let (len, _) = timeout(Duration::from_secs(2), client.recv_from(&mut buf))
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(len >= 4);
+        assert_eq!(buf[3] & 0x0F, 3, "expected NXDOMAIN");
+
+        proxy.stop_run_dns_listener("run-1").await;
+    }
+
+    #[tokio::test]
+    async fn test_per_run_dns_listener_ports_are_distinct_across_runs() {
+        if !local_sockets_available().await {
+            return;
+        }
+
+        let policy = Arc::new(RwLock::new(PolicyConfig::default()));
+        let run_mappings = Arc::new(RunMappingStore::new());
+
+        for run_id in ["run-a", "run-b"] {
+            run_mappings
+                .register(RunMapping {
+                    run_id: run_id.to_string(),
+                    source_ip: None,
+                    vsock_cid: None,
+                    allowed_domains: vec![],
+                    deny_domains: vec![],
+                    allowed_ip_cidrs: vec![],
+                    egress_mode: EgressMode::Allowlist,
+                    created_at: chrono::Utc::now(),
+                })
+                .await;
+        }
+
+        let proxy = EgressProxy::with_mappings(
+            policy,
+            Arc::clone(&run_mappings),
+            "127.0.0.1:0".parse().unwrap(),
+            "127.0.0.1:0".parse().unwrap(),
+            "127.0.0.1:0".parse().unwrap(),
+        );
+
+        let a = proxy.ensure_run_dns_listener("run-a").await.unwrap();
+        let b = proxy.ensure_run_dns_listener("run-b").await.unwrap();
+        assert_ne!(a, b, "expected distinct per-run DNS ports");
+
+        proxy.stop_run_dns_listener("run-a").await;
+        proxy.stop_run_dns_listener("run-b").await;
     }
 }
 

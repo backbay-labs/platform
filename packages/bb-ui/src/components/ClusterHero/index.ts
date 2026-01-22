@@ -13,7 +13,13 @@ export type {
 } from './types.js';
 
 // Config
-export { CLUSTER_CONFIGS, getClusterConfig } from './config.js';
+export {
+  CLUSTER_CONFIGS,
+  CLUSTER_DEV_PORTS,
+  getClusterConfig,
+  getClusterDocsUrl,
+  getClusterConfigWithResolvedUrls,
+} from './config.js';
 
 // Sub-components
 export { ClusterAtmosphere, type ClusterAtmosphereProps } from './ClusterAtmosphere.js';

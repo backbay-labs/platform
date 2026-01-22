@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use tracing::info;
 use tracing_subscriber::{EnvFilter, fmt};
 
-use aegisnet::{checkpoint, nats, spine};
+use aegisnet::{checkpoint, hash, nats, spine};
 
 #[derive(Parser, Debug)]
 #[command(name = "aegisctl")]
@@ -558,17 +558,18 @@ async fn main() -> Result<()> {
             if let Some(policy_file) = policy_file {
                 let policy = read_json_file(&policy_file)?;
                 let expected = canonical_sha256_hex(&policy)?;
-                if claimed_policy_hash != expected {
+                let claimed = hash::normalize_hash_hex(claimed_policy_hash)
+                    .unwrap_or_else(|| claimed_policy_hash.to_string());
+                if claimed != expected {
                     return Err(anyhow::anyhow!(
                         "policy hash mismatch: receipt={} computed={}",
-                        claimed_policy_hash,
+                        claimed,
                         expected
                     ));
                 }
-            } else if claimed_policy_hash.len() == 64
-                && claimed_policy_hash.chars().all(|c| c.is_ascii_hexdigit())
-            {
-                let policy_env = fetch_policy_envelope_by_hash(&proofs_url, claimed_policy_hash).await?;
+            } else if let Some(claimed_policy_hash) = hash::normalize_hash_hex(claimed_policy_hash) {
+                let policy_env =
+                    fetch_policy_envelope_by_hash(&proofs_url, &claimed_policy_hash).await?;
                 let _policy_env_hash = verify_signed_envelope(&policy_env)?;
                 let fact = policy_env.get("fact").context("policy envelope missing fact")?;
                 let fact_schema = fact.get("schema").and_then(|v| v.as_str()).unwrap_or("");

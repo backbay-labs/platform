@@ -17,7 +17,7 @@ use tower_http::trace::TraceLayer;
 use tracing::{info, warn};
 use tracing_subscriber::{EnvFilter, fmt};
 
-use aegisnet::nats;
+use aegisnet::{hash, nats};
 use cyntra_trust::{CtMerkleTree, Hash};
 
 #[derive(Parser, Debug)]
@@ -82,6 +82,20 @@ impl IntoResponse for ApiError {
         let body = Json(json!({ "error": self.message }));
         (self.status, body).into_response()
     }
+}
+
+fn normalize_hash_param(param: &str, raw: &str) -> Result<String, ApiError> {
+    hash::normalize_hash_hex(raw).ok_or_else(|| ApiError::bad_request(format!("invalid {param}")))
+}
+
+fn policy_index_key_param(policy_hash: &str) -> Result<String, ApiError> {
+    hash::policy_index_key(policy_hash).ok_or_else(|| ApiError::bad_request("invalid policy_hash"))
+}
+
+fn receipt_verification_prefix_param(target_envelope_hash: &str) -> Result<(String, String), ApiError> {
+    let target = normalize_hash_param("target_envelope_hash", target_envelope_hash)?;
+    let prefix = format!("receipt_verification.{target}.");
+    Ok((target, prefix))
 }
 
 async fn get_checkpoint_value(
@@ -203,7 +217,7 @@ async fn v1_inclusion_proof(
         .and_then(|v| v.as_str())
         .ok_or_else(|| ApiError::internal("checkpoint fact missing merkle_root"))?;
 
-    let envelope_hash_hex = q.envelope_hash;
+    let envelope_hash_hex = normalize_hash_param("envelope_hash", &q.envelope_hash)?;
     let entry = state
         .index_kv
         .get(&envelope_hash_hex)
@@ -296,10 +310,6 @@ async fn v1_log_inclusion_proof(
     .await
 }
 
-fn normalize_hash_like(s: &str) -> String {
-    s.trim().strip_prefix("0x").unwrap_or(s.trim()).to_string()
-}
-
 async fn kv_get_utf8(
     kv: &async_nats::jetstream::kv::Store,
     key: &str,
@@ -323,7 +333,7 @@ async fn v1_envelope_by_hash(
     State(state): State<Arc<AppState>>,
     Path(envelope_hash): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
-    let key = normalize_hash_like(&envelope_hash);
+    let key = normalize_hash_param("envelope_hash", &envelope_hash)?;
     let bytes = state
         .envelope_kv
         .get(&key)
@@ -339,8 +349,7 @@ async fn v1_policy_by_hash(
     State(state): State<Arc<AppState>>,
     Path(policy_hash): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
-    let policy_hash = normalize_hash_like(&policy_hash);
-    let key = format!("policy.{}", policy_hash);
+    let key = policy_index_key_param(&policy_hash)?;
     let Some(envelope_hash) = kv_get_utf8(&state.fact_index_kv, &key).await? else {
         return Err(ApiError::not_found("policy hash not indexed"));
     };
@@ -373,8 +382,7 @@ async fn v1_receipt_verifications_by_target(
     State(state): State<Arc<AppState>>,
     Path(target_envelope_hash): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
-    let target = normalize_hash_like(&target_envelope_hash);
-    let prefix = format!("receipt_verification.{}.", target);
+    let (target, prefix) = receipt_verification_prefix_param(&target_envelope_hash)?;
 
     let keys = state
         .fact_index_kv
@@ -456,4 +464,44 @@ async fn main() -> Result<()> {
     info!("proofs API listening on http://{}", addr);
     axum::serve(tokio::net::TcpListener::bind(addr).await?, app).await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn normalize_hash_param_accepts_prefixed_or_unprefixed() {
+        let raw = "0xAABBcc00aabbcc00aabbcc00aabbcc00aabbcc00aabbcc00aabbcc00aabbcc00";
+        let normalized = normalize_hash_param("envelope_hash", raw).unwrap();
+        assert_eq!(
+            normalized,
+            "0xaabbcc00aabbcc00aabbcc00aabbcc00aabbcc00aabbcc00aabbcc00aabbcc00"
+        );
+
+        let raw2 = "aabbcc00aabbcc00aabbcc00aabbcc00aabbcc00aabbcc00aabbcc00aabbcc00";
+        let normalized2 = normalize_hash_param("envelope_hash", raw2).unwrap();
+        assert_eq!(normalized2, normalized);
+    }
+
+    #[test]
+    fn policy_index_key_param_normalizes() {
+        let raw = "AABBcc00aabbcc00aabbcc00aabbcc00aabbcc00aabbcc00aabbcc00aabbcc00";
+        let key = policy_index_key_param(raw).unwrap();
+        assert_eq!(
+            key,
+            "policy.0xaabbcc00aabbcc00aabbcc00aabbcc00aabbcc00aabbcc00aabbcc00aabbcc00"
+        );
+    }
+
+    #[test]
+    fn receipt_verification_prefix_param_normalizes() {
+        let raw = "0xAABBcc00aabbcc00aabbcc00aabbcc00aabbcc00aabbcc00aabbcc00aabbcc00";
+        let (target, prefix) = receipt_verification_prefix_param(raw).unwrap();
+        assert_eq!(
+            target,
+            "0xaabbcc00aabbcc00aabbcc00aabbcc00aabbcc00aabbcc00aabbcc00aabbcc00"
+        );
+        assert_eq!(prefix, format!("receipt_verification.{target}."));
+    }
 }

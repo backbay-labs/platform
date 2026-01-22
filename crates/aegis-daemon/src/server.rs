@@ -685,6 +685,21 @@ async fn set_run_policy(
                     ),
                 }
             }
+
+            // Keep proxy per-run mapping in sync with the active policy so DNS/TLS enforcement matches kernel rules.
+            let existing = state.run_mappings.get_by_run_id(&params.run_id).await;
+            let mapping = RunMapping {
+                run_id: params.run_id.clone(),
+                source_ip: existing.as_ref().and_then(|m| m.source_ip.clone()),
+                vsock_cid: existing.as_ref().and_then(|m| m.vsock_cid),
+                allowed_domains: policy.allowed_domains.clone(),
+                deny_domains: policy.deny_domains.clone(),
+                allowed_ip_cidrs: policy.allowed_ip_cidrs.clone(),
+                egress_mode: policy.egress_mode.clone(),
+                created_at: chrono::Utc::now(),
+            };
+            state.run_mappings.register(mapping).await;
+
             RpcResponse::success(request.id, serde_json::json!({
                 "status": "policy_updated",
                 "artifact_hash": compiled.artifact_hash,
@@ -849,6 +864,11 @@ async fn close_run(
     // Unregister run mapping from proxy
     state.run_mappings.unregister(&params.run_id).await;
     debug!("Unregistered run {} from proxy mappings", params.run_id);
+
+    // Stop any dedicated per-run DNS listener.
+    if let Some(proxy) = state.egress_proxy.as_ref() {
+        proxy.stop_run_dns_listener(&params.run_id).await;
+    }
     
     // Stop tracking run for telemetry
     state.auditd_ingestor.untrack_run(&params.run_id).await;
@@ -1244,19 +1264,10 @@ async fn apply_run_network_enforcement(
     allowed_destinations.retain(|d| d != "127.0.0.0/8" && d != "127.0.0.1" && d != "::1");
     let mode = compiled.source_policy.egress_mode.clone();
 
-    let (dns_listen, http_listen) = if state.config.proxy.enabled && mode != crate::policy::EgressMode::Open {
-        let dns_listen: std::net::SocketAddr = match state.config.proxy.dns_listen.parse() {
-            Ok(a) => a,
-            Err(e) => {
-                return RpcResponse::error(
-                    -32000,
-                    format!(
-                        "Invalid proxy.dns_listen '{}': {}",
-                        state.config.proxy.dns_listen, e
-                    ),
-                )
-            }
-        };
+    // Enable redirect whenever policy is not Open, so domain checks are enforceable via proxy.
+    let redirect_enabled = state.config.proxy.enabled && mode != crate::policy::EgressMode::Open;
+
+    let proxy_port = if redirect_enabled {
         let http_listen: std::net::SocketAddr = match state.config.proxy.http_listen.parse() {
             Ok(a) => a,
             Err(e) => {
@@ -1269,18 +1280,33 @@ async fn apply_run_network_enforcement(
                 )
             }
         };
-        (Some(dns_listen), Some(http_listen))
+        Some(http_listen.port())
     } else {
-        (None, None)
+        None
     };
 
-    let (loopback_tcp_ports, loopback_udp_ports) = if let (Some(dns_listen), Some(http_listen)) =
-        (dns_listen, http_listen)
+    // Dedicated per-run DNS port makes attribution kernel-authoritative (no /proc inode mapping).
+    let dns_port = if redirect_enabled {
+        let Some(proxy) = state.egress_proxy.as_ref() else {
+            return RpcResponse::error(-32000, "Proxy unavailable; cannot enable redirect".into());
+        };
+        match proxy.ensure_run_dns_listener(&params.run_id).await {
+            Ok(addr) => Some(addr.port()),
+            Err(e) => {
+                return RpcResponse::error(
+                    -32000,
+                    format!("Failed to start per-run DNS listener: {}", e),
+                )
+            }
+        }
+    } else {
+        None
+    };
+
+    let (loopback_tcp_ports, loopback_udp_ports) = if let (Some(dns_port), Some(proxy_port)) =
+        (dns_port, proxy_port)
     {
-        (
-            vec![dns_listen.port(), http_listen.port()],
-            vec![dns_listen.port()],
-        )
+        (vec![dns_port, proxy_port], vec![dns_port])
     } else {
         (Vec::new(), Vec::new())
     };
@@ -1302,13 +1328,10 @@ async fn apply_run_network_enforcement(
         }
     };
 
-    // Enable redirect whenever policy is not Open, so domain checks are enforceable via proxy.
-    let redirect_enabled = state.config.proxy.enabled && mode != crate::policy::EgressMode::Open;
-
     let redirect_result = if redirect_enabled {
-        let (dns_listen, http_listen) = match (dns_listen, http_listen) {
-            (Some(dns), Some(http)) => (dns, http),
-            _ => return RpcResponse::error(-32000, "Proxy listen addresses missing".into()),
+        let (dns_port, proxy_port) = match (dns_port, proxy_port) {
+            (Some(dns), Some(proxy)) => (dns, proxy),
+            _ => return RpcResponse::error(-32000, "Proxy listen ports missing".into()),
         };
 
         match state
@@ -1316,8 +1339,8 @@ async fn apply_run_network_enforcement(
             .apply_nftables_cgroup_redirect(
                 &params.run_id,
                 true,
-                Some(dns_listen.port()),
-                Some(http_listen.port()),
+                Some(dns_port),
+                Some(proxy_port),
             )
             .await
         {
@@ -1351,6 +1374,8 @@ async fn apply_run_network_enforcement(
             "status": "applied",
             "run_id": params.run_id,
             "redirect_enabled": redirect_enabled,
+            "dns_port": dns_port,
+            "proxy_port": proxy_port,
             "egress": egress_result,
             "redirect": redirect_result,
         }),

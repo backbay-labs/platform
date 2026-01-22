@@ -28,11 +28,10 @@ const itemVariants = {
 };
 
 function Description({ text }: { text: string }) {
-
   return (
     <motion.p
       variants={itemVariants}
-      className="text-sm text-white/70 leading-relaxed max-w-xs"
+      className="text-sm text-white/70 leading-relaxed max-w-xs whitespace-pre-line"
     >
       {text}
     </motion.p>

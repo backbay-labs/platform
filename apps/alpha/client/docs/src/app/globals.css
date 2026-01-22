@@ -1,0 +1,223 @@
+/* Alpha Cluster - Global Styles */
+/* Theme: Origin Point | Platinum Silver | Minimal Genesis */
+@import url('https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* Base - Pure Void */
+  --bg-void: #030303;
+  --bg-base: #0a0a0a;
+  --bg-surface: #111111;
+  --bg-raised: #1a1a1a;
+  --border-subtle: #222222;
+  --border-mid: #333333;
+  --text-muted: #505050;
+  --text-dim: #808080;
+  --text-base: #b0b0b0;
+  --text-bright: #f0f0f0;
+
+  /* Accent - Platinum Silver */
+  --accent: #E8E8E8;
+  --accent-dim: #b0b0b0;
+  --accent-bright: #ffffff;
+  --accent-glow: rgba(232, 232, 232, 0.12);
+  --accent-rgb: 232, 232, 232;
+
+  /* Secondary - Steel */
+  --secondary: #606060;
+  --secondary-dim: #404040;
+  --secondary-glow: rgba(96, 96, 96, 0.15);
+
+  /* Typography - Geist */
+  --font-display: 'Geist', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-body: 'Geist', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'Geist Mono', 'SF Mono', 'Monaco', monospace;
+
+  /* Spacing */
+  --border-radius: 2px;
+
+  /* Semantic */
+  --background: 0 0% 2%;
+  --foreground: 0 0% 94%;
+  --card: 0 0% 4%;
+  --card-foreground: 0 0% 94%;
+  --primary: 0 0% 91%;
+  --primary-foreground: 0 0% 2%;
+  --secondary: 0 0% 38%;
+  --muted: 0 0% 10%;
+  --muted-foreground: 0 0% 50%;
+  --border: 0 0% 15%;
+  --ring: 0 0% 91%;
+  --radius: 0.25rem;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  background: var(--bg-void);
+  color: var(--text-base);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Subtle grain texture */
+body::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 9999;
+  opacity: 0.02;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+}
+
+/* Selection - Silver */
+::selection {
+  background: var(--accent);
+  color: var(--bg-void);
+}
+
+/* Scrollbar - Minimal */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--bg-base);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-mid);
+  border-radius: 1px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}
+
+/* Focus outline */
+:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Typography utilities */
+.font-display {
+  font-family: var(--font-display);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.font-body {
+  font-family: var(--font-body);
+}
+
+.font-mono {
+  font-family: var(--font-mono);
+}
+
+/* Glass morphism */
+.glass {
+  background: rgba(17, 17, 17, 0.85);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--border-subtle);
+}
+
+/* Glow utilities */
+.glow-accent {
+  box-shadow: 0 0 20px var(--accent-glow), 0 0 40px var(--accent-glow);
+}
+
+/* Decorative - Origin marker */
+.origin-marker {
+  position: relative;
+}
+
+.origin-marker::before {
+  content: '';
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  background: var(--accent);
+  border-radius: 50%;
+  left: -12px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+/* Decorative - Horizontal line */
+.line-divider {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.line-divider::before,
+.line-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--border-subtle), transparent);
+}
+
+/* Minimal button reset */
+button {
+  font-family: inherit;
+}
+
+/* Code styling */
+code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  background: var(--bg-surface);
+  padding: 0.15em 0.4em;
+  border-radius: 2px;
+}
+
+/* Grid pattern for backgrounds */
+.origin-grid {
+  background-image:
+    linear-gradient(var(--border-subtle) 1px, transparent 1px),
+    linear-gradient(90deg, var(--border-subtle) 1px, transparent 1px);
+  background-size: 80px 80px;
+  background-position: center center;
+}
+
+/* Precision line */
+.precision-line {
+  height: 1px;
+  background: linear-gradient(90deg,
+    transparent 0%,
+    var(--accent-dim) 20%,
+    var(--accent) 50%,
+    var(--accent-dim) 80%,
+    transparent 100%
+  );
+}
+
+/* Protocol badge */
+.protocol-badge {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  padding: 4px 10px;
+  border: 1px solid var(--border-mid);
+  color: var(--text-dim);
+}

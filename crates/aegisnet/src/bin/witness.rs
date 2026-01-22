@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use anyhow::{Context, Result};
 use clap::Parser;
 use futures::StreamExt;
@@ -5,7 +7,7 @@ use tokio::signal;
 use tracing::info;
 use tracing_subscriber::{EnvFilter, fmt};
 
-use aegisnet::{checkpoint, nats, spine};
+use aegisnet::{checkpoint, nats, spine, trust};
 use cyntra_trust::Keypair;
 
 #[derive(Parser, Debug)]
@@ -23,6 +25,10 @@ struct Args {
     /// Hex-encoded 32-byte Ed25519 seed for the witness key
     #[arg(long, env = "AEGISNET_WITNESS_SEED_HEX")]
     witness_seed_hex: String,
+
+    /// Trust bundle JSON (optional; restricts which logs this witness will sign for)
+    #[arg(long, env = "AEGISNET_TRUST_BUNDLE")]
+    trust_bundle: Option<PathBuf>,
 }
 
 fn normalize_seed_hex(seed: &str) -> String {
@@ -40,6 +46,16 @@ async fn main() -> Result<()> {
     let witness_keypair = Keypair::from_hex(&normalize_seed_hex(&args.witness_seed_hex))
         .context("invalid AEGISNET_WITNESS_SEED_HEX")?;
     let witness_node_id = spine::issuer_from_keypair(&witness_keypair);
+
+    let trust_bundle = match &args.trust_bundle {
+        Some(path) => Some(trust::TrustBundle::load(path)?),
+        None => None,
+    };
+    if let Some(tb) = trust_bundle.as_ref() {
+        if !tb.witness_allowed(&witness_node_id) {
+            anyhow::bail!("witness_node_id not allowed by trust bundle: {witness_node_id}");
+        }
+    }
 
     info!("starting witness node_id={} nats={}", witness_node_id, args.nats_url);
 
@@ -64,6 +80,18 @@ async fn main() -> Result<()> {
                     Ok(v) => v,
                     Err(_) => continue,
                 };
+                if statement.get("schema").and_then(|v| v.as_str()) != Some(checkpoint::CHECKPOINT_STATEMENT_SCHEMA_V1) {
+                    continue;
+                }
+                let log_id = match statement.get("log_id").and_then(|v| v.as_str()) {
+                    Some(v) => v,
+                    None => continue,
+                };
+                if let Some(tb) = trust_bundle.as_ref() {
+                    if !tb.log_id_allowed(log_id) {
+                        continue;
+                    }
+                }
                 let signed = match checkpoint::sign_checkpoint_statement(&witness_keypair, &statement) {
                     Ok(v) => v,
                     Err(_) => continue,
@@ -76,4 +104,3 @@ async fn main() -> Result<()> {
 
     Ok(())
 }
-

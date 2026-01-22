@@ -113,6 +113,10 @@ function RailButton({ button }: { button: ButtonConfig }) {
       href={button.href}
       className={cn(baseClasses, variantClasses[button.variant])}
       style={variantStyles[button.variant]}
+      {...(button.external && {
+        target: "_blank",
+        rel: "noopener noreferrer",
+      })}
     >
       {button.label}
     </motion.a>

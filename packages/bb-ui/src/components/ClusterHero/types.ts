@@ -43,6 +43,8 @@ export interface ButtonConfig {
   label: string;
   href: string;
   variant: 'primary' | 'secondary' | 'ghost';
+  /** If true, opens in new tab with external link attributes */
+  external?: boolean;
 }
 
 export interface ClusterHeroProps {

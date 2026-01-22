@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+use std::path::PathBuf;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
@@ -5,7 +7,7 @@ use clap::Parser;
 use futures::StreamExt;
 use futures::TryStreamExt;
 use serde_json::{Value, json};
-use tokio::time::interval;
+use tokio::time::{Instant, interval, timeout};
 use tracing::{info, warn};
 use tracing_subscriber::{EnvFilter, fmt};
 
@@ -13,6 +15,7 @@ use aegisnet::{
     checkpoint,
     nats,
     spine,
+    trust,
 };
 use cyntra_trust::{CtMerkleTree, Hash, Keypair, PublicKey, Signature, sha256_hex};
 
@@ -59,6 +62,10 @@ struct Args {
     /// NATS request subject for witness signatures
     #[arg(long, default_value = "aegis.spine.witness.sign.v1")]
     witness_request_subject: String,
+
+    /// Trust bundle JSON (optional; enforces witness allowlist + quorum)
+    #[arg(long, env = "AEGISNET_TRUST_BUNDLE")]
+    trust_bundle: Option<PathBuf>,
 
     /// Hex-encoded 32-byte Ed25519 seed for the log operator key
     #[arg(long, env = "AEGISNET_LOG_SEED_HEX")]
@@ -232,6 +239,84 @@ async fn ensure_log_append(
     Ok(seq)
 }
 
+async fn collect_witness_signatures(
+    client: &async_nats::Client,
+    witness_request_subject: &str,
+    statement: &Value,
+    witness_timeout: Duration,
+    trust_bundle: Option<&trust::TrustBundle>,
+) -> Result<Vec<(String, String)>> {
+    let quorum = trust_bundle.map_or(1, |tb| tb.witness_quorum);
+    if quorum == 0 {
+        anyhow::bail!("witness quorum must be >= 1");
+    }
+
+    let inbox = client.new_inbox();
+    let mut sub = client.subscribe(inbox.clone()).await?;
+    client
+        .publish_with_reply(
+            witness_request_subject.to_string(),
+            inbox,
+            serde_json::to_vec(statement)?.into(),
+        )
+        .await?;
+
+    let deadline = Instant::now() + witness_timeout;
+    let mut out: Vec<(String, String)> = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
+
+    while out.len() < quorum {
+        let now = Instant::now();
+        if now >= deadline {
+            break;
+        }
+        let remaining = deadline - now;
+        let msg = match timeout(remaining, sub.next()).await {
+            Ok(Some(m)) => m,
+            Ok(None) => break,
+            Err(_) => break,
+        };
+
+        let witness_sig: Value = match serde_json::from_slice(&msg.payload) {
+            Ok(v) => v,
+            Err(_) => continue,
+        };
+
+        let witness_node_id = match witness_sig.get("witness_node_id").and_then(|v| v.as_str()) {
+            Some(v) => v.to_string(),
+            None => continue,
+        };
+        let signature = match witness_sig.get("signature").and_then(|v| v.as_str()) {
+            Some(v) => v.to_string(),
+            None => continue,
+        };
+
+        if let Some(tb) = trust_bundle {
+            if !tb.witness_allowed(&witness_node_id) {
+                continue;
+            }
+        }
+
+        if seen.contains(&witness_node_id) {
+            continue;
+        }
+
+        let ok = checkpoint::verify_witness_signature(statement, &witness_node_id, &signature)?;
+        if !ok {
+            anyhow::bail!("witness signature invalid: {witness_node_id}");
+        }
+
+        seen.insert(witness_node_id.clone());
+        out.push((witness_node_id, signature));
+    }
+
+    if out.len() < quorum {
+        anyhow::bail!("witness quorum not met (got {} need {})", out.len(), quorum);
+    }
+
+    Ok(out)
+}
+
 async fn maybe_checkpoint(
     client: &async_nats::Client,
     index_kv: &async_nats::jetstream::kv::Store,
@@ -241,6 +326,7 @@ async fn maybe_checkpoint(
     checkpoint_publish_subject: &str,
     witness_request_subject: &str,
     witness_timeout: Duration,
+    trust_bundle: Option<&trust::TrustBundle>,
     last_checkpoint_tree_size: &mut u64,
     last_envelope_seq: &mut u64,
     last_envelope_hash: &mut Option<String>,
@@ -275,25 +361,21 @@ async fn maybe_checkpoint(
         issued_at.clone(),
     );
 
-    let witness_resp = tokio::time::timeout(
+    let witness_sigs = collect_witness_signatures(
+        client,
+        witness_request_subject,
+        &statement,
         witness_timeout,
-        client.request(witness_request_subject.to_string(), serde_json::to_vec(&statement)?.into()),
+        trust_bundle,
     )
     .await
-    .context("witness request timed out")?
-    .context("witness request failed")?;
-
-    let witness_sig: Value = serde_json::from_slice(&witness_resp.payload)?;
-    let witness_node_id = witness_sig
-        .get("witness_node_id")
-        .and_then(|v| v.as_str())
-        .context("witness response missing witness_node_id")?
-        .to_string();
-    let witness_signature = witness_sig
-        .get("signature")
-        .and_then(|v| v.as_str())
-        .context("witness response missing signature")?
-        .to_string();
+    .context("failed to collect witness signatures")?;
+    let witnesses: Vec<Value> = witness_sigs
+        .into_iter()
+        .map(|(witness_node_id, signature)| {
+            json!({"witness_node_id": witness_node_id, "signature": signature})
+        })
+        .collect();
 
     let fact_id = format!("cp_{}", uuid::Uuid::new_v4());
     let checkpoint_fact = json!({
@@ -305,9 +387,7 @@ async fn maybe_checkpoint(
         "merkle_root": merkle_root,
         "tree_size": tree_size,
         "included_heads": [],
-        "witnesses": [
-            {"witness_node_id": witness_node_id, "signature": witness_signature}
-        ],
+        "witnesses": witnesses,
         "anchors": {"rekor": Value::Null, "eas": Value::Null, "solana": Value::Null},
         "issued_at": issued_at,
     });
@@ -457,6 +537,16 @@ async fn main() -> Result<()> {
         .context("invalid AEGISNET_LOG_SEED_HEX")?;
     let log_id = spine::issuer_from_keypair(&log_keypair);
 
+    let trust_bundle = match &args.trust_bundle {
+        Some(path) => Some(trust::TrustBundle::load(path)?),
+        None => None,
+    };
+    if let Some(tb) = trust_bundle.as_ref() {
+        if !tb.log_id_allowed(&log_id) {
+            anyhow::bail!("log_id not allowed by trust bundle: {log_id}");
+        }
+    }
+
     info!("starting checkpointer log_id={} nats={}", log_id, args.nats_url);
 
     let client = nats::connect(&args.nats_url).await?;
@@ -523,6 +613,7 @@ async fn main() -> Result<()> {
                     &args.checkpoint_publish_subject,
                     &args.witness_request_subject,
                     witness_timeout,
+                    trust_bundle.as_ref(),
                     &mut last_checkpoint_tree_size,
                     &mut last_envelope_seq,
                     &mut last_envelope_hash,

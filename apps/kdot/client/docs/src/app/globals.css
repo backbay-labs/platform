@@ -1,0 +1,236 @@
+/* KDoT Cluster - Global Styles */
+/* Theme: Kernel Infrastructure • Neon Teal • Technical Matrix */
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* Base - Terminal Black */
+  --bg-void: #010403;
+  --bg-base: #040807;
+  --bg-surface: #0a0f0e;
+  --bg-raised: #101816;
+  --border-subtle: #152220;
+  --border-mid: #1e302c;
+  --text-muted: #3d5751;
+  --text-dim: #5a7d75;
+  --text-base: #a8ccc4;
+  --text-bright: #e0f5f0;
+
+  /* Accent - Neon Teal */
+  --accent: #00D4AA;
+  --accent-dim: #00a888;
+  --accent-bright: #33e8c4;
+  --accent-glow: #00D4AA40;
+  --accent-rgb: 0, 212, 170;
+
+  /* Secondary - Matrix Green */
+  --matrix: #00ff88;
+  --matrix-dim: #00cc6a;
+  --matrix-glow: #00ff8825;
+
+  /* Tertiary - Electric */
+  --electric: #00b4d8;
+  --electric-dim: #0090ad;
+
+  /* Typography */
+  --font-display: 'Space Grotesk', sans-serif;
+  --font-body: 'Space Grotesk', sans-serif;
+  --font-mono: 'IBM Plex Mono', monospace;
+
+  /* Spacing */
+  --border-radius: 2px;
+
+  /* Semantic */
+  --background: 165 60% 2%;
+  --foreground: 165 25% 80%;
+  --card: 165 30% 4%;
+  --card-foreground: 165 25% 80%;
+  --primary: 161 100% 42%;
+  --primary-foreground: 165 60% 2%;
+  --secondary: 150 100% 50%;
+  --muted: 165 20% 8%;
+  --muted-foreground: 165 20% 45%;
+  --border: 165 25% 12%;
+  --ring: 161 100% 42%;
+  --radius: 0.125rem;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  background: var(--bg-void);
+  color: var(--text-base);
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* CRT scan lines */
+body::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 9999;
+  opacity: 0.03;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 1px,
+    rgba(0, 212, 170, 0.05) 1px,
+    rgba(0, 212, 170, 0.05) 2px
+  );
+}
+
+/* Selection - Teal */
+::selection {
+  background: var(--accent);
+  color: var(--bg-void);
+}
+
+/* Scrollbar - Terminal style */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--bg-base);
+  border-left: 1px solid var(--border-subtle);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--accent-dim);
+  border: 1px solid var(--accent);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--accent);
+}
+
+/* Focus outline */
+:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+  box-shadow: 0 0 8px var(--accent-glow);
+}
+
+/* Typography utilities */
+.font-display {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.font-body {
+  font-family: var(--font-body);
+}
+
+.font-mono {
+  font-family: var(--font-mono);
+  font-size: 0.95em;
+  letter-spacing: 0;
+}
+
+/* Glass morphism - Holographic */
+.glass {
+  background: rgba(10, 15, 14, 0.85);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--border-subtle);
+  box-shadow: inset 0 0 30px rgba(0, 212, 170, 0.03);
+}
+
+/* Glow utilities */
+.glow-accent {
+  box-shadow:
+    0 0 10px var(--accent-glow),
+    0 0 30px var(--accent-glow),
+    0 0 60px rgba(0, 212, 170, 0.1);
+}
+
+/* Terminal prompt */
+.terminal-prompt::before {
+  content: '❯';
+  color: var(--accent);
+  margin-right: 8px;
+  font-weight: 600;
+}
+
+/* Matrix rain effect (CSS only) */
+.matrix-bg {
+  background:
+    linear-gradient(180deg, var(--bg-void) 0%, transparent 10%),
+    linear-gradient(180deg, transparent 90%, var(--bg-void) 100%),
+    repeating-linear-gradient(
+      90deg,
+      transparent,
+      transparent 20px,
+      rgba(0, 212, 170, 0.015) 20px,
+      rgba(0, 212, 170, 0.015) 21px
+    );
+}
+
+/* Kernel status badge */
+.kernel-badge {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 4px 10px;
+  background: var(--bg-raised);
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  box-shadow: 0 0 8px var(--accent-glow);
+}
+
+/* Circuit pattern */
+.circuit-pattern {
+  background-image:
+    linear-gradient(var(--border-subtle) 1px, transparent 1px),
+    linear-gradient(90deg, var(--border-subtle) 1px, transparent 1px),
+    radial-gradient(circle at 50% 50%, var(--accent-glow) 0%, transparent 2px);
+  background-size: 24px 24px, 24px 24px, 48px 48px;
+}
+
+/* Blinking cursor */
+.cursor-blink::after {
+  content: '▋';
+  animation: blink 1s step-start infinite;
+  color: var(--accent);
+}
+
+@keyframes blink {
+  50% { opacity: 0; }
+}
+
+/* Code block styling */
+pre, code {
+  font-family: var(--font-mono);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+}
+
+code {
+  padding: 2px 6px;
+  border-radius: 2px;
+}
+
+pre {
+  padding: 16px;
+  border-radius: 2px;
+  overflow-x: auto;
+}

@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "../../lib/utils";
-import { getClusterConfig } from "./config.js";
+import { getClusterConfigWithResolvedUrls } from "./config.js";
 import type { ClusterHeroProps } from "./types.js";
 import { VideoBackground } from "./VideoBackground.js";
 import { GradientVeil } from "./GradientVeil.js";
@@ -32,7 +32,7 @@ import { useVideoPreload } from "./useVideoPreload.js";
  * - z-30: Grid content (BriefingPanel, SigilMonument, LiveStrip, ClusterRail)
  */
 export function ClusterHero({ cluster, className }: ClusterHeroProps) {
-  const config = getClusterConfig(cluster);
+  const config = getClusterConfigWithResolvedUrls(cluster);
   const fallbackBackground = `radial-gradient(900px 600px at 65% 25%, rgba(${config.accentColorRGB}, 0.22), rgba(0,0,0,0) 62%), radial-gradient(700px 520px at 25% 78%, rgba(${config.accentColorRGB}, 0.10), rgba(0,0,0,0) 58%), #000`;
 
   // Preload video and poster assets for faster loading

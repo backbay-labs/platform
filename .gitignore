@@ -189,3 +189,4 @@ crash.*.log
 .tmp_debug_sync*/
 *storybook-dev*.log
 *storybook-dev*.pid
+.vercel

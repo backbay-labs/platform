@@ -145,8 +145,74 @@ description = "Watch ag-ui-ext package builds"
 run = "cd packages/ag-ui-ext && bun run dev"
 
 [tasks.dev-backbay-web]
-description = "Backbay web client"
+description = "Backbay web client (port 3000)"
 run = "cd apps/backbay/client/web && bun run dev"
+
+# ─── Cluster Docs Apps ──────────────────────────────────────────────────────────
+# Each cluster has a docs portal at apps/{cluster}/client/docs/
+# Ports: alexandria=3001, alpha=3002, opus=3003, baia=3004, kdot=3005, aegis=3006, providence=3007
+
+[tasks.dev-alexandria-docs]
+description = "Alexandria cluster docs (port 3001)"
+run = "cd apps/alexandria/client/docs && bun run dev"
+
+[tasks.dev-alpha-docs]
+description = "Alpha cluster docs (port 3002)"
+run = "cd apps/alpha/client/docs && bun run dev"
+
+[tasks.dev-opus-docs]
+description = "Opus cluster docs (port 3003)"
+run = "cd apps/opus/client/docs && bun run dev"
+
+[tasks.dev-baia-docs]
+description = "Baia cluster docs (port 3004)"
+run = "cd apps/baia/client/docs && bun run dev"
+
+[tasks.dev-kdot-docs]
+description = "KDoT cluster docs (port 3005)"
+run = "cd apps/kdot/client/docs && bun run dev"
+
+[tasks.dev-aegis-docs]
+description = "Aegis cluster docs (port 3006)"
+run = "cd apps/aegis/client/docs && bun run dev"
+
+[tasks.dev-providence-docs]
+description = "Providence cluster docs (port 3007)"
+run = "cd apps/providence/client/docs && bun run dev"
+
+[tasks.install-cluster-docs]
+description = "Install dependencies for all cluster docs apps"
+run = """
+(cd apps/alexandria/client/docs && bun install) &
+(cd apps/alpha/client/docs && bun install) &
+(cd apps/opus/client/docs && bun install) &
+(cd apps/baia/client/docs && bun install) &
+(cd apps/kdot/client/docs && bun install) &
+(cd apps/aegis/client/docs && bun install) &
+(cd apps/providence/client/docs && bun install) &
+wait
+"""
+
+[tasks.build-cluster-docs]
+description = "Build all cluster docs apps"
+run = """
+(cd apps/alexandria/client/docs && bun run build) &
+(cd apps/alpha/client/docs && bun run build) &
+(cd apps/opus/client/docs && bun run build) &
+(cd apps/baia/client/docs && bun run build) &
+(cd apps/kdot/client/docs && bun run build) &
+(cd apps/aegis/client/docs && bun run build) &
+(cd apps/providence/client/docs && bun run build) &
+wait
+"""
+
+[tasks.dev-cluster-docs]
+description = "All cluster docs apps (ports 3001-3007)"
+run = "mise run -j 7 dev-alexandria-docs ::: dev-alpha-docs ::: dev-opus-docs ::: dev-baia-docs ::: dev-kdot-docs ::: dev-aegis-docs ::: dev-providence-docs"
+
+[tasks.dev-backbay-full]
+description = "Backbay web + BFF + membrane + all cluster docs (ports 3000-3007)"
+run = "mise run -j 10 dev-backbay-web ::: dev-backbay-bff ::: dev-membrane ::: dev-cluster-docs"
 
 [tasks.dev-backbay-bff]
 description = "Backbay BFF service"
@@ -169,8 +235,12 @@ description = "Membrane service (wallet auth + attestations)"
 run = "cd packages/membrane && bun run dev"
 
 [tasks.dev-backbay]
-description = "Backbay clients + services"
+description = "Backbay clients + services (no clusters)"
 run = "mise run -j 9 dev-backbay-web ::: dev-backbay-bff ::: dev-backbay-play-session-gateway ::: dev-backbay-openrct2-adapter ::: dev-backbay-bbdoom-adapter ::: dev-membrane"
+
+[tasks.dev-backbay-ecosystem]
+description = "Backbay + all services + all cluster docs"
+run = "mise run -j 16 dev-backbay ::: dev-cluster-docs"
 
 [tasks.dev-origin-web]
 description = "Origin web client"
