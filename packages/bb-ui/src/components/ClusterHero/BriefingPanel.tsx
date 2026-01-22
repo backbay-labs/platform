@@ -28,14 +28,13 @@ const itemVariants = {
 };
 
 function Description({ text }: { text: string }) {
-  const truncated = text.length > 110 ? text.slice(0, 107) + "..." : text;
 
   return (
     <motion.p
       variants={itemVariants}
       className="text-sm text-white/70 leading-relaxed max-w-xs"
     >
-      {truncated}
+      {text}
     </motion.p>
   );
 }
