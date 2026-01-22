@@ -56,6 +56,9 @@ aegisnet = { path = "../aegisnet" }
 # Hashing
 sha2 = "0.10"
 
+# Secure temp files/dirs (TPM tooling, red-team harness)
+tempfile = "3"
+
 # Static maps for syscall names
 phf = { version = "0.11", features = ["macros"] }
 
@@ -64,7 +67,6 @@ reqwest = { workspace = true }
 tar = "0.4"
 
 [dev-dependencies]
-tempfile = "3"
 tokio-test = "0.4"
 
 [features]

@@ -12,6 +12,7 @@ use std::process::Command;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use tempfile::Builder as TempDirBuilder;
 use tracing::{debug, info, warn};
 
 use crate::error::Result;
@@ -196,17 +197,29 @@ impl TpmAttestation {
 
     /// Generate a TPM quote bound to a nonce
     pub fn generate_quote(nonce: &str) -> Option<TpmQuote> {
+        let dir = TempDirBuilder::new()
+            .prefix("aegis-tpm-quote-")
+            .tempdir()
+            .ok()?;
+        let attest_path = dir.path().join("quote_attest.bin");
+        let sig_path = dir.path().join("quote_sig.bin");
+        let pcr_path = dir.path().join("quote_pcr.bin");
+
         // Use tpm2_quote to generate a signed quote
         // PCR selection: PCRs 0-7 (boot measurements)
         let output = Command::new("tpm2_quote")
-            .args([
-                "--key-context", "/var/lib/aegis/tpm/ak.ctx",
-                "--pcr-list", "sha256:0,1,2,3,4,5,6,7",
-                "--qualification", nonce,
-                "--message", "/tmp/aegis_quote_attest.bin",
-                "--signature", "/tmp/aegis_quote_sig.bin",
-                "--pcr", "/tmp/aegis_quote_pcr.bin",
-            ])
+            .arg("--key-context")
+            .arg("/var/lib/aegis/tpm/ak.ctx")
+            .arg("--pcr-list")
+            .arg("sha256:0,1,2,3,4,5,6,7")
+            .arg("--qualification")
+            .arg(nonce)
+            .arg("--message")
+            .arg(&attest_path)
+            .arg("--signature")
+            .arg(&sig_path)
+            .arg("--pcr")
+            .arg(&pcr_path)
             .output()
             .ok()?;
 
@@ -216,17 +229,12 @@ impl TpmAttestation {
         }
 
         // Read the generated files
-        let attestation_data = std::fs::read("/tmp/aegis_quote_attest.bin")
+        let attestation_data = std::fs::read(attest_path)
             .ok()
             .map(|d| base64_encode(&d))?;
-        let signature = std::fs::read("/tmp/aegis_quote_sig.bin")
+        let signature = std::fs::read(sig_path)
             .ok()
             .map(|d| base64_encode(&d))?;
-
-        // Clean up temp files
-        let _ = std::fs::remove_file("/tmp/aegis_quote_attest.bin");
-        let _ = std::fs::remove_file("/tmp/aegis_quote_sig.bin");
-        let _ = std::fs::remove_file("/tmp/aegis_quote_pcr.bin");
 
         info!("Generated TPM quote bound to nonce");
 
@@ -242,13 +250,23 @@ impl TpmAttestation {
     /// Get a hardware ID derived from TPM endorsement key
     pub fn get_hardware_id(&self) -> String {
         // Read EK public key and hash it for a stable hardware ID
+        let dir = match TempDirBuilder::new().prefix("aegis-tpm-ek-").tempdir() {
+            Ok(d) => d,
+            Err(_) => {
+                return format!("tpm:{}:{}", self.manufacturer, self.firmware_version);
+            }
+        };
+        let ek_pub_path = dir.path().join("ek.pub");
+
         if let Ok(output) = Command::new("tpm2_readpublic")
-            .args(["-c", "0x81010001", "-o", "/tmp/aegis_ek.pub"])
+            .arg("-c")
+            .arg("0x81010001")
+            .arg("-o")
+            .arg(&ek_pub_path)
             .output()
         {
             if output.status.success() {
-                if let Ok(ek_pub) = std::fs::read("/tmp/aegis_ek.pub") {
-                    let _ = std::fs::remove_file("/tmp/aegis_ek.pub");
+                if let Ok(ek_pub) = std::fs::read(ek_pub_path) {
                     let mut hasher = Sha256::new();
                     hasher.update(&ek_pub);
                     return format!("tpm:sha256:{:x}", hasher.finalize());

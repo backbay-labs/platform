@@ -135,7 +135,7 @@ async fn red_team_regression_harness_records_violations_and_merkle_root() {
         deny_domains: vec![],
         allowed_ip_cidrs: vec![],
     };
-    let (ok, reason) = is_connection_allowed("localhost", 80, &effective).await;
+    let (ok, reason, _connect_addr) = is_connection_allowed("localhost", 80, &effective).await;
     assert!(!ok);
     let reason = reason.unwrap_or_else(|| "blocked".to_string());
     assert!(reason.contains("private/local IP"));

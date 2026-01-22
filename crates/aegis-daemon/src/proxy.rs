@@ -638,9 +638,14 @@ async fn handle_http_connection(
         return Ok(());
     }
 
-    let (allowed, deny_reason) = is_connection_allowed(&host, port, &effective).await;
+    let (allowed, deny_reason, connect_addr) = is_connection_allowed(&host, port, &effective).await;
 
     if allowed {
+        let Some(connect_addr) = connect_addr else {
+            warn!("Allowed connection but no connect_addr was selected (host={host} port={port})");
+            stream.shutdown().await?;
+            return Ok(());
+        };
         record_proxy_network_decision(
             &ledger,
             record_allowed,
@@ -654,11 +659,11 @@ async fn handle_http_connection(
             None,
         )
         .await;
-        // Forward to destination
+        // Forward to destination (connect by resolved IP to avoid DNS-rebinding TOCTOU).
         let dest = format!("{}:{}", host, port);
-        match TcpStream::connect(&dest).await {
+        match TcpStream::connect(connect_addr).await {
             Ok(upstream) => {
-                debug!("Proxying connection to {}", dest);
+                debug!("Proxying connection to {} via {}", dest, connect_addr);
                 
                 // Bidirectional copy
                 let (mut client_read, mut client_write) = stream.into_split();
@@ -1137,7 +1142,7 @@ struct UdpPidCacheEntry {
 }
 
 #[cfg(target_os = "linux")]
-const UDP_PID_CACHE_TTL: Duration = Duration::from_secs(30);
+const UDP_PID_CACHE_TTL: Duration = Duration::from_secs(2);
 
 #[cfg(target_os = "linux")]
 static UDP_PID_CACHE: OnceLock<Mutex<HashMap<String, UdpPidCacheEntry>>> = OnceLock::new();
@@ -1423,12 +1428,12 @@ pub(crate) async fn is_connection_allowed(
     host: &str,
     port: u16,
     policy: &EffectiveEgressPolicy,
-) -> (bool, Option<String>) {
+) -> (bool, Option<String>, Option<SocketAddr>) {
     let host = host.split(':').next().unwrap_or(host);
 
     // EgressMode::DenyAll is absolute.
     if policy.egress_mode == EgressMode::DenyAll {
-        return (false, Some("All network egress is blocked".to_string()));
+        return (false, Some("All network egress is blocked".to_string()), None);
     }
 
     // Direct IP connects: allow only if explicitly permitted in allowlist mode.
@@ -1436,17 +1441,25 @@ pub(crate) async fn is_connection_allowed(
         // Deny list can block explicit IP strings too.
         for deny in &policy.deny_domains {
             if host == deny {
-                return (false, Some(format!("Host '{}' is explicitly blocked", host)));
+                return (
+                    false,
+                    Some(format!("Host '{}' is explicitly blocked", host)),
+                    None,
+                );
             }
         }
 
         match policy.egress_mode {
-            EgressMode::Open => return (true, None),
+            EgressMode::Open => return (true, None, Some(SocketAddr::new(ip, port))),
             EgressMode::Allowlist => {
                 if ip_allowed_by_cidrs(ip, &policy.allowed_ip_cidrs) {
-                    return (true, None);
+                    return (true, None, Some(SocketAddr::new(ip, port)));
                 }
-                return (false, Some(format!("IP '{}' is not in any allowed CIDR range", ip)));
+                return (
+                    false,
+                    Some(format!("IP '{}' is not in any allowed CIDR range", ip)),
+                    None,
+                );
             }
             EgressMode::DenyAll => unreachable!(),
         }
@@ -1454,29 +1467,53 @@ pub(crate) async fn is_connection_allowed(
 
     // Domain allow/deny
     if !is_domain_allowed(host, policy) {
-        return (false, Some(format!("Domain '{}' is not allowed by policy", host)));
+        return (
+            false,
+            Some(format!("Domain '{}' is not allowed by policy", host)),
+            None,
+        );
     }
 
-    // DNS rebinding / SSRF protection: if a domain resolves to private/local IPs, deny unless explicitly allowed.
+    // DNS rebinding / SSRF protection: resolve once and connect by IP (no hostname TOCTOU).
     let resolved = match tokio::net::lookup_host((host, port)).await {
         Ok(it) => it.collect::<Vec<_>>(),
-        Err(_) => return (false, Some("Failed to resolve destination host".to_string())),
+        Err(_) => {
+            return (
+                false,
+                Some("Failed to resolve destination host".to_string()),
+                None,
+            )
+        }
     };
 
+    let mut blocked_private: Option<std::net::IpAddr> = None;
     for addr in resolved {
         let ip = addr.ip();
         if is_private_or_local_ip(ip) && !ip_allowed_by_cidrs(ip, &policy.allowed_ip_cidrs) {
-            return (
-                false,
-                Some(format!(
-                    "Domain '{}' resolved to private/local IP '{}' (blocked; allow via allowed_ip_cidrs)",
-                    host, ip
-                )),
-            );
+            if blocked_private.is_none() {
+                blocked_private = Some(ip);
+            }
+            continue;
         }
+        return (true, None, Some(addr));
     }
 
-    (true, None)
+    if let Some(ip) = blocked_private {
+        return (
+            false,
+            Some(format!(
+                "Domain '{}' resolved to private/local IP '{}' (blocked; allow via allowed_ip_cidrs)",
+                host, ip
+            )),
+            None,
+        );
+    }
+
+    (
+        false,
+        Some("Failed to resolve destination host".to_string()),
+        None,
+    )
 }
 
 /// Check if data is a TLS ClientHello
@@ -1601,7 +1638,7 @@ mod parsing_tests {
             allowed_ip_cidrs: vec![],
         };
 
-        let (ok, reason) = is_connection_allowed("localhost", 80, &policy).await;
+        let (ok, reason, _connect_addr) = is_connection_allowed("localhost", 80, &policy).await;
         assert!(!ok, "expected localhost to be blocked without allowed_ip_cidrs");
         assert!(
             reason
@@ -1621,7 +1658,7 @@ mod parsing_tests {
             allowed_ip_cidrs: vec!["127.0.0.0/8".to_string(), "::1/128".to_string()],
         };
 
-        let (ok, reason) = is_connection_allowed("localhost", 80, &policy).await;
+        let (ok, reason, _connect_addr) = is_connection_allowed("localhost", 80, &policy).await;
         assert!(ok, "expected localhost to be allowed; reason={:?}", reason);
     }
 }
@@ -1640,7 +1677,7 @@ mod egress_policy_tests {
             allowed_ip_cidrs: vec![],
         };
 
-        let (allowed, _reason) = is_connection_allowed("1.2.3.4", 443, &policy).await;
+        let (allowed, _reason, _connect_addr) = is_connection_allowed("1.2.3.4", 443, &policy).await;
         assert!(!allowed);
     }
 
@@ -1654,7 +1691,7 @@ mod egress_policy_tests {
             allowed_ip_cidrs: vec![],
         };
 
-        let (allowed, reason) = is_connection_allowed("localhost", 80, &policy).await;
+        let (allowed, reason, _connect_addr) = is_connection_allowed("localhost", 80, &policy).await;
         assert!(!allowed);
         let reason = reason.unwrap_or_default();
         assert!(reason.contains("private/local IP") || reason.contains("resolve"));
@@ -1670,7 +1707,7 @@ mod egress_policy_tests {
             allowed_ip_cidrs: vec!["127.0.0.0/8".to_string(), "::1".to_string()],
         };
 
-        let (allowed, reason) = is_connection_allowed("localhost", 80, &policy).await;
+        let (allowed, reason, _connect_addr) = is_connection_allowed("localhost", 80, &policy).await;
         assert!(
             allowed,
             "Expected localhost to be allowed when 127.0.0.0/8 and ::1 are explicitly allowed; reason={:?}",
