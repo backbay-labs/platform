@@ -30,12 +30,23 @@ pub struct TrustBundle {
     #[serde(default)]
     pub allowed_receipt_signer_node_ids: Vec<String>,
 
+    /// Allowed kernel-loader signer node IDs for per-run enforcement templates.
+    #[serde(default)]
+    pub allowed_kernel_loader_signer_node_ids: Vec<String>,
+
     /// Required run receipt enforcement tiers (reject best-effort receipts).
     ///
     /// When non-empty, receipts must include an `enforcement_tier` and it must match
     /// one of these values (e.g. "linux_kernel_enforced").
     #[serde(default)]
     pub required_receipt_enforcement_tiers: Vec<String>,
+
+    /// Require kernel-loader signatures on kernel enforcement payloads included in receipts.
+    ///
+    /// When enabled, verifiers must check `kernel_network_enforcement.*.kernel_loader_signature`
+    /// and reject receipts that omit them.
+    #[serde(default)]
+    pub require_kernel_loader_signatures: bool,
 
     /// Required number of *distinct* allowed witness signatures on a checkpoint.
     #[serde(default = "default_witness_quorum")]
@@ -72,6 +83,11 @@ impl TrustBundle {
             );
         }
 
+        if self.require_kernel_loader_signatures && self.allowed_kernel_loader_signer_node_ids.is_empty()
+        {
+            anyhow::bail!("require_kernel_loader_signatures requires allowed_kernel_loader_signer_node_ids");
+        }
+
         Ok(())
     }
 
@@ -91,6 +107,14 @@ impl TrustBundle {
         self.allowed_receipt_signer_node_ids.is_empty()
             || self
                 .allowed_receipt_signer_node_ids
+                .iter()
+                .any(|v| v == signer_node_id)
+    }
+
+    pub fn kernel_loader_signer_allowed(&self, signer_node_id: &str) -> bool {
+        self.allowed_kernel_loader_signer_node_ids.is_empty()
+            || self
+                .allowed_kernel_loader_signer_node_ids
                 .iter()
                 .any(|v| v == signer_node_id)
     }

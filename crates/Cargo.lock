@@ -126,6 +126,7 @@ dependencies = [
  "globset",
  "ipnet",
  "jsonrpsee",
+ "libc",
  "phf",
  "regex",
  "reqwest",

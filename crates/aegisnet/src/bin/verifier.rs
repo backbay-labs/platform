@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use tracing::{info, warn};
 use tracing_subscriber::{EnvFilter, fmt};
 
-use aegisnet::{checkpoint, hash, nats, spine, trust};
+use aegisnet::{checkpoint, hash, kernel_loader, nats, spine, trust};
 use cyntra_trust::{CtInclusionProof, Hash, Keypair, PublicKey, Signature, sha256, sha256_hex};
 
 #[derive(Parser, Debug)]
@@ -497,6 +497,62 @@ async fn main() -> Result<()> {
                         receipt_ok = false;
                         errors.push("receipt_verify: missing_enforcement_tier".to_string());
                     }
+                }
+            }
+
+            if tb.require_kernel_loader_signatures {
+                let net = receipt
+                    .get("kernel_network_enforcement")
+                    .and_then(|v| v.as_object());
+                if let Some(net) = net {
+                    for key in ["egress", "redirect"] {
+                        let Some(result) = net.get(key) else {
+                            receipt_ok = false;
+                            errors.push(format!(
+                                "receipt_verify: missing_kernel_network_enforcement_{key}"
+                            ));
+                            continue;
+                        };
+
+                        let signer_node_id = result
+                            .get("kernel_loader_signer_node_id")
+                            .and_then(|v| v.as_str());
+                        match signer_node_id {
+                            Some(node_id) => {
+                                if !tb.kernel_loader_signer_allowed(node_id) {
+                                    receipt_ok = false;
+                                    errors.push(
+                                        "receipt_verify: kernel_loader_signer_not_allowed".to_string(),
+                                    );
+                                }
+                            }
+                            None => {
+                                receipt_ok = false;
+                                errors.push(
+                                    "receipt_verify: missing_kernel_loader_signer_node_id".to_string(),
+                                );
+                            }
+                        }
+
+                        match kernel_loader::verify_kernel_loader_result_signature(result) {
+                            Ok(true) => {}
+                            Ok(false) => {
+                                receipt_ok = false;
+                                errors.push(
+                                    "receipt_verify: kernel_loader_signature_invalid".to_string(),
+                                );
+                            }
+                            Err(e) => {
+                                receipt_ok = false;
+                                errors.push(format!(
+                                    "receipt_verify: kernel_loader_signature_error: {e}"
+                                ));
+                            }
+                        }
+                    }
+                } else {
+                    receipt_ok = false;
+                    errors.push("receipt_verify: missing_kernel_network_enforcement".to_string());
                 }
             }
         }

@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use tracing::info;
 use tracing_subscriber::{EnvFilter, fmt};
 
-use aegisnet::{checkpoint, hash, nats, spine};
+use aegisnet::{checkpoint, hash, kernel_loader, nats, spine};
 
 #[derive(Parser, Debug)]
 #[command(name = "aegisctl")]
@@ -85,6 +85,10 @@ enum Commands {
         /// Require an enforcement tier (e.g. "linux_kernel_enforced")
         #[arg(long)]
         require_enforcement_tier: Option<String>,
+
+        /// Require kernel-loader signatures on kernel enforcement payloads.
+        #[arg(long, default_value_t = false)]
+        require_kernel_loader_signatures: bool,
     },
 
     /// Publish a signed run receipt as a SignedEnvelope to NATS (AegisNet)
@@ -127,6 +131,10 @@ enum Commands {
         /// Require an enforcement tier (e.g. "linux_kernel_enforced")
         #[arg(long)]
         require_enforcement_tier: Option<String>,
+
+        /// Require kernel-loader signatures on kernel enforcement payloads.
+        #[arg(long, default_value_t = false)]
+        require_kernel_loader_signatures: bool,
     },
 }
 
@@ -477,7 +485,12 @@ async fn main() -> Result<()> {
             println!("{}", serde_json::to_string_pretty(&json!({ "policy_hash": h }))?);
         }
 
-        Commands::ReceiptVerify { receipt_file, policy_file, require_enforcement_tier } => {
+        Commands::ReceiptVerify {
+            receipt_file,
+            policy_file,
+            require_enforcement_tier,
+            require_kernel_loader_signatures,
+        } => {
             let receipt = read_json_file(&receipt_file)?;
             let ok = verify_run_receipt_signature(&receipt)?;
             if !ok {
@@ -495,6 +508,23 @@ async fn main() -> Result<()> {
                         tier,
                         required
                     ));
+                }
+            }
+
+            if require_kernel_loader_signatures {
+                let net = receipt
+                    .get("kernel_network_enforcement")
+                    .and_then(|v| v.as_object())
+                    .context("receipt missing kernel_network_enforcement")?;
+                for key in ["egress", "redirect"] {
+                    let result = net
+                        .get(key)
+                        .context(format!("receipt missing kernel_network_enforcement.{key}"))?;
+                    if !kernel_loader::verify_kernel_loader_result_signature(result)? {
+                        return Err(anyhow::anyhow!(
+                            "kernel-loader signature invalid for kernel_network_enforcement.{key}"
+                        ));
+                    }
                 }
             }
 
@@ -543,7 +573,14 @@ async fn main() -> Result<()> {
             println!("{}", serde_json::to_string_pretty(&json!({ "published": env_hash }))?);
         }
 
-        Commands::ReceiptVerifyAegisnet { proofs_url, envelope_hash, run_id, policy_file, require_enforcement_tier } => {
+        Commands::ReceiptVerifyAegisnet {
+            proofs_url,
+            envelope_hash,
+            run_id,
+            policy_file,
+            require_enforcement_tier,
+            require_kernel_loader_signatures,
+        } => {
             if envelope_hash.is_some() == run_id.is_some() {
                 return Err(anyhow::anyhow!("provide exactly one of --envelope-hash or --run-id"));
             }
@@ -583,6 +620,23 @@ async fn main() -> Result<()> {
                         tier,
                         required
                     ));
+                }
+            }
+
+            if require_kernel_loader_signatures {
+                let net = receipt
+                    .get("kernel_network_enforcement")
+                    .and_then(|v| v.as_object())
+                    .context("receipt missing kernel_network_enforcement")?;
+                for key in ["egress", "redirect"] {
+                    let result = net
+                        .get(key)
+                        .context(format!("receipt missing kernel_network_enforcement.{key}"))?;
+                    if !kernel_loader::verify_kernel_loader_result_signature(result)? {
+                        return Err(anyhow::anyhow!(
+                            "kernel-loader signature invalid for kernel_network_enforcement.{key}"
+                        ));
+                    }
                 }
             }
 

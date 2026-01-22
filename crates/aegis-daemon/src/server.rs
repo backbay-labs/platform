@@ -434,23 +434,41 @@ async fn complete_run_receipt(
         .and_then(|c| c.apparmor_profile.as_ref())
         .map(|p| serde_json::json!({ "name": p.name, "enforce": p.enforce }));
 
+    let apparmor_enforced = apparmor_profile
+        .as_ref()
+        .and_then(|v| v.get("enforce").and_then(|v| v.as_bool()))
+        .unwrap_or(false);
+
     let network_enforcement = {
         let map = state.run_network_enforcement.lock().await;
         map.get(&params.run_id).cloned()
     };
 
     let mut enforcement_primitives_applied: Vec<String> = Vec::new();
-    if apparmor_profile.is_some() {
+    if apparmor_enforced {
         enforcement_primitives_applied.push("apparmor_profile".to_string());
     }
     if let Some(net) = network_enforcement.as_ref() {
-        let egress_tpl = net
+        let egress_applied = net
             .egress
-            .get("template")
+            .get("status")
             .and_then(|v| v.as_str())
-            .unwrap_or("cgroup-egress-v1");
-        enforcement_primitives_applied.push(format!("nftables_egress_template:{}", egress_tpl));
-        if net.redirect_enabled {
+            .is_some_and(|s| s == "applied");
+        if egress_applied {
+            let egress_tpl = net
+                .egress
+                .get("template")
+                .and_then(|v| v.as_str())
+                .unwrap_or("cgroup-egress-v1");
+            enforcement_primitives_applied.push(format!("nftables_egress_template:{}", egress_tpl));
+        }
+
+        let redirect_applied = net
+            .redirect
+            .get("status")
+            .and_then(|v| v.as_str())
+            .is_some_and(|s| s == "applied");
+        if net.redirect_enabled && redirect_applied {
             let redir_tpl = net
                 .redirect
                 .get("template")
@@ -463,7 +481,16 @@ async fn complete_run_receipt(
 
     let enforcement_tier = match execution_mode {
         ExecutionMode::Local => {
-            if network_enforcement.is_some() || apparmor_profile.is_some() {
+            let egress_applied = network_enforcement
+                .as_ref()
+                .and_then(|net| net.egress.get("status").and_then(|v| v.as_str()))
+                .is_some_and(|s| s == "applied");
+            let redirect_applied = network_enforcement
+                .as_ref()
+                .and_then(|net| net.redirect.get("status").and_then(|v| v.as_str()))
+                .is_some_and(|s| s == "applied");
+
+            if apparmor_enforced || egress_applied || redirect_applied {
                 "linux_kernel_enforced"
             } else {
                 "best_effort"
