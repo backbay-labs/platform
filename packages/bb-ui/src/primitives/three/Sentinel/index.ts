@@ -115,6 +115,7 @@ export type {
   CardinalMenuProps,
   CardinalItemProps,
   SubmenuItem,
+  ArcConstraint,
   RadialSubmenuProps,
   VerticalSubmenuProps,
   DockedMiniOrbProps,

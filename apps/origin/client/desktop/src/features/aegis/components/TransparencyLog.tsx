@@ -9,6 +9,7 @@
  */
 
 import { useState, useEffect, useCallback } from "react";
+import { SigilIcon } from "@/components/shared/SigilIcon";
 import {
   getAegisStatus,
   startAegis,
@@ -150,7 +151,9 @@ export function TransparencyLog({ onLogStarted, onLogStopped }: TransparencyLogP
     <div className="aegis-log">
       <div className="aegis-log-header">
         <div className="aegis-log-title">
-          <span className="aegis-log-icon">📜</span>
+          <div className="aegis-log-icon">
+            <SigilIcon name="flow" size={16} />
+          </div>
           <h3>Transparency Log</h3>
           <span className={`aegis-log-status ${isRunning ? "running" : "stopped"}`}>
             {isRunning ? "Running" : "Stopped"}

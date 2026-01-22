@@ -30,6 +30,13 @@
     --signal-error: oklch(65% 0.22 25); /* Coral - failed, error */
     --signal-info: oklch(70% 0.14 250); /* Soft blue - info, neutral */
 
+    /* Control Room Signal Colors - More vibrant for ops display */
+    --signal-cyan: oklch(75% 0.15 195);   /* Ready/info - brighter cyan */
+    --signal-amber: oklch(78% 0.16 75);   /* Running/active - warm amber */
+    --signal-emerald: oklch(72% 0.14 155); /* Success/done - clear green */
+    --signal-rose: oklch(68% 0.18 15);    /* Failed/attention - coral red */
+    --signal-violet: oklch(70% 0.15 300); /* Verifying - purple */
+
     /* ═══════════════════════════════════════════════════════════
        ACCENT - The Signature Gold
        ═══════════════════════════════════════════════════════════ */
@@ -45,6 +52,13 @@
     --agent-codex: oklch(72% 0.14 145); /* Emerald */
     --agent-opencode: oklch(70% 0.15 280); /* Violet */
     --agent-crush: oklch(75% 0.18 200); /* Electric blue */
+
+    /* Toolchain Colors - Control Room palette */
+    --toolchain-claude: oklch(70% 0.18 300);  /* Violet */
+    --toolchain-codex: oklch(75% 0.15 195);   /* Cyan */
+    --toolchain-opencode: oklch(75% 0.16 50); /* Orange */
+    --toolchain-crush: oklch(68% 0.18 15);    /* Red */
+    --toolchain-default: oklch(55% 0 0);      /* Gray */
 
     /* ═══════════════════════════════════════════════════════════
        EVOLUTION SPECTRUM - Generation fitness gradient

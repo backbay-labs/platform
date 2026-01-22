@@ -9,3 +9,4 @@ export * from "./GlitchText";
 export * from "./AuroraBackground";
 export * from "./StatBadge";
 export * from "./IconPulse";
+export * from "./VoiceCaptions";

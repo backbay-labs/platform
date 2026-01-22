@@ -31,7 +31,7 @@ export const MODE_DEFINITIONS: Record<ShellMode, ModeDefinition> = {
     sigil: "hexcore",
     shortcut: "⌘1",
     description: "Central command node - kernel status, runs, terminals",
-    apps: ["kernel", "terminals", "runs", "projects", "workflows", "cost", "sync", "aegis"],
+    apps: ["kernel", "terminals", "runs", "projects", "workflows", "cost", "sync"],
     defaultApp: "kernel",
   },
   workshop: {

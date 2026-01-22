@@ -75,7 +75,8 @@ def _make_shield_material(name: str) -> bpy.types.Material:
     glass = nodes.new("ShaderNodeBsdfGlass")
     glass.location = (0, 80)
     glass.inputs["IOR"].default_value = 1.1
-    glass.inputs["Roughness"].default_value = 0.05
+    # Higher roughness reduces harsh specular blobs in the hero render.
+    glass.inputs["Roughness"].default_value = 0.22
 
     emission = nodes.new("ShaderNodeEmission")
     emission.location = (0, -80)
@@ -159,7 +160,8 @@ def _make_haze_material(name: str) -> bpy.types.Material:
     out = nodes.new("ShaderNodeOutputMaterial")
     vol = nodes.new("ShaderNodeVolumePrincipled")
     vol.inputs["Color"].default_value = (0.29, 0.48, 0.97, 1.0)
-    vol.inputs["Density"].default_value = 0.01
+    # Keep haze subtle; too much density washes out the shield readability.
+    vol.inputs["Density"].default_value = 0.004
     vol.inputs["Anisotropy"].default_value = 0.2
     links.new(vol.outputs["Volume"], out.inputs["Volume"])
     return mat
@@ -211,6 +213,11 @@ def execute(
     dome.name = "ShieldDome"
     dome.scale.z = 0.85
     bpy.ops.object.transform_apply(scale=True)
+    # Slightly larger dome so the camera isn't effectively inside the surface.
+    dome.scale.x *= 1.12
+    dome.scale.y *= 1.12
+    dome.scale.z *= 1.12
+    bpy.ops.object.transform_apply(scale=True)
     dome.data.materials.append(_make_shield_material("Aegis_Shield"))
 
     # Inner core / protected point
@@ -229,19 +236,20 @@ def execute(
     core.data.materials.append(core_mat)
 
     # Threat shards (outside the dome): gives contrast and "security" narrative.
-    threat_mat = _make_emission("Aegis_Threat", (0.95, 0.22, 0.22), 8.0)
+    threat_mat = _make_emission("Aegis_Threat", (0.95, 0.22, 0.22), 3.5)
     threat_count = int((params.get("scene") or {}).get("threat_count", 28) or 28)
     for i in range(max(0, threat_count)):
-        x = random.uniform(-7.0, 7.0)
-        y = random.uniform(-13.0, -4.5)
-        z = random.uniform(0.8, 8.0)
-        bpy.ops.mesh.primitive_ico_sphere_add(radius=random.uniform(0.08, 0.22), location=(x, y, z))
+        # Keep threats outside the dome but not so close they blow out the frame.
+        x = random.uniform(-7.5, 7.5)
+        y = random.uniform(-11.5, -7.5)
+        z = random.uniform(1.0, 7.8)
+        bpy.ops.mesh.primitive_ico_sphere_add(radius=random.uniform(0.05, 0.14), location=(x, y, z))
         shard = bpy.context.active_object
         shard.name = f"Threat_{i:02d}"
         shard.scale = (
-            random.uniform(0.6, 1.8),
-            random.uniform(0.6, 1.8),
-            random.uniform(0.6, 2.6),
+            random.uniform(0.45, 1.25),
+            random.uniform(0.45, 1.25),
+            random.uniform(0.45, 1.9),
         )
         shard.rotation_euler = (
             random.random() * math.tau,
@@ -284,7 +292,7 @@ def execute(
     cam_obj = bpy.data.objects.new("HeroCamera", cam_data)
     scene.collection.objects.link(cam_obj)
     scene.camera = cam_obj
-    cam_obj.location = (0.0, -14.0, 6.2)
+    cam_obj.location = (0.0, -18.0, 5.2)
     cam_data.clip_start = 0.1
     cam_data.clip_end = 200.0
 

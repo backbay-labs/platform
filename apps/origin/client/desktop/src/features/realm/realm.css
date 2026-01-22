@@ -826,6 +826,432 @@
 .realm-selection-type[data-type="monument"] { color: oklch(78% 0.12 65); background: oklch(78% 0.12 65 / 0.15); }
 
 /* =============================================================================
+   HERO OVERLAY - Welcome screen on first load
+   ============================================================================= */
+
+.realm-hero-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  animation: realm-hero-enter 0.8s ease-out;
+}
+
+@keyframes realm-hero-enter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.realm-hero-overlay--exiting {
+  animation: realm-hero-exit 0.5s ease-in forwards;
+}
+
+@keyframes realm-hero-exit {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+/* Semi-transparent backdrop - lets 3D show through */
+.realm-hero-backdrop {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse at center,
+    oklch(8% 0.02 250 / 0.75) 0%,
+    oklch(5% 0.01 250 / 0.88) 50%,
+    oklch(3% 0.005 250 / 0.92) 100%
+  );
+  backdrop-filter: blur(2px);
+}
+
+/* Hero content container */
+.realm-hero-content {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-6);
+  padding: var(--space-8);
+  max-width: 600px;
+  text-align: center;
+  animation: realm-hero-content-enter 1s ease-out 0.2s both;
+}
+
+@keyframes realm-hero-content-enter {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Sigil */
+.realm-hero-sigil {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 120px;
+  height: 120px;
+  color: var(--accent-primary);
+  animation: realm-hero-sigil-float 4s ease-in-out infinite;
+}
+
+@keyframes realm-hero-sigil-float {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+.realm-hero-sigil-glow {
+  position: absolute;
+  inset: -30px;
+  background: radial-gradient(
+    circle,
+    oklch(78% 0.15 65 / 0.4) 0%,
+    oklch(78% 0.15 65 / 0.1) 40%,
+    transparent 70%
+  );
+  border-radius: 50%;
+  filter: blur(20px);
+  animation: realm-hero-glow-pulse 3s ease-in-out infinite;
+}
+
+@keyframes realm-hero-glow-pulse {
+  0%, 100% {
+    opacity: 0.6;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+}
+
+/* Title */
+.realm-hero-title {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.realm-hero-title-welcome {
+  font-size: var(--text-lg);
+  font-weight: 400;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.realm-hero-title-name {
+  font-size: clamp(2rem, 5vw, 3.5rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+  text-shadow: 0 0 40px oklch(78% 0.12 65 / 0.3);
+}
+
+/* Name input wrapper */
+.realm-hero-name-input-wrapper {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 280px;
+}
+
+.realm-hero-name-input {
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  font-size: clamp(2rem, 5vw, 3.5rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid oklch(30% 0 0);
+  outline: none;
+  text-shadow: 0 0 40px oklch(78% 0.12 65 / 0.3);
+  transition: border-color var(--transition-fast);
+  text-align: center;
+}
+
+.realm-hero-name-input:focus {
+  border-bottom-color: var(--accent-primary);
+}
+
+.realm-hero-name-input::placeholder {
+  color: transparent;
+}
+
+/* Animated placeholder overlay */
+.realm-hero-name-placeholder {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  color: oklch(45% 0 0);
+  font-size: clamp(2rem, 5vw, 3.5rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  text-align: center;
+}
+
+.realm-hero-typing {
+  color: oklch(45% 0 0);
+}
+
+/* Subtitle */
+.realm-hero-subtitle {
+  margin: 0;
+  font-size: var(--text-lg);
+  color: var(--text-secondary);
+  opacity: 0.8;
+}
+
+/* Realm signature */
+.realm-hero-signature {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-6);
+  background: oklch(12% 0 0 / 0.6);
+  border: 1px solid oklch(25% 0 0);
+  border-radius: var(--radius-xl);
+  backdrop-filter: blur(8px);
+}
+
+.realm-hero-signature-label {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.realm-hero-signature-stats {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.realm-hero-signature-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.realm-hero-signature-value {
+  font-size: var(--text-lg);
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.realm-hero-signature-hash {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: var(--text-base);
+  letter-spacing: 0.05em;
+  color: var(--text-secondary);
+}
+
+.realm-hero-signature-sigil {
+  color: var(--accent-primary);
+  filter: drop-shadow(0 0 8px oklch(78% 0.12 65 / 0.4));
+}
+
+.realm-hero-signature-tier {
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.realm-hero-signature-tier--bronze {
+  color: oklch(65% 0.08 55);
+}
+
+.realm-hero-signature-tier--silver {
+  color: oklch(75% 0.02 260);
+}
+
+.realm-hero-signature-tier--gold {
+  color: oklch(78% 0.14 75);
+  text-shadow: 0 0 12px oklch(78% 0.14 75 / 0.4);
+}
+
+.realm-hero-signature-tier--platinum {
+  color: oklch(85% 0.04 260);
+  text-shadow: 0 0 12px oklch(85% 0.04 260 / 0.5);
+}
+
+.realm-hero-signature-tier--diamond {
+  color: oklch(90% 0.08 220);
+  text-shadow: 0 0 16px oklch(90% 0.12 220 / 0.6);
+}
+
+.realm-hero-signature-stat-label {
+  font-size: var(--text-xs);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.realm-hero-signature-divider {
+  width: 1px;
+  height: 40px;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    oklch(30% 0 0) 50%,
+    transparent 100%
+  );
+}
+
+/* Enter prompt */
+.realm-hero-enter {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+.realm-hero-enter-btn {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-6);
+  background: transparent;
+  border: 1px solid oklch(25% 0 0);
+  border-radius: var(--radius-full);
+  cursor: not-allowed;
+  opacity: 0.4;
+  transition: all var(--transition-normal);
+}
+
+.realm-hero-enter-btn--active {
+  cursor: pointer;
+  opacity: 1;
+  border-color: var(--accent-primary);
+  background: oklch(78% 0.12 65 / 0.08);
+}
+
+.realm-hero-enter-btn--active:hover {
+  background: oklch(78% 0.12 65 / 0.15);
+  box-shadow: 0 0 30px oklch(78% 0.12 65 / 0.2);
+}
+
+.realm-hero-enter-btn:disabled {
+  cursor: not-allowed;
+}
+
+.realm-hero-enter-text {
+  font-size: var(--text-sm);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.realm-hero-enter-btn--active .realm-hero-enter-text {
+  color: var(--text-primary);
+  animation: realm-hero-enter-blink 2s ease-in-out infinite;
+}
+
+@keyframes realm-hero-enter-blink {
+  0%, 100% {
+    opacity: 0.7;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.realm-hero-enter-pulse {
+  width: 60px;
+  height: 2px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--accent-primary) 50%,
+    transparent 100%
+  );
+  animation: realm-hero-pulse-scan 2s ease-in-out infinite;
+}
+
+@keyframes realm-hero-pulse-scan {
+  0%, 100% {
+    transform: scaleX(0.3);
+    opacity: 0.3;
+  }
+  50% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+}
+
+/* Corner decorations */
+.realm-hero-corner {
+  position: absolute;
+  width: 80px;
+  height: 80px;
+  border: 1px solid oklch(30% 0.05 65 / 0.3);
+  pointer-events: none;
+}
+
+.realm-hero-corner--tl {
+  top: var(--space-6);
+  left: var(--space-6);
+  border-right: none;
+  border-bottom: none;
+}
+
+.realm-hero-corner--tr {
+  top: var(--space-6);
+  right: var(--space-6);
+  border-left: none;
+  border-bottom: none;
+}
+
+.realm-hero-corner--bl {
+  bottom: var(--space-6);
+  left: var(--space-6);
+  border-right: none;
+  border-top: none;
+}
+
+.realm-hero-corner--br {
+  bottom: var(--space-6);
+  right: var(--space-6);
+  border-left: none;
+  border-top: none;
+}
+
+/* =============================================================================
    RESPONSIVE ADJUSTMENTS
    ============================================================================= */
 
@@ -848,4 +1274,113 @@
     top: auto;
     bottom: 100px;
   }
+
+  .realm-hero-stats {
+    flex-direction: column;
+    gap: var(--space-3);
+    padding: var(--space-4);
+  }
+
+  .realm-hero-stat-divider {
+    width: 40px;
+    height: 1px;
+  }
+
+  .realm-hero-corner {
+    width: 40px;
+    height: 40px;
+  }
+}
+
+/* =============================================================================
+   GLYPH SENTINEL COMMAND BAR
+   ============================================================================= */
+
+.realm-command-bar-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: oklch(5% 0 0 / 0.75);
+  backdrop-filter: blur(4px);
+  z-index: 60;
+  animation: realm-command-bar-enter 0.15s ease-out;
+}
+
+@keyframes realm-command-bar-enter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.realm-command-bar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  background: oklch(10% 0 0 / 0.95);
+  border: 1px solid oklch(30% 0 0);
+  border-radius: var(--radius-xl);
+  backdrop-filter: blur(16px);
+  box-shadow:
+    0 20px 60px oklch(0% 0 0 / 0.4),
+    0 0 40px oklch(78% 0.12 65 / 0.08);
+  animation: realm-command-bar-content-enter 0.2s ease-out 0.05s both;
+  min-width: 400px;
+  max-width: 600px;
+}
+
+@keyframes realm-command-bar-content-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.realm-command-input {
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--text-lg);
+  font-weight: 500;
+  color: var(--text-primary);
+  background: oklch(15% 0 0);
+  border: 1px solid oklch(25% 0 0);
+  border-radius: var(--radius-lg);
+  outline: none;
+  transition: all var(--transition-fast);
+}
+
+.realm-command-input:focus {
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 2px oklch(78% 0.12 65 / 0.15);
+}
+
+.realm-command-input::placeholder {
+  color: var(--text-tertiary);
+  font-weight: 400;
+}
+
+.realm-command-bar-hint {
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  letter-spacing: 0.02em;
+}
+
+.realm-command-bar-hint kbd {
+  padding: 2px 6px;
+  margin: 0 var(--space-1);
+  background: oklch(20% 0 0);
+  border: 1px solid oklch(30% 0 0);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: var(--text-xs);
 }

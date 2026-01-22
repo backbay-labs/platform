@@ -1,0 +1,445 @@
+/**
+ * WorkProjection Styles
+ *
+ * Sci-fi holographic display floating in 3D space.
+ * Dark translucent aesthetic with glowing edges and status indicators.
+ */
+
+/* =============================================================================
+   CSS VARIABLES (set per-monument via inline styles)
+   ============================================================================= */
+
+.work-projection {
+  --projection-primary: #4a9eff;
+  --projection-glow: #60a5fa;
+  --projection-accent: #93c5fd;
+  --projection-status: #4a9eff;
+  --projection-bg: oklch(6% 0.02 240 / 0.92);
+  --projection-border: oklch(30% 0.04 240 / 0.6);
+  --projection-text: oklch(90% 0 0);
+  --projection-text-dim: oklch(55% 0 0);
+}
+
+/* =============================================================================
+   CONTAINER
+   ============================================================================= */
+
+.work-projection-html {
+  pointer-events: none;
+}
+
+.work-projection {
+  width: 480px;
+  min-height: 320px;
+  max-height: 400px;
+  display: flex;
+  flex-direction: column;
+  background: var(--projection-bg);
+  border: 1px solid var(--projection-border);
+  border-radius: 8px;
+  font-family: var(--font-mono, "JetBrains Mono", "Fira Code", ui-monospace, monospace);
+  font-size: 11px;
+  color: var(--projection-text);
+  overflow: hidden;
+  box-shadow:
+    0 0 30px oklch(from var(--projection-glow) l c h / 0.25),
+    0 0 60px oklch(from var(--projection-glow) l c h / 0.1),
+    0 8px 32px oklch(0% 0 0 / 0.5),
+    inset 0 0 1px oklch(100% 0 0 / 0.1);
+  backdrop-filter: blur(12px);
+  pointer-events: auto;
+  position: relative;
+}
+
+/* Holographic scan line overlay */
+.work-projection::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 2px,
+    oklch(100% 0 0 / 0.02) 2px,
+    oklch(100% 0 0 / 0.02) 4px
+  );
+  pointer-events: none;
+  z-index: 10;
+}
+
+/* Glowing border effect */
+.work-projection::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: 9px;
+  padding: 1px;
+  background: linear-gradient(
+    135deg,
+    var(--projection-glow),
+    transparent 30%,
+    transparent 70%,
+    var(--projection-accent)
+  );
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  -webkit-mask-composite: xor;
+  opacity: 0.5;
+  pointer-events: none;
+  animation: projection-glow-pulse 3s ease-in-out infinite;
+}
+
+@keyframes projection-glow-pulse {
+  0%, 100% { opacity: 0.4; }
+  50% { opacity: 0.7; }
+}
+
+/* =============================================================================
+   CONTENT COMPONENT
+   ============================================================================= */
+
+.projection-content {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+/* Header */
+.projection-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--projection-border);
+  background: oklch(8% 0.015 240 / 0.6);
+}
+
+.projection-header__left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.projection-header__right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.projection-header__task {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--projection-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 280px;
+  letter-spacing: 0.02em;
+}
+
+.projection-header__time {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--projection-status);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.05em;
+}
+
+.projection-header__streaming {
+  width: 6px;
+  height: 6px;
+  background: var(--projection-status);
+  border-radius: 50%;
+  animation: streaming-pulse 1s ease-in-out infinite;
+}
+
+@keyframes streaming-pulse {
+  0%, 100% { opacity: 0.3; transform: scale(0.8); }
+  50% { opacity: 1; transform: scale(1.2); }
+}
+
+/* Status indicator */
+.projection-status {
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.projection-status--running {
+  background: oklch(45% 0.15 230 / 0.3);
+  border: 1px solid oklch(55% 0.12 230 / 0.5);
+  color: #4a9eff;
+}
+
+.projection-status--completed {
+  background: oklch(45% 0.12 145 / 0.3);
+  border: 1px solid oklch(55% 0.10 145 / 0.5);
+  color: #4ade80;
+}
+
+.projection-status--failed {
+  background: oklch(45% 0.15 25 / 0.3);
+  border: 1px solid oklch(55% 0.12 25 / 0.5);
+  color: #ef4444;
+}
+
+.projection-status__spinner {
+  width: 10px;
+  height: 10px;
+  border: 2px solid oklch(55% 0.12 230 / 0.3);
+  border-top-color: #4a9eff;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.projection-status__check,
+.projection-status__x {
+  font-size: 12px;
+  line-height: 1;
+}
+
+/* Output area */
+.projection-output {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 10px 12px;
+  min-height: 0;
+  scrollbar-width: thin;
+  scrollbar-color: oklch(35% 0.02 240 / 0.5) transparent;
+}
+
+.projection-output::-webkit-scrollbar {
+  width: 6px;
+}
+
+.projection-output::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.projection-output::-webkit-scrollbar-thumb {
+  background: oklch(35% 0.02 240 / 0.5);
+  border-radius: 3px;
+}
+
+.projection-output::-webkit-scrollbar-thumb:hover {
+  background: oklch(45% 0.03 240 / 0.6);
+}
+
+.projection-output__text {
+  margin: 0;
+  font-family: inherit;
+  font-size: 10px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.projection-output__line {
+  min-height: 1.6em;
+}
+
+.projection-output__cursor {
+  color: var(--projection-glow);
+  animation: cursor-blink 0.8s step-end infinite;
+}
+
+@keyframes cursor-blink {
+  0%, 50% { opacity: 1; }
+  51%, 100% { opacity: 0; }
+}
+
+/* Line highlighting */
+.projection-line {
+  color: var(--projection-text-dim);
+  transition: color 0.15s ease;
+}
+
+.projection-line--header {
+  color: var(--projection-glow);
+  font-weight: 600;
+}
+
+.projection-line--success {
+  color: #4ade80;
+}
+
+.projection-line--error {
+  color: #ef4444;
+}
+
+.projection-line--path {
+  color: var(--projection-accent);
+}
+
+.projection-line--item {
+  color: oklch(70% 0 0);
+}
+
+/* Footer */
+.projection-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 12px;
+  border-top: 1px solid var(--projection-border);
+  background: oklch(6% 0.01 240 / 0.4);
+}
+
+.projection-footer__label {
+  font-size: 9px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--projection-status);
+}
+
+.projection-footer__count {
+  font-size: 9px;
+  color: var(--projection-text-dim);
+}
+
+/* =============================================================================
+   CONTROLS
+   ============================================================================= */
+
+.work-projection__controls {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  gap: 4px;
+  z-index: 20;
+}
+
+.work-projection__btn {
+  width: 22px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+  color: oklch(60% 0 0);
+  background: oklch(15% 0.01 240 / 0.8);
+  border: 1px solid oklch(30% 0.02 240 / 0.5);
+  border-radius: 4px;
+  cursor: pointer;
+  transition:
+    color 0.12s ease,
+    background 0.12s ease,
+    border-color 0.12s ease,
+    transform 0.1s ease;
+}
+
+.work-projection__btn:hover {
+  color: oklch(90% 0 0);
+  background: oklch(25% 0.02 240 / 0.9);
+  border-color: oklch(40% 0.03 240 / 0.6);
+  transform: scale(1.05);
+}
+
+.work-projection__btn--minimize:hover {
+  color: #fbbf24;
+  border-color: oklch(60% 0.15 85 / 0.5);
+}
+
+.work-projection__btn--expand:hover {
+  color: var(--projection-glow);
+  border-color: oklch(from var(--projection-glow) l c h / 0.5);
+}
+
+.work-projection__btn--close:hover {
+  color: #ef4444;
+  border-color: oklch(55% 0.15 25 / 0.5);
+}
+
+/* =============================================================================
+   MONUMENT-SPECIFIC THEMING
+   ============================================================================= */
+
+.work-projection--claude {
+  --projection-primary: #c9a227;
+  --projection-glow: #ffd54f;
+  --projection-accent: #ff9800;
+}
+
+.work-projection--codex {
+  --projection-primary: #4ade80;
+  --projection-glow: #22c55e;
+  --projection-accent: #86efac;
+}
+
+.work-projection--opencode {
+  --projection-primary: #4a9eff;
+  --projection-glow: #60a5fa;
+  --projection-accent: #93c5fd;
+}
+
+.work-projection--crush {
+  --projection-primary: #a78bfa;
+  --projection-glow: #c084fc;
+  --projection-accent: #f472b6;
+}
+
+/* =============================================================================
+   ANIMATIONS
+   ============================================================================= */
+
+@keyframes projection-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.95) translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.work-projection--entering {
+  animation: projection-enter 0.25s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+/* =============================================================================
+   REDUCED MOTION
+   ============================================================================= */
+
+@media (prefers-reduced-motion: reduce) {
+  .work-projection::after,
+  .projection-status__spinner,
+  .projection-output__cursor,
+  .projection-header__streaming,
+  .work-projection--entering {
+    animation: none;
+  }
+
+  .projection-header__streaming {
+    opacity: 1;
+    transform: none;
+  }
+
+  .projection-output__cursor {
+    opacity: 1;
+  }
+
+  .work-projection__btn {
+    transition: none;
+  }
+}

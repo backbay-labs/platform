@@ -3,3 +3,4 @@
  */
 
 export * from './useWorkcellState';
+export * from './useAgentTelemetry';

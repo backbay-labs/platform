@@ -218,12 +218,26 @@ class WorldManifest:
         status: str | None = None,
     ):
         """Mark stage as completed."""
-        # Find stage entry
+        # Find the most recent stage entry.
+        #
+        # Builds can be re-run in the same `run_dir` (e.g. `--from` rebuild loops), so
+        # there may be multiple entries with the same stage id. Prefer the most recent
+        # `running` entry, falling back to the most recent entry for the id.
         stage_entry = None
-        for stage in self.data["stages"]:
-            if stage["id"] == stage_id:
+        stages = self.data.get("stages", [])
+        if not isinstance(stages, list):
+            raise ValueError("Manifest stages must be a list")
+
+        for stage in reversed(stages):
+            if isinstance(stage, dict) and stage.get("id") == stage_id and stage.get("status") == "running":
                 stage_entry = stage
                 break
+
+        if stage_entry is None:
+            for stage in reversed(stages):
+                if isinstance(stage, dict) and stage.get("id") == stage_id:
+                    stage_entry = stage
+                    break
 
         if not stage_entry:
             raise ValueError(f"Stage {stage_id} not found in manifest")

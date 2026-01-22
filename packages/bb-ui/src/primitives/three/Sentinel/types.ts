@@ -167,6 +167,16 @@ export interface SentinelTetherProps {
 export interface CardinalMenuProps {
   /** Optional custom class name */
   className?: string;
+  /**
+   * Dynamic array of items to display in the 180-degree arc (top half).
+   * If not provided, falls back to docket items with position.
+   */
+  items?: DocketItem[];
+  /**
+   * Optional callback when user clicks the "edit" link below the arc.
+   * If not provided, the edit link is not rendered.
+   */
+  onEdit?: () => void;
 }
 
 /**
@@ -191,11 +201,24 @@ export interface SubmenuItem {
 }
 
 /**
+ * Arc constraint for RadialSubmenu
+ * - 'auto': Determine arc based on centerOffset (legacy behavior)
+ * - 'semicircle': Force top 180-degree arc (left to right)
+ */
+export type ArcConstraint = 'auto' | 'semicircle';
+
+/**
  * Props for the RadialSubmenu component
  */
 export interface RadialSubmenuProps {
   items: SubmenuItem[];
   centerOffset: { x: number; y: number };
+  /**
+   * Constrains the arc placement.
+   * - 'auto': Determine based on centerOffset (default)
+   * - 'semicircle': Force top 180-degree arc
+   */
+  arcConstraint?: ArcConstraint;
   onItemClick: (item: SubmenuItem) => void;
   onItemHover: (itemId: string | null) => void;
   hoveredItemId: string | null;

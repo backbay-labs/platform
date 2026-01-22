@@ -19,6 +19,7 @@ export interface Game {
   lastPlayed?: string;
   achievements?: { unlocked: number; total: number };
   size: string; // e.g. "42.3 GB"
+  launchUrl?: string; // External URL for browser-based games
 }
 
 export interface GameCategory {
@@ -34,6 +35,7 @@ export const gameCategories: GameCategory[] = [
   { id: 'simulation', name: 'Simulation', icon: '⚙' },
   { id: 'indie', name: 'Indie', icon: '◇' },
   { id: 'multiplayer', name: 'Multiplayer', icon: '◈' },
+  { id: 'educational', name: 'Educational', icon: '📚' },
 ];
 
 export const stubGames: Game[] = [

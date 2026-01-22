@@ -9,11 +9,26 @@ import { useRef, useMemo, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Float, Text, Billboard, Sparkles, MeshWobbleMaterial } from "@react-three/drei";
 import * as THREE from "three";
-import type { AgentCompanion as AgentCompanionType, Color } from "../../types";
+import type { AgentCompanion as AgentCompanionType, Color, Vec3 } from "../../types";
+
+interface OrbitState {
+  /** Whether this companion is in orbit mode */
+  isOrbiting: boolean;
+  /** Center position of orbit */
+  center: Vec3 | null;
+  /** Orbit radius */
+  radius: number;
+  /** Orbit speed in radians/sec */
+  speed: number;
+}
 
 interface AgentCompanionProps {
   companion: AgentCompanionType;
   onSelect?: () => void;
+  /** Optional orbit configuration for working companions at monuments */
+  orbitConfig?: OrbitState;
+  /** Whether this companion is highlighted (from workcell tab hover) */
+  highlighted?: boolean;
 }
 
 /** Convert HSL to hex */
@@ -51,17 +66,20 @@ const AGENT_COLORS: Record<string, { primary: string; accent: string }> = {
 };
 
 /** Sprite form - small floating orb */
-function SpriteCompanion({ companion, onSelect }: AgentCompanionProps) {
+function SpriteCompanion({ companion, onSelect, highlighted }: AgentCompanionProps) {
   const meshRef = useRef<THREE.Mesh>(null);
   const [hovered, setHovered] = useState(false);
 
   const colors = AGENT_COLORS[companion.agentType] || AGENT_COLORS.custom;
+  const isHighlighted = hovered || highlighted;
 
   useFrame(({ clock }) => {
     const t = clock.elapsedTime;
     if (meshRef.current) {
-      // Bobbing motion
-      meshRef.current.position.y = Math.sin(t * 2 + companion.mood) * 0.1;
+      // Bobbing motion - faster when highlighted
+      const bobSpeed = highlighted ? 4 : 2;
+      const bobAmplitude = highlighted ? 0.15 : 0.1;
+      meshRef.current.position.y = Math.sin(t * bobSpeed + companion.mood) * bobAmplitude;
 
       // Behavior-based animation
       switch (companion.behavior) {
@@ -87,28 +105,28 @@ function SpriteCompanion({ companion, onSelect }: AgentCompanionProps) {
       onPointerOver={() => setHovered(true)}
       onPointerOut={() => setHovered(false)}
     >
-      <Float speed={3} rotationIntensity={0.2} floatIntensity={0.5}>
-        <mesh ref={meshRef} scale={companion.config.scale}>
+      <Float speed={highlighted ? 5 : 3} rotationIntensity={0.2} floatIntensity={highlighted ? 0.8 : 0.5}>
+        <mesh ref={meshRef} scale={highlighted ? companion.config.scale * 1.3 : companion.config.scale}>
           <sphereGeometry args={[0.15, 16, 16]} />
           <meshStandardMaterial
             color={colors.primary}
             emissive={colors.accent}
-            emissiveIntensity={hovered ? 1 : companion.behavior === "working" ? 0.8 : 0.4}
+            emissiveIntensity={isHighlighted ? 1.5 : companion.behavior === "working" ? 0.8 : 0.4}
             roughness={0.3}
             metalness={0.7}
           />
         </mesh>
       </Float>
 
-      {/* Trail effect */}
-      {companion.config.trailEnabled && (
+      {/* Trail effect - enhanced when highlighted */}
+      {(companion.config.trailEnabled || highlighted) && (
         <Sparkles
-          count={20}
-          scale={0.5}
-          size={1}
-          speed={0.5}
+          count={highlighted ? 40 : 20}
+          scale={highlighted ? 0.8 : 0.5}
+          size={highlighted ? 2 : 1}
+          speed={highlighted ? 1 : 0.5}
           color={colors.accent}
-          opacity={0.5}
+          opacity={highlighted ? 0.8 : 0.5}
         />
       )}
 
@@ -120,10 +138,18 @@ function SpriteCompanion({ companion, onSelect }: AgentCompanionProps) {
         </mesh>
       )}
 
+      {/* Highlight ring */}
+      {highlighted && (
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.2, 0]}>
+          <ringGeometry args={[0.3, 0.35, 32]} />
+          <meshBasicMaterial color={colors.accent} transparent opacity={0.6} />
+        </mesh>
+      )}
+
       <pointLight
-        intensity={hovered ? 1 : 0.3}
+        intensity={isHighlighted ? 2 : 0.3}
         color={colors.accent}
-        distance={2}
+        distance={highlighted ? 4 : 2}
       />
     </group>
   );
@@ -218,23 +244,29 @@ function CreatureCompanion({ companion, onSelect }: AgentCompanionProps) {
 }
 
 /** Construct form - mechanical/robotic */
-function ConstructCompanion({ companion, onSelect }: AgentCompanionProps) {
+function ConstructCompanion({ companion, onSelect, highlighted }: AgentCompanionProps) {
   const groupRef = useRef<THREE.Group>(null);
   const coreRef = useRef<THREE.Mesh>(null);
   const [hovered, setHovered] = useState(false);
 
   const colors = AGENT_COLORS[companion.agentType] || AGENT_COLORS.custom;
+  const isHighlighted = hovered || highlighted;
 
   useFrame(({ clock }) => {
     const t = clock.elapsedTime;
     if (groupRef.current) {
-      groupRef.current.rotation.y = t * 0.2;
+      // Faster rotation when highlighted
+      const rotSpeed = highlighted ? 0.5 : 0.2;
+      groupRef.current.rotation.y = t * rotSpeed;
     }
     if (coreRef.current) {
-      coreRef.current.rotation.y = t * 0.5;
-      coreRef.current.rotation.x = t * 0.3;
+      const coreSpeed = highlighted ? 1.5 : 0.5;
+      coreRef.current.rotation.y = t * coreSpeed;
+      coreRef.current.rotation.x = t * (coreSpeed * 0.6);
     }
   });
+
+  const scaleMultiplier = highlighted ? 1.3 : 1;
 
   return (
     <group
@@ -242,13 +274,13 @@ function ConstructCompanion({ companion, onSelect }: AgentCompanionProps) {
       onClick={(e) => { e.stopPropagation(); onSelect?.(); }}
       onPointerOver={() => setHovered(true)}
       onPointerOut={() => setHovered(false)}
-      scale={companion.config.scale}
+      scale={companion.config.scale * scaleMultiplier}
     >
       {/* Outer frame */}
       <mesh>
         <boxGeometry args={[0.25, 0.25, 0.25]} />
         <meshStandardMaterial
-          color="#1a1a1a"
+          color={highlighted ? colors.primary : "#1a1a1a"}
           roughness={0.3}
           metalness={0.9}
           wireframe
@@ -261,7 +293,7 @@ function ConstructCompanion({ companion, onSelect }: AgentCompanionProps) {
         <meshStandardMaterial
           color={colors.primary}
           emissive={colors.accent}
-          emissiveIntensity={hovered ? 1 : companion.behavior === "working" ? 0.8 : 0.4}
+          emissiveIntensity={isHighlighted ? 2 : companion.behavior === "working" ? 0.8 : 0.4}
           roughness={0.1}
           metalness={0.9}
         />
@@ -273,17 +305,29 @@ function ConstructCompanion({ companion, onSelect }: AgentCompanionProps) {
         [-1, 1, 1], [-1, 1, -1], [-1, -1, 1], [-1, -1, -1],
       ].map(([x, y, z], i) => (
         <mesh key={i} position={[x * 0.12, y * 0.12, z * 0.12]}>
-          <sphereGeometry args={[0.015, 8, 8]} />
+          <sphereGeometry args={[highlighted ? 0.025 : 0.015, 8, 8]} />
           <meshBasicMaterial color={colors.accent} />
         </mesh>
       ))}
 
+      {/* Highlight sparkles */}
+      {highlighted && (
+        <Sparkles
+          count={30}
+          scale={0.6}
+          size={2}
+          speed={1.5}
+          color={colors.accent}
+          opacity={0.8}
+        />
+      )}
+
       {/* Status light */}
       <pointLight
         position={[0, 0.15, 0]}
-        intensity={hovered ? 1.5 : 0.5}
+        intensity={isHighlighted ? 3 : 0.5}
         color={companion.behavior === "working" ? "#4ade80" : colors.accent}
-        distance={1.5}
+        distance={highlighted ? 3 : 1.5}
       />
     </group>
   );
@@ -381,15 +425,54 @@ function ThoughtBubble({ text, visible }: { text: string; visible: boolean }) {
 }
 
 /** Main AgentCompanion component */
-export function AgentCompanion({ companion, onSelect }: AgentCompanionProps) {
-  const position: [number, number, number] = [
+export function AgentCompanion({ companion, onSelect, orbitConfig, highlighted }: AgentCompanionProps) {
+  const groupRef = useRef<THREE.Group>(null);
+  const angleRef = useRef(Math.random() * Math.PI * 2); // Random starting angle for orbit
+
+  // Base position from companion state
+  const basePosition: [number, number, number] = [
     companion.position.x,
     companion.position.y,
     companion.position.z,
   ];
 
+  // Handle orbit animation for working companions
+  useFrame(({ clock }) => {
+    if (!groupRef.current) return;
+
+    const elapsed = clock.elapsedTime;
+
+    // Orbit animation when working at a monument
+    if (orbitConfig?.isOrbiting && orbitConfig.center && companion.behavior === "working") {
+      angleRef.current += orbitConfig.speed * 0.016; // Approximate 60fps delta
+      const x = orbitConfig.center.x + Math.cos(angleRef.current) * orbitConfig.radius;
+      const z = orbitConfig.center.z + Math.sin(angleRef.current) * orbitConfig.radius;
+      const y = orbitConfig.center.y + 0.5 + Math.sin(elapsed * 2) * 0.3;
+      groupRef.current.position.set(x, y, z);
+    }
+    // Returning animation - move toward target position (avatar)
+    else if (companion.behavior === "returning" && companion.targetPosition) {
+      const target = new THREE.Vector3(
+        companion.targetPosition.x,
+        companion.targetPosition.y,
+        companion.targetPosition.z
+      );
+      groupRef.current.position.lerp(target, 0.02);
+    }
+    // Idle near avatar - gentle wander
+    else if (companion.behavior === "idle") {
+      const wanderX = Math.sin(elapsed * 0.5 + companion.mood) * 0.3;
+      const wanderZ = Math.cos(elapsed * 0.3 + companion.mood * 2) * 0.3;
+      groupRef.current.position.set(
+        basePosition[0] + wanderX,
+        basePosition[1] + Math.sin(elapsed) * 0.1,
+        basePosition[2] + wanderZ
+      );
+    }
+  });
+
   const renderCompanion = () => {
-    const props = { companion, onSelect };
+    const props = { companion, onSelect, highlighted };
 
     switch (companion.config.form) {
       case "sprite":
@@ -405,8 +488,11 @@ export function AgentCompanion({ companion, onSelect }: AgentCompanionProps) {
     }
   };
 
+  // Happy sparkles when returning
+  const showReturnSparkles = companion.behavior === "returning";
+
   return (
-    <group position={position}>
+    <group ref={groupRef} position={basePosition}>
       {renderCompanion()}
 
       {/* Name label */}
@@ -428,6 +514,18 @@ export function AgentCompanion({ companion, onSelect }: AgentCompanionProps) {
         text={companion.currentTask?.description || ""}
         visible={companion.behavior === "working"}
       />
+
+      {/* Happy sparkles when task completes and returning */}
+      {showReturnSparkles && (
+        <Sparkles
+          count={30}
+          scale={0.6}
+          size={3}
+          speed={1.5}
+          color="#4ade80"
+          opacity={0.8}
+        />
+      )}
     </group>
   );
 }

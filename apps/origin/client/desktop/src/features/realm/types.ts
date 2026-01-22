@@ -197,7 +197,8 @@ export type CompanionBehavior =
   | "idle"       // Wandering, waiting
   | "exploring"  // Moving around the realm
   | "resting"    // Stationary, low activity
-  | "summoned";  // Coming to user
+  | "summoned"   // Coming to user
+  | "returning"; // Task completed, returning to avatar
 
 export type CompanionPersonality =
   | "diligent"   // Always working, focused
@@ -479,6 +480,8 @@ export interface RealmUIState {
   selectedStructureId: string | null;
   /** Focused companion ID */
   focusedCompanionId?: string | null;
+  /** Highlighted companion ID (from workcell tab hover) */
+  highlightedCompanionId?: string | null;
   /** Show structure labels */
   showLabels: boolean;
   /** Show visitor names */
@@ -572,4 +575,48 @@ export interface RealmAssetResult {
     modelVersion: string;
   };
   error?: string;
+}
+
+// =============================================================================
+// GLYPH SENTINEL DISPATCH SYSTEM
+// =============================================================================
+
+export type SentinelState = "idle" | "charging" | "deployed" | "returning";
+
+export interface Sentinel {
+  id: string;
+  /** Slot position 0-3 */
+  slotIndex: number;
+  /** Current state */
+  state: SentinelState;
+  /** The task/idea text when charging */
+  chargedIdea?: string;
+  /** Monument type when deployed */
+  deployedTo?: string;
+  /** Kernel run ID when deployed */
+  runId?: string;
+}
+
+export type MonumentType = "claude" | "codex" | "opencode" | "crush";
+export type MonumentState = "idle" | "targeted" | "active" | "saturated";
+
+export interface Monument {
+  type: MonumentType;
+  state: MonumentState;
+  /** Run IDs of active tasks */
+  queue: string[];
+  /** Position in realm space */
+  position: Vec3;
+}
+
+export type DispatchStatus = "running" | "completed" | "failed";
+
+export interface ActiveDispatch {
+  runId: string;
+  sentinelId: string;
+  monumentType: string;
+  task: string;
+  status: DispatchStatus;
+  startedAt: number;
+  output?: string;
 }

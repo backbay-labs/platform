@@ -40,6 +40,8 @@ pub struct AegisState {
     pub shell_manager: Arc<RwLock<Option<ShellManager>>>,
     /// Event receiver for shell events (held by app for processing)
     pub shell_event_rx: Arc<RwLock<Option<mpsc::Receiver<ShellEvent>>>>,
+    /// Whether the event processor is running
+    event_processor_started: std::sync::atomic::AtomicBool,
 }
 
 impl AegisState {
@@ -52,6 +54,7 @@ impl AegisState {
             local_service: Arc::new(RwLock::new(None)),
             shell_manager: Arc::new(RwLock::new(None)),
             shell_event_rx: Arc::new(RwLock::new(None)),
+            event_processor_started: std::sync::atomic::AtomicBool::new(false),
         }
     }
 
@@ -91,7 +94,18 @@ impl AegisState {
     }
 
     /// Start background event processor that publishes shell events to transparency log
+    /// Only starts if not already running.
     pub fn start_event_processor(self: &Arc<Self>) {
+        // Check if already started (using compare_exchange for atomicity)
+        if self.event_processor_started.compare_exchange(
+            false,
+            true,
+            std::sync::atomic::Ordering::SeqCst,
+            std::sync::atomic::Ordering::SeqCst,
+        ).is_err() {
+            return; // Already started
+        }
+
         let state = Arc::clone(self);
 
         tokio::spawn(async move {

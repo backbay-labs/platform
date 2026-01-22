@@ -1,13 +1,14 @@
 'use client';
 
 import { AnimatePresence, motion } from 'motion/react';
-import React, { useEffect, useCallback } from 'react';
+import React, { useEffect, useCallback, useState } from 'react';
 import styled from 'styled-components';
 
 import { useSentinelStore } from '@/state/sentinelStore';
 
 import { AvatarMode } from './AvatarMode';
 import { CardinalMenu } from './CardinalMenu';
+import { SentinelConversation } from './SentinelConversation';
 import { SentinelOrb } from './SentinelOrb';
 import { SentinelTether } from './SentinelTether';
 
@@ -41,10 +42,35 @@ const OverlayContainer = styled(motion.div)`
 export const SentinelOverlay: React.FC = () => {
   const phase = useSentinelStore((s) => s.phase);
   const dismiss = useSentinelStore((s) => s.dismiss);
+  const visibleCardinals = useSentinelStore((s) => s.visibleCardinals);
+  const docket = useSentinelStore((s) => s.docket);
+  const setCurrentCaption = useSentinelStore((s) => s.setCurrentCaption);
+
+  const [isEditMode, setIsEditMode] = useState(false);
 
   const isVisible = phase !== 'docked';
   const isAvatarMode = phase === 'avatar';
   const canDismiss = phase === 'open' || phase === 'avatar';
+
+  // Filter docket items to only show visible cardinals
+  const arcItems = docket.filter((item) => visibleCardinals.includes(item.id));
+
+  // Trigger ambient greeting on summon
+  useEffect(() => {
+    if (phase === 'open') {
+      // Small delay to let the animation settle
+      const timer = setTimeout(() => {
+        const greetings = [
+          'What can I help you with?',
+          'Ready when you are.',
+          'How can I assist?',
+        ];
+        const greeting = greetings[Math.floor(Math.random() * greetings.length)];
+        setCurrentCaption(greeting);
+      }, 600);
+      return () => clearTimeout(timer);
+    }
+  }, [phase, setCurrentCaption]);
 
   // Handle escape key to dismiss
   const handleEscapeKey = useCallback(
@@ -95,7 +121,11 @@ export const SentinelOverlay: React.FC = () => {
               <>
                 <SentinelTether />
                 <SentinelOrb />
-                <CardinalMenu />
+                <CardinalMenu
+                  items={arcItems}
+                  onEdit={() => setIsEditMode(true)}
+                />
+                <SentinelConversation />
               </>
             )}
           </OverlayContainer>

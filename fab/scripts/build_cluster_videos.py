@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-DEFAULT_CLUSTERS = ("alexandria", "alpha", "baia", "opus", "kdot", "aegis")
+DEFAULT_CLUSTERS = ("alexandria", "alpha", "baia", "opus", "kdot", "aegis", "providence")
 
 
 def _find_repo_root(start: Path) -> Path:
@@ -51,6 +51,13 @@ def _parse_resolution(value: str | None) -> list[int] | None:
     return None
 
 
+def _round_up_to_8k_plus_1(value: int) -> int:
+    if value <= 1:
+        return 1
+    k = int(((value - 1) + 7) // 8)
+    return (k * 8) + 1
+
+
 def _build_param_overrides(args: argparse.Namespace) -> dict[str, Any]:
     overrides: dict[str, Any] = {}
 
@@ -63,6 +70,9 @@ def _build_param_overrides(args: argparse.Namespace) -> dict[str, Any]:
         overrides["hero.fps"] = int(args.fps)
     if args.samples is not None:
         overrides["hero.samples"] = int(args.samples)
+
+    if getattr(args, "render_frames", None) is not None:
+        overrides["hero.render_frames"] = int(args.render_frames)
 
     res = _parse_resolution(args.resolution)
     if res is not None:
@@ -110,6 +120,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--resolution", default="1920x1080")
     parser.add_argument("--depth-resolution", default="1024x576")
     parser.add_argument("--samples", type=int, default=192)
+    parser.add_argument(
+        "--render-frames",
+        type=int,
+        default=None,
+        help=(
+            "Override number of frames rendered by the Blender render stage "
+            "(useful for depth-guided modes; default: full duration)"
+        ),
+    )
 
     parser.add_argument("--prompt", default=None, help="Override enhance.prompt for all clusters")
     parser.add_argument("--negative-prompt", dest="negative_prompt", default=None, help="Override enhance.negative_prompt for all clusters")
@@ -170,6 +189,15 @@ def main(argv: list[str] | None = None) -> int:
     overrides["hero.samples"] = int(args.samples)
     overrides["hero.resolution"] = _parse_resolution(args.resolution) or [1920, 1080]
     overrides["hero.depth_resolution"] = _parse_resolution(args.depth_resolution) or [1024, 576]
+
+    # For depth-guided enhancement we only need `ltx_length` guide frames, not full `duration*fps`.
+    # Default to the smallest valid LTX length (8k+1) unless explicitly overridden.
+    if args.enhance_mode == "depth" and overrides.get("hero.render_frames") is None:
+        target_frames = max(2, int(float(args.duration_seconds) * int(args.fps)))
+        frames_per_length = 9
+        min_length = int((target_frames + frames_per_length - 1) // frames_per_length)
+        ltx_length = _round_up_to_8k_plus_1(max(9, min_length))
+        overrides["hero.render_frames"] = int(ltx_length)
 
     failures: list[str] = []
     for cluster_id in clusters:

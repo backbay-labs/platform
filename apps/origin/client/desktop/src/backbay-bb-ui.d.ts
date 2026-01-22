@@ -35,6 +35,27 @@ declare module "@backbay/bb-ui" {
   export const Textarea: React.ComponentType<React.TextareaHTMLAttributes<HTMLTextAreaElement>>;
 
   // ---------------------------------------------------------------------------
+  // TypingAnimation
+  // ---------------------------------------------------------------------------
+
+  export interface TypingAnimationProps {
+    words?: string[];
+    className?: string;
+    typeSpeed?: number;
+    deleteSpeed?: number;
+    delay?: number;
+    pauseDelay?: number;
+    loop?: boolean;
+    showCursor?: boolean;
+    blinkCursor?: boolean;
+    cursorStyle?: "line" | "block" | "underscore";
+    whitespaceClassName?: string;
+    onFinish?: () => void;
+  }
+
+  export const TypingAnimation: React.ComponentType<TypingAnimationProps>;
+
+  // ---------------------------------------------------------------------------
   // Graph3D (minimal typings for desktop app usage)
   // ---------------------------------------------------------------------------
 

@@ -35,6 +35,7 @@ import { VerificationProvider } from "@cyntra/verify-react";
 // Lazy load dock demo page
 const DockDemoPage = lazy(() => import("@/features/dock-demo/DockDemoPage"));
 const RealmView = lazy(() => import("@/features/realm/RealmView"));
+const WorkcellDetailPage = lazy(() => import("@/pages/WorkcellDetailPage"));
 
 function ModeRedirect({ mode }: { mode: ShellMode }) {
   const cockpits = useCockpits();
@@ -88,6 +89,16 @@ export function ShellApp() {
                             element={
                               <Suspense fallback={<div className="shell-loading">Loading...</div>}>
                                 <RealmView />
+                              </Suspense>
+                            }
+                          />
+
+                          {/* Workcell detail page */}
+                          <Route
+                            path="workcell/:workcellId"
+                            element={
+                              <Suspense fallback={<div className="shell-loading">Loading...</div>}>
+                                <WorkcellDetailPage />
                               </Suspense>
                             }
                           />

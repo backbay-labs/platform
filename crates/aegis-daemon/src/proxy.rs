@@ -10,6 +10,7 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
+use ipnet::IpNet;
 use serde::{Deserialize, Serialize};
 use tokio::io::AsyncWriteExt;
 use tokio::net::{TcpListener, TcpStream, UdpSocket};
@@ -33,6 +34,8 @@ pub struct RunMapping {
     pub allowed_domains: Vec<String>,
     /// Run-specific denied domains (overrides global)
     pub deny_domains: Vec<String>,
+    /// Run-specific allowed IP CIDRs (overrides global)
+    pub allowed_ip_cidrs: Vec<String>,
     /// Run-specific egress mode
     pub egress_mode: EgressMode,
     /// When mapping was created
@@ -306,7 +309,12 @@ impl EgressProxy {
 
             // Parse DNS query to extract domain
             if let Some(domain) = parse_dns_query(query) {
-                let policy = self.policy.read().await;
+                let effective = effective_egress_policy_for_source(
+                    src,
+                    Arc::clone(&self.policy),
+                    Arc::clone(&self.run_mappings),
+                )
+                .await;
                 
                 // Track request
                 {
@@ -314,7 +322,7 @@ impl EgressProxy {
                     status.requests_handled += 1;
                 }
 
-                if self.is_domain_allowed(&domain, &policy) {
+                if is_domain_allowed(&domain, &effective) {
                     // Forward to upstream DNS
                     let upstream = UdpSocket::bind("0.0.0.0:0").await?;
                     upstream.send_to(query, self.upstream_dns).await?;
@@ -322,7 +330,10 @@ impl EgressProxy {
                     let (rlen, _) = upstream.recv_from(&mut buf).await?;
                     socket.send_to(&buf[..rlen], &src).await?;
                     
-                    debug!("DNS: Allowed query for {}", domain);
+                    debug!(
+                        "DNS: Allowed query for {} (run_id={:?})",
+                        domain, effective.run_id
+                    );
                 } else {
                     // Return NXDOMAIN (fail-closed: deny unknown)
                     let response = build_nxdomain_response(query);
@@ -334,7 +345,10 @@ impl EgressProxy {
                         status.requests_blocked += 1;
                     }
                     
-                    warn!("DNS: Blocked query for {}", domain);
+                    warn!(
+                        "DNS: Blocked query for {} (run_id={:?})",
+                        domain, effective.run_id
+                    );
                     self.log_blocked(src.to_string(), domain, 53, "DNS query blocked by policy").await;
                 }
             }
@@ -356,6 +370,7 @@ impl EgressProxy {
         loop {
             let (stream, src) = listener.accept().await?;
             let policy = Arc::clone(&self.policy);
+            let run_mappings = Arc::clone(&self.run_mappings);
             let blocked_log = Arc::clone(&self.blocked_log);
             let health_clone = Arc::clone(&health);
             
@@ -366,32 +381,15 @@ impl EgressProxy {
                     status.requests_handled += 1;
                 }
                 
-                if let Err(e) = handle_http_connection(stream, src, policy, blocked_log, health_clone).await {
+                if let Err(e) = handle_http_connection(stream, src, policy, run_mappings, blocked_log, health_clone).await {
                     debug!("HTTP proxy connection error: {}", e);
                 }
             });
         }
     }
 
-    /// Check if a domain is allowed by policy
-    fn is_domain_allowed(&self, domain: &str, policy: &PolicyConfig) -> bool {
-        // Deny list takes precedence
-        for deny in &policy.deny_domains {
-            if domain == deny || domain.ends_with(&format!(".{}", deny)) {
-                return false;
-            }
-        }
-
-        match policy.egress_mode {
-            EgressMode::Open => true,
-            EgressMode::DenyAll => false,
-            EgressMode::Allowlist => {
-                policy.allowed_domains.iter().any(|allowed| {
-                    domain == allowed || domain.ends_with(&format!(".{}", allowed))
-                })
-            }
-        }
-    }
+    // Note: per-run policy resolution is implemented in the free function
+    // `effective_egress_policy_for_source` below to keep `handle_http_connection` testable.
 
     /// Log a blocked connection
     async fn log_blocked(&self, source: String, destination: String, port: u16, reason: &str) {
@@ -423,6 +421,7 @@ async fn handle_http_connection(
     mut stream: TcpStream,
     src: SocketAddr,
     policy: Arc<RwLock<PolicyConfig>>,
+    run_mappings: Arc<RunMappingStore>,
     blocked_log: Arc<RwLock<Vec<BlockedConnection>>>,
     health: Arc<RwLock<ProxyHealthStatus>>,
 ) -> Result<()> {
@@ -452,10 +451,8 @@ async fn handle_http_connection(
         return Ok(());
     }
 
-    // Check policy
-    let policy = policy.read().await;
-    let allowed = is_host_allowed(&host, &policy);
-    drop(policy);
+    let effective = effective_egress_policy_for_source(src, policy, run_mappings).await;
+    let (allowed, deny_reason) = is_connection_allowed(&host, port, &effective).await;
 
     if allowed {
         // Forward to destination
@@ -479,7 +476,10 @@ async fn handle_http_connection(
         }
     } else {
         // Block and log
-        warn!("Blocked connection to {}", host);
+        warn!(
+            "Blocked connection to {} (run_id={:?})",
+            host, effective.run_id
+        );
         
         // Track blocked request in health status
         {
@@ -492,7 +492,7 @@ async fn handle_http_connection(
             source: src.to_string(),
             destination: host,
             port,
-            reason: "Domain not in allowlist".to_string(),
+            reason: deny_reason.unwrap_or_else(|| "Blocked by policy".to_string()),
         };
         blocked_log.write().await.push(record);
 
@@ -516,14 +516,19 @@ async fn handle_http_connection(
     Ok(())
 }
 
-/// Check if a host is allowed by policy
-fn is_host_allowed(host: &str, policy: &PolicyConfig) -> bool {
-    // Remove port if present
-    let host = host.split(':').next().unwrap_or(host);
-    
+#[derive(Debug, Clone)]
+struct EffectiveEgressPolicy {
+    run_id: Option<String>,
+    egress_mode: EgressMode,
+    allowed_domains: Vec<String>,
+    deny_domains: Vec<String>,
+    allowed_ip_cidrs: Vec<String>,
+}
+
+fn is_domain_allowed(domain: &str, policy: &EffectiveEgressPolicy) -> bool {
     // Deny list takes precedence
     for deny in &policy.deny_domains {
-        if host == deny || host.ends_with(&format!(".{}", deny)) {
+        if domain == deny || domain.ends_with(&format!(".{}", deny)) {
             return false;
         }
     }
@@ -531,12 +536,133 @@ fn is_host_allowed(host: &str, policy: &PolicyConfig) -> bool {
     match policy.egress_mode {
         EgressMode::Open => true,
         EgressMode::DenyAll => false,
-        EgressMode::Allowlist => {
-            policy.allowed_domains.iter().any(|allowed| {
-                host == allowed || host.ends_with(&format!(".{}", allowed))
-            })
+        EgressMode::Allowlist => policy.allowed_domains.iter().any(|allowed| {
+            domain == allowed || domain.ends_with(&format!(".{}", allowed))
+        }),
+    }
+}
+
+fn ip_allowed_by_cidrs(ip: std::net::IpAddr, cidrs: &[String]) -> bool {
+    for cidr_str in cidrs {
+        if let Ok(net) = cidr_str.parse::<IpNet>() {
+            if net.contains(&ip) {
+                return true;
+            }
+            continue;
+        }
+        if let Ok(single) = cidr_str.parse::<std::net::IpAddr>() {
+            if single == ip {
+                return true;
+            }
+            continue;
         }
     }
+    false
+}
+
+fn is_private_or_local_ip(ip: std::net::IpAddr) -> bool {
+    match ip {
+        std::net::IpAddr::V4(v4) => {
+            if v4.is_private() || v4.is_loopback() || v4.is_link_local() || v4.is_multicast() || v4.is_unspecified() {
+                return true;
+            }
+            // Carrier-grade NAT: 100.64.0.0/10
+            let octets = v4.octets();
+            if octets[0] == 100 && (octets[1] & 0b1100_0000) == 0b0100_0000 {
+                return true;
+            }
+            false
+        }
+        std::net::IpAddr::V6(v6) => {
+            v6.is_loopback()
+                || v6.is_unique_local()
+                || v6.is_unicast_link_local()
+                || v6.is_multicast()
+                || v6.is_unspecified()
+        }
+    }
+}
+
+async fn effective_egress_policy_for_source(
+    src: SocketAddr,
+    policy: Arc<RwLock<PolicyConfig>>,
+    run_mappings: Arc<RunMappingStore>,
+) -> EffectiveEgressPolicy {
+    let src_ip = src.ip().to_string();
+    if let Some(mapping) = run_mappings.get_by_ip(&src_ip).await {
+        return EffectiveEgressPolicy {
+            run_id: Some(mapping.run_id),
+            egress_mode: mapping.egress_mode,
+            allowed_domains: mapping.allowed_domains,
+            deny_domains: mapping.deny_domains,
+            allowed_ip_cidrs: mapping.allowed_ip_cidrs,
+        };
+    }
+
+    let global = policy.read().await.clone();
+    EffectiveEgressPolicy {
+        run_id: None,
+        egress_mode: global.egress_mode,
+        allowed_domains: global.allowed_domains,
+        deny_domains: global.deny_domains,
+        allowed_ip_cidrs: global.allowed_ip_cidrs,
+    }
+}
+
+async fn is_connection_allowed(host: &str, port: u16, policy: &EffectiveEgressPolicy) -> (bool, Option<String>) {
+    let host = host.split(':').next().unwrap_or(host);
+
+    // EgressMode::DenyAll is absolute.
+    if policy.egress_mode == EgressMode::DenyAll {
+        return (false, Some("All network egress is blocked".to_string()));
+    }
+
+    // Direct IP connects: allow only if explicitly permitted in allowlist mode.
+    if let Ok(ip) = host.parse::<std::net::IpAddr>() {
+        // Deny list can block explicit IP strings too.
+        for deny in &policy.deny_domains {
+            if host == deny {
+                return (false, Some(format!("Host '{}' is explicitly blocked", host)));
+            }
+        }
+
+        match policy.egress_mode {
+            EgressMode::Open => return (true, None),
+            EgressMode::Allowlist => {
+                if ip_allowed_by_cidrs(ip, &policy.allowed_ip_cidrs) {
+                    return (true, None);
+                }
+                return (false, Some(format!("IP '{}' is not in any allowed CIDR range", ip)));
+            }
+            EgressMode::DenyAll => unreachable!(),
+        }
+    }
+
+    // Domain allow/deny
+    if !is_domain_allowed(host, policy) {
+        return (false, Some(format!("Domain '{}' is not allowed by policy", host)));
+    }
+
+    // DNS rebinding / SSRF protection: if a domain resolves to private/local IPs, deny unless explicitly allowed.
+    let resolved = match tokio::net::lookup_host((host, port)).await {
+        Ok(it) => it.collect::<Vec<_>>(),
+        Err(_) => return (false, Some("Failed to resolve destination host".to_string())),
+    };
+
+    for addr in resolved {
+        let ip = addr.ip();
+        if is_private_or_local_ip(ip) && !ip_allowed_by_cidrs(ip, &policy.allowed_ip_cidrs) {
+            return (
+                false,
+                Some(format!(
+                    "Domain '{}' resolved to private/local IP '{}' (blocked; allow via allowed_ip_cidrs)",
+                    host, ip
+                )),
+            );
+        }
+    }
+
+    (true, None)
 }
 
 /// Check if data is a TLS ClientHello

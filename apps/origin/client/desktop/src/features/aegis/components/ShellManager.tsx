@@ -6,6 +6,7 @@
  */
 
 import { useState, useEffect, useCallback } from "react";
+import { SigilIcon } from "@/components/shared/SigilIcon";
 import {
   getShellInfo,
   listShellRuns,
@@ -112,7 +113,9 @@ export function ShellManager({ onRunStarted, onRunStopped }: ShellManagerProps) 
     <div className="aegis-shell-manager">
       <div className="aegis-shell-header">
         <div className="aegis-shell-title">
-          <span className="aegis-shell-icon">🛡️</span>
+          <div className="aegis-shell-icon">
+            <SigilIcon name="prompt" size={16} />
+          </div>
           <h3>Agent Sandbox</h3>
           <span className={`aegis-shell-status ${isAvailable ? "available" : "unavailable"}`}>
             {isAvailable ? "Ready" : "Not Available"}

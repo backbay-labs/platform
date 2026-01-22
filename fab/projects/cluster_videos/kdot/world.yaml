@@ -34,8 +34,8 @@ parameters:
       samples: 192
     enhance:
       mode: none # none|depth|polish
-      prompt: "Cinematic network mesh, glowing teal nodes and connections, volumetric mist, sleek sci-fi topology, filmic, high quality"
-      negative_prompt: "blurry, low quality, watermark, text, jittery, distorted"
+      prompt: "Transcendent machine cathedral, kernel obelisk with sacred geometry halos, luminous teal circuitry, divine godrays through mist, awe, filmic, high quality"
+      negative_prompt: "blurry, low quality, watermark, text, jittery, distorted, flicker, messy composition"
       steps: 30
       cfg: 3.5
       seed: 42

@@ -131,6 +131,15 @@ class PipelineOrchestrator:
         optional_failures: list[str] = []
         legacy_stage_dirs: dict[str, Path] = {}
 
+        # When rebuilding from a later stage in an existing run dir, stages that ran
+        # earlier (and succeeded) are not part of `stages_to_run`, but their outputs
+        # are still needed to resolve `<stage_id>/...` input paths in downstream stages.
+        if start_index > 0:
+            for prior_stage_id in stage_order[:start_index]:
+                prior_dir = run_dir / "stages" / prior_stage_id
+                if prior_dir.exists() and manifest.stage_succeeded(prior_stage_id):
+                    legacy_stage_dirs[prior_stage_id] = prior_dir
+
         for stage_id in stages_to_run:
             spec = stage_specs[stage_id]
             stage_dir = run_dir / "stages" / stage_id

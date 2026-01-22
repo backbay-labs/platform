@@ -27,6 +27,8 @@ export type DockedPosition =
 
 export type Cardinal = 'N' | 'E' | 'S' | 'W';
 
+export type ConversationState = 'idle' | 'listening' | 'thinking' | 'speaking';
+
 export interface DocketItem {
   id: string;
   position?: Cardinal;  // only for tier-1
@@ -59,6 +61,17 @@ interface SentinelState {
   // Computed - taskbar origin for tether
   taskbarOrigin: OrbPosition;
 
+  // Cardinal configuration state
+  visibleCardinals: string[];
+
+  // Conversation state
+  conversationState: ConversationState;
+  isTextInputEnabled: boolean;
+  isMuted: boolean;
+
+  // Caption state
+  currentCaption: string | null;
+
   // Actions
   summon: () => void;
   dismiss: () => void;
@@ -74,6 +87,17 @@ interface SentinelState {
   exitAvatarMode: () => void;
   setCameraPermission: (status: 'prompt' | 'granted' | 'denied') => void;
   setTaskbarOrigin: (pos: OrbPosition) => void;
+
+  // Cardinal configuration actions
+  setVisibleCardinals: (cardinals: string[]) => void;
+
+  // Conversation actions
+  setConversationState: (state: ConversationState) => void;
+  toggleTextInput: () => void;
+  toggleMute: () => void;
+
+  // Caption actions
+  setCurrentCaption: (text: string | null) => void;
 }
 
 // -----------------------------------------------------------------------------
@@ -86,6 +110,8 @@ const defaultDocket: DocketItem[] = [
   { id: 'avatar', position: 'S', icon: 'user', label: 'Avatar' },
   { id: 'vault', position: 'W', icon: 'vault', label: 'Vault' },
 ];
+
+const defaultVisibleCardinals: string[] = ['console', 'lens', 'vault', 'avatar'];
 
 // -----------------------------------------------------------------------------
 // Store Implementation
@@ -104,6 +130,17 @@ export const useSentinelStore = create<SentinelState>()(
       docket: defaultDocket,
       cameraPermission: 'prompt',
       taskbarOrigin: { x: 0, y: 0 },
+
+      // Cardinal configuration state
+      visibleCardinals: defaultVisibleCardinals,
+
+      // Conversation state
+      conversationState: 'idle',
+      isTextInputEnabled: false,
+      isMuted: false,
+
+      // Caption state
+      currentCaption: null,
 
       // Actions
       summon: () => {
@@ -180,12 +217,26 @@ export const useSentinelStore = create<SentinelState>()(
       setCameraPermission: (cameraPermission) => set({ cameraPermission }),
 
       setTaskbarOrigin: (taskbarOrigin) => set({ taskbarOrigin }),
+
+      // Cardinal configuration actions
+      setVisibleCardinals: (visibleCardinals) => set({ visibleCardinals }),
+
+      // Conversation actions
+      setConversationState: (conversationState) => set({ conversationState }),
+
+      toggleTextInput: () => set((state) => ({ isTextInputEnabled: !state.isTextInputEnabled })),
+
+      toggleMute: () => set((state) => ({ isMuted: !state.isMuted })),
+
+      // Caption actions
+      setCurrentCaption: (currentCaption) => set({ currentCaption }),
     }),
     {
       name: 'sentinel-storage',
       partialize: (state) => ({
         dockedPosition: state.dockedPosition,
         cameraPermission: state.cameraPermission,
+        visibleCardinals: state.visibleCardinals,
       }),
     }
   )

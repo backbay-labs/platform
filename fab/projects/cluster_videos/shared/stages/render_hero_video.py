@@ -238,7 +238,14 @@ def execute(
 
     duration_seconds = int(hero.get("duration_seconds", 30))
     fps = int(hero.get("fps", 24))
-    frames = max(2, int(duration_seconds * fps))
+    render_frames = hero.get("render_frames")
+    if render_frames is not None:
+        try:
+            frames = max(2, int(render_frames))
+        except Exception:
+            frames = max(2, int(duration_seconds * fps))
+    else:
+        frames = max(2, int(duration_seconds * fps))
 
     res = hero.get("resolution") or [1920, 1080]
     if not (isinstance(res, (list, tuple)) and len(res) == 2):
@@ -391,7 +398,10 @@ def execute(
             camera.location = baseline_pos + Vector((math.sin(theta) * 0.35, math.cos(theta) * 0.25, math.sin(theta * 2.0) * 0.12))
             _aim_camera(camera, baseline_target)
 
-        scene.frame_set(frame_idx)
+        # Sample scene time across the full camera-path range. This allows downstream
+        # scene animations (keyframes, animated noise, etc.) to stay in sync even
+        # if we render fewer frames than the final video (e.g. depth-guided modes).
+        scene.frame_set(int(round(kf_time)) + 1)
 
         # Beauty
         view_layer.material_override = original_override

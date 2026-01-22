@@ -11,7 +11,7 @@ import { AnimatePresence, motion, Variants } from 'motion/react';
 import React from 'react';
 import styled from 'styled-components';
 
-import type { RadialSubmenuProps, SubmenuItem } from './types';
+import type { ArcConstraint, RadialSubmenuProps, SubmenuItem } from './types';
 import { useSentinelDependencies } from './SentinelProvider';
 
 // -----------------------------------------------------------------------------
@@ -23,10 +23,23 @@ const ITEM_SIZE = 44;
 const MAX_ITEMS = 8;
 
 /**
- * Determine the arc range based on the parent cardinal direction.
+ * Determine the arc range based on the parent offset and constraint.
  * Returns [startAngle, endAngle] in degrees.
+ *
+ * When arcConstraint is 'semicircle', items are placed in the top half only
+ * (180 degrees from left to right).
  */
-function getArcRangeFromOffset(offset: { x: number; y: number }): [number, number] {
+function getArcRangeFromOffset(
+  offset: { x: number; y: number },
+  arcConstraint: ArcConstraint = 'auto'
+): [number, number] {
+  // For semicircle constraint, always use top 180-degree arc
+  if (arcConstraint === 'semicircle') {
+    // Arc from 180 degrees (left) to 0 degrees (right) in screen coords
+    // This places items in the top half
+    return [180, 360]; // In standard math coords, then we negate Y
+  }
+
   const { x, y } = offset;
 
   // North: parent is above center (y < 0)
@@ -52,11 +65,13 @@ function getArcRangeFromOffset(offset: { x: number; y: number }): [number, numbe
 
 /**
  * Calculate position for item at index i out of n items across the arc.
+ * For semicircle constraint, positions are in the top half with Y inverted for screen coords.
  */
 function calculateItemPosition(
   index: number,
   total: number,
-  arcRange: [number, number]
+  arcRange: [number, number],
+  arcConstraint: ArcConstraint = 'auto'
 ): { x: number; y: number } {
   const [startAngle, endAngle] = arcRange;
 
@@ -66,6 +81,14 @@ function calculateItemPosition(
     : startAngle + (endAngle - startAngle) * (index / (total - 1));
 
   const radians = (angle * Math.PI) / 180;
+
+  // For semicircle constraint, we want items in the top half (negative Y in screen coords)
+  if (arcConstraint === 'semicircle') {
+    return {
+      x: Math.cos(radians) * ORBIT_RADIUS,
+      y: -Math.abs(Math.sin(radians)) * ORBIT_RADIUS, // Always negative (up)
+    };
+  }
 
   return {
     x: Math.cos(radians) * ORBIT_RADIUS,
@@ -182,13 +205,14 @@ const itemVariants: Variants = {
 export const RadialSubmenu: React.FC<RadialSubmenuProps> = ({
   items,
   centerOffset,
+  arcConstraint = 'auto',
   onItemClick,
   onItemHover,
   hoveredItemId,
 }) => {
   const { IconRenderer } = useSentinelDependencies();
   const displayItems = items.slice(0, MAX_ITEMS);
-  const arcRange = getArcRangeFromOffset(centerOffset);
+  const arcRange = getArcRangeFromOffset(centerOffset, arcConstraint);
 
   return (
     <AnimatePresence>
@@ -203,7 +227,7 @@ export const RadialSubmenu: React.FC<RadialSubmenuProps> = ({
         }}
       >
         {displayItems.map((item, index) => {
-          const position = calculateItemPosition(index, displayItems.length, arcRange);
+          const position = calculateItemPosition(index, displayItems.length, arcRange, arcConstraint);
           const isHovered = hoveredItemId === item.id;
 
           return (

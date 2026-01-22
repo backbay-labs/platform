@@ -357,10 +357,15 @@ async fn create_run(
         mode,
         workdir.clone(),
     ).await {
-        Ok(handle) => {
+        Ok(mut handle) => {
             if let Some(policy) = policy_for_anchor {
                 if let Err(e) = state.anchor.enforce_policy(&params.run_id, &policy).await {
                     warn!("Failed to enforce policy for run {}: {}", params.run_id, e);
+                }
+                // Return an execution handle that reflects the now-active policy (systemd/AppArmor/etc).
+                match state.run_store.execution_handle(&params.run_id).await {
+                    Ok(updated) => handle = updated,
+                    Err(e) => warn!("Failed to compute updated execution handle for run {}: {}", params.run_id, e),
                 }
             }
 
@@ -372,6 +377,7 @@ async fn create_run(
                     vsock_cid: None, // Will be set for microVM runs
                     allowed_domains: policy.allowed_domains.clone(),
                     deny_domains: policy.deny_domains.clone(),
+                    allowed_ip_cidrs: policy.allowed_ip_cidrs.clone(),
                     egress_mode: policy.egress_mode.clone(),
                     created_at: chrono::Utc::now(),
                 };

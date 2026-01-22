@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use chrono::Utc;
+use regex::Regex;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::Command;
 use tokio::sync::{broadcast, RwLock};
@@ -207,7 +208,11 @@ impl LocalRunner {
 
         // Check denied patterns
         for pattern in &self.config.policy.execution.denied_patterns {
-            if full_command.contains(pattern) {
+            let matches = match Regex::new(pattern) {
+                Ok(re) => re.is_match(&full_command),
+                Err(_) => full_command.contains(pattern),
+            };
+            if matches {
                 return PolicyDecision::Deny {
                     reason: format!("Command matches denied pattern: {}", pattern),
                     guard: "execution_policy".to_string(),

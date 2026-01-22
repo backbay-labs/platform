@@ -42,6 +42,7 @@
 
 mod fs;
 mod net;
+mod exec;
 
 use std::sync::Arc;
 
@@ -53,6 +54,7 @@ use crate::config::Policy;
 
 pub use fs::FilesystemMonitor;
 pub use net::NetworkMonitor;
+pub use exec::ExecutionMonitor;
 
 /// Event types emitted by IRMs
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -161,6 +163,7 @@ impl IrmRouter {
         let monitors: Vec<Arc<dyn Monitor>> = vec![
             Arc::new(FilesystemMonitor::new()),
             Arc::new(NetworkMonitor::new()),
+            Arc::new(ExecutionMonitor::new()),
         ];
 
         Self { monitors, policy }
@@ -211,7 +214,7 @@ impl IrmRouter {
             f if f.starts_with("fd_read") || f.starts_with("path_open") => EventType::FsRead,
             f if f.starts_with("fd_write") || f.starts_with("path_create") => EventType::FsWrite,
             f if f.starts_with("sock_") || f.starts_with("connect") => EventType::NetConnect,
-            f if f.starts_with("proc_") || f.starts_with("spawn") => EventType::CommandExec,
+            f if f == "command_exec" || f.starts_with("proc_") || f.starts_with("spawn") => EventType::CommandExec,
             _ => EventType::HostCall,
         }
     }

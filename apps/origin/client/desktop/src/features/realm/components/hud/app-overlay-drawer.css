@@ -1,0 +1,349 @@
+/**
+ * AppOverlayDrawer Styles
+ *
+ * Slide-in panel for app content overlaying Realm.
+ * Glass aesthetic with smooth animations.
+ */
+
+.app-overlay-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: oklch(0% 0 0 / 0.4);
+  backdrop-filter: blur(2px);
+  animation: app-overlay-backdrop-enter 0.2s ease-out forwards;
+}
+
+@keyframes app-overlay-backdrop-enter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.app-overlay-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 400px;
+  max-width: 90vw;
+  background: oklch(6% 0.01 250 / 0.95);
+  border-left: 1px solid oklch(25% 0.02 250 / 0.7);
+  backdrop-filter: blur(20px);
+  box-shadow:
+    -8px 0 32px oklch(0% 0 0 / 0.4),
+    0 0 1px oklch(100% 0 0 / 0.06) inset;
+  display: flex;
+  flex-direction: column;
+  animation: app-overlay-drawer-enter 0.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes app-overlay-drawer-enter {
+  from {
+    opacity: 0;
+    transform: translateX(100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.app-overlay-drawer__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid oklch(20% 0.02 250 / 0.5);
+}
+
+.app-overlay-drawer__title {
+  font-size: 16px;
+  font-weight: 600;
+  color: oklch(90% 0 0);
+  margin: 0;
+  letter-spacing: 0.01em;
+}
+
+.app-overlay-drawer__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.app-overlay-drawer__expand,
+.app-overlay-drawer__close {
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  color: oklch(60% 0 0);
+  background: oklch(15% 0.01 250 / 0.6);
+  border: 1px solid oklch(25% 0.02 250 / 0.4);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.app-overlay-drawer__expand:hover,
+.app-overlay-drawer__close:hover {
+  color: oklch(85% 0 0);
+  background: oklch(20% 0.02 250 / 0.8);
+  border-color: oklch(35% 0.03 250 / 0.5);
+}
+
+.app-overlay-drawer__close:hover {
+  color: oklch(70% 0.15 25);
+}
+
+.app-overlay-drawer__content {
+  flex: 1;
+  overflow-y: auto;
+  padding: 20px;
+}
+
+.app-overlay-drawer__loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  height: 200px;
+  color: oklch(55% 0 0);
+  font-size: 13px;
+}
+
+.app-overlay-drawer__spinner {
+  width: 24px;
+  height: 24px;
+  border: 2px solid oklch(30% 0 0);
+  border-top-color: oklch(70% 0.1 65);
+  border-radius: 50%;
+  animation: app-overlay-spinner 0.8s linear infinite;
+}
+
+@keyframes app-overlay-spinner {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.app-overlay-drawer__empty {
+  text-align: center;
+  color: oklch(50% 0 0);
+  padding: 40px;
+}
+
+/* =============================================================================
+   DRAWER CONTENT STYLES
+   ============================================================================= */
+
+.drawer-content {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.drawer-content__section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.drawer-content__section-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: oklch(55% 0 0);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin: 0;
+}
+
+.drawer-content__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 500;
+  border-radius: 6px;
+  width: fit-content;
+}
+
+.drawer-content__status::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.drawer-content__status--idle {
+  color: oklch(60% 0 0);
+  background: oklch(20% 0 0 / 0.5);
+}
+
+.drawer-content__status--idle::before {
+  background: oklch(50% 0 0);
+}
+
+.drawer-content__status--running {
+  color: oklch(75% 0.1 145);
+  background: oklch(35% 0.05 145 / 0.3);
+}
+
+.drawer-content__status--running::before {
+  background: oklch(65% 0.15 145);
+  animation: status-pulse 1.5s ease-in-out infinite;
+}
+
+@keyframes status-pulse {
+  0%, 100% { opacity: 0.6; }
+  50% { opacity: 1; }
+}
+
+.drawer-content__stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+
+.drawer-content__stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 12px;
+  background: oklch(10% 0.01 250 / 0.6);
+  border: 1px solid oklch(20% 0.02 250 / 0.4);
+  border-radius: 10px;
+}
+
+.drawer-content__stat-value {
+  font-size: 24px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.drawer-content__stat-value--running {
+  color: oklch(70% 0.12 220);
+}
+
+.drawer-content__stat-value--complete {
+  color: oklch(70% 0.12 145);
+}
+
+.drawer-content__stat-value--failed {
+  color: oklch(70% 0.15 25);
+}
+
+.drawer-content__stat-label {
+  font-size: 10px;
+  color: oklch(50% 0 0);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.drawer-content__count {
+  font-size: 14px;
+  color: oklch(75% 0 0);
+}
+
+.drawer-content__placeholder {
+  padding: 16px;
+  text-align: center;
+  color: oklch(45% 0 0);
+  font-size: 13px;
+  background: oklch(10% 0.01 250 / 0.4);
+  border: 1px dashed oklch(25% 0.02 250 / 0.4);
+  border-radius: 8px;
+}
+
+.drawer-content__search {
+  width: 100%;
+  padding: 10px 14px;
+  font-size: 13px;
+  color: oklch(90% 0 0);
+  background: oklch(10% 0.01 250 / 0.7);
+  border: 1px solid oklch(25% 0.02 250 / 0.5);
+  border-radius: 8px;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.drawer-content__search::placeholder {
+  color: oklch(45% 0 0);
+}
+
+.drawer-content__search:focus {
+  border-color: oklch(55% 0.08 65 / 0.7);
+  box-shadow: 0 0 0 3px oklch(55% 0.08 65 / 0.15);
+}
+
+.drawer-content__actions-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.drawer-content__quick-action {
+  padding: 12px;
+  font-size: 12px;
+  font-weight: 500;
+  color: oklch(80% 0 0);
+  background: oklch(15% 0.02 250 / 0.6);
+  border: 1px solid oklch(25% 0.02 250 / 0.5);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.drawer-content__quick-action:hover {
+  background: oklch(20% 0.03 250 / 0.7);
+  border-color: oklch(35% 0.03 250 / 0.6);
+}
+
+.drawer-content__full-view-btn {
+  width: 100%;
+  padding: 14px;
+  margin-top: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: oklch(90% 0 0);
+  background: linear-gradient(135deg, oklch(35% 0.08 65 / 0.8), oklch(30% 0.06 65 / 0.8));
+  border: 1px solid oklch(45% 0.08 65 / 0.5);
+  border-radius: 10px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.drawer-content__full-view-btn:hover {
+  background: linear-gradient(135deg, oklch(40% 0.1 65 / 0.9), oklch(35% 0.08 65 / 0.9));
+  border-color: oklch(55% 0.1 65 / 0.6);
+  box-shadow: 0 4px 16px oklch(45% 0.08 65 / 0.25);
+}
+
+/* Responsive */
+@media (max-width: 480px) {
+  .app-overlay-drawer {
+    width: 100%;
+    max-width: 100%;
+  }
+}
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .app-overlay-backdrop,
+  .app-overlay-drawer {
+    animation: none;
+  }
+
+  .app-overlay-drawer {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}

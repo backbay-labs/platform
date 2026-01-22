@@ -1,256 +1,999 @@
-/* Aegis View Styles */
+/**
+ * Aegis View Styles
+ * Cyntra Mission Control Design System
+ *
+ * Security-themed aesthetic with Forge-inspired structure:
+ * - Toolbar with centered tabs
+ * - Left filter sidebar
+ * - Status bar at bottom
+ * - Glass morphism cards
+ */
 
-.aegis-view {
-  padding: 24px;
-  max-width: 900px;
-  margin: 0 auto;
-  font-family: "JetBrains Mono", "SF Mono", "Fira Code", monospace;
-}
+@layer components {
+  /* ==========================================================================
+     AEGIS DESIGN TOKENS
+     ========================================================================== */
 
-.aegis-view-header {
-  margin-bottom: 32px;
-  text-align: center;
-}
+  .aegis-view {
+    /* Aegis semantic colors - security/shield aesthetic */
+    --aegis-shield: oklch(65% 0.16 220);        /* Steel blue - protected */
+    --aegis-ward: oklch(70% 0.14 195);          /* Cyan - active monitoring */
+    --aegis-breach: oklch(65% 0.22 25);         /* Red - violations */
+    --aegis-seal: oklch(72% 0.16 145);          /* Green - verified */
+    --aegis-sentinel: oklch(78% 0.12 250);      /* Bright blue - highlights */
 
-.aegis-view-title {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 16px;
-  margin-bottom: 8px;
-}
+    /* Glass morphism */
+    --aegis-glass-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.03) 0%, rgba(0, 0, 0, 0.15) 100%);
+    --aegis-glass-border: rgba(255, 255, 255, 0.06);
+    --aegis-glass-blur: blur(12px);
 
-.aegis-view-icon {
-  font-size: 2.5rem;
-  filter: drop-shadow(0 0 20px rgba(100, 200, 255, 0.4));
-}
+    /* Card depth system */
+    --aegis-card-depth-1: 0 2px 8px oklch(0% 0 0 / 0.3);
+    --aegis-card-depth-2: 0 4px 16px oklch(0% 0 0 / 0.4);
+    --aegis-card-depth-3: 0 8px 32px oklch(0% 0 0 / 0.5);
+    --aegis-card-glow: 0 0 20px oklch(65% 0.16 220 / 0.2);
 
-.aegis-view-title h1 {
-  margin: 0;
-  font-size: 2rem;
-  font-weight: 700;
-  background: linear-gradient(135deg, #60a5fa 0%, #a78bfa 50%, #f472b6 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
-
-.aegis-view-subtitle {
-  color: #7a7a8a;
-  font-size: 1rem;
-  margin: 0;
-}
-
-.aegis-view-error {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  background: rgba(239, 68, 68, 0.1);
-  border: 1px solid rgba(239, 68, 68, 0.3);
-  border-radius: 12px;
-  padding: 16px 20px;
-  margin-bottom: 24px;
-  color: #fca5a5;
-}
-
-.aegis-view-error button {
-  background: transparent;
-  border: 1px solid rgba(239, 68, 68, 0.3);
-  color: #fca5a5;
-  padding: 6px 14px;
-  border-radius: 6px;
-  cursor: pointer;
-  font-size: 0.85rem;
-  transition: all 0.2s;
-}
-
-.aegis-view-error button:hover {
-  background: rgba(239, 68, 68, 0.15);
-}
-
-.aegis-section {
-  margin-bottom: 24px;
-}
-
-/* Permission Card */
-.aegis-permission-card {
-  background: linear-gradient(135deg, #0f0f1a 0%, #1a1a2e 100%);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 16px;
-  padding: 24px;
-}
-
-.aegis-permission-card-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 20px;
-}
-
-.aegis-permission-card-header h2 {
-  margin: 0;
-  font-size: 1.1rem;
-  font-weight: 600;
-  color: #e0e0e0;
-}
-
-.aegis-level-badge {
-  padding: 6px 16px;
-  border-radius: 20px;
-  font-size: 0.85rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-}
-
-.aegis-level-badge.basic {
-  background: rgba(100, 100, 100, 0.2);
-  color: #a0a0b0;
-  border: 1px solid rgba(100, 100, 100, 0.3);
-}
-
-.aegis-level-badge.network {
-  background: rgba(59, 130, 246, 0.15);
-  color: #60a5fa;
-  border: 1px solid rgba(59, 130, 246, 0.3);
-}
-
-.aegis-level-badge.full {
-  background: rgba(168, 85, 247, 0.15);
-  color: #c084fc;
-  border: 1px solid rgba(168, 85, 247, 0.3);
-}
-
-.aegis-permission-flags {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 12px;
-  margin-bottom: 20px;
-}
-
-.aegis-flag {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 14px;
-  background: rgba(0, 0, 0, 0.2);
-  border-radius: 8px;
-  font-size: 0.85rem;
-  color: #5a5a6a;
-  transition: all 0.2s;
-}
-
-.aegis-flag.enabled {
-  color: #a0a0b0;
-}
-
-.aegis-flag-icon {
-  font-size: 1rem;
-}
-
-.aegis-flag.enabled .aegis-flag-icon {
-  color: #4ade80;
-}
-
-.aegis-permission-upgrade {
-  background: rgba(59, 130, 246, 0.05);
-  border: 1px solid rgba(59, 130, 246, 0.15);
-  border-radius: 12px;
-  padding: 16px;
-}
-
-.aegis-permission-upgrade p {
-  margin: 0 0 16px 0;
-  color: #8a8a9a;
-  font-size: 0.9rem;
-  text-align: center;
-}
-
-.aegis-upgrade-buttons {
-  display: flex;
-  gap: 12px;
-  justify-content: center;
-}
-
-.aegis-upgrade-btn {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 12px 20px;
-  border-radius: 10px;
-  font-size: 0.9rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  border: none;
-}
-
-.aegis-upgrade-btn.network {
-  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
-  color: white;
-  box-shadow: 0 4px 14px rgba(59, 130, 246, 0.3);
-}
-
-.aegis-upgrade-btn.network:hover {
-  background: linear-gradient(135deg, #60a5fa 0%, #3b82f6 100%);
-  transform: translateY(-2px);
-  box-shadow: 0 6px 20px rgba(59, 130, 246, 0.4);
-}
-
-.aegis-upgrade-btn.full {
-  background: linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%);
-  color: white;
-  box-shadow: 0 4px 14px rgba(139, 92, 246, 0.3);
-}
-
-.aegis-upgrade-btn.full:hover {
-  background: linear-gradient(135deg, #a78bfa 0%, #8b5cf6 100%);
-  transform: translateY(-2px);
-  box-shadow: 0 6px 20px rgba(139, 92, 246, 0.4);
-}
-
-.aegis-upgrade-btn span {
-  font-size: 1.2rem;
-}
-
-/* Loading State */
-.aegis-view-loading {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 16px;
-  padding: 64px;
-  color: #7a7a8a;
-}
-
-.aegis-loading-spinner {
-  width: 40px;
-  height: 40px;
-  border: 3px solid rgba(255, 255, 255, 0.1);
-  border-top-color: #3b82f6;
-  border-radius: 50%;
-  animation: aegis-spin 1s linear infinite;
-}
-
-@keyframes aegis-spin {
-  to {
-    transform: rotate(360deg);
+    /* Status glows */
+    --aegis-glow-active: 0 0 24px oklch(70% 0.14 195 / 0.3);
+    --aegis-glow-secure: 0 0 16px oklch(72% 0.16 145 / 0.25);
+    --aegis-glow-selected: 0 0 0 1px var(--aegis-ward), 0 0 24px oklch(70% 0.14 195 / 0.25);
   }
-}
 
-/* Responsive */
-@media (max-width: 768px) {
+  /* ==========================================================================
+     LAYOUT
+     ========================================================================== */
+
+  .aegis-view {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    color: var(--text-primary);
+    position: relative;
+
+    /* Atmospheric security background - cool shield glow */
+    background:
+      radial-gradient(ellipse 80% 50% at 50% 100%, oklch(20% 0.04 220 / 0.25) 0%, transparent 70%),
+      radial-gradient(ellipse 60% 40% at 80% 20%, oklch(22% 0.03 195 / 0.15) 0%, transparent 60%),
+      radial-gradient(ellipse 40% 30% at 10% 80%, oklch(18% 0.05 250 / 0.2) 0%, transparent 50%),
+      linear-gradient(180deg, oklch(11% 0 0) 0%, oklch(13% 0.01 220) 100%);
+  }
+
+  .aegis-main {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+  }
+
+  .aegis-filters {
+    width: 220px;
+    flex-shrink: 0;
+    border-right: 1px solid var(--aegis-glass-border);
+    overflow-y: auto;
+    position: relative;
+  }
+
+  .aegis-canvas {
+    flex: 1;
+    overflow-y: auto;
+    padding: var(--space-4);
+  }
+
+  .aegis-canvas-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-5);
+    height: 100%;
+  }
+
+  @media (max-width: 1200px) {
+    .aegis-canvas-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  /* ==========================================================================
+     TOOLBAR
+     ========================================================================== */
+
+  .aegis-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--space-3) var(--space-4);
+    background:
+      linear-gradient(180deg, oklch(14% 0.01 220 / 0.95) 0%, oklch(12% 0 0 / 0.98) 100%);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--aegis-glass-border);
+    gap: var(--space-4);
+    position: relative;
+    z-index: 10;
+  }
+
+  /* Shield glow at bottom edge */
+  .aegis-toolbar::after {
+    content: "";
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: 1px;
+    background: linear-gradient(90deg,
+      transparent 5%,
+      var(--aegis-shield) 25%,
+      var(--aegis-ward) 50%,
+      var(--aegis-shield) 75%,
+      transparent 95%
+    );
+    opacity: 0.5;
+  }
+
+  /* Subtle top highlight */
+  .aegis-toolbar::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.04), transparent);
+    pointer-events: none;
+  }
+
+  /* View tabs - Primary navigation within Aegis */
+  .aegis-view-tabs {
+    display: flex;
+    gap: var(--space-1);
+    background: oklch(10% 0 0 / 0.4);
+    padding: 3px;
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--aegis-glass-border);
+  }
+
+  .aegis-view-tab {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    background: transparent;
+    border: none;
+    border-radius: var(--radius-md);
+    color: var(--text-tertiary);
+    font-size: var(--text-sm);
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.2s ease-out;
+    position: relative;
+  }
+
+  .aegis-view-tab:hover {
+    background: oklch(20% 0.01 220 / 0.5);
+    color: var(--text-primary);
+  }
+
+  .aegis-view-tab.active {
+    background: linear-gradient(180deg, var(--aegis-ward) 0%, var(--aegis-shield) 100%);
+    color: oklch(10% 0 0);
+    font-weight: 600;
+    box-shadow:
+      0 2px 8px oklch(65% 0.16 220 / 0.3),
+      inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  }
+
+  /* Shield glow under active tab */
+  .aegis-view-tab.active::after {
+    content: "";
+    position: absolute;
+    bottom: -6px;
+    left: 20%;
+    right: 20%;
+    height: 4px;
+    background: var(--aegis-shield);
+    border-radius: 2px;
+    filter: blur(4px);
+    opacity: 0.6;
+  }
+
+  .aegis-view-tab-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0.8;
+  }
+
+  .aegis-view-tab.active .aegis-view-tab-icon {
+    opacity: 1;
+  }
+
+  .aegis-view-tab-label {
+    font-size: var(--text-sm);
+  }
+
+  /* Right actions */
+  .aegis-toolbar-right {
+    position: absolute;
+    right: var(--space-4);
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  /* New button - Aegis-styled creation trigger */
+  .aegis-new-btn {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    background: linear-gradient(180deg, var(--aegis-ward) 0%, var(--aegis-shield) 100%);
+    border: none;
+    border-radius: var(--radius-md);
+    color: oklch(10% 0 0);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease-out;
+    box-shadow:
+      0 2px 8px oklch(65% 0.16 220 / 0.25),
+      inset 0 1px 0 rgba(255, 255, 255, 0.15);
+  }
+
+  .aegis-new-btn:hover {
+    transform: translateY(-1px);
+    box-shadow:
+      0 4px 12px oklch(65% 0.16 220 / 0.35),
+      inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  }
+
+  .aegis-new-btn:active {
+    transform: translateY(0);
+  }
+
+  /* ==========================================================================
+     STATUS BAR
+     ========================================================================== */
+
+  .aegis-status {
+    padding: var(--space-2) var(--space-4);
+    background: var(--void);
+    border-top: 1px solid var(--slate);
+  }
+
+  .aegis-status-content {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+  }
+
+  .aegis-status-item {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--text-xs);
+    color: var(--text-secondary);
+  }
+
+  .aegis-status-indicator {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--slate);
+  }
+
+  .aegis-status-indicator.active {
+    background: var(--signal-active);
+    animation: aegis-pulse 1.5s ease-in-out infinite;
+  }
+
+  .aegis-status-indicator.running {
+    background: var(--signal-info);
+    animation: aegis-pulse 1s ease-in-out infinite;
+  }
+
+  .aegis-status-indicator.secure {
+    background: var(--signal-success);
+  }
+
+  .aegis-status-indicator.breach {
+    background: var(--signal-error);
+  }
+
+  .aegis-status-icon {
+    display: flex;
+    align-items: center;
+    color: var(--text-tertiary);
+  }
+
+  /* ==========================================================================
+     FILTERS PANEL
+     ========================================================================== */
+
+  .aegis-filters-panel {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    background:
+      linear-gradient(180deg, oklch(13% 0.01 220 / 0.95) 0%, oklch(10% 0 0 / 0.98) 100%);
+    backdrop-filter: blur(12px);
+    position: relative;
+  }
+
+  /* Subtle right edge highlight */
+  .aegis-filters-panel::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 1px;
+    background: linear-gradient(180deg,
+      transparent 0%,
+      var(--aegis-glass-border) 20%,
+      rgba(255, 255, 255, 0.06) 50%,
+      var(--aegis-glass-border) 80%,
+      transparent 100%
+    );
+  }
+
+  .aegis-filters-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: var(--space-3) var(--space-4);
+    border-bottom: 1px solid var(--aegis-glass-border);
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.02) 0%, transparent 100%);
+  }
+
+  .aegis-filters-header h3 {
+    margin: 0;
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: var(--text-secondary);
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  /* Filter count badge */
+  .aegis-filters-header .filter-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 var(--space-1);
+    background: var(--aegis-shield);
+    border-radius: var(--radius-full);
+    font-size: 10px;
+    font-weight: 600;
+    color: oklch(10% 0 0);
+  }
+
+  .aegis-filters-clear {
+    padding: var(--space-1) var(--space-2);
+    background: transparent;
+    border: 1px solid var(--aegis-glass-border);
+    border-radius: var(--radius-sm);
+    color: var(--text-tertiary);
+    font-size: 10px;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    cursor: pointer;
+    transition: all 0.15s ease-out;
+  }
+
+  .aegis-filters-clear:hover {
+    background: oklch(20% 0.02 220 / 0.5);
+    border-color: var(--aegis-shield);
+    color: var(--aegis-shield);
+  }
+
+  .aegis-filters-content {
+    flex: 1;
+    overflow-y: auto;
+    padding: var(--space-3) var(--space-4);
+  }
+
+  /* Filter sections */
+  .aegis-filter-section {
+    margin-bottom: var(--space-5);
+  }
+
+  .aegis-filter-title {
+    margin: 0 0 var(--space-3) 0;
+    font-size: 9px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: var(--text-tertiary);
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  /* Decorative line after section title */
+  .aegis-filter-title::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: linear-gradient(90deg, var(--aegis-glass-border), transparent);
+  }
+
+  /* Custom checkbox styling */
+  .aegis-filter-checkbox {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-2);
+    margin: 0 calc(var(--space-2) * -1);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    transition: all 0.15s ease-out;
+  }
+
+  .aegis-filter-checkbox:hover {
+    background: oklch(18% 0.01 220 / 0.5);
+  }
+
+  /* Hide default checkbox */
+  .aegis-filter-checkbox input {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 16px;
+    height: 16px;
+    border: 1.5px solid var(--slate);
+    border-radius: 4px;
+    background: oklch(12% 0 0);
+    cursor: pointer;
+    transition: all 0.15s ease-out;
+    position: relative;
+    flex-shrink: 0;
+  }
+
+  .aegis-filter-checkbox input:hover {
+    border-color: var(--aegis-shield);
+  }
+
+  .aegis-filter-checkbox input:checked {
+    background: linear-gradient(135deg, var(--aegis-ward) 0%, var(--aegis-shield) 100%);
+    border-color: var(--aegis-shield);
+    box-shadow: 0 0 8px oklch(65% 0.16 220 / 0.3);
+  }
+
+  /* Checkmark */
+  .aegis-filter-checkbox input:checked::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 5px;
+    width: 4px;
+    height: 8px;
+    border: solid oklch(10% 0 0);
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+  }
+
+  .aegis-filter-label {
+    flex: 1;
+    font-size: var(--text-sm);
+    color: var(--text-secondary);
+    text-transform: capitalize;
+    transition: color 0.15s ease-out;
+  }
+
+  .aegis-filter-checkbox:hover .aegis-filter-label {
+    color: var(--text-primary);
+  }
+
+  .aegis-filter-checkbox input:checked + .aegis-filter-label {
+    color: var(--text-primary);
+  }
+
+  .aegis-filter-count {
+    font-size: var(--text-xs);
+    color: var(--text-tertiary);
+    font-variant-numeric: tabular-nums;
+    padding: 2px 6px;
+    background: oklch(16% 0 0);
+    border-radius: var(--radius-sm);
+  }
+
+  /* ==========================================================================
+     PERMISSION CARD - Glass morphism card
+     ========================================================================== */
+
+  .aegis-permission-card {
+    background: oklch(12% 0 0 / 0.6);
+    border: 1px solid var(--aegis-glass-border);
+    border-radius: var(--radius-lg);
+    padding: var(--space-4);
+    margin-bottom: var(--space-4);
+    position: relative;
+    overflow: hidden;
+  }
+
+  /* Subtle top highlight */
+  .aegis-permission-card::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.06), transparent);
+    pointer-events: none;
+  }
+
+  .aegis-permission-card__header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: var(--space-3);
+  }
+
+  .aegis-permission-card__title {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .aegis-permission-card__title h2 {
+    margin: 0;
+    font-size: var(--text-base);
+    font-weight: var(--font-semibold);
+    color: var(--text-primary);
+  }
+
+  .aegis-permission-card__icon {
+    width: 28px;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: oklch(16% 0 0);
+    border: 1px solid var(--aegis-glass-border);
+    border-radius: var(--radius-sm);
+    color: var(--aegis-ward);
+    font-size: var(--text-sm);
+  }
+
+  .aegis-level-badge {
+    padding: var(--space-1) var(--space-2);
+    border-radius: var(--radius-full);
+    font-size: 10px;
+    font-family: var(--font-mono);
+    font-weight: var(--font-semibold);
+    text-transform: uppercase;
+    letter-spacing: var(--tracking-wide);
+  }
+
+  .aegis-level-badge.basic {
+    background: oklch(40% 0 0 / 0.2);
+    color: var(--text-secondary);
+    border: 1px solid oklch(40% 0 0 / 0.4);
+  }
+
+  .aegis-level-badge.network {
+    background: oklch(70% 0.14 195 / 0.15);
+    color: var(--aegis-ward);
+    border: 1px solid oklch(70% 0.14 195 / 0.3);
+  }
+
+  .aegis-level-badge.full {
+    background: oklch(65% 0.16 220 / 0.15);
+    color: var(--aegis-shield);
+    border: 1px solid oklch(65% 0.16 220 / 0.3);
+  }
+
+  /* Permission flags grid */
   .aegis-permission-flags {
-    grid-template-columns: repeat(2, 1fr);
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: var(--space-2);
+    margin-bottom: var(--space-3);
+  }
+
+  @media (max-width: 768px) {
+    .aegis-permission-flags {
+      grid-template-columns: repeat(2, 1fr);
+    }
+  }
+
+  .aegis-flag {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-2);
+    background: oklch(14% 0 0);
+    border: 1px solid var(--aegis-glass-border);
+    border-radius: var(--radius-sm);
+    font-size: var(--text-xs);
+    font-family: var(--font-mono);
+    color: var(--text-tertiary);
+    transition: all var(--transition-fast);
+  }
+
+  .aegis-flag.enabled {
+    color: var(--text-secondary);
+    border-color: oklch(72% 0.16 145 / 0.3);
+    background: oklch(72% 0.16 145 / 0.05);
+  }
+
+  .aegis-flag__icon {
+    width: 14px;
+    height: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    font-size: 9px;
+  }
+
+  .aegis-flag:not(.enabled) .aegis-flag__icon {
+    background: oklch(25% 0 0);
+    color: var(--text-tertiary);
+  }
+
+  .aegis-flag.enabled .aegis-flag__icon {
+    background: oklch(72% 0.16 145 / 0.2);
+    color: var(--signal-success);
+  }
+
+  /* Upgrade section */
+  .aegis-permission-upgrade {
+    background: oklch(16% 0 0);
+    border: 1px solid var(--aegis-glass-border);
+    border-radius: var(--radius-md);
+    padding: var(--space-3);
+  }
+
+  .aegis-permission-upgrade p {
+    margin: 0 0 var(--space-2) 0;
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
   }
 
   .aegis-upgrade-buttons {
-    flex-direction: column;
+    display: flex;
+    gap: var(--space-2);
+    flex-wrap: wrap;
   }
 
   .aegis-upgrade-btn {
-    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-md);
+    font-size: var(--text-xs);
+    font-family: var(--font-sans);
+    font-weight: var(--font-medium);
+    cursor: pointer;
+    transition: all var(--transition-fast);
+    border: none;
+  }
+
+  .aegis-upgrade-btn.network {
+    background: var(--aegis-ward);
+    color: oklch(10% 0 0);
+  }
+
+  .aegis-upgrade-btn.network:hover {
+    box-shadow: 0 0 16px oklch(70% 0.14 195 / 0.3);
+  }
+
+  .aegis-upgrade-btn.full {
+    background: var(--aegis-shield);
+    color: oklch(10% 0 0);
+  }
+
+  .aegis-upgrade-btn.full:hover {
+    box-shadow: 0 0 16px oklch(65% 0.16 220 / 0.3);
+  }
+
+  /* ==========================================================================
+     EMPTY STATE - Dramatic shield-ready state
+     ========================================================================== */
+
+  @keyframes aegis-breathe {
+    0%, 100% {
+      opacity: 0.3;
+      transform: scale(1);
+    }
+    50% {
+      opacity: 0.5;
+      transform: scale(1.05);
+    }
+  }
+
+  @keyframes aegis-pulse {
+    0%, 100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.5;
+    }
+  }
+
+  @keyframes aegis-entry {
+    0% {
+      opacity: 0;
+      transform: translateY(20px);
+    }
+    100% {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  .aegis-canvas-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
     justify-content: center;
+    height: 100%;
+    color: var(--text-tertiary);
+    text-align: center;
+    animation: aegis-entry 0.6s ease-out both;
+    position: relative;
+  }
+
+  /* Subtle background glow */
+  .aegis-canvas-empty::before {
+    content: "";
+    position: absolute;
+    width: 200px;
+    height: 200px;
+    border-radius: 50%;
+    background: radial-gradient(circle, var(--aegis-shield) 0%, transparent 70%);
+    opacity: 0.08;
+    animation: aegis-breathe 4s ease-in-out infinite;
+    pointer-events: none;
+  }
+
+  .aegis-canvas-empty-icon {
+    width: 64px;
+    height: 64px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0.4;
+    animation: aegis-breathe 4s ease-in-out infinite;
+    color: var(--aegis-shield);
+  }
+
+  .aegis-canvas-empty h3 {
+    margin: var(--space-4) 0 var(--space-2) 0;
+    font-size: var(--text-xl);
+    font-weight: 600;
+    color: var(--text-primary);
+    letter-spacing: -0.01em;
+  }
+
+  .aegis-canvas-empty p {
+    margin: 0;
+    font-size: var(--text-sm);
+    color: var(--text-tertiary);
+    max-width: 280px;
+    line-height: 1.5;
+  }
+
+  /* ==========================================================================
+     ERROR STATE
+     ========================================================================== */
+
+  .aegis-view__error {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: oklch(65% 0.22 25 / 0.1);
+    border: 1px solid oklch(65% 0.22 25 / 0.3);
+    border-radius: var(--radius-md);
+    padding: var(--space-3) var(--space-4);
+    margin: var(--space-3);
+    color: var(--signal-error);
+    font-size: var(--text-sm);
+  }
+
+  .aegis-view__error button {
+    background: transparent;
+    border: 1px solid oklch(65% 0.22 25 / 0.3);
+    color: var(--signal-error);
+    padding: var(--space-1) var(--space-3);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    font-size: var(--text-xs);
+    font-family: var(--font-mono);
+    transition: all var(--transition-fast);
+  }
+
+  .aegis-view__error button:hover {
+    background: oklch(65% 0.22 25 / 0.15);
+  }
+
+  /* ==========================================================================
+     LOADING STATE
+     ========================================================================== */
+
+  .aegis-view__loading {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-4);
+    height: 100%;
+    color: var(--text-tertiary);
+  }
+
+  .aegis-view__spinner {
+    width: 40px;
+    height: 40px;
+    border: 2px solid var(--slate);
+    border-top-color: var(--aegis-shield);
+    border-radius: 50%;
+    animation: aegis-spin 1s linear infinite;
+  }
+
+  @keyframes aegis-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  /* ==========================================================================
+     SECTION CONTAINERS
+     ========================================================================== */
+
+  .aegis-section {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ==========================================================================
+     SANDBOX SECTION - 3D Arena Layout
+     ========================================================================== */
+
+  .aegis-section--sandbox {
+    gap: var(--space-4);
+  }
+
+  .aegis-arena-container {
+    flex: 0 0 40%;
+    min-height: 280px;
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+  }
+
+  .aegis-details-container {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .aegis-details-empty {
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: oklch(12% 0 0 / 0.6);
+    border: 1px solid var(--aegis-glass-border);
+    border-radius: var(--radius-lg);
+    color: var(--text-tertiary);
+    font-size: var(--text-sm);
+    text-align: center;
+    padding: var(--space-8);
+  }
+
+  .aegis-details-empty p {
+    margin: 0;
+    max-width: 300px;
+    line-height: 1.6;
+  }
+
+  /* ==========================================================================
+     NEW RUN MODAL
+     ========================================================================== */
+
+  .aegis-modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: oklch(0% 0 0 / 0.9);
+    backdrop-filter: blur(8px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+    animation: aegis-modal-fade 0.2s ease-out;
+  }
+
+  @keyframes aegis-modal-fade {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  .aegis-modal {
+    width: 90%;
+    max-width: 500px;
+    max-height: 80vh;
+    background:
+      linear-gradient(180deg, oklch(14% 0.01 220 / 0.98) 0%, oklch(10% 0 0 / 0.99) 100%);
+    border: 1px solid var(--aegis-glass-border);
+    border-radius: var(--radius-xl);
+    overflow: hidden;
+    animation: aegis-modal-slide 0.25s ease-out;
+    box-shadow:
+      0 8px 40px oklch(0% 0 0 / 0.5),
+      0 0 60px oklch(65% 0.16 220 / 0.1);
+  }
+
+  @keyframes aegis-modal-slide {
+    from {
+      opacity: 0;
+      transform: translateY(20px) scale(0.95);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  .aegis-modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: var(--space-4);
+    border-bottom: 1px solid var(--aegis-glass-border);
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.02) 0%, transparent 100%);
+  }
+
+  .aegis-modal-header h3 {
+    margin: 0;
+    font-size: var(--text-lg);
+    font-weight: var(--font-semibold);
+    color: var(--text-primary);
+  }
+
+  .aegis-modal-close {
+    width: 32px;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    border: 1px solid var(--aegis-glass-border);
+    border-radius: var(--radius-md);
+    color: var(--text-secondary);
+    font-size: var(--text-xl);
+    cursor: pointer;
+    transition: all 0.15s ease-out;
+  }
+
+  .aegis-modal-close:hover {
+    background: oklch(20% 0 0);
+    border-color: var(--aegis-shield);
+    color: var(--aegis-shield);
+  }
+
+  .aegis-modal-content {
+    padding: var(--space-4);
+    overflow-y: auto;
+    max-height: calc(80vh - 80px);
+  }
+
+  /* Override shell manager styles inside modal */
+  .aegis-modal-content .aegis-shell-manager {
+    background: transparent;
+    border: none;
+    padding: 0;
+  }
+
+  .aegis-modal-content .aegis-shell-manager::before {
+    display: none;
   }
 }

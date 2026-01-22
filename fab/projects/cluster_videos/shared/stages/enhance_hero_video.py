@@ -196,6 +196,44 @@ def _copy_video(src: Path, dst: Path) -> None:
     shutil.copy2(src, dst)
 
 
+def _loop_video_to_frames(*, input_path: Path, output_path: Path, frames: int, fps: int) -> str | None:
+    frames = max(2, int(frames))
+    fps = max(1, int(fps))
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+
+    cmd = [
+        _ffmpeg(),
+        "-y",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-stream_loop",
+        "-1",
+        "-i",
+        str(input_path),
+        "-frames:v",
+        str(frames),
+        "-r",
+        str(fps),
+        "-vf",
+        "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+        "-an",
+        "-c:v",
+        "libx264",
+        "-pix_fmt",
+        "yuv420p",
+        "-preset",
+        "medium",
+        "-crf",
+        "18",
+        "-movflags",
+        "+faststart",
+        str(output_path),
+    ]
+    code, out = _run(cmd)
+    return None if code == 0 else (out.strip() or "FFMPEG_LOOP_FAILED")
+
+
 def _polish_video(
     *,
     input_path: Path,
@@ -204,6 +242,8 @@ def _polish_video(
     brightness: float = 0.0,
     contrast: float = 1.03,
     saturation: float = 1.05,
+    tmix_frames: int | None = None,
+    tmix_weights: str | None = None,
     deflicker_size: int | None = None,
     deflicker_mode: str | None = None,
 ) -> str | None:
@@ -211,6 +251,12 @@ def _polish_video(
     # - `hqdn3d` reduces temporal shimmer (esp. low-sample Cycles noise).
     # - subtle contrast/sat bump for "filmic pop".
     filters: list[str] = [f"hqdn3d={strength}:{strength}:{strength*4}:{strength*4}"]
+    if tmix_frames is not None and int(tmix_frames) >= 2:
+        frames = int(tmix_frames)
+        weights = str(tmix_weights).strip() if tmix_weights is not None else ""
+        if not weights:
+            weights = " ".join(["1"] * frames)
+        filters.append(f"tmix=frames={frames}:weights={weights}")
     if deflicker_size is not None and int(deflicker_size) >= 2:
         mode = str(deflicker_mode or "am").strip().lower()
         if mode not in {"am", "gm", "hm", "qm", "cm", "pm", "median"}:
@@ -403,6 +449,8 @@ def execute(
             brightness=float(enhance.get("polish_brightness", 0.0)),
             contrast=float(enhance.get("polish_contrast", 1.03)),
             saturation=float(enhance.get("polish_saturation", 1.05)),
+            tmix_frames=int(enhance.get("polish_tmix_frames")) if enhance.get("polish_tmix_frames") is not None else None,
+            tmix_weights=str(enhance.get("polish_tmix_weights")) if enhance.get("polish_tmix_weights") is not None else None,
             deflicker_size=int(deflicker_size) if deflicker_size is not None else None,
             deflicker_mode=str(deflicker_mode) if deflicker_mode is not None else None,
         )
@@ -419,13 +467,16 @@ def execute(
         return {"success": True, "outputs": [str(hero_out)], "metadata": {"mode": "none"}, "errors": ["Depth mode requested but depth_video missing; copied beauty"]}
 
     # Depth-guided LTX2 via ComfyUI
+    duration_seconds = float(hero.get("duration_seconds") or 30)
+    target_frames = max(2, int(duration_seconds * fps))
+
     try:
         _ensure_kernel_on_path()
         from cyntra.fab.comfyui_client import ComfyUIClient, ComfyUIConfig  # type: ignore
     except Exception as exc:
         errors.append(f"ComfyUI client import failed: {type(exc).__name__}: {exc}")
-        _copy_video(beauty_video, hero_out)
-        metadata["fallback"] = "copy_beauty"
+        _loop_video_to_frames(input_path=beauty_video, output_path=hero_out, frames=target_frames, fps=fps)
+        metadata["fallback"] = "loop_beauty"
         return {"success": True, "outputs": [str(hero_out)], "metadata": metadata, "errors": errors}
 
     host = str(os.environ.get("COMFYUI_HOST") or "localhost")
@@ -436,12 +487,12 @@ def execute(
     repo_root = _find_repo_root(Path(__file__).resolve())
     workflow_path = repo_root / "fab" / "pipeline" / "workflows" / "comfyui" / "video" / "ltx2_depth_control.json"
     if not workflow_path.exists():
-        _copy_video(beauty_video, hero_out)
+        _loop_video_to_frames(input_path=beauty_video, output_path=hero_out, frames=target_frames, fps=fps)
         return {
             "success": True,
             "outputs": [str(hero_out)],
             "metadata": {"mode": "none"},
-            "errors": [f"LTX2 depth workflow not found: {workflow_path}; copied beauty"],
+            "errors": [f"LTX2 depth workflow not found: {workflow_path}; looped beauty"],
         }
 
     width, height = _parse_resolution(hero.get("depth_resolution"), default=(1024, 576))
@@ -452,9 +503,6 @@ def execute(
     cfg = float(enhance.get("cfg") or 3.5)
     base_seed = int(enhance.get("seed") or 42)
     control_strength = float(enhance.get("control_strength") or 1.0)
-
-    duration_seconds = float(hero.get("duration_seconds") or 30)
-    target_frames = max(2, int(duration_seconds * fps))
 
     # LTX2 uses a temporally-downsampled latent sequence. Empirically with LTX2, output frames = length * 9.
     # LTX expects lengths of (8k + 1). For a 30s @ 24fps target (720 frames), the smallest valid length is 81.
@@ -482,8 +530,8 @@ def execute(
     )
     if err:
         errors.append(err)
-        _copy_video(beauty_video, hero_out)
-        metadata["fallback"] = "copy_beauty"
+        _loop_video_to_frames(input_path=beauty_video, output_path=hero_out, frames=target_frames, fps=fps)
+        metadata["fallback"] = "loop_beauty"
         return {"success": True, "outputs": [str(hero_out)], "metadata": metadata, "errors": errors}
 
     raw_out = intermediates_dir / "ltx2_raw.mp4"
@@ -507,8 +555,8 @@ def execute(
         )
     except Exception as exc:
         errors.append(f"ComfyUI depth enhancement failed: {type(exc).__name__}: {exc}")
-        _copy_video(beauty_video, hero_out)
-        metadata["fallback"] = "copy_beauty"
+        _loop_video_to_frames(input_path=beauty_video, output_path=hero_out, frames=target_frames, fps=fps)
+        metadata["fallback"] = "loop_beauty"
         return {"success": True, "outputs": [str(hero_out)], "metadata": metadata, "errors": errors}
 
     # Upscale to hero resolution for the web UI.
@@ -548,8 +596,8 @@ def execute(
     code, out = _run(cmd)
     if code != 0:
         errors.append(out.strip() or "FFMPEG_UPSCALE_FAILED")
-        _copy_video(beauty_video, hero_out)
-        metadata["fallback"] = "copy_beauty"
+        _loop_video_to_frames(input_path=beauty_video, output_path=hero_out, frames=target_frames, fps=fps)
+        metadata["fallback"] = "loop_beauty"
     else:
         metadata.update(
             {

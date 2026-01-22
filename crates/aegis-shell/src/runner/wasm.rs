@@ -36,6 +36,7 @@
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::Once;
 
 use async_trait::async_trait;
 use chrono::Utc;
@@ -124,6 +125,15 @@ impl Runner for WasmRunner {
         // Determine execution mode
         let is_wasm = self.is_wasm_module(command);
         let mode = if is_wasm { "wasm" } else { "subprocess" };
+        if !is_wasm {
+            static WARN_ONCE: Once = Once::new();
+            WARN_ONCE.call_once(|| {
+                warn!(
+                    "Wasm mode currently uses a subprocess backend (not a full sandbox). \
+Use --mode microvm for strong isolation."
+                );
+            });
+        }
 
         // Record module start event
         self.record_event(IrmEvent {

@@ -268,6 +268,15 @@ impl RunStore {
         runs.get(run_id).cloned()
     }
 
+    /// Compute an execution handle for an existing run using its latest stored state/policy.
+    pub async fn execution_handle(&self, run_id: &str) -> Result<ExecutionHandle> {
+        let runs = self.runs.read().await;
+        let state = runs
+            .get(run_id)
+            .ok_or_else(|| AegisError::RunNotFound(run_id.to_string()))?;
+        Ok(self.create_execution_handle(state))
+    }
+
     /// List all active runs
     pub async fn list_runs(&self) -> Vec<RunState> {
         let runs = self.runs.read().await;
@@ -294,18 +303,56 @@ impl RunStore {
             ExecutionMode::Local => {
                 if let Some(scope_name) = &state.scope_name {
                     // Generate systemd-run command with sandboxing
-                    let mut args = vec![
+                    let mut args: Vec<String> = vec![
                         "systemd-run".to_string(),
                         "--scope".to_string(),
                         format!("--unit={}", scope_name),
-                        "--property=NoNewPrivileges=yes".to_string(),
-                        "--property=PrivateTmp=yes".to_string(),
-                        "--property=ProtectSystem=strict".to_string(),
                     ];
 
                     // Add policy-specific overrides
                     if let Some(policy) = &state.policy {
                         if let Some(compiled) = &policy.policy_active {
+                            // Attach AppArmor profile if available
+                            if let Some(apparmor) = &compiled.apparmor_profile {
+                                if apparmor.enforce {
+                                    args.push(format!("--property=AppArmorProfile={}", apparmor.name));
+                                }
+                            }
+
+                            // Base sandboxing
+                            args.push(format!(
+                                "--property=NoNewPrivileges={}",
+                                if compiled.systemd_overrides.no_new_privileges { "yes" } else { "no" }
+                            ));
+                            args.push(format!(
+                                "--property=PrivateTmp={}",
+                                if compiled.systemd_overrides.private_tmp { "yes" } else { "no" }
+                            ));
+                            args.push(format!(
+                                "--property=ProtectSystem={}",
+                                compiled.systemd_overrides.protect_system
+                            ));
+                            args.push(format!(
+                                "--property=ProtectHome={}",
+                                if compiled.systemd_overrides.protect_home { "yes" } else { "no" }
+                            ));
+
+                            if !compiled.systemd_overrides.syscall_filter.is_empty() {
+                                args.push(format!(
+                                    "--property=SystemCallFilter={}",
+                                    compiled.systemd_overrides.syscall_filter.join(" ")
+                                ));
+                            }
+                            if !compiled.systemd_overrides.address_families.is_empty() {
+                                args.push(format!(
+                                    "--property=RestrictAddressFamilies={}",
+                                    compiled.systemd_overrides.address_families.join(" ")
+                                ));
+                            }
+                            for path in &compiled.systemd_overrides.read_only_paths {
+                                args.push(format!("--property=ReadOnlyPaths={}", path));
+                            }
+
                             // Add inaccessible paths
                             for path in &compiled.systemd_overrides.inaccessible_paths {
                                 args.push(format!("--property=InaccessiblePaths={}", path));
@@ -321,7 +368,17 @@ impl RunStore {
                             for ip in &compiled.systemd_overrides.ip_deny {
                                 args.push(format!("--property=IPAddressDeny={}", ip));
                             }
+                        } else {
+                            // Default-deny-ish sandboxing if no compiled policy is active.
+                            args.push("--property=NoNewPrivileges=yes".to_string());
+                            args.push("--property=PrivateTmp=yes".to_string());
+                            args.push("--property=ProtectSystem=strict".to_string());
                         }
+                    } else {
+                        // Default-deny-ish sandboxing if no policy is present.
+                        args.push("--property=NoNewPrivileges=yes".to_string());
+                        args.push("--property=PrivateTmp=yes".to_string());
+                        args.push("--property=ProtectSystem=strict".to_string());
                     }
 
                     args.push("--".to_string());

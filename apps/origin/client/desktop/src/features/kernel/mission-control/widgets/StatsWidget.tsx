@@ -16,8 +16,6 @@ interface StatsWidgetProps {
   className?: string;
 }
 
-type LaneKey = "ready" | "running" | "verifying" | "attention" | "done" | "other";
-
 function normalizeStatus(status: string | null | undefined): string {
   return (status ?? "open").trim().toLowerCase();
 }
@@ -61,78 +59,54 @@ export function StatsWidget({ issues, workcells, className = "" }: StatsWidgetPr
     };
   }, [issues, workcells]);
 
-  const lanes = React.useMemo(
-    () =>
-      [
-        { key: "ready", label: "Ready", count: stats.ready, color: "var(--lane-ready)" },
-        { key: "running", label: "Running", count: stats.running, color: "var(--lane-running)" },
-        {
-          key: "verifying",
-          label: "Verifying",
-          count: stats.verifying,
-          color: "var(--lane-verifying)",
-        },
-        {
-          key: "attention",
-          label: "Attention",
-          count: stats.attention,
-          color: "var(--lane-failed)",
-        },
-        { key: "done", label: "Done", count: stats.done, color: "var(--lane-done)" },
-        { key: "other", label: "Other", count: stats.other, color: "var(--mc-text-tertiary)" },
-      ] satisfies { key: LaneKey; label: string; count: number; color: string }[],
-    [stats]
-  );
+  const lanes = React.useMemo(() => [
+    { key: "ready", label: "Ready", count: stats.ready, color: "var(--signal-cyan)" },
+    { key: "running", label: "Running", count: stats.running, color: "var(--signal-amber)" },
+    { key: "verifying", label: "Verifying", count: stats.verifying, color: "var(--signal-violet)" },
+    { key: "attention", label: "Attention", count: stats.attention, color: "var(--signal-rose)" },
+  ] satisfies { key: string; label: string; count: number; color: string }[], [stats]);
+
+  const maxCount = Math.max(...lanes.map(l => l.count), 1);
 
   return (
-    <div className={`widget stats-widget ${className}`}>
+    <div className={`widget stats-widget-v2 ${className}`}>
       <div className="widget-header">
-        <span className="widget-title">Stats</span>
+        <span className="widget-header-icon" />
+        <span className="widget-title">STATS</span>
         <span className="widget-count">{stats.total}</span>
       </div>
       <div className="widget-content">
-        <div className="stats-breakdown">
-          {lanes
-            .filter((lane) => lane.key !== "other" || lane.count > 0)
-            .map((lane) => {
-              const pct = stats.total > 0 ? lane.count / stats.total : 0;
-              return (
-                <div key={lane.key} className={`stats-row stats-row-${lane.key}`}>
-                  <span className="stats-row-label">
-                    <span className="stats-row-dot" style={{ background: lane.color }} />
-                    {lane.label}
-                  </span>
-                  <span className="stats-row-count">{lane.count}</span>
-                  <span className="stats-row-bar" aria-hidden="true">
-                    <span
-                      className="stats-row-bar-fill"
-                      style={{
-                        width: `${Math.max(0, Math.min(1, pct)) * 100}%`,
-                        background: lane.color,
-                      }}
-                    />
-                  </span>
-                </div>
-              );
-            })}
+        <div className="stats-gauges">
+          {lanes.map((lane) => (
+            <div key={lane.key} className="stats-gauge-row">
+              <span className="stats-gauge-dot" style={{ background: lane.color }} />
+              <span className="stats-gauge-label">{lane.label}</span>
+              <span className="stats-gauge-count">{lane.count}</span>
+              <div className="stats-gauge-bar">
+                <div
+                  className="stats-gauge-fill"
+                  style={{
+                    width: `${(lane.count / maxCount) * 100}%`,
+                    background: lane.color
+                  }}
+                />
+              </div>
+            </div>
+          ))}
         </div>
 
         <div className="stats-divider" />
 
-        <div className="stats-workcells">
-          <div className="stats-workcell-header">
+        <div className="stats-workcells-section">
+          <div className="stats-workcells-header">
             <span>Workcells</span>
-            <span>{stats.workcells}</span>
+            <span>{stats.activeWorkcells}/{stats.workcells} active</span>
           </div>
-          <div className="stats-workcell-bar">
+          <div className="stats-workcells-bar">
             <div
-              className="stats-workcell-active"
+              className="stats-workcells-fill"
               style={{ width: `${(stats.activeWorkcells / Math.max(stats.workcells, 1)) * 100}%` }}
             />
-          </div>
-          <div className="stats-workcell-labels">
-            <span>{stats.activeWorkcells} active</span>
-            <span>{stats.idleWorkcells} idle</span>
           </div>
         </div>
       </div>

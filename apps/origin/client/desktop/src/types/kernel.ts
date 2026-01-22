@@ -68,6 +68,46 @@ export interface WorkcellInfo {
   progress?: number;
 }
 
+/**
+ * Map KernelWorkcell.progressStage to WorkcellInfo.state
+ */
+export function mapProgressStageToState(
+  progressStage: string
+): WorkcellInfo["state"] {
+  const stage = progressStage.toLowerCase();
+  if (stage === "running" || stage === "executing" || stage === "active") {
+    return "running";
+  }
+  if (stage === "complete" || stage === "completed" || stage === "success") {
+    return "complete";
+  }
+  if (stage === "done" || stage === "finished") {
+    return "done";
+  }
+  if (stage === "failed" || stage === "failure") {
+    return "failed";
+  }
+  if (stage === "error" || stage === "errored") {
+    return "error";
+  }
+  return "idle";
+}
+
+/**
+ * Convert KernelWorkcell to WorkcellInfo for UI display
+ */
+export function toWorkcellInfo(workcell: KernelWorkcell): WorkcellInfo {
+  return {
+    id: workcell.id,
+    issueId: workcell.issueId,
+    state: mapProgressStageToState(workcell.progressStage),
+    toolchain: workcell.toolchain,
+    path: workcell.path,
+    speculateTag: workcell.speculateTag,
+    progress: workcell.progress,
+  };
+}
+
 export interface KernelEvent {
   type: string;
   timestamp?: string | null;

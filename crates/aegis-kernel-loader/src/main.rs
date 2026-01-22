@@ -29,6 +29,11 @@ use tokio::net::{UnixListener, UnixStream};
 use tracing::{debug, error, info, warn};
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt, EnvFilter};
 
+/// Maximum allowed size for uploaded AppArmor profiles (bytes)
+const MAX_APPARMOR_PROFILE_BYTES: usize = 256 * 1024;
+/// Maximum allowed size for uploaded nftables rulesets (bytes)
+const MAX_NFTABLES_RULESET_BYTES: usize = 256 * 1024;
+
 /// Aegis Kernel Loader - Privileged primitive loader
 #[derive(Parser, Debug)]
 #[command(name = "aegis-kernel-loader")]
@@ -121,7 +126,7 @@ struct ApplyNftablesParams {
     /// Ruleset content (validated nftables rules)
     ruleset_content: String,
     /// Table name
-    table_name: Option<String>,
+    table_name: String,
 }
 
 /// Remove nftables table request
@@ -163,12 +168,114 @@ impl LoaderState {
         Self { artifact_dir }
     }
 
+    fn validate_run_id(&self, run_id: &str) -> Result<()> {
+        if run_id.is_empty() || run_id.len() > 128 {
+            return Err(anyhow!("Invalid run_id length"));
+        }
+        if !run_id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+        {
+            return Err(anyhow!("Invalid run_id characters"));
+        }
+        Ok(())
+    }
+
+    fn validate_table_name(&self, table_name: &str) -> Result<()> {
+        if table_name.is_empty() || table_name.len() > 64 {
+            return Err(anyhow!("Invalid table name length"));
+        }
+        if !table_name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+        {
+            return Err(anyhow!("Invalid table name characters"));
+        }
+        Ok(())
+    }
+
+    fn validate_apparmor_profile(&self, run_id: &str, content: &str) -> Result<()> {
+        if content.as_bytes().len() > MAX_APPARMOR_PROFILE_BYTES {
+            return Err(anyhow!(
+                "AppArmor profile too large ({} bytes, max {})",
+                content.as_bytes().len(),
+                MAX_APPARMOR_PROFILE_BYTES
+            ));
+        }
+
+        let expected_profile_name = format!("aegis-run-{}", run_id);
+        let mut profile_lines = 0usize;
+        let mut profile_name_ok = false;
+
+        for line in content.lines() {
+            let trimmed = line.trim_start();
+            if trimmed.starts_with("profile ") {
+                profile_lines += 1;
+                if trimmed.contains(&format!("profile {}", expected_profile_name)) {
+                    profile_name_ok = true;
+                }
+            }
+        }
+
+        if profile_lines != 1 {
+            return Err(anyhow!(
+                "Invalid AppArmor profile: expected exactly 1 profile stanza, found {}",
+                profile_lines
+            ));
+        }
+        if !profile_name_ok {
+            return Err(anyhow!(
+                "Invalid AppArmor profile: expected profile name '{}'",
+                expected_profile_name
+            ));
+        }
+
+        Ok(())
+    }
+
+    fn validate_nftables_ruleset(&self, table_name: &str, content: &str) -> Result<()> {
+        if content.as_bytes().len() > MAX_NFTABLES_RULESET_BYTES {
+            return Err(anyhow!(
+                "nftables ruleset too large ({} bytes, max {})",
+                content.as_bytes().len(),
+                MAX_NFTABLES_RULESET_BYTES
+            ));
+        }
+
+        let lower = content.to_lowercase();
+        let forbidden = [
+            "flush ruleset",
+            "delete table",
+            "flush table",
+            "delete chain",
+            "flush chain",
+            "include",
+        ];
+        for needle in forbidden {
+            if lower.contains(needle) {
+                return Err(anyhow!("Dangerous nftables directive not allowed: '{}'", needle));
+            }
+        }
+
+        // Ensure the script only declares the expected table.
+        for line in content.lines() {
+            let trimmed = line.trim_start();
+            if trimmed.starts_with("table ") && !trimmed.starts_with(&format!("table inet {} ", table_name)) {
+                return Err(anyhow!(
+                    "nftables ruleset declares unexpected table (expected table inet {} ...): '{}'",
+                    table_name,
+                    trimmed
+                ));
+            }
+        }
+
+        Ok(())
+    }
+
     /// Apply an AppArmor profile
     fn apply_apparmor(&self, params: &ApplyAppArmorParams) -> Result<serde_json::Value> {
-        // Validate profile content (basic sanity checks)
-        if !params.profile_content.contains("profile") {
-            return Err(anyhow!("Invalid AppArmor profile: missing 'profile' keyword"));
-        }
+        self.validate_run_id(&params.run_id)?;
+        self.validate_apparmor_profile(&params.run_id, &params.profile_content)?;
 
         // Write profile to temp file
         let profile_path = self.artifact_dir.join(format!("apparmor-{}.profile", params.run_id));
@@ -233,15 +340,13 @@ impl LoaderState {
 
     /// Apply an nftables ruleset
     fn apply_nftables(&self, params: &ApplyNftablesParams) -> Result<serde_json::Value> {
+        self.validate_run_id(&params.run_id)?;
+        self.validate_table_name(&params.table_name)?;
+        self.validate_nftables_ruleset(&params.table_name, &params.ruleset_content)?;
+
         // Validate ruleset (basic sanity checks)
         if params.ruleset_content.is_empty() {
             return Err(anyhow!("Empty nftables ruleset"));
-        }
-
-        // Disallow dangerous commands
-        let content_lower = params.ruleset_content.to_lowercase();
-        if content_lower.contains("flush ruleset") {
-            return Err(anyhow!("Dangerous command 'flush ruleset' not allowed"));
         }
 
         // Write ruleset to temp file
@@ -486,6 +591,12 @@ async fn main() -> Result<()> {
     // Ensure artifact directory exists
     std::fs::create_dir_all(&args.artifact_dir)
         .context("Failed to create artifact directory")?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        // Ensure artifacts are not writable by other users (root-only by default).
+        let _ = std::fs::set_permissions(&args.artifact_dir, std::fs::Permissions::from_mode(0o700));
+    }
 
     // Remove existing socket
     if args.socket.exists() {

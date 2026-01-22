@@ -22,6 +22,13 @@ import type { ProcessDefinition } from '@backbay/bb-ui/desktop';
 import { Terminal } from './apps/Terminal';
 import { FileExplorer } from './apps/FileExplorer';
 import { AgentChat } from './apps/AgentChat';
+import { Console } from './apps/Console';
+import { ProofViewer } from './apps/ProofViewer';
+import { ArtifactsBrowser } from './apps/ArtifactsBrowser';
+import { Editor } from './apps/Editor';
+import { DiffViewer } from './apps/DiffViewer';
+import { Dashboard } from './apps/Dashboard';
+import { Timeline } from './apps/Timeline';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Icon wrapper for consistent styling
@@ -69,28 +76,7 @@ function PlaceholderApp({ name }: { name: string }) {
   );
 }
 
-// Placeholder components for apps not yet implemented
-function EditorApp({ windowId }: { windowId: string }) {
-  return <PlaceholderApp name="Editor" />;
-}
-function DiffApp({ windowId }: { windowId: string }) {
-  return <PlaceholderApp name="Diff Viewer" />;
-}
-function ProofApp({ windowId }: { windowId: string }) {
-  return <PlaceholderApp name="Proof Viewer" />;
-}
-function DashboardApp({ windowId }: { windowId: string }) {
-  return <PlaceholderApp name="Dashboard" />;
-}
-function TimelineApp({ windowId }: { windowId: string }) {
-  return <PlaceholderApp name="Timeline" />;
-}
-function ArtifactsApp({ windowId }: { windowId: string }) {
-  return <PlaceholderApp name="Artifacts" />;
-}
-function ConsoleApp({ windowId }: { windowId: string }) {
-  return <PlaceholderApp name="Console" />;
-}
+// All apps are now real implementations imported above
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Process Definitions
@@ -111,7 +97,7 @@ export const processes: ProcessDefinition[] = [
     id: 'editor',
     name: 'Editor',
     icon: <FileCode size={iconSize} />,
-    component: EditorApp,
+    component: Editor,
     defaultSize: { width: 900, height: 600 },
     minSize: { width: 500, height: 400 },
     singleton: false,
@@ -129,7 +115,7 @@ export const processes: ProcessDefinition[] = [
     id: 'diff',
     name: 'Diff',
     icon: <GitBranch size={iconSize} />,
-    component: DiffApp,
+    component: DiffViewer,
     defaultSize: { width: 800, height: 600 },
     minSize: { width: 500, height: 400 },
     singleton: true,
@@ -147,7 +133,7 @@ export const processes: ProcessDefinition[] = [
     id: 'proof',
     name: 'Proof',
     icon: <CheckCircle size={iconSize} />,
-    component: ProofApp,
+    component: ProofViewer,
     defaultSize: { width: 700, height: 500 },
     minSize: { width: 400, height: 300 },
     singleton: true,
@@ -158,25 +144,25 @@ export const processes: ProcessDefinition[] = [
     id: 'dashboard',
     name: 'Dashboard',
     icon: <LayoutDashboard size={iconSize} />,
-    component: DashboardApp,
-    defaultSize: { width: 600, height: 400 },
-    minSize: { width: 400, height: 300 },
+    component: Dashboard,
+    defaultSize: { width: 700, height: 520 },
+    minSize: { width: 500, height: 400 },
     singleton: true,
   },
   {
     id: 'timeline',
     name: 'Timeline',
     icon: <Clock size={iconSize} />,
-    component: TimelineApp,
-    defaultSize: { width: 900, height: 400 },
-    minSize: { width: 600, height: 250 },
+    component: Timeline,
+    defaultSize: { width: 900, height: 500 },
+    minSize: { width: 600, height: 350 },
     singleton: true,
   },
   {
     id: 'artifacts',
     name: 'Artifacts',
     icon: <Grid3X3 size={iconSize} />,
-    component: ArtifactsApp,
+    component: ArtifactsBrowser,
     defaultSize: { width: 800, height: 600 },
     minSize: { width: 500, height: 400 },
     singleton: true,
@@ -185,7 +171,7 @@ export const processes: ProcessDefinition[] = [
     id: 'console',
     name: 'Console',
     icon: <Rows3 size={iconSize} />,
-    component: ConsoleApp,
+    component: Console,
     defaultSize: { width: 800, height: 500 },
     minSize: { width: 400, height: 300 },
     singleton: true,

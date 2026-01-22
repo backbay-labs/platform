@@ -153,7 +153,7 @@ function SwimlaneNodeCard({
 
       {/* Content */}
       <div className="swimlane-node-content">
-        <div className="swimlane-node-title" title={node.issue.title} style={{ color: '#e4e4e7' }}>
+        <div className="swimlane-node-title" title={node.issue.title}>
           {truncateTitle(node.issue.title)}
         </div>
 
@@ -265,6 +265,9 @@ function SwimlaneColumnComponent({
   return (
     <div className="swimlane-column" data-lane={column.id}>
       <div className="swimlane-column-header">
+        <div
+          className={`swimlane-column-beacon ${column.id === "running" && nodes.length > 0 ? "has-activity" : ""}`}
+        />
         <span className="swimlane-column-label" style={{ color: config.color }}>
           {config.label}
         </span>

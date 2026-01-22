@@ -60,6 +60,16 @@ function normalizeStatus(status: string | null | undefined): string {
   return (status ?? "open").trim().toLowerCase();
 }
 
+function getToolchainColor(toolchain: string | undefined): string {
+  const colors: Record<string, string> = {
+    claude: "var(--toolchain-claude)",
+    codex: "var(--toolchain-codex)",
+    opencode: "var(--toolchain-opencode)",
+    crush: "var(--toolchain-crush)",
+  };
+  return colors[toolchain?.toLowerCase() ?? ""] ?? "var(--toolchain-default)";
+}
+
 function priorityRank(priority: string | null | undefined): number {
   const p = (priority ?? "").trim().toLowerCase();
   if (p === "critical") return 0;
@@ -90,7 +100,7 @@ export function IssueListWidget({
   issues,
   selectedIssueId,
   onSelectIssue,
-  onRunIssue,
+  onRunIssue: _onRunIssue,
   title = "Backlog",
   defaultFilter = "all",
   className = "",
@@ -183,57 +193,55 @@ export function IssueListWidget({
         <span className="widget-count">{filteredIssues.length}</span>
       </div>
 
-      {/* Filter tabs */}
-      <div className="issue-list-filters">
+      {/* Filter chips - compact single row */}
+      <div className="backlog-filters">
         {(["all", "ready", "active", "done", "attention"] as FilterOption[]).map((opt) => (
           <button
             key={opt}
-            className={`issue-list-filter ${filter === opt ? "active" : ""}`}
+            className={`backlog-filter-chip ${filter === opt ? "active" : ""}`}
             onClick={() => setFilter(opt)}
           >
-            {FILTER_LABELS[opt]} ({counts[opt]})
+            {FILTER_LABELS[opt]}
+            <span className="backlog-filter-count">{counts[opt]}</span>
           </button>
         ))}
       </div>
 
       {/* Issue list */}
-      <div className="widget-content issue-list-content">
+      <div className="backlog-list">
         {filteredIssues.length === 0 ? (
-          <div className="issue-list-empty">No issues</div>
+          <div className="backlog-empty">No issues</div>
         ) : (
-          filteredIssues.map((issue) => (
-            <div
-              key={issue.id}
-              className={`issue-list-item ${selectedIssueId === issue.id ? "selected" : ""}`}
-              onClick={() => onSelectIssue?.(issue.id)}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => e.key === "Enter" && onSelectIssue?.(issue.id)}
-            >
-              <span
-                className="issue-list-status"
-                style={{ backgroundColor: getStatusColor(issue.status) }}
-              />
-              <span className="issue-list-title" title={issue.title}>
-                {truncateTitle(issue.title)}
-              </span>
-              {issue.dkToolHint && (
-                <span className="issue-list-toolchain">{issue.dkToolHint}</span>
-              )}
-              {(issue.status === "ready" || issue.status === "open") && onRunIssue && (
-                <button
-                  className="issue-list-run"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onRunIssue(issue.id);
-                  }}
-                  title="Run"
-                >
-                  ▸
-                </button>
-              )}
-            </div>
-          ))
+          <>
+            {filteredIssues.slice(0, 20).map((issue) => (
+              <div
+                key={issue.id}
+                className={`backlog-item ${selectedIssueId === issue.id ? "selected" : ""}`}
+                onClick={() => onSelectIssue?.(issue.id)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => e.key === "Enter" && onSelectIssue?.(issue.id)}
+              >
+                <span
+                  className="backlog-item-bar"
+                  style={{ background: getToolchainColor(issue.dkToolHint) }}
+                />
+                <span
+                  className="backlog-item-dot"
+                  style={{ background: getStatusColor(issue.status) }}
+                />
+                <span className="backlog-item-title" title={issue.title}>
+                  {truncateTitle(issue.title, 28)}
+                </span>
+                {issue.dkToolHint && (
+                  <span className="backlog-item-toolchain">{issue.dkToolHint}</span>
+                )}
+              </div>
+            ))}
+            {filteredIssues.length > 20 && (
+              <div className="backlog-more">↓ {filteredIssues.length - 20} more</div>
+            )}
+          </>
         )}
       </div>
     </div>

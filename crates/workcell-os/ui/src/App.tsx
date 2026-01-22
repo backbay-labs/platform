@@ -3,9 +3,15 @@
  *
  * Desktop environment for monitoring and interacting with AI agent activity.
  * Built with bb-ui desktop components using the Gold+Steel theme.
+ *
+ * Features:
+ * - Keyboard shortcuts (Cmd+1-9 to switch windows)
+ * - Window snapping (drag to edge)
+ * - Minimize all / show desktop (Cmd+D)
+ * - Polished taskbar hover states
  */
 
-import React, { useCallback, useMemo, useEffect, useState } from 'react';
+import React, { useCallback, useMemo, useEffect, useState, useRef } from 'react';
 import {
   DesktopOSProvider,
   Desktop,
@@ -14,8 +20,8 @@ import {
   useDesktopOS,
 } from '@backbay/bb-ui/desktop';
 import type { PartialDesktopOSTheme, WindowState } from '@backbay/bb-ui/desktop';
-import { motion } from 'framer-motion';
-import { Bot, Shield, Activity } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { Bot, Shield, Activity, Minimize2, Maximize2 } from 'lucide-react';
 
 import { processes, desktopIcons, pinnedApps, getInitialWindows } from './processes';
 import { useWorkcellState, getAgentAccentHue, getAgentName } from './hooks/useWorkcellState';
@@ -70,7 +76,7 @@ function WorkcellStatus({ status, progress }: { status: string; progress?: numbe
         letterSpacing: '0.05em',
       }}
     >
-      <div
+      <motion.div
         style={{
           width: '6px',
           height: '6px',
@@ -78,6 +84,8 @@ function WorkcellStatus({ status, progress }: { status: string; progress?: numbe
           background: statusColors[status] ?? '#888',
           boxShadow: status === 'running' ? `0 0 8px ${statusColors[status]}` : 'none',
         }}
+        animate={status === 'running' ? { scale: [1, 1.2, 1] } : {}}
+        transition={{ duration: 1.5, repeat: Infinity }}
       />
       <span style={{ color: '#888' }}>{status}</span>
       {progress !== undefined && status === 'running' && (
@@ -93,9 +101,10 @@ function WorkcellStatus({ status, progress }: { status: string; progress?: numbe
 
 function AegisIndicator({ violations = 0 }: { violations?: number }) {
   const hasViolations = violations > 0;
+  const [isHovered, setIsHovered] = useState(false);
 
   return (
-    <div
+    <motion.div
       style={{
         display: 'flex',
         alignItems: 'center',
@@ -108,11 +117,14 @@ function AegisIndicator({ violations = 0 }: { violations?: number }) {
         cursor: 'pointer',
         position: 'relative',
       }}
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
+      whileHover={{ scale: 1.05, background: 'rgba(255, 255, 255, 0.05)' }}
       title={hasViolations ? `${violations} security violation(s)` : 'Aegis: Secure'}
     >
       <Shield size={16} />
       {hasViolations && (
-        <div
+        <motion.div
           style={{
             position: 'absolute',
             top: '-2px',
@@ -128,11 +140,13 @@ function AegisIndicator({ violations = 0 }: { violations?: number }) {
             justifyContent: 'center',
             color: '#fff',
           }}
+          initial={{ scale: 0 }}
+          animate={{ scale: 1 }}
         >
           {violations}
-        </div>
+        </motion.div>
       )}
-    </div>
+    </motion.div>
   );
 }
 
@@ -171,9 +185,12 @@ interface TaskbarAppButtonProps {
   isActive?: boolean;
   isRunning?: boolean;
   onClick?: () => void;
+  shortcutNumber?: number;
 }
 
-function TaskbarAppButton({ icon, title, isActive, isRunning, onClick }: TaskbarAppButtonProps) {
+function TaskbarAppButton({ icon, title, isActive, isRunning, onClick, shortcutNumber }: TaskbarAppButtonProps) {
+  const [isHovered, setIsHovered] = useState(false);
+
   return (
     <motion.button
       style={{
@@ -183,7 +200,7 @@ function TaskbarAppButton({ icon, title, isActive, isRunning, onClick }: Taskbar
         padding: '6px 12px',
         height: '36px',
         background: isActive ? 'rgba(255, 255, 255, 0.1)' : 'transparent',
-        borderRadius: '2px',
+        borderRadius: '4px',
         fontFamily: "'Cinzel', serif",
         fontSize: '11px',
         letterSpacing: '0.08em',
@@ -191,33 +208,99 @@ function TaskbarAppButton({ icon, title, isActive, isRunning, onClick }: Taskbar
         color: isActive ? '#d4a84b' : '#888',
         cursor: 'pointer',
         position: 'relative',
-        border: 'none',
+        border: isHovered ? '1px solid rgba(212, 168, 75, 0.3)' : '1px solid transparent',
         outline: 'none',
+        transition: 'border-color 0.15s ease',
       }}
       onClick={onClick}
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
       whileHover={{
         background: 'rgba(255, 255, 255, 0.05)',
         color: '#ccc',
       }}
-      transition={{ duration: 0.15 }}
+      whileTap={{ scale: 0.98 }}
+      transition={{ duration: 0.1 }}
     >
-      <span style={{ display: 'flex', alignItems: 'center' }}>{icon}</span>
+      <motion.span
+        style={{ display: 'flex', alignItems: 'center' }}
+        animate={isHovered ? { scale: 1.1 } : { scale: 1 }}
+        transition={{ duration: 0.15 }}
+      >
+        {icon}
+      </motion.span>
       <span>{title}</span>
-      {isRunning && (
+      {shortcutNumber && (
         <span
+          style={{
+            fontSize: '9px',
+            color: '#555',
+            opacity: isHovered ? 1 : 0,
+            transition: 'opacity 0.15s ease',
+            marginLeft: '4px',
+          }}
+        >
+          {shortcutNumber}
+        </span>
+      )}
+      {isRunning && (
+        <motion.span
           style={{
             position: 'absolute',
             bottom: '2px',
             left: '50%',
             transform: 'translateX(-50%)',
-            width: isActive ? '60%' : '4px',
             height: '2px',
             background: '#d4a84b',
             borderRadius: '1px',
-            transition: 'width 0.15s ease',
           }}
+          initial={{ width: '4px' }}
+          animate={{ width: isActive ? '60%' : '4px' }}
+          transition={{ duration: 0.2 }}
         />
       )}
+    </motion.button>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Show Desktop Button
+// ═══════════════════════════════════════════════════════════════════════════
+
+interface ShowDesktopButtonProps {
+  isDesktopMode: boolean;
+  onClick: () => void;
+}
+
+function ShowDesktopButton({ isDesktopMode, onClick }: ShowDesktopButtonProps) {
+  const [isHovered, setIsHovered] = useState(false);
+
+  return (
+    <motion.button
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        width: '28px',
+        height: '28px',
+        background: isDesktopMode ? 'rgba(212, 168, 75, 0.15)' : 'transparent',
+        border: '1px solid transparent',
+        borderRadius: '4px',
+        color: isDesktopMode ? '#d4a84b' : '#666',
+        cursor: 'pointer',
+        transition: 'all 0.15s ease',
+      }}
+      onClick={onClick}
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
+      whileHover={{
+        background: 'rgba(255, 255, 255, 0.05)',
+        borderColor: 'rgba(212, 168, 75, 0.3)',
+      }}
+      whileTap={{ scale: 0.95 }}
+      title={isDesktopMode ? 'Show all windows (Cmd+D)' : 'Show desktop (Cmd+D)'}
+    >
+      {isDesktopMode ? <Maximize2 size={14} /> : <Minimize2 size={14} />}
     </motion.button>
   );
 }
@@ -261,6 +344,8 @@ function WindowManager() {
 function DesktopApp() {
   const { windows, processes: processManager, taskbar } = useDesktopOS();
   const workcell = useWorkcellState();
+  const [isDesktopMode, setIsDesktopMode] = useState(false);
+  const savedWindowStates = useRef<Map<string, { isMinimized: boolean }>>(new Map());
 
   // Sync window state to Rust backend
   useEffect(() => {
@@ -293,6 +378,11 @@ function DesktopApp() {
       // Check if already running
       const runningInstance = processManager.instances.find((i) => i.processId === appId);
       if (runningInstance) {
+        // If minimized, restore it
+        const windowState = windows.windows.find((w) => w.id === runningInstance.windowId);
+        if (windowState?.isMinimized) {
+          windows.restore(runningInstance.windowId);
+        }
         windows.focus(runningInstance.windowId);
       } else {
         processManager.launch(appId);
@@ -300,6 +390,107 @@ function DesktopApp() {
     },
     [processManager, windows]
   );
+
+  // Toggle show desktop mode
+  const handleShowDesktop = useCallback(() => {
+    if (isDesktopMode) {
+      // Restore all windows
+      savedWindowStates.current.forEach((state, windowId) => {
+        if (!state.isMinimized) {
+          windows.restore(windowId);
+        }
+      });
+      savedWindowStates.current.clear();
+      setIsDesktopMode(false);
+    } else {
+      // Minimize all windows
+      windows.windows.forEach((w) => {
+        savedWindowStates.current.set(w.id, { isMinimized: w.isMinimized });
+        if (!w.isMinimized) {
+          windows.minimize(w.id);
+        }
+      });
+      setIsDesktopMode(true);
+    }
+  }, [isDesktopMode, windows]);
+
+  // Keyboard shortcuts
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Cmd+D to show desktop
+      if ((e.metaKey || e.ctrlKey) && e.key === 'd') {
+        e.preventDefault();
+        handleShowDesktop();
+        return;
+      }
+
+      // Cmd+1-9 to switch windows
+      if ((e.metaKey || e.ctrlKey) && e.key >= '1' && e.key <= '9') {
+        e.preventDefault();
+        const index = parseInt(e.key, 10) - 1;
+
+        // Get list of windows in taskbar order
+        const allWindows = [
+          ...pinnedApps.map((appId) => {
+            const instance = processManager.instances.find((i) => i.processId === appId);
+            return instance?.windowId;
+          }),
+          ...taskbar.items
+            .filter((item) => !pinnedApps.includes(item.appId))
+            .map((item) => item.id),
+        ].filter(Boolean) as string[];
+
+        if (index < allWindows.length) {
+          const windowId = allWindows[index];
+          const windowState = windows.windows.find((w) => w.id === windowId);
+          if (windowState?.isMinimized) {
+            windows.restore(windowId);
+          }
+          windows.focus(windowId);
+          setIsDesktopMode(false);
+        }
+        return;
+      }
+
+      // Cmd+M to minimize current window
+      if ((e.metaKey || e.ctrlKey) && e.key === 'm' && windows.focusedId) {
+        e.preventDefault();
+        windows.minimize(windows.focusedId);
+        return;
+      }
+
+      // Cmd+W to close current window
+      if ((e.metaKey || e.ctrlKey) && e.key === 'w' && windows.focusedId) {
+        e.preventDefault();
+        const instance = processManager.getInstanceByWindow(windows.focusedId);
+        if (instance) {
+          processManager.terminate(instance.id);
+        }
+        return;
+      }
+
+      // Cmd+` to cycle windows
+      if ((e.metaKey || e.ctrlKey) && e.key === '`') {
+        e.preventDefault();
+        const nonMinimizedWindows = windows.windows.filter((w) => !w.isMinimized);
+        if (nonMinimizedWindows.length > 1) {
+          const currentIndex = nonMinimizedWindows.findIndex((w) => w.id === windows.focusedId);
+          const nextIndex = (currentIndex + 1) % nonMinimizedWindows.length;
+          windows.focus(nonMinimizedWindows[nextIndex].id);
+        }
+        return;
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [handleShowDesktop, windows, processManager, taskbar.items]);
+
+  // Get shortcut number for a pinned app
+  const getShortcutNumber = useCallback((appId: string): number | undefined => {
+    const index = pinnedApps.indexOf(appId);
+    return index >= 0 && index < 9 ? index + 1 : undefined;
+  }, []);
 
   return (
     <>
@@ -333,6 +524,7 @@ function DesktopApp() {
                 isActive={isActive}
                 isRunning={!!runningInstance}
                 onClick={() => handleTaskbarClick(appId)}
+                shortcutNumber={getShortcutNumber(appId)}
               />
             );
           })}
@@ -344,8 +536,9 @@ function DesktopApp() {
         <Taskbar.RunningApps>
           {taskbar.items
             .filter((item) => !pinnedApps.includes(item.appId))
-            .map((item) => {
+            .map((item, index) => {
               const definition = processManager.getDefinition(item.appId);
+              const shortcutNum = pinnedApps.length + index + 1;
               return (
                 <TaskbarAppButton
                   key={item.id}
@@ -353,7 +546,14 @@ function DesktopApp() {
                   title={item.title}
                   isActive={item.isActive}
                   isRunning={true}
-                  onClick={() => windows.focus(item.id)}
+                  onClick={() => {
+                    const windowState = windows.windows.find((w) => w.id === item.id);
+                    if (windowState?.isMinimized) {
+                      windows.restore(item.id);
+                    }
+                    windows.focus(item.id);
+                  }}
+                  shortcutNumber={shortcutNum <= 9 ? shortcutNum : undefined}
                 />
               );
             })}
@@ -366,6 +566,7 @@ function DesktopApp() {
 
         {/* System tray */}
         <Taskbar.SystemTray>
+          <ShowDesktopButton isDesktopMode={isDesktopMode} onClick={handleShowDesktop} />
           <AegisIndicator violations={0} />
           <Taskbar.Clock />
         </Taskbar.SystemTray>
@@ -414,14 +615,19 @@ export function App() {
           gap: '16px',
         }}
       >
-        <Activity size={32} style={{ animation: 'spin 2s linear infinite' }} />
-        <div>Connecting to workcell...</div>
-        <style>{`
-          @keyframes spin {
-            from { transform: rotate(0deg); }
-            to { transform: rotate(360deg); }
-          }
-        `}</style>
+        <motion.div
+          animate={{ rotate: 360 }}
+          transition={{ duration: 2, repeat: Infinity, ease: 'linear' }}
+        >
+          <Activity size={32} />
+        </motion.div>
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ delay: 0.5 }}
+        >
+          Connecting to workcell...
+        </motion.div>
       </div>
     );
   }

@@ -40,12 +40,79 @@ import type {
   RealmPortal,
   StructureState,
   CompanionBehavior,
+  Sentinel,
+  Monument,
+  MonumentType,
+  MonumentState,
+  ActiveDispatch,
+  DispatchStatus,
 } from "./types";
+import {
+  inferStructureType as inferManifestStructureType,
+  calculateComplexity as calculateManifestComplexity,
+  generateStructureName as generateManifestName,
+} from "./components/dispatch/manifestation-utils";
 import { RealmRealtimeClient } from "./realmRealtime";
+
+// =============================================================================
+// HELPERS
+// =============================================================================
+
+/**
+ * Create a companion from an active dispatch.
+ * Spawns a mechanical "construct" form companion near the monument.
+ */
+function createDispatchCompanion(dispatch: ActiveDispatch, monument: Monument): AgentCompanion {
+  return {
+    id: `companion-${dispatch.runId}`,
+    agentId: dispatch.runId,
+    name: `${monument.type.charAt(0).toUpperCase() + monument.type.slice(1)} Agent`,
+    agentType: monument.type as AgentCompanion["agentType"],
+    behavior: "working",
+    position: {
+      x: monument.position.x + (Math.random() - 0.5) * 2,
+      y: monument.position.y + 0.5,
+      z: monument.position.z + (Math.random() - 0.5) * 2,
+    },
+    rotation: { x: 0, y: 0, z: 0 },
+    personality: "diligent",
+    mood: 0.7,
+    currentTask: {
+      id: dispatch.runId,
+      description: dispatch.task,
+      progress: 0,
+    },
+    config: {
+      form: "construct", // mechanical form for agents
+      scale: 0.8,
+      color: { h: 45, s: 0.8, l: 0.5 }, // gold-ish default
+      trailEnabled: true,
+    },
+  };
+}
 
 // =============================================================================
 // STATE
 // =============================================================================
+
+/** Queued manifestation - structure to spawn after dispatch completes */
+export interface ManifestationQueue {
+  id: string;
+  /** Run ID that generated this manifestation */
+  runId: string;
+  /** Position to spawn the structure */
+  position: Vec3;
+  /** Type of structure to manifest (using ManifestStructureType strings) */
+  structureType: string;
+  /** Name for the structure */
+  name: string;
+  /** Monument type that completed the work */
+  monumentType: MonumentType;
+  /** When the manifestation was queued */
+  queuedAt: number;
+  /** Complexity score 0-1 based on output */
+  complexity?: number;
+}
 
 interface RealmState {
   realm: Realm | null;
@@ -55,6 +122,14 @@ interface RealmState {
   connected: boolean;
   /** Queue of realm events for effects */
   eventQueue: RealmEvent[];
+  /** Glyph Sentinel dispatch system */
+  sentinels: Sentinel[];
+  monuments: Monument[];
+  activeDispatches: ActiveDispatch[];
+  selectedSentinelIndex: number | null;
+  commandBarOpen: boolean;
+  /** Queue of structures waiting to manifest after dispatch completion */
+  pendingManifestations: ManifestationQueue[];
 }
 
 const DEFAULT_CAMERA = {
@@ -65,10 +140,27 @@ const DEFAULT_CAMERA = {
   transitionProgress: 1,
 };
 
+// Default sentinels - 4 slots, all idle
+const DEFAULT_SENTINELS: Sentinel[] = [
+  { id: "sentinel-0", slotIndex: 0, state: "idle" },
+  { id: "sentinel-1", slotIndex: 1, state: "idle" },
+  { id: "sentinel-2", slotIndex: 2, state: "idle" },
+  { id: "sentinel-3", slotIndex: 3, state: "idle" },
+];
+
+// Default monuments - positioned around platform at radius ~12
+const DEFAULT_MONUMENTS: Monument[] = [
+  { type: "claude", state: "idle", queue: [], position: { x: 0, y: 0.5, z: -10 } },    // north
+  { type: "codex", state: "idle", queue: [], position: { x: 10, y: 0.5, z: 0 } },     // east
+  { type: "opencode", state: "idle", queue: [], position: { x: 0, y: 0.5, z: 10 } },  // south
+  { type: "crush", state: "idle", queue: [], position: { x: -10, y: 0.5, z: 0 } },    // west
+];
+
 const DEFAULT_UI: RealmUIState = {
   camera: DEFAULT_CAMERA,
   selectedStructureId: null,
   focusedCompanionId: null,
+  highlightedCompanionId: null,
   showLabels: true,
   showPresences: true,
   showCompanionThoughts: true,
@@ -86,6 +178,13 @@ const initialState: RealmState = {
   error: null,
   connected: false,
   eventQueue: [],
+  // Glyph Sentinel dispatch system
+  sentinels: DEFAULT_SENTINELS,
+  monuments: DEFAULT_MONUMENTS,
+  activeDispatches: [],
+  selectedSentinelIndex: null,
+  commandBarOpen: false,
+  pendingManifestations: [],
 };
 
 // =============================================================================
@@ -125,6 +224,7 @@ type RealmAction =
   | { type: "SET_UI"; ui: Partial<RealmUIState> }
   | { type: "SELECT_STRUCTURE"; id: string | null }
   | { type: "FOCUS_COMPANION"; id: string | null }
+  | { type: "HIGHLIGHT_COMPANION"; id: string | null }
   | { type: "SET_CAMERA_MODE"; mode: CameraMode }
   | { type: "SET_CAMERA"; camera: Partial<RealmUIState["camera"]> }
   | { type: "TOGGLE_PANEL"; panelType?: RealmUIState["panel"]["type"] }
@@ -134,7 +234,19 @@ type RealmAction =
   | { type: "TOGGLE_COMPANION_THOUGHTS" }
   // Events
   | { type: "QUEUE_EVENT"; event: RealmEvent }
-  | { type: "DEQUEUE_EVENT" };
+  | { type: "DEQUEUE_EVENT" }
+  // Glyph Sentinel dispatch system
+  | { type: "SELECT_SENTINEL"; index: number | null }
+  | { type: "CHARGE_SENTINEL"; idea: string }
+  | { type: "DEPLOY_SENTINEL"; monumentType: MonumentType; runId: string }
+  | { type: "RETURN_SENTINEL"; sentinelId: string }
+  | { type: "UPDATE_MONUMENT_STATE"; monumentType: MonumentType; state: MonumentState }
+  | { type: "UPDATE_DISPATCH"; runId: string; updates: Partial<ActiveDispatch> }
+  | { type: "TOGGLE_COMMAND_BAR" }
+  // Dispatch completion flow
+  | { type: "COMPLETE_DISPATCH"; runId: string; success: boolean; output: string }
+  | { type: "ADD_MANIFESTATION"; manifestation: ManifestationQueue }
+  | { type: "REMOVE_MANIFESTATION"; id: string };
 
 function realmReducer(state: RealmState, action: RealmAction): RealmState {
   switch (action.type) {
@@ -417,6 +529,15 @@ function realmReducer(state: RealmState, action: RealmAction): RealmState {
         },
       };
 
+    case "HIGHLIGHT_COMPANION":
+      return {
+        ...state,
+        ui: {
+          ...state.ui,
+          highlightedCompanionId: action.id,
+        },
+      };
+
     case "SET_CAMERA_MODE":
       return {
         ...state,
@@ -481,6 +602,248 @@ function realmReducer(state: RealmState, action: RealmAction): RealmState {
     case "DEQUEUE_EVENT":
       return { ...state, eventQueue: state.eventQueue.slice(1) };
 
+    // Glyph Sentinel dispatch system
+    case "SELECT_SENTINEL":
+      return { ...state, selectedSentinelIndex: action.index };
+
+    case "CHARGE_SENTINEL": {
+      if (state.selectedSentinelIndex === null) return state;
+      return {
+        ...state,
+        sentinels: state.sentinels.map((s) =>
+          s.slotIndex === state.selectedSentinelIndex
+            ? { ...s, state: "charging" as const, chargedIdea: action.idea }
+            : s
+        ),
+      };
+    }
+
+    case "DEPLOY_SENTINEL": {
+      if (state.selectedSentinelIndex === null) return state;
+      const sentinel = state.sentinels.find(
+        (s) => s.slotIndex === state.selectedSentinelIndex
+      );
+      if (!sentinel || sentinel.state !== "charging" || !sentinel.chargedIdea) {
+        return state;
+      }
+
+      const monument = state.monuments.find((m) => m.type === action.monumentType);
+      if (!monument) return state;
+
+      const newDispatch: ActiveDispatch = {
+        runId: action.runId,
+        sentinelId: sentinel.id,
+        monumentType: action.monumentType,
+        task: sentinel.chargedIdea,
+        status: "running",
+        startedAt: Date.now(),
+      };
+
+      // Create a companion to represent the working agent
+      const newCompanion = createDispatchCompanion(newDispatch, monument);
+
+      // Add companion to realm if it exists
+      const updatedRealm = state.realm
+        ? {
+            ...state.realm,
+            companions: [...state.realm.companions, newCompanion],
+          }
+        : state.realm;
+
+      return {
+        ...state,
+        realm: updatedRealm,
+        sentinels: state.sentinels.map((s) =>
+          s.id === sentinel.id
+            ? {
+                ...s,
+                state: "deployed" as const,
+                deployedTo: action.monumentType,
+                runId: action.runId,
+              }
+            : s
+        ),
+        monuments: state.monuments.map((m) =>
+          m.type === action.monumentType
+            ? { ...m, state: "active" as const, queue: [...m.queue, action.runId] }
+            : m
+        ),
+        activeDispatches: [...state.activeDispatches, newDispatch],
+        selectedSentinelIndex: null,
+      };
+    }
+
+    case "RETURN_SENTINEL": {
+      const sentinel = state.sentinels.find((s) => s.id === action.sentinelId);
+      if (!sentinel) return state;
+
+      // Find the associated dispatch to get the monument type
+      const dispatch = state.activeDispatches.find(
+        (d) => d.sentinelId === action.sentinelId && d.status === "running"
+      );
+
+      // Update companion behavior to "returning" if dispatch exists
+      const companionId = dispatch ? `companion-${dispatch.runId}` : null;
+      const updatedRealm = state.realm && companionId
+        ? {
+            ...state.realm,
+            companions: state.realm.companions.map((c) =>
+              c.id === companionId
+                ? {
+                    ...c,
+                    behavior: "returning" as const,
+                    // Set target position to avatar location for return animation
+                    targetPosition: state.realm?.avatar.position,
+                    currentTask: undefined,
+                  }
+                : c
+            ),
+          }
+        : state.realm;
+
+      return {
+        ...state,
+        realm: updatedRealm,
+        sentinels: state.sentinels.map((s) =>
+          s.id === action.sentinelId
+            ? {
+                ...s,
+                state: "idle" as const,
+                chargedIdea: undefined,
+                deployedTo: undefined,
+                runId: undefined,
+              }
+            : s
+        ),
+        monuments: dispatch
+          ? state.monuments.map((m) =>
+              m.type === dispatch.monumentType
+                ? {
+                    ...m,
+                    queue: m.queue.filter((id) => id !== dispatch.runId),
+                    state:
+                      m.queue.length <= 1
+                        ? ("idle" as const)
+                        : m.state,
+                  }
+                : m
+            )
+          : state.monuments,
+      };
+    }
+
+    case "UPDATE_MONUMENT_STATE":
+      return {
+        ...state,
+        monuments: state.monuments.map((m) =>
+          m.type === action.monumentType ? { ...m, state: action.state } : m
+        ),
+      };
+
+    case "UPDATE_DISPATCH":
+      return {
+        ...state,
+        activeDispatches: state.activeDispatches.map((d) =>
+          d.runId === action.runId ? { ...d, ...action.updates } : d
+        ),
+      };
+
+    case "TOGGLE_COMMAND_BAR":
+      return { ...state, commandBarOpen: !state.commandBarOpen };
+
+    // Dispatch completion flow
+    case "COMPLETE_DISPATCH": {
+      const dispatch = state.activeDispatches.find((d) => d.runId === action.runId);
+      if (!dispatch) return state;
+
+      const newStatus: DispatchStatus = action.success ? "completed" : "failed";
+      const monument = state.monuments.find((m) => m.type === dispatch.monumentType);
+
+      // Update companion to returning behavior
+      const companionId = `companion-${dispatch.runId}`;
+      const updatedRealm = state.realm
+        ? {
+            ...state.realm,
+            companions: state.realm.companions.map((c) =>
+              c.id === companionId
+                ? {
+                    ...c,
+                    behavior: "returning" as const,
+                    targetPosition: state.realm?.avatar.position,
+                    currentTask: undefined,
+                  }
+                : c
+            ),
+          }
+        : state.realm;
+
+      // Update sentinel to returning state
+      const updatedSentinels = state.sentinels.map((s) =>
+        s.id === dispatch.sentinelId
+          ? { ...s, state: "returning" as const }
+          : s
+      );
+
+      // Queue a manifestation - infer structure type from task and output
+      const structureType = action.success
+        ? inferManifestStructureType(dispatch.task)
+        : "failed";
+      const complexity = calculateManifestComplexity(action.output);
+      const structureName = generateManifestName(dispatch.task);
+
+      const newManifestation: ManifestationQueue | null = monument
+        ? {
+            id: `manifest-${action.runId}`,
+            runId: action.runId,
+            position: {
+              x: monument.position.x + (Math.random() - 0.5) * 4,
+              y: 0,
+              z: monument.position.z + (Math.random() - 0.5) * 4,
+            },
+            structureType,
+            name: structureName,
+            monumentType: dispatch.monumentType as MonumentType,
+            queuedAt: Date.now(),
+            complexity,
+          }
+        : null;
+
+      return {
+        ...state,
+        realm: updatedRealm,
+        sentinels: updatedSentinels,
+        activeDispatches: state.activeDispatches.map((d) =>
+          d.runId === action.runId
+            ? { ...d, status: newStatus, output: action.output }
+            : d
+        ),
+        pendingManifestations: newManifestation
+          ? [...state.pendingManifestations, newManifestation]
+          : state.pendingManifestations,
+        eventQueue: [
+          ...state.eventQueue,
+          {
+            type: action.success ? "companion_task_completed" : "companion_task_completed",
+            companionId,
+          },
+        ],
+      };
+    }
+
+    case "ADD_MANIFESTATION":
+      return {
+        ...state,
+        pendingManifestations: [...state.pendingManifestations, action.manifestation],
+      };
+
+    case "REMOVE_MANIFESTATION":
+      return {
+        ...state,
+        pendingManifestations: state.pendingManifestations.filter(
+          (m) => m.id !== action.id
+        ),
+      };
+
     default:
       return state;
   }
@@ -495,6 +858,7 @@ interface RealmContextValue {
 
   // Realm
   loadRealm: (userId?: string) => Promise<void>;
+  renameRealm: (name: string) => void;
   updateTheme: (theme: Partial<RealmTheme>) => void;
   setPublic: (isPublic: boolean) => void;
 
@@ -507,6 +871,7 @@ interface RealmContextValue {
 
   // Companions
   focusCompanion: (id: string | null) => void;
+  highlightCompanion: (id: string | null) => void;
   summonCompanion: (id: string) => void;
   setCompanionTask: (id: string, task: string) => void;
   getFocusedCompanion: () => AgentCompanion | null;
@@ -537,6 +902,17 @@ interface RealmContextValue {
   // Navigation
   visitRealm: (realmId: string) => Promise<void>;
   returnHome: () => void;
+
+  // Glyph Sentinel dispatch system
+  selectSentinel: (index: number | null) => void;
+  chargeSentinel: (idea: string) => void;
+  deploySentinel: (monumentType: MonumentType) => Promise<string>;
+  returnSentinel: (sentinelId: string) => void;
+  setMonumentTargeted: (type: MonumentType, targeted: boolean) => void;
+  toggleCommandBar: () => void;
+  // Dispatch completion
+  completeDispatch: (runId: string, success: boolean, output: string) => void;
+  removeManifestation: (id: string) => void;
 }
 
 const RealmContext = createContext<RealmContextValue | null>(null);
@@ -1066,6 +1442,10 @@ export function RealmProvider({ children, userId = "current-user" }: RealmProvid
     }
   }, [userId]);
 
+  const renameRealm = useCallback((name: string) => {
+    dispatch({ type: "UPDATE_REALM", updates: { name } });
+  }, []);
+
   const updateTheme = useCallback((theme: Partial<RealmTheme>) => {
     if (!state.realm) return;
     dispatch({
@@ -1128,6 +1508,10 @@ export function RealmProvider({ children, userId = "current-user" }: RealmProvid
       }
     }
   }, [state.realm]);
+
+  const highlightCompanion = useCallback((id: string | null) => {
+    dispatch({ type: "HIGHLIGHT_COMPANION", id });
+  }, []);
 
   const summonCompanion = useCallback((id: string) => {
     if (!state.realm) return;
@@ -1262,6 +1646,68 @@ export function RealmProvider({ children, userId = "current-user" }: RealmProvid
   }, [loadRealm, userId]);
 
   // ---------------------------------------------------------------------------
+  // Glyph Sentinel dispatch system
+  // ---------------------------------------------------------------------------
+
+  const selectSentinel = useCallback((index: number | null) => {
+    dispatch({ type: "SELECT_SENTINEL", index });
+  }, []);
+
+  const chargeSentinel = useCallback((idea: string) => {
+    dispatch({ type: "CHARGE_SENTINEL", idea });
+  }, []);
+
+  const deploySentinel = useCallback(async (monumentType: MonumentType): Promise<string> => {
+    // Generate a run ID (in production this would come from kernel API)
+    const runId = `run-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    dispatch({ type: "DEPLOY_SENTINEL", monumentType, runId });
+    dispatch({
+      type: "QUEUE_EVENT",
+      event: { type: "companion_task_started", companionId: monumentType, task: "Sentinel deployed" },
+    });
+    return runId;
+  }, []);
+
+  const returnSentinel = useCallback((sentinelId: string) => {
+    dispatch({ type: "RETURN_SENTINEL", sentinelId });
+  }, []);
+
+  const setMonumentTargeted = useCallback((type: MonumentType, targeted: boolean) => {
+    dispatch({
+      type: "UPDATE_MONUMENT_STATE",
+      monumentType: type,
+      state: targeted ? "targeted" : "idle",
+    });
+  }, []);
+
+  const toggleCommandBar = useCallback(() => {
+    dispatch({ type: "TOGGLE_COMMAND_BAR" });
+  }, []);
+
+  // ---------------------------------------------------------------------------
+  // Dispatch completion
+  // ---------------------------------------------------------------------------
+
+  const completeDispatch = useCallback((runId: string, success: boolean, output: string) => {
+    dispatch({ type: "COMPLETE_DISPATCH", runId, success, output });
+
+    // After a delay, return the sentinel to idle (simulating companion reaching avatar)
+    const dispatchData = state.activeDispatches.find((d) => d.runId === runId);
+    if (dispatchData) {
+      setTimeout(() => {
+        dispatch({
+          type: "RETURN_SENTINEL",
+          sentinelId: dispatchData.sentinelId,
+        });
+      }, 3000); // 3 second delay for return animation
+    }
+  }, [state.activeDispatches]);
+
+  const removeManifestation = useCallback((id: string) => {
+    dispatch({ type: "REMOVE_MANIFESTATION", id });
+  }, []);
+
+  // ---------------------------------------------------------------------------
   // Context Value
   // ---------------------------------------------------------------------------
 
@@ -1269,6 +1715,7 @@ export function RealmProvider({ children, userId = "current-user" }: RealmProvid
     (): RealmContextValue => ({
       state,
       loadRealm,
+      renameRealm,
       updateTheme,
       setPublic,
       addStructure,
@@ -1277,6 +1724,7 @@ export function RealmProvider({ children, userId = "current-user" }: RealmProvid
       setStructureState,
       getSelectedStructure,
       focusCompanion,
+      highlightCompanion,
       summonCompanion,
       setCompanionTask,
       getFocusedCompanion,
@@ -1297,10 +1745,21 @@ export function RealmProvider({ children, userId = "current-user" }: RealmProvid
       consumeEvent,
       visitRealm,
       returnHome,
+      // Glyph Sentinel dispatch system
+      selectSentinel,
+      chargeSentinel,
+      deploySentinel,
+      returnSentinel,
+      setMonumentTargeted,
+      toggleCommandBar,
+      // Dispatch completion
+      completeDispatch,
+      removeManifestation,
     }),
     [
       state,
       loadRealm,
+      renameRealm,
       updateTheme,
       setPublic,
       addStructure,
@@ -1309,6 +1768,7 @@ export function RealmProvider({ children, userId = "current-user" }: RealmProvid
       setStructureState,
       getSelectedStructure,
       focusCompanion,
+      highlightCompanion,
       summonCompanion,
       setCompanionTask,
       getFocusedCompanion,
@@ -1329,6 +1789,16 @@ export function RealmProvider({ children, userId = "current-user" }: RealmProvid
       consumeEvent,
       visitRealm,
       returnHome,
+      // Glyph Sentinel dispatch system
+      selectSentinel,
+      chargeSentinel,
+      deploySentinel,
+      returnSentinel,
+      setMonumentTargeted,
+      toggleCommandBar,
+      // Dispatch completion
+      completeDispatch,
+      removeManifestation,
     ]
   );
 

@@ -20,6 +20,7 @@ import { PcbAmbientLayer, RippleLayer } from "@/components/layout";
 import { SyncSettingsModal } from "@/components/modals";
 import { useServerInfo, useProjectSelector } from "@/context/ProjectContext";
 import { useKernel } from "@/context/KernelContext";
+import { toWorkcellInfo } from "@/types/kernel";
 import { DockProvider, DockSystem } from "./dock";
 import { ThemeProvider } from "@/theme";
 import { useCyntraSync } from "@/hooks";
@@ -198,7 +199,13 @@ export function ShellLayout() {
   const allSessions = useSessions();
   const serverInfo = useServerInfo();
   const activeProjectRoot = useProjectSelector((ctx) => ctx.activeProjectRoot);
-  const { snapshot: kernelSnapshot, kernelState } = useKernel();
+  const { snapshot: kernelSnapshot, kernelState, workcells: rawWorkcells } = useKernel();
+
+  // Map KernelWorkcell[] to WorkcellInfo[] for UI components
+  const workcells = useMemo(
+    () => rawWorkcells?.map(toWorkcellInfo) ?? [],
+    [rawWorkcells]
+  );
   const {
     state: realmState,
     focusStructure,
@@ -832,11 +839,27 @@ export function ShellLayout() {
               <ModeRail
                 activeMode={currentMode}
                 onSelectMode={switchMode}
+                onAegisClick={() => navigate("/aegis")}
+                aegisOpen={activeAppId === "aegis"}
                 onSettingsClick={() => navigate("/integrations")}
                 settingsOpen={activeAppId === "integrations"}
+                workcells={workcells}
+                onSelectWorkcell={(workcellId) => navigate(`/workcell/${workcellId}`)}
+                onOpenWorkcellTerminal={(workcellId) => {
+                  // Dispatch event to open terminal for this workcell
+                  window.dispatchEvent(
+                    new CustomEvent("open-workcell-terminal", { detail: { workcellId } })
+                  );
+                }}
+                onHoverWorkcell={(workcellId) => {
+                  // Dispatch event for Realm to highlight the workcell
+                  window.dispatchEvent(
+                    new CustomEvent("highlight-workcell", { detail: { workcellId } })
+                  );
+                }}
               />
-              {/* Hide ContextDrawer for Realm, Integrations, and Archive */}
-              {!isRealmRoute && activeAppId !== "integrations" && currentMode !== "library" && (
+              {/* Hide ContextDrawer for Realm, Integrations, Aegis, and Archive */}
+              {!isRealmRoute && activeAppId !== "integrations" && activeAppId !== "aegis" && currentMode !== "library" && (
                 <ResizableDrawer mode={currentMode}>
                   {({ collapsed }) => (
                     <ContextDrawer

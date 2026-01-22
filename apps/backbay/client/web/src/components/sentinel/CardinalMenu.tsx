@@ -15,14 +15,33 @@ import { VerticalSubmenu } from './VerticalSubmenu';
 // Constants
 // -----------------------------------------------------------------------------
 
-const CARDINAL_DISTANCE = 120;
+const ARC_RADIUS = 120; // Distance from center for items in the 180° arc
+const ARC_START_ANGLE = 180; // Start angle in degrees (left side)
+const ARC_END_ANGLE = 0; // End angle in degrees (right side)
 
-const CARDINAL_OFFSETS: Record<Cardinal, { x: number; y: number }> = {
-  N: { x: 0, y: -CARDINAL_DISTANCE },
-  E: { x: CARDINAL_DISTANCE, y: 0 },
-  S: { x: 0, y: CARDINAL_DISTANCE },
-  W: { x: -CARDINAL_DISTANCE, y: 0 },
-};
+/**
+ * Calculate the position for an item in the 180-degree top arc.
+ * Items are distributed evenly from left (180°) to right (0°).
+ */
+function calculateArcPosition(
+  index: number,
+  total: number
+): { x: number; y: number } {
+  // Single item: place at top center
+  if (total === 1) {
+    return { x: 0, y: -ARC_RADIUS };
+  }
+
+  // Distribute evenly across the 180° arc
+  const angleDegrees =
+    ARC_START_ANGLE - (ARC_START_ANGLE - ARC_END_ANGLE) * (index / (total - 1));
+  const angleRadians = (angleDegrees * Math.PI) / 180;
+
+  return {
+    x: Math.cos(angleRadians) * ARC_RADIUS,
+    y: -Math.abs(Math.sin(angleRadians)) * ARC_RADIUS, // Always negative (top half)
+  };
+}
 
 // -----------------------------------------------------------------------------
 // Styled Components
@@ -40,6 +59,32 @@ const MenuContainer = styled(motion.div)`
 const ItemWrapper = styled(motion.div)`
   position: absolute;
   pointer-events: auto;
+`;
+
+const EditLink = styled(motion.button)`
+  position: absolute;
+  top: 32px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: transparent;
+  border: none;
+  color: rgba(212, 168, 75, 0.5);
+  font-family: 'Cormorant Garamond', serif;
+  font-size: 13px;
+  letter-spacing: 0.1em;
+  cursor: pointer;
+  padding: 4px 8px;
+  transition: color 0.2s ease;
+  pointer-events: auto;
+
+  &:hover {
+    color: rgba(212, 168, 75, 1);
+  }
+
+  &:focus {
+    outline: none;
+    color: rgba(212, 168, 75, 0.8);
+  }
 `;
 
 // -----------------------------------------------------------------------------
@@ -100,7 +145,14 @@ const PROCESS_MAP: Record<string, string> = {
   vault: 'vault',
 };
 
-export const CardinalMenu: React.FC = () => {
+export interface CardinalMenuProps {
+  /** Dynamic items to display in the 180-degree arc. Falls back to docket if not provided. */
+  items?: DocketItem[];
+  /** Callback when user clicks the "edit" link */
+  onEdit?: () => void;
+}
+
+export const CardinalMenu: React.FC<CardinalMenuProps> = ({ items, onEdit }) => {
   const phase = useSentinelStore((s) => s.phase);
   const docket = useSentinelStore((s) => s.docket);
   const dismiss = useSentinelStore((s) => s.dismiss);
@@ -113,27 +165,32 @@ export const CardinalMenu: React.FC = () => {
   const [hoveredRadialId, setHoveredRadialId] = useState<string | null>(null);
   const [hoveredRadialItem, setHoveredRadialItem] = useState<DocketItem | null>(null);
   const [radialItemPosition, setRadialItemPosition] = useState<{ x: number; y: number } | null>(null);
+  const [expandedIndex, setExpandedIndex] = useState<number | null>(null);
 
   const isVisible = phase === 'open';
 
-  // Filter docket items that have a cardinal position
-  const cardinalItems = docket.filter(
-    (item) => item.position !== undefined
-  );
+  // Use provided items or fall back to docket items with position
+  const arcItems = items || docket.filter((item) => item.position !== undefined);
 
-  // Get expanded cardinal item (if any)
-  const expandedItem = expandedCardinal
-    ? cardinalItems.find((item) => item.position === expandedCardinal)
-    : null;
+  // Get expanded item (by index for dynamic items, or by cardinal for legacy)
+  const expandedItem = expandedIndex !== null
+    ? arcItems[expandedIndex]
+    : expandedCardinal
+      ? arcItems.find((item) => item.position === expandedCardinal)
+      : null;
 
-  const handleCardinalClick = useCallback(
-    (item: DocketItem) => {
+  const handleItemClick = useCallback(
+    (item: DocketItem, index: number) => {
       // If item has children, toggle expansion
       if (item.children && item.children.length > 0) {
-        if (expandedCardinal === item.position) {
-          expandCardinal(null); // Collapse
+        if (expandedIndex === index) {
+          setExpandedIndex(null); // Collapse
+          expandCardinal(null);
         } else {
-          expandCardinal(item.position!); // Expand (collapses others)
+          setExpandedIndex(index); // Expand (collapses others)
+          if (item.position) {
+            expandCardinal(item.position);
+          }
         }
         return;
       }
@@ -149,7 +206,7 @@ export const CardinalMenu: React.FC = () => {
         dismiss();
       }
     },
-    [expandedCardinal, expandCardinal, enterAvatarMode, openProcess, dismiss]
+    [expandedIndex, expandCardinal, enterAvatarMode, openProcess, dismiss]
   );
 
   const handleRadialItemClick = useCallback(
@@ -172,13 +229,12 @@ export const CardinalMenu: React.FC = () => {
       if (itemId && expandedItem?.children) {
         const item = expandedItem.children.find((c) => c.id === itemId);
         setHoveredRadialItem(item || null);
-        // Calculate position based on screen center + cardinal offset + radial position
-        // This is simplified; in practice, you'd need the actual DOM position
-        if (item) {
-          const cardinalOffset = CARDINAL_OFFSETS[expandedItem.position!];
+        // Calculate position based on screen center + arc position
+        if (item && expandedIndex !== null) {
+          const arcOffset = calculateArcPosition(expandedIndex, arcItems.length);
           setRadialItemPosition({
-            x: window.innerWidth / 2 + cardinalOffset.x,
-            y: window.innerHeight / 2 + cardinalOffset.y,
+            x: window.innerWidth / 2 + arcOffset.x,
+            y: window.innerHeight / 2 + arcOffset.y,
           });
         }
       } else {
@@ -186,7 +242,7 @@ export const CardinalMenu: React.FC = () => {
         setRadialItemPosition(null);
       }
     },
-    [expandedItem]
+    [expandedItem, expandedIndex, arcItems.length]
   );
 
   const handleVerticalItemClick = useCallback(
@@ -209,9 +265,11 @@ export const CardinalMenu: React.FC = () => {
           animate="visible"
           exit="exit"
         >
-          {cardinalItems.map((item) => {
-            const offset = CARDINAL_OFFSETS[item.position!];
-            const isExpanded = expandedCardinal === item.position;
+          {arcItems.map((item, index) => {
+            const offset = calculateArcPosition(index, arcItems.length);
+            const isExpanded =
+              expandedIndex === index ||
+              (item.position && expandedCardinal === item.position);
 
             return (
               <ItemWrapper
@@ -226,11 +284,11 @@ export const CardinalMenu: React.FC = () => {
                 <CardinalItem
                   icon={item.icon}
                   label={item.label}
-                  position={item.position!}
-                  onClick={() => handleCardinalClick(item)}
+                  position={item.position || 'N'}
+                  onClick={() => handleItemClick(item, index)}
                 />
 
-                {/* Radial submenu for expanded cardinal */}
+                {/* Radial submenu for expanded item */}
                 {isExpanded && item.children && item.children.length > 0 && (
                   <RadialSubmenu
                     items={item.children}
@@ -243,6 +301,22 @@ export const CardinalMenu: React.FC = () => {
               </ItemWrapper>
             );
           })}
+
+          {/* Edit link below arc center */}
+          {onEdit && (
+            <EditLink
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ delay: 0.3, duration: 0.2 }}
+              onClick={(e) => {
+                e.preventDefault();
+                onEdit();
+              }}
+            >
+              edit
+            </EditLink>
+          )}
 
           {/* Vertical submenu for hovered radial item */}
           {hoveredRadialItem?.children && hoveredRadialItem.children.length > 0 && radialItemPosition && (

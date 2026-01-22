@@ -6,9 +6,14 @@
  * - Blocking question responses (MCP user_prompt)
  * - Guidance injection
  * - Agent thought stream
+ * - Message timestamps
+ * - Copy message button
+ * - Markdown rendering for agent responses
+ * - Typing indicator when agent is responding
+ * - Message search
  */
 
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   Send,
   MessageSquare,
@@ -16,14 +21,205 @@ import {
   HelpCircle,
   Compass,
   Bot,
-  User,
+  Copy,
+  Check,
+  Search,
+  X,
 } from 'lucide-react';
 import {
   type ChatMessage,
+  type BlockingQuestion,
+  type UserMessage,
   onChatMessage,
   sendChatMessage,
+  respondToQuestion,
+  sendGuidance,
 } from '../ipc';
 import { useWorkcellState, getAgentName, getAgentAccentHue } from '../hooks/useWorkcellState';
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Simple Markdown Renderer
+// ═══════════════════════════════════════════════════════════════════════════
+
+function renderMarkdown(text: string): React.ReactNode[] {
+  const lines = text.split('\n');
+  const result: React.ReactNode[] = [];
+  let inCodeBlock = false;
+  let codeBlockContent: string[] = [];
+  let codeBlockLang = '';
+
+  const processInlineStyles = (line: string, key: string): React.ReactNode => {
+    // Process inline code, bold, italic
+    const parts: React.ReactNode[] = [];
+    let lastIndex = 0;
+
+    // Inline code `code`
+    const inlineCodeRegex = /`([^`]+)`/g;
+    // Bold **text**
+    const boldRegex = /\*\*([^*]+)\*\*/g;
+    // Italic *text* or _text_
+    const italicRegex = /(?:\*([^*]+)\*|_([^_]+)_)/g;
+
+    // Combined regex for all inline patterns
+    const combinedRegex = /(`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*|_[^_]+_)/g;
+    let match;
+    let partIndex = 0;
+
+    while ((match = combinedRegex.exec(line)) !== null) {
+      // Add text before match
+      if (match.index > lastIndex) {
+        parts.push(line.slice(lastIndex, match.index));
+      }
+
+      const matched = match[0];
+      if (matched.startsWith('`')) {
+        // Inline code
+        parts.push(
+          <code
+            key={`${key}-${partIndex++}`}
+            style={{
+              background: 'rgba(255, 255, 255, 0.1)',
+              padding: '2px 6px',
+              borderRadius: '4px',
+              fontFamily: "'JetBrains Mono', monospace",
+              fontSize: '0.9em',
+            }}
+          >
+            {matched.slice(1, -1)}
+          </code>
+        );
+      } else if (matched.startsWith('**')) {
+        // Bold
+        parts.push(
+          <strong key={`${key}-${partIndex++}`} style={{ fontWeight: 600 }}>
+            {matched.slice(2, -2)}
+          </strong>
+        );
+      } else if (matched.startsWith('*') || matched.startsWith('_')) {
+        // Italic
+        parts.push(
+          <em key={`${key}-${partIndex++}`} style={{ fontStyle: 'italic' }}>
+            {matched.slice(1, -1)}
+          </em>
+        );
+      }
+
+      lastIndex = combinedRegex.lastIndex;
+    }
+
+    // Add remaining text
+    if (lastIndex < line.length) {
+      parts.push(line.slice(lastIndex));
+    }
+
+    return parts.length > 0 ? parts : line;
+  };
+
+  lines.forEach((line, i) => {
+    const key = `line-${i}`;
+
+    // Code block start/end
+    if (line.startsWith('```')) {
+      if (!inCodeBlock) {
+        inCodeBlock = true;
+        codeBlockLang = line.slice(3).trim();
+        codeBlockContent = [];
+      } else {
+        // End code block
+        inCodeBlock = false;
+        result.push(
+          <pre
+            key={key}
+            style={{
+              background: 'rgba(0, 0, 0, 0.3)',
+              padding: '12px',
+              borderRadius: '6px',
+              overflow: 'auto',
+              margin: '8px 0',
+              fontFamily: "'JetBrains Mono', monospace",
+              fontSize: '12px',
+              lineHeight: '1.5',
+            }}
+          >
+            <code>{codeBlockContent.join('\n')}</code>
+          </pre>
+        );
+        codeBlockContent = [];
+      }
+      return;
+    }
+
+    if (inCodeBlock) {
+      codeBlockContent.push(line);
+      return;
+    }
+
+    // Headers
+    if (line.startsWith('### ')) {
+      result.push(
+        <h4 key={key} style={{ margin: '12px 0 8px', fontWeight: 600, fontSize: '14px' }}>
+          {line.slice(4)}
+        </h4>
+      );
+      return;
+    }
+    if (line.startsWith('## ')) {
+      result.push(
+        <h3 key={key} style={{ margin: '12px 0 8px', fontWeight: 600, fontSize: '15px' }}>
+          {line.slice(3)}
+        </h3>
+      );
+      return;
+    }
+    if (line.startsWith('# ')) {
+      result.push(
+        <h2 key={key} style={{ margin: '12px 0 8px', fontWeight: 600, fontSize: '16px' }}>
+          {line.slice(2)}
+        </h2>
+      );
+      return;
+    }
+
+    // Bullet points
+    if (line.match(/^[-*]\s/)) {
+      result.push(
+        <div key={key} style={{ paddingLeft: '16px', margin: '4px 0' }}>
+          <span style={{ color: '#d4a84b', marginRight: '8px' }}>-</span>
+          {processInlineStyles(line.slice(2), key)}
+        </div>
+      );
+      return;
+    }
+
+    // Numbered list
+    if (line.match(/^\d+\.\s/)) {
+      const num = line.match(/^(\d+)\./)?.[1];
+      const content = line.replace(/^\d+\.\s/, '');
+      result.push(
+        <div key={key} style={{ paddingLeft: '16px', margin: '4px 0' }}>
+          <span style={{ color: '#d4a84b', marginRight: '8px' }}>{num}.</span>
+          {processInlineStyles(content, key)}
+        </div>
+      );
+      return;
+    }
+
+    // Empty line
+    if (!line.trim()) {
+      result.push(<div key={key} style={{ height: '8px' }} />);
+      return;
+    }
+
+    // Regular paragraph
+    result.push(
+      <div key={key} style={{ margin: '4px 0' }}>
+        {processInlineStyles(line, key)}
+      </div>
+    );
+  });
+
+  return result;
+}
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Styles
@@ -56,10 +252,12 @@ const avatarStyle = (hue: number): React.CSSProperties => ({
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'center',
+  flexShrink: 0,
 });
 
 const headerInfoStyle: React.CSSProperties = {
   flex: 1,
+  minWidth: 0,
 };
 
 const agentNameStyle: React.CSSProperties = {
@@ -72,6 +270,38 @@ const agentNameStyle: React.CSSProperties = {
 const statusStyle: React.CSSProperties = {
   fontSize: '11px',
   color: '#888',
+};
+
+const searchContainerStyle: React.CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  gap: '8px',
+};
+
+const searchButtonStyle: React.CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  width: '32px',
+  height: '32px',
+  background: 'transparent',
+  border: '1px solid #333',
+  borderRadius: '6px',
+  color: '#666',
+  cursor: 'pointer',
+  transition: 'all 0.15s ease',
+};
+
+const searchInputStyle: React.CSSProperties = {
+  padding: '6px 10px',
+  background: '#1a1a1a',
+  border: '1px solid #333',
+  borderRadius: '6px',
+  color: '#e0e0e0',
+  fontSize: '12px',
+  outline: 'none',
+  width: '150px',
+  fontFamily: 'inherit',
 };
 
 const messagesStyle: React.CSSProperties = {
@@ -106,6 +336,7 @@ const messageBubbleStyle = (isFromAgent: boolean, type: ChatMessage['type'], hue
   fontStyle: type === 'thought' ? 'italic' : 'normal',
   color: type === 'thought' ? '#888' : '#e0e0e0',
   lineHeight: '1.5',
+  position: 'relative',
 });
 
 const messageIconStyle: React.CSSProperties = {
@@ -118,6 +349,34 @@ const messageIconStyle: React.CSSProperties = {
   textTransform: 'uppercase',
   letterSpacing: '0.05em',
   color: '#666',
+};
+
+const messageHeaderStyle: React.CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  marginBottom: '6px',
+};
+
+const copyButtonStyle: React.CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  width: '24px',
+  height: '24px',
+  background: 'transparent',
+  border: 'none',
+  borderRadius: '4px',
+  color: '#555',
+  cursor: 'pointer',
+  transition: 'all 0.15s ease',
+  opacity: 0,
+};
+
+const timestampStyle: React.CSSProperties = {
+  fontSize: '10px',
+  color: '#555',
+  marginTop: '6px',
 };
 
 const questionOptionsStyle: React.CSSProperties = {
@@ -173,6 +432,7 @@ const sendButtonStyle: React.CSSProperties = {
   color: '#0a0a0a',
   cursor: 'pointer',
   transition: 'all 0.15s ease',
+  flexShrink: 0,
 };
 
 const emptyStateStyle: React.CSSProperties = {
@@ -187,11 +447,30 @@ const emptyStateStyle: React.CSSProperties = {
   padding: '24px',
 };
 
-const timestampStyle: React.CSSProperties = {
-  fontSize: '10px',
-  color: '#555',
-  marginTop: '4px',
-  textAlign: 'right',
+const typingIndicatorStyle: React.CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  gap: '8px',
+  padding: '12px 16px',
+  maxWidth: '120px',
+  borderRadius: '12px',
+  borderBottomLeftRadius: '4px',
+  background: '#1a1a1a',
+  alignSelf: 'flex-start',
+};
+
+const typingDotStyle = (delay: number): React.CSSProperties => ({
+  width: '6px',
+  height: '6px',
+  borderRadius: '50%',
+  background: '#666',
+  animation: `typingBounce 1.4s ease-in-out ${delay}s infinite`,
+});
+
+const highlightStyle: React.CSSProperties = {
+  background: 'rgba(212, 168, 75, 0.4)',
+  borderRadius: '2px',
+  padding: '0 2px',
 };
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -232,31 +511,111 @@ interface MessageBubbleProps {
   message: ChatMessage;
   agentHue: number;
   onRespond?: (response: string) => void;
+  searchQuery?: string;
 }
 
-function MessageBubble({ message, agentHue, onRespond }: MessageBubbleProps) {
+function MessageBubble({ message, agentHue, onRespond, searchQuery }: MessageBubbleProps) {
+  const [copied, setCopied] = useState(false);
+  const [hovered, setHovered] = useState(false);
   const isFromAgent = message.direction === 'from_agent';
   const showTypeLabel = message.type !== 'message';
 
   const formatTime = (timestamp: number) => {
-    return new Date(timestamp).toLocaleTimeString([], {
+    const date = new Date(timestamp);
+    const now = new Date();
+    const isToday = date.toDateString() === now.toDateString();
+
+    const time = date.toLocaleTimeString([], {
       hour: '2-digit',
       minute: '2-digit',
     });
+
+    if (!isToday) {
+      return `${date.toLocaleDateString([], { month: 'short', day: 'numeric' })} ${time}`;
+    }
+    return time;
   };
 
+  const handleCopy = useCallback(() => {
+    navigator.clipboard.writeText(message.content);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  }, [message.content]);
+
+  // Highlight search matches in content
+  const highlightContent = useCallback(
+    (content: string): React.ReactNode => {
+      if (!searchQuery?.trim()) {
+        // Use markdown rendering for agent messages
+        if (isFromAgent && message.type !== 'thought') {
+          return renderMarkdown(content);
+        }
+        return content;
+      }
+
+      const query = searchQuery.toLowerCase();
+      const lowerContent = content.toLowerCase();
+      const parts: React.ReactNode[] = [];
+      let lastIndex = 0;
+      let matchIndex = lowerContent.indexOf(query, lastIndex);
+
+      while (matchIndex !== -1) {
+        if (matchIndex > lastIndex) {
+          parts.push(content.slice(lastIndex, matchIndex));
+        }
+        parts.push(
+          <span key={matchIndex} style={highlightStyle}>
+            {content.slice(matchIndex, matchIndex + query.length)}
+          </span>
+        );
+        lastIndex = matchIndex + query.length;
+        matchIndex = lowerContent.indexOf(query, lastIndex);
+      }
+
+      if (lastIndex < content.length) {
+        parts.push(content.slice(lastIndex));
+      }
+
+      return parts;
+    },
+    [searchQuery, isFromAgent, message.type]
+  );
+
   return (
-    <div style={messageBubbleStyle(isFromAgent, message.type, agentHue)}>
-      {/* Type indicator */}
-      {showTypeLabel && (
-        <div style={messageIconStyle}>
-          <MessageTypeIcon type={message.type} />
-          <span>{MessageTypeLabel({ type: message.type })}</span>
-        </div>
-      )}
+    <div
+      style={messageBubbleStyle(isFromAgent, message.type, agentHue)}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+    >
+      {/* Header with type and copy button */}
+      <div style={messageHeaderStyle}>
+        {showTypeLabel ? (
+          <div style={messageIconStyle}>
+            <MessageTypeIcon type={message.type} />
+            <span>{MessageTypeLabel({ type: message.type })}</span>
+          </div>
+        ) : (
+          <div />
+        )}
+        <button
+          style={{ ...copyButtonStyle, opacity: hovered ? 1 : 0 }}
+          onClick={handleCopy}
+          title="Copy message"
+          onMouseEnter={(e) => {
+            (e.currentTarget as HTMLElement).style.color = '#d4a84b';
+            (e.currentTarget as HTMLElement).style.background = 'rgba(255, 255, 255, 0.05)';
+          }}
+          onMouseLeave={(e) => {
+            (e.currentTarget as HTMLElement).style.color = '#555';
+            (e.currentTarget as HTMLElement).style.background = 'transparent';
+          }}
+        >
+          {copied ? <Check size={14} color="#4cd964" /> : <Copy size={14} />}
+        </button>
+      </div>
 
       {/* Message content */}
-      <div>{message.content}</div>
+      <div>{highlightContent(message.content)}</div>
 
       {/* Options for questions */}
       {message.type === 'question' && message.options && onRespond && (
@@ -267,12 +626,12 @@ function MessageBubble({ message, agentHue, onRespond }: MessageBubbleProps) {
               style={optionButtonStyle}
               onClick={() => onRespond(option)}
               onMouseEnter={(e) => {
-                (e.target as HTMLElement).style.background = 'rgba(212, 168, 75, 0.2)';
-                (e.target as HTMLElement).style.borderColor = '#d4a84b';
+                (e.currentTarget as HTMLElement).style.background = 'rgba(212, 168, 75, 0.2)';
+                (e.currentTarget as HTMLElement).style.borderColor = '#d4a84b';
               }}
               onMouseLeave={(e) => {
-                (e.target as HTMLElement).style.background = 'rgba(212, 168, 75, 0.1)';
-                (e.target as HTMLElement).style.borderColor = 'rgba(212, 168, 75, 0.3)';
+                (e.currentTarget as HTMLElement).style.background = 'rgba(212, 168, 75, 0.1)';
+                (e.currentTarget as HTMLElement).style.borderColor = 'rgba(212, 168, 75, 0.3)';
               }}
             >
               {option}
@@ -283,6 +642,20 @@ function MessageBubble({ message, agentHue, onRespond }: MessageBubbleProps) {
 
       {/* Timestamp */}
       <div style={timestampStyle}>{formatTime(message.timestamp)}</div>
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Typing Indicator
+// ═══════════════════════════════════════════════════════════════════════════
+
+function TypingIndicator() {
+  return (
+    <div style={typingIndicatorStyle}>
+      <div style={typingDotStyle(0)} />
+      <div style={typingDotStyle(0.2)} />
+      <div style={typingDotStyle(0.4)} />
     </div>
   );
 }
@@ -300,8 +673,11 @@ export function AgentChat({ windowId }: AgentChatProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [pendingQuestion, setPendingQuestion] = useState<ChatMessage | null>(null);
+  const [showSearch, setShowSearch] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   const agentHue = getAgentAccentHue(toolchain);
   const agentName = getAgentName(toolchain);
@@ -322,7 +698,31 @@ export function AgentChat({ windowId }: AgentChatProps) {
   // Auto-scroll to bottom
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
+  }, [messages, agentThinking]);
+
+  // Keyboard shortcuts
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'f') {
+        e.preventDefault();
+        setShowSearch(true);
+        setTimeout(() => searchInputRef.current?.focus(), 0);
+      }
+      if (e.key === 'Escape' && showSearch) {
+        setShowSearch(false);
+        setSearchQuery('');
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showSearch]);
+
+  // Filter messages by search query
+  const filteredMessages = useMemo(() => {
+    if (!searchQuery.trim()) return messages;
+    const query = searchQuery.toLowerCase();
+    return messages.filter((m) => m.content.toLowerCase().includes(query));
+  }, [messages, searchQuery]);
 
   // Send message
   const handleSend = useCallback(() => {
@@ -394,9 +794,47 @@ export function AgentChat({ windowId }: AgentChatProps) {
         <div style={headerInfoStyle}>
           <div style={agentNameStyle}>{agentName}</div>
           <div style={statusStyle}>
-            {agentThinking ? 'Thinking...' : 'Connected'}
+            {agentThinking ? 'Typing...' : 'Connected'}
           </div>
         </div>
+
+        {/* Search */}
+        <div style={searchContainerStyle}>
+          {showSearch && (
+            <input
+              ref={searchInputRef}
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              style={searchInputStyle}
+              placeholder="Search messages..."
+              autoFocus
+            />
+          )}
+          <button
+            style={searchButtonStyle}
+            onClick={() => {
+              if (showSearch) {
+                setShowSearch(false);
+                setSearchQuery('');
+              } else {
+                setShowSearch(true);
+              }
+            }}
+            title="Search (Cmd+F)"
+            onMouseEnter={(e) => {
+              (e.currentTarget as HTMLElement).style.borderColor = '#d4a84b';
+              (e.currentTarget as HTMLElement).style.color = '#d4a84b';
+            }}
+            onMouseLeave={(e) => {
+              (e.currentTarget as HTMLElement).style.borderColor = '#333';
+              (e.currentTarget as HTMLElement).style.color = '#666';
+            }}
+          >
+            {showSearch ? <X size={16} /> : <Search size={16} />}
+          </button>
+        </div>
+
         {agentThinking && (
           <div
             style={{
@@ -412,7 +850,7 @@ export function AgentChat({ windowId }: AgentChatProps) {
 
       {/* Messages */}
       <div style={messagesStyle}>
-        {messages.length === 0 ? (
+        {filteredMessages.length === 0 && !searchQuery ? (
           <div style={emptyStateStyle}>
             <MessageSquare size={40} color="#333" />
             <div>
@@ -426,16 +864,25 @@ export function AgentChat({ windowId }: AgentChatProps) {
               </div>
             </div>
           </div>
+        ) : filteredMessages.length === 0 && searchQuery ? (
+          <div style={emptyStateStyle}>
+            <Search size={40} color="#333" />
+            <div style={{ fontSize: '13px' }}>
+              No messages matching "{searchQuery}"
+            </div>
+          </div>
         ) : (
           <>
-            {messages.map((message) => (
+            {filteredMessages.map((message) => (
               <MessageBubble
                 key={message.id}
                 message={message}
                 agentHue={agentHue}
                 onRespond={message === pendingQuestion ? handleRespond : undefined}
+                searchQuery={searchQuery}
               />
             ))}
+            {agentThinking && <TypingIndicator />}
           </>
         )}
         <div ref={messagesEndRef} />
@@ -453,27 +900,35 @@ export function AgentChat({ windowId }: AgentChatProps) {
           rows={1}
         />
         <button
-          style={sendButtonStyle}
+          style={{
+            ...sendButtonStyle,
+            opacity: input.trim() ? 1 : 0.5,
+            cursor: input.trim() ? 'pointer' : 'not-allowed',
+          }}
           onClick={handleSend}
           disabled={!input.trim()}
           onMouseEnter={(e) => {
             if (input.trim()) {
-              (e.target as HTMLElement).style.background = '#e5ba5c';
+              (e.currentTarget as HTMLElement).style.background = '#e5ba5c';
             }
           }}
           onMouseLeave={(e) => {
-            (e.target as HTMLElement).style.background = '#d4a84b';
+            (e.currentTarget as HTMLElement).style.background = '#d4a84b';
           }}
         >
           <Send size={18} />
         </button>
       </div>
 
-      {/* CSS Animation */}
+      {/* CSS Animations */}
       <style>{`
         @keyframes pulse {
           0%, 100% { opacity: 1; transform: scale(1); }
           50% { opacity: 0.5; transform: scale(1.1); }
+        }
+        @keyframes typingBounce {
+          0%, 60%, 100% { transform: translateY(0); }
+          30% { transform: translateY(-4px); }
         }
       `}</style>
     </div>
