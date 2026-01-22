@@ -67,6 +67,12 @@ export { RadialSubmenu } from './RadialSubmenu';
 export { VerticalSubmenu } from './VerticalSubmenu';
 
 // -----------------------------------------------------------------------------
+// Conversation Components
+// -----------------------------------------------------------------------------
+
+export { SentinelConversation } from './SentinelConversation';
+
+// -----------------------------------------------------------------------------
 // Avatar Components
 // -----------------------------------------------------------------------------
 
@@ -103,6 +109,7 @@ export type {
   Edge,
   DockedPosition,
   Cardinal,
+  ConversationState,
   DocketItem,
   OrbPosition,
   SentinelState,

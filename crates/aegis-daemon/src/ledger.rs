@@ -14,6 +14,8 @@ use sha2::{Sha256, Digest};
 use tokio::sync::Mutex;
 use tracing::{debug, info};
 
+use cyntra_trust::{CtMerkleTree, Hash as TrustHash};
+
 use crate::error::{Result, Severity};
 use crate::guards::{ExecutionEvent, GuardResult};
 
@@ -237,12 +239,26 @@ impl Ledger {
             .query_map(params![run_id], |row| row.get(0))?
             .collect::<std::result::Result<Vec<_>, _>>()?;
 
-        // Compute merkle root using SHA-256 (simplified linear hash)
-        let combined = hashes.join("");
-        let ledger_root = {
+        // Compute Merkle root (RFC6962-style CT tree) over 32-byte event_hash leaves.
+        let ledger_root = if hashes.is_empty() {
+            // Empty run: commit to empty bytes.
             let mut hasher = Sha256::new();
-            hasher.update(combined.as_bytes());
+            hasher.update(b"");
             format!("{:x}", hasher.finalize())
+        } else {
+            let leaves: Vec<Vec<u8>> = hashes
+                .iter()
+                .map(|h| {
+                    let hash = TrustHash::from_hex(h).map_err(|e| {
+                        crate::error::AegisError::Server(format!("Invalid event_hash in ledger: {e}"))
+                    })?;
+                    Ok(hash.as_bytes().to_vec())
+                })
+                .collect::<Result<Vec<_>>>()?;
+            let tree = CtMerkleTree::from_leaf_bytes(&leaves).map_err(|e| {
+                crate::error::AegisError::Server(format!("Failed to compute ledger Merkle root: {e}"))
+            })?;
+            tree.root().to_hex()
         };
 
         // Get violation count

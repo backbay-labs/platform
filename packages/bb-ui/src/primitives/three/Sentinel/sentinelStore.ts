@@ -14,6 +14,7 @@ import type {
   DocketItem,
   OrbPosition,
   SentinelState,
+  ConversationState,
 } from './types';
 
 // -----------------------------------------------------------------------------
@@ -26,6 +27,8 @@ const defaultDocket: DocketItem[] = [
   { id: 'avatar', position: 'S', icon: 'user', label: 'Avatar' },
   { id: 'vault', position: 'W', icon: 'vault', label: 'Vault' },
 ];
+
+const defaultVisibleCardinals: string[] = ['console', 'lens', 'vault', 'avatar'];
 
 // -----------------------------------------------------------------------------
 // Store Implementation
@@ -46,6 +49,17 @@ export const useSentinelStore = create<SentinelState>()(
       avatarAnonMode: false,
       avatarMosaicSize: 0.55,
       taskbarOrigin: { x: 0, y: 0 },
+
+      // Cardinal configuration state
+      visibleCardinals: defaultVisibleCardinals,
+
+      // Conversation state
+      conversationState: 'idle',
+      isTextInputEnabled: false,
+      isMuted: false,
+
+      // Caption state
+      currentCaption: null,
 
       // Actions
       summon: () => {
@@ -129,6 +143,19 @@ export const useSentinelStore = create<SentinelState>()(
         const clamped = Math.min(1, Math.max(0, value));
         set({ avatarMosaicSize: clamped });
       },
+
+      // Cardinal configuration actions
+      setVisibleCardinals: (visibleCardinals) => set({ visibleCardinals }),
+
+      // Conversation actions
+      setConversationState: (conversationState) => set({ conversationState }),
+
+      toggleTextInput: () => set((state) => ({ isTextInputEnabled: !state.isTextInputEnabled })),
+
+      toggleMute: () => set((state) => ({ isMuted: !state.isMuted })),
+
+      // Caption actions
+      setCurrentCaption: (currentCaption) => set({ currentCaption }),
     }),
     {
       name: 'sentinel-storage',
@@ -137,6 +164,7 @@ export const useSentinelStore = create<SentinelState>()(
         cameraPermission: state.cameraPermission,
         avatarAnonMode: state.avatarAnonMode,
         avatarMosaicSize: state.avatarMosaicSize,
+        visibleCardinals: state.visibleCardinals,
       }),
     }
   )
@@ -150,4 +178,5 @@ export type {
   DocketItem,
   OrbPosition,
   SentinelState,
+  ConversationState,
 };

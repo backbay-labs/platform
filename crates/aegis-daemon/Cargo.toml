@@ -52,7 +52,6 @@ shell-words = "1"
 cyntra-trust = { path = "../cyntra-trust" }
 
 # Hashing
-md5 = "0.7"
 sha2 = "0.10"
 
 # Static maps for syscall names

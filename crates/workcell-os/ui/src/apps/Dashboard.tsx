@@ -2,10 +2,11 @@
  * Dashboard App - Workcell status overview and metrics.
  *
  * Features:
- * - Status card: Running/Idle/Failed with uptime
+ * - Status card: Current agent status with live indicator
  * - Current task card: Issue ID, title, progress
  * - Resource usage: CPU, Memory bars
- * - Recent activity feed (last 5 actions)
+ * - Telemetry stats: Tool calls, thoughts, errors from useAgentTelemetry
+ * - Recent thoughts feed (from telemetry)
  * - Quick actions: Pause, Resume, Cancel buttons
  * - Agent info: Toolchain name, model, tokens used
  */
@@ -18,16 +19,13 @@ import {
   HardDrive,
   Play,
   Pause,
-  XCircle,
   Zap,
   Target,
   Bot,
-  FileText,
-  GitBranch,
+  Terminal as TerminalIcon,
+  Brain,
   CheckCircle,
   AlertTriangle,
-  Terminal as TerminalIcon,
-  MessageSquare,
 } from 'lucide-react';
 import {
   useWorkcellState,
@@ -35,11 +33,14 @@ import {
   getAgentName,
 } from '../hooks/useWorkcellState';
 import {
+  useAgentTelemetry,
+  formatRelativeTime,
+} from '../hooks/useAgentTelemetry';
+import {
   getWorkcellMetrics,
   pauseWorkcell,
   resumeWorkcell,
   type Metrics,
-  type ActivityEvent,
 } from '../ipc';
 
 // ===============================================================================
@@ -100,6 +101,9 @@ const cardTitleStyle: React.CSSProperties = {
 const statusBadgeStyle = (status: string): React.CSSProperties => {
   const colors: Record<string, { bg: string; fg: string; border: string }> = {
     running: { bg: 'rgba(76, 217, 100, 0.1)', fg: '#4cd964', border: 'rgba(76, 217, 100, 0.3)' },
+    thinking: { bg: 'rgba(155, 89, 182, 0.1)', fg: '#9b59b6', border: 'rgba(155, 89, 182, 0.3)' },
+    waiting: { bg: 'rgba(212, 168, 75, 0.1)', fg: '#d4a84b', border: 'rgba(212, 168, 75, 0.3)' },
+    verifying: { bg: 'rgba(93, 173, 226, 0.1)', fg: '#5dade2', border: 'rgba(93, 173, 226, 0.3)' },
     completed: { bg: 'rgba(212, 168, 75, 0.1)', fg: '#d4a84b', border: 'rgba(212, 168, 75, 0.3)' },
     failed: { bg: 'rgba(231, 76, 60, 0.1)', fg: '#e74c3c', border: 'rgba(231, 76, 60, 0.3)' },
     idle: { bg: 'rgba(136, 136, 136, 0.1)', fg: '#888', border: 'rgba(136, 136, 136, 0.3)' },
@@ -213,7 +217,7 @@ const actionsContainerStyle: React.CSSProperties = {
   marginTop: '8px',
 };
 
-const activityListStyle: React.CSSProperties = {
+const thoughtsListStyle: React.CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
   gap: '8px',
@@ -221,35 +225,57 @@ const activityListStyle: React.CSSProperties = {
   overflow: 'auto',
 };
 
-const activityItemStyle: React.CSSProperties = {
+const thoughtItemStyle: React.CSSProperties = {
   display: 'flex',
   alignItems: 'flex-start',
   gap: '10px',
   padding: '10px',
   background: 'rgba(255, 255, 255, 0.02)',
   borderRadius: '6px',
-  borderLeft: '2px solid #333',
+  borderLeft: '2px solid #9b59b6',
 };
 
-const activityIconStyle = (type: string): React.CSSProperties => {
-  const colors: Record<string, string> = {
-    tool_call: '#5dade2',
-    file_change: '#d4a84b',
-    chat: '#9b59b6',
-    gate: '#2ecc71',
-    error: '#e74c3c',
-  };
-  return {
-    width: '24px',
-    height: '24px',
-    borderRadius: '4px',
-    background: `${colors[type] ?? '#666'}22`,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    color: colors[type] ?? '#666',
-    flexShrink: 0,
-  };
+const thoughtIconStyle: React.CSSProperties = {
+  width: '24px',
+  height: '24px',
+  borderRadius: '4px',
+  background: 'rgba(155, 89, 182, 0.15)',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  color: '#9b59b6',
+  flexShrink: 0,
+};
+
+const statsGridStyle: React.CSSProperties = {
+  display: 'grid',
+  gridTemplateColumns: 'repeat(3, 1fr)',
+  gap: '12px',
+};
+
+const statCardStyle = (color: string): React.CSSProperties => ({
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'center',
+  gap: '4px',
+  padding: '12px',
+  background: `${color}11`,
+  borderRadius: '8px',
+  border: `1px solid ${color}33`,
+});
+
+const statValueStyle = (color: string): React.CSSProperties => ({
+  fontFamily: "'JetBrains Mono', monospace",
+  fontSize: '24px',
+  fontWeight: 600,
+  color: color,
+});
+
+const statLabelStyle: React.CSSProperties = {
+  fontSize: '10px',
+  color: '#666',
+  textTransform: 'uppercase',
+  letterSpacing: '0.05em',
 };
 
 const agentAvatarStyle = (hue: number): React.CSSProperties => ({
@@ -264,25 +290,8 @@ const agentAvatarStyle = (hue: number): React.CSSProperties => ({
 });
 
 // ===============================================================================
-// Helper Components
+// Helper Functions
 // ===============================================================================
-
-function ActivityIcon({ type }: { type: string }) {
-  switch (type) {
-    case 'tool_call':
-      return <TerminalIcon size={12} />;
-    case 'file_change':
-      return <FileText size={12} />;
-    case 'chat':
-      return <MessageSquare size={12} />;
-    case 'gate':
-      return <CheckCircle size={12} />;
-    case 'error':
-      return <AlertTriangle size={12} />;
-    default:
-      return <Activity size={12} />;
-  }
-}
 
 function formatDuration(ms: number): string {
   const seconds = Math.floor(ms / 1000);
@@ -298,27 +307,13 @@ function formatDuration(ms: number): string {
   return `${seconds}s`;
 }
 
-function formatTimeAgo(timestamp: string): string {
-  const now = Date.now();
-  const then = new Date(timestamp).getTime();
-  const diffMs = now - then;
-
-  const seconds = Math.floor(diffMs / 1000);
-  if (seconds < 60) return `${seconds}s ago`;
-
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m ago`;
-
-  const hours = Math.floor(minutes / 60);
-  return `${hours}h ago`;
-}
-
 // ===============================================================================
 // Dashboard Component
 // ===============================================================================
 
 export function Dashboard({ windowId }: DashboardProps) {
   const workcell = useWorkcellState();
+  const telemetry = useAgentTelemetry(500);
   const [metrics, setMetrics] = useState<Metrics | null>(null);
   const [isPaused, setIsPaused] = useState(false);
   const intervalRef = useRef<NodeJS.Timeout | null>(null);
@@ -378,7 +373,14 @@ export function Dashboard({ windowId }: DashboardProps) {
     recent_activity: [],
   };
 
-  const status = isPaused ? 'paused' : workcell.status;
+  // Get telemetry stats
+  const eventCounts = telemetry.getCountByType();
+  const toolCallCount = eventCounts.tool_call + eventCounts.tool_result;
+  const thoughtCount = eventCounts.thought;
+  const errorCount = eventCounts.error;
+
+  // Use telemetry status or fall back to workcell status
+  const status = isPaused ? 'paused' : telemetry.currentStatus !== 'idle' ? telemetry.currentStatus : workcell.status;
 
   return (
     <div style={containerStyle}>
@@ -409,54 +411,41 @@ export function Dashboard({ windowId }: DashboardProps) {
         </div>
       </div>
 
-      {/* Current Task Card */}
+      {/* Telemetry Stats Card */}
       <div style={cardStyle}>
         <div style={cardHeaderStyle}>
           <div style={cardTitleStyle}>
-            <Target size={14} />
-            <span>Current Task</span>
+            <Zap size={14} />
+            <span>Telemetry</span>
+          </div>
+          <span style={{ fontSize: '11px', color: '#666' }}>
+            {telemetry.events.length} events
+          </span>
+        </div>
+        <div style={statsGridStyle}>
+          <div style={statCardStyle('#5dade2')}>
+            <TerminalIcon size={16} color="#5dade2" />
+            <div style={statValueStyle('#5dade2')}>{toolCallCount}</div>
+            <div style={statLabelStyle}>Tool Calls</div>
+          </div>
+          <div style={statCardStyle('#9b59b6')}>
+            <Brain size={16} color="#9b59b6" />
+            <div style={statValueStyle('#9b59b6')}>{thoughtCount}</div>
+            <div style={statLabelStyle}>Thoughts</div>
+          </div>
+          <div style={statCardStyle('#e74c3c')}>
+            <AlertTriangle size={16} color="#e74c3c" />
+            <div style={statValueStyle('#e74c3c')}>{errorCount}</div>
+            <div style={statLabelStyle}>Errors</div>
           </div>
         </div>
-        {displayMetrics.current_task ? (
-          <>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <span style={{
-                fontFamily: "'JetBrains Mono', monospace",
-                fontSize: '12px',
-                padding: '2px 8px',
-                background: 'rgba(212, 168, 75, 0.15)',
-                borderRadius: '4px',
-                color: '#d4a84b',
-              }}>
-                #{displayMetrics.current_task.issue_id}
-              </span>
-              <span style={{ fontSize: '14px', color: '#fff', fontWeight: 500 }}>
-                {displayMetrics.current_task.title}
-              </span>
-            </div>
-            {displayMetrics.current_task.progress !== undefined && (
-              <div>
-                <div style={progressBarContainerStyle}>
-                  <div style={progressBarStyle(displayMetrics.current_task.progress, '#4cd964')} />
-                </div>
-                <div style={{ ...metricLabelStyle, marginTop: '4px' }}>
-                  {Math.round(displayMetrics.current_task.progress * 100)}% complete
-                </div>
-              </div>
-            )}
-          </>
-        ) : (
-          <div style={{ color: '#666', fontSize: '13px', fontStyle: 'italic' }}>
-            No active task
-          </div>
-        )}
       </div>
 
       {/* Resources Card */}
       <div style={cardStyle}>
         <div style={cardHeaderStyle}>
           <div style={cardTitleStyle}>
-            <Zap size={14} />
+            <Cpu size={14} />
             <span>Resources</span>
           </div>
         </div>
@@ -536,7 +525,7 @@ export function Dashboard({ windowId }: DashboardProps) {
 
         {/* Quick Actions */}
         <div style={actionsContainerStyle}>
-          {status === 'running' ? (
+          {status === 'running' || status === 'thinking' ? (
             <button
               style={actionButtonStyle('secondary')}
               onClick={handlePause}
@@ -572,40 +561,45 @@ export function Dashboard({ windowId }: DashboardProps) {
         </div>
       </div>
 
-      {/* Recent Activity Card (spans full width) */}
+      {/* Recent Thoughts Card (spans full width) */}
       <div style={{ ...cardStyle, gridColumn: 'span 2' }}>
         <div style={cardHeaderStyle}>
           <div style={cardTitleStyle}>
-            <Clock size={14} />
-            <span>Recent Activity</span>
+            <Brain size={14} />
+            <span>Recent Thoughts</span>
           </div>
           <span style={{ fontSize: '11px', color: '#666' }}>
-            Last {displayMetrics.recent_activity.length} events
+            Last {telemetry.thoughts.length} thoughts
           </span>
         </div>
-        <div style={activityListStyle}>
-          {displayMetrics.recent_activity.length === 0 ? (
+        <div style={thoughtsListStyle}>
+          {telemetry.thoughts.length === 0 ? (
             <div style={{ color: '#666', fontSize: '13px', fontStyle: 'italic', textAlign: 'center', padding: '24px' }}>
-              No recent activity
+              No thoughts yet - agent reasoning will appear here
             </div>
           ) : (
-            displayMetrics.recent_activity.map((event) => (
-              <div key={event.id} style={{ ...activityItemStyle, borderLeftColor: activityIconStyle(event.type).color as string }}>
-                <div style={activityIconStyle(event.type)}>
-                  <ActivityIcon type={event.type} />
+            telemetry.thoughts.slice(0, 5).map((thought) => (
+              <div key={thought.id} style={thoughtItemStyle}>
+                <div style={thoughtIconStyle}>
+                  <Brain size={12} />
                 </div>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: '13px', color: '#e0e0e0', marginBottom: '2px' }}>
-                    {event.title}
+                    {thought.message}
                   </div>
-                  {event.details && (
-                    <div style={{ fontSize: '11px', color: '#666', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {event.details}
+                  {thought.confidence !== undefined && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '4px' }}>
+                      <div style={{ ...progressBarContainerStyle, width: '60px', height: '4px' }}>
+                        <div style={progressBarStyle(thought.confidence, '#9b59b6')} />
+                      </div>
+                      <span style={{ fontSize: '10px', color: '#666' }}>
+                        {(thought.confidence * 100).toFixed(0)}% confidence
+                      </span>
                     </div>
                   )}
                 </div>
                 <div style={{ fontSize: '10px', color: '#555', flexShrink: 0 }}>
-                  {formatTimeAgo(event.timestamp)}
+                  {formatRelativeTime(thought.timestamp)}
                 </div>
               </div>
             ))

@@ -12,6 +12,7 @@ use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 use tokio::sync::RwLock;
 use tracing::{debug, info, warn};
+use sha2::{Digest, Sha256};
 
 use md5;
 use crate::config::{ForensicConfig, HealerConfig};
@@ -324,7 +325,9 @@ pub struct SatelliteRegistry {
 
 impl SatelliteRegistry {
     fn default_config_hash(satellite_id: &SatelliteId) -> String {
-        format!("{:x}", md5::compute(satellite_id.to_string()))
+        let mut hasher = Sha256::new();
+        hasher.update(satellite_id.to_string().as_bytes());
+        format!("{:x}", hasher.finalize())
     }
 
     fn push_event(state: &mut SatelliteState, event_type: impl Into<String>, severity: Severity) {

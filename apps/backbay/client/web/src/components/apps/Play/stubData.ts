@@ -182,6 +182,26 @@ export const stubGames: Game[] = [
     achievements: { unlocked: 67, total: 85 },
     size: '68.4 GB',
   },
+  {
+    id: 'emudevz',
+    title: 'EmuDevz',
+    developer: '[r]labs',
+    publisher: '[r]labs',
+    genre: ['Puzzle', 'Educational'],
+    tags: ['Programming', 'Retro', 'Indie', 'Single-player'],
+    price: 0,
+    releaseDate: '2026-01-01',
+    rating: 94,
+    reviewCount: 205,
+    description: 'Build a NES emulator from scratch! Interactive 6502 assembly tutorial, implement CPU/PPU/APU in any order, powerful debugger with memory viewer and instruction log. Original retro-synthwave soundtrack.',
+    shortDescription: 'Build NES emulators with interactive tutorials',
+    coverImage: 'linear-gradient(135deg, #1a0a2e 0%, #3d1a5c 50%, #ff6b35 100%)',
+    installed: true,
+    owned: true,
+    hoursPlayed: 0,
+    size: '0 MB',
+    launchUrl: 'https://afska.github.io/emudevz/',
+  },
 ];
 
 export const featuredGame = stubGames.find((game) => game.id === 'aegis-protocol') ?? stubGames[0];

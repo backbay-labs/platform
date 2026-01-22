@@ -12,6 +12,7 @@ use std::collections::HashMap;
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use tokio::sync::RwLock;
 use tracing::{info, warn};
 
@@ -298,8 +299,12 @@ impl TournamentManager {
             return Err(AegisError::Server("Maximum submissions reached".to_string()));
         }
 
-        // Verify flag
-        let flag_hash = format!("{:x}", md5::compute(submission.flag.as_bytes()));
+        // Verify flag (SHA-256)
+        let flag_hash = {
+            let mut hasher = Sha256::new();
+            hasher.update(submission.flag.as_bytes());
+            format!("{:x}", hasher.finalize())
+        };
         let correct = flag_hash == challenge.flag_hash;
 
         let mut points_awarded = 0;
@@ -345,16 +350,18 @@ impl TournamentManager {
             .or_insert_with(Vec::new)
             .push(submission.clone());
 
-        let verification_hash = format!(
-            "{:x}",
-            md5::compute(format!(
+        let verification_hash = {
+            let payload = format!(
                 "{}:{}:{}:{}",
                 submission.submission_id,
                 submission.competitor_id,
                 correct,
                 points_awarded
-            ))
-        );
+            );
+            let mut hasher = Sha256::new();
+            hasher.update(payload.as_bytes());
+            format!("{:x}", hasher.finalize())
+        };
 
         info!(
             "Submission {} for {} by {}: correct={}, points={}",

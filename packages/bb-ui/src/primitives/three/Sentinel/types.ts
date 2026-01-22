@@ -26,6 +26,8 @@ export type DockedPosition =
 
 export type Cardinal = 'N' | 'E' | 'S' | 'W';
 
+export type ConversationState = 'idle' | 'listening' | 'thinking' | 'speaking';
+
 export interface DocketItem {
   id: string;
   position?: Cardinal;  // only for tier-1
@@ -60,6 +62,17 @@ export interface SentinelState {
   // Computed - taskbar origin for tether
   taskbarOrigin: OrbPosition;
 
+  // Cardinal configuration state
+  visibleCardinals: string[];
+
+  // Conversation state
+  conversationState: ConversationState;
+  isTextInputEnabled: boolean;
+  isMuted: boolean;
+
+  // Caption state
+  currentCaption: string | null;
+
   // Actions
   summon: () => void;
   dismiss: () => void;
@@ -77,6 +90,17 @@ export interface SentinelState {
   setTaskbarOrigin: (pos: OrbPosition) => void;
   setAvatarAnonMode: (enabled: boolean) => void;
   setAvatarMosaicSize: (value: number) => void;
+
+  // Cardinal configuration actions
+  setVisibleCardinals: (cardinals: string[]) => void;
+
+  // Conversation actions
+  setConversationState: (state: ConversationState) => void;
+  toggleTextInput: () => void;
+  toggleMute: () => void;
+
+  // Caption actions
+  setCurrentCaption: (text: string | null) => void;
 }
 
 // -----------------------------------------------------------------------------

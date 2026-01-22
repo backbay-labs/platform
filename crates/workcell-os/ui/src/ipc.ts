@@ -190,6 +190,32 @@ export interface TimelineEvent {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
+// Agent Telemetry Types
+// ═══════════════════════════════════════════════════════════════════════════
+
+export type TelemetryEventType =
+  | 'tool_call'
+  | 'tool_result'
+  | 'thought'
+  | 'status'
+  | 'error';
+
+export interface TelemetryEvent {
+  id: string;
+  type: TelemetryEventType;
+  timestamp: string;
+  tool?: string;
+  args?: unknown;
+  success?: boolean;
+  output?: string;
+  message?: string;
+  confidence?: number;
+  status?: string;
+  recoverable?: boolean;
+  duration_ms?: number;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
 // IPC Interface
 // ═══════════════════════════════════════════════════════════════════════════
 
@@ -543,6 +569,77 @@ if (typeof window !== 'undefined' && !window.ipc) {
       }));
     }
   }, 8000);
+
+  // Simulate agent telemetry events for live updates
+  setInterval(() => {
+    const telemetryListeners = listeners.get('agent_telemetry');
+    if (telemetryListeners && telemetryListeners.size > 0) {
+      const eventTypes: TelemetryEventType[] = ['tool_call', 'tool_result', 'thought', 'status'];
+      const type = eventTypes[Math.floor(Math.random() * eventTypes.length)];
+
+      const toolNames = ['Read', 'Write', 'Bash', 'Grep', 'Glob', 'Edit'];
+      const thoughts = [
+        'Analyzing the codebase structure...',
+        'Looking for the relevant implementation...',
+        'Planning the next steps...',
+        'Reviewing the changes made...',
+        'Considering alternative approaches...',
+      ];
+      const statuses = ['thinking', 'running', 'waiting', 'verifying'];
+
+      let event: TelemetryEvent;
+
+      switch (type) {
+        case 'tool_call':
+          event = {
+            id: crypto.randomUUID(),
+            type: 'tool_call',
+            timestamp: new Date().toISOString(),
+            tool: toolNames[Math.floor(Math.random() * toolNames.length)],
+            args: { path: '/src/example.ts' },
+          };
+          break;
+        case 'tool_result':
+          event = {
+            id: crypto.randomUUID(),
+            type: 'tool_result',
+            timestamp: new Date().toISOString(),
+            tool: toolNames[Math.floor(Math.random() * toolNames.length)],
+            success: Math.random() > 0.1,
+            output: 'Tool execution completed',
+            duration_ms: Math.floor(Math.random() * 3000) + 100,
+          };
+          break;
+        case 'thought':
+          event = {
+            id: crypto.randomUUID(),
+            type: 'thought',
+            timestamp: new Date().toISOString(),
+            message: thoughts[Math.floor(Math.random() * thoughts.length)],
+            confidence: Math.random() * 0.5 + 0.5, // 0.5 - 1.0
+          };
+          break;
+        case 'status':
+          event = {
+            id: crypto.randomUUID(),
+            type: 'status',
+            timestamp: new Date().toISOString(),
+            status: statuses[Math.floor(Math.random() * statuses.length)],
+          };
+          break;
+        default:
+          event = {
+            id: crypto.randomUUID(),
+            type: 'error',
+            timestamp: new Date().toISOString(),
+            message: 'Unexpected error occurred',
+            recoverable: true,
+          };
+      }
+
+      telemetryListeners.forEach(cb => cb(event));
+    }
+  }, 5000);
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -777,4 +874,17 @@ export async function respondToQuestion(questionId: string, answer: string): Pro
  */
 export async function sendGuidance(content: string): Promise<void> {
   return getIPC().invoke<void>('send_guidance', { content });
+}
+
+// ===============================================================================
+// Agent Telemetry API
+// ===============================================================================
+
+/**
+ * Subscribe to agent telemetry events.
+ * Provides real-time updates on tool calls, thoughts, status changes, and errors.
+ */
+export function onAgentTelemetry(callback: IPCCallback<TelemetryEvent>): () => void {
+  getIPC().on('agent_telemetry', callback);
+  return () => getIPC().off('agent_telemetry', callback);
 }

@@ -180,6 +180,8 @@ pub struct IncidentEventData {
     pub decision_count: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub signature: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub signer_node_id: Option<String>,
 }
 
 /// Tripwire access event data

@@ -3,13 +3,12 @@
  *
  * Features:
  * - Vertical timeline with timestamps
- * - Event nodes: tool calls, file changes, chat messages, gate results
+ * - Event nodes: tool calls, thoughts, status changes, errors
  * - Expandable event details
  * - Filter by event type
  * - Search within timeline
- * - Jump to timestamp
- * - Live updates (new events appear at top)
- * - Virtualized list for handling 1000+ events efficiently
+ * - Live updates via useAgentTelemetry hook
+ * - Real-time relative timestamps
  */
 
 import React, {
@@ -22,24 +21,24 @@ import React, {
 import {
   Search,
   Filter,
-  Clock,
   Terminal as TerminalIcon,
-  FileText,
-  MessageSquare,
+  Brain,
+  Activity,
   CheckCircle,
   AlertTriangle,
   ChevronDown,
   ChevronRight,
   X,
   RefreshCw,
-  Zap,
   GitCommit,
+  Trash2,
 } from 'lucide-react';
 import {
-  getTimelineEvents,
-  subscribeToTimeline,
-  type TimelineEvent,
-} from '../ipc';
+  useAgentTelemetry,
+  formatRelativeTime,
+  type TelemetryEvent,
+  type TelemetryEventType,
+} from '../hooks/useAgentTelemetry';
 
 // ===============================================================================
 // Types
@@ -48,8 +47,6 @@ import {
 interface TimelineProps {
   windowId: string;
 }
-
-type EventType = TimelineEvent['type'];
 
 interface EventTypeConfig {
   label: string;
@@ -61,16 +58,13 @@ interface EventTypeConfig {
 // Constants
 // ===============================================================================
 
-const EVENT_TYPE_CONFIG: Record<EventType, EventTypeConfig> = {
+const EVENT_TYPE_CONFIG: Record<TelemetryEventType, EventTypeConfig> = {
   tool_call: { label: 'Tool Call', color: '#5dade2', icon: TerminalIcon },
-  file_change: { label: 'File Change', color: '#d4a84b', icon: FileText },
-  chat: { label: 'Chat', color: '#9b59b6', icon: MessageSquare },
-  gate: { label: 'Gate', color: '#2ecc71', icon: CheckCircle },
+  tool_result: { label: 'Result', color: '#4cd964', icon: CheckCircle },
+  thought: { label: 'Thought', color: '#9b59b6', icon: Brain },
+  status: { label: 'Status', color: '#d4a84b', icon: Activity },
   error: { label: 'Error', color: '#e74c3c', icon: AlertTriangle },
 };
-
-const ITEM_HEIGHT = 72; // Approximate height of each timeline item
-const OVERSCAN = 5; // Number of items to render above/below visible area
 
 // ===============================================================================
 // Styles
@@ -179,7 +173,7 @@ const timelineLineStyle: React.CSSProperties = {
   background: 'linear-gradient(to bottom, #333 0%, #4A5568 50%, #333 100%)',
 };
 
-const timelineItemStyle = (isExpanded: boolean): React.CSSProperties => ({
+const timelineItemStyle = (_isExpanded: boolean): React.CSSProperties => ({
   position: 'relative',
   display: 'flex',
   gap: '16px',
@@ -303,23 +297,6 @@ const liveDotStyle = (isLive: boolean): React.CSSProperties => ({
 // Helper Functions
 // ===============================================================================
 
-function formatTimestamp(timestamp: string): string {
-  const date = new Date(timestamp);
-  return date.toLocaleTimeString([], {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  });
-}
-
-function formatDate(timestamp: string): string {
-  const date = new Date(timestamp);
-  return date.toLocaleDateString([], {
-    month: 'short',
-    day: 'numeric',
-  });
-}
-
 function formatDuration(ms?: number): string {
   if (ms === undefined) return '';
   if (ms < 1000) return `${ms}ms`;
@@ -327,12 +304,54 @@ function formatDuration(ms?: number): string {
   return `${(ms / 60000).toFixed(1)}m`;
 }
 
+/**
+ * Get display title for a telemetry event.
+ */
+function getEventTitle(event: TelemetryEvent): string {
+  switch (event.type) {
+    case 'tool_call':
+      return `${event.tool ?? 'Tool'}: ${typeof event.args === 'object' && event.args !== null ? JSON.stringify(event.args).slice(0, 50) : 'called'}`;
+    case 'tool_result':
+      return `${event.tool ?? 'Tool'}: ${event.success ? 'success' : 'failed'}`;
+    case 'thought':
+      return event.message ?? 'Thinking...';
+    case 'status':
+      return `Status: ${event.status ?? 'unknown'}`;
+    case 'error':
+      return event.message ?? 'Error occurred';
+    default:
+      return 'Unknown event';
+  }
+}
+
+/**
+ * Get detail content for a telemetry event.
+ */
+function getEventDetails(event: TelemetryEvent): string | undefined {
+  switch (event.type) {
+    case 'tool_call':
+      return event.args ? JSON.stringify(event.args, null, 2) : undefined;
+    case 'tool_result':
+      return event.output;
+    case 'thought':
+      return event.confidence !== undefined
+        ? `Confidence: ${(event.confidence * 100).toFixed(0)}%`
+        : undefined;
+    case 'error':
+      return event.recoverable !== undefined
+        ? `Recoverable: ${event.recoverable ? 'Yes' : 'No'}`
+        : undefined;
+    default:
+      return undefined;
+  }
+}
+
 // ===============================================================================
 // Timeline Item Component
 // ===============================================================================
 
 interface TimelineItemProps {
-  event: TimelineEvent;
+  event: TelemetryEvent;
   isExpanded: boolean;
   onToggle: () => void;
   style?: React.CSSProperties;
@@ -341,6 +360,18 @@ interface TimelineItemProps {
 function TimelineItem({ event, isExpanded, onToggle, style }: TimelineItemProps) {
   const config = EVENT_TYPE_CONFIG[event.type];
   const Icon = config.icon;
+  const title = getEventTitle(event);
+  const details = getEventDetails(event);
+
+  // Update relative time every 10 seconds
+  const [relativeTime, setRelativeTime] = useState(() => formatRelativeTime(event.timestamp));
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setRelativeTime(formatRelativeTime(event.timestamp));
+    }, 10000);
+    return () => clearInterval(interval);
+  }, [event.timestamp]);
 
   return (
     <div style={{ ...timelineItemStyle(isExpanded), ...style }} onClick={onToggle}>
@@ -353,12 +384,16 @@ function TimelineItem({ event, isExpanded, onToggle, style }: TimelineItemProps)
       <div style={timelineContentStyle}>
         <div style={timelineHeaderStyle}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
-            {isExpanded ? (
-              <ChevronDown size={14} color="#666" style={{ flexShrink: 0 }} />
+            {details ? (
+              isExpanded ? (
+                <ChevronDown size={14} color="#666" style={{ flexShrink: 0 }} />
+              ) : (
+                <ChevronRight size={14} color="#666" style={{ flexShrink: 0 }} />
+              )
             ) : (
-              <ChevronRight size={14} color="#666" style={{ flexShrink: 0 }} />
+              <div style={{ width: 14, flexShrink: 0 }} />
             )}
-            <span style={timelineTitleStyle}>{event.title}</span>
+            <span style={timelineTitleStyle}>{title}</span>
           </div>
           <div style={timelineMetaStyle}>
             <span style={timelineBadgeStyle(config.color)}>{config.label}</span>
@@ -367,13 +402,13 @@ function TimelineItem({ event, isExpanded, onToggle, style }: TimelineItemProps)
                 {formatDuration(event.duration_ms)}
               </span>
             )}
-            <span>{formatTimestamp(event.timestamp)}</span>
+            <span>{relativeTime}</span>
           </div>
         </div>
 
         {/* Details (expandable) */}
-        {event.details && (
-          <div style={timelineDetailsStyle(isExpanded)}>{event.details}</div>
+        {details && (
+          <div style={timelineDetailsStyle(isExpanded)}>{details}</div>
         )}
       </div>
     </div>
@@ -385,48 +420,20 @@ function TimelineItem({ event, isExpanded, onToggle, style }: TimelineItemProps)
 // ===============================================================================
 
 export function Timeline({ windowId }: TimelineProps) {
-  const [events, setEvents] = useState<TimelineEvent[]>([]);
-  const [filteredEvents, setFilteredEvents] = useState<TimelineEvent[]>([]);
+  // Use the agent telemetry hook
+  const telemetry = useAgentTelemetry(1000);
+
   const [searchQuery, setSearchQuery] = useState('');
-  const [activeFilters, setActiveFilters] = useState<Set<EventType>>(new Set());
+  const [activeFilters, setActiveFilters] = useState<Set<TelemetryEventType>>(new Set());
   const [showFilterDropdown, setShowFilterDropdown] = useState(false);
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
-  const [isLive, setIsLive] = useState(true);
-  const [isLoading, setIsLoading] = useState(true);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const filterRef = useRef<HTMLDivElement>(null);
 
-  // Fetch initial events
-  useEffect(() => {
-    const fetchEvents = async () => {
-      setIsLoading(true);
-      try {
-        const data = await getTimelineEvents();
-        setEvents(data);
-      } catch (err) {
-        console.error('Failed to fetch timeline events:', err);
-      }
-      setIsLoading(false);
-    };
-
-    fetchEvents();
-  }, []);
-
-  // Subscribe to live updates
-  useEffect(() => {
-    if (!isLive) return;
-
-    const unsubscribe = subscribeToTimeline((newEvent) => {
-      setEvents((prev) => [newEvent, ...prev]);
-    });
-
-    return unsubscribe;
-  }, [isLive]);
-
   // Filter events based on search and type filters
-  useEffect(() => {
-    let result = events;
+  const filteredEvents = useMemo(() => {
+    let result = telemetry.events;
 
     // Apply type filters
     if (activeFilters.size > 0) {
@@ -436,15 +443,15 @@ export function Timeline({ windowId }: TimelineProps) {
     // Apply search filter
     if (searchQuery.trim()) {
       const query = searchQuery.toLowerCase();
-      result = result.filter(
-        (event) =>
-          event.title.toLowerCase().includes(query) ||
-          event.details?.toLowerCase().includes(query)
-      );
+      result = result.filter((event) => {
+        const title = getEventTitle(event).toLowerCase();
+        const details = getEventDetails(event)?.toLowerCase() ?? '';
+        return title.includes(query) || details.includes(query);
+      });
     }
 
-    setFilteredEvents(result);
-  }, [events, activeFilters, searchQuery]);
+    return result;
+  }, [telemetry.events, activeFilters, searchQuery]);
 
   // Close filter dropdown on outside click
   useEffect(() => {
@@ -459,7 +466,7 @@ export function Timeline({ windowId }: TimelineProps) {
   }, []);
 
   // Toggle event type filter
-  const toggleFilter = useCallback((type: EventType) => {
+  const toggleFilter = useCallback((type: TelemetryEventType) => {
     setActiveFilters((prev) => {
       const next = new Set(prev);
       if (next.has(type)) {
@@ -490,19 +497,10 @@ export function Timeline({ windowId }: TimelineProps) {
     setSearchQuery('');
   }, []);
 
-  // Refresh events
-  const refreshEvents = useCallback(async () => {
-    setIsLoading(true);
-    try {
-      const data = await getTimelineEvents();
-      setEvents(data);
-    } catch (err) {
-      console.error('Failed to refresh timeline:', err);
-    }
-    setIsLoading(false);
-  }, []);
-
   const hasActiveFilters = activeFilters.size > 0 || searchQuery.trim();
+
+  // Get event counts by type
+  const eventCounts = telemetry.getCountByType();
 
   return (
     <div style={containerStyle}>
@@ -558,7 +556,7 @@ export function Timeline({ windowId }: TimelineProps) {
 
           {showFilterDropdown && (
             <div style={filterDropdownStyle}>
-              {(Object.entries(EVENT_TYPE_CONFIG) as [EventType, EventTypeConfig][]).map(
+              {(Object.entries(EVENT_TYPE_CONFIG) as [TelemetryEventType, EventTypeConfig][]).map(
                 ([type, config]) => (
                   <div
                     key={type}
@@ -577,6 +575,9 @@ export function Timeline({ windowId }: TimelineProps) {
                   >
                     <config.icon size={12} />
                     <span>{config.label}</span>
+                    <span style={{ marginLeft: 'auto', opacity: 0.6 }}>
+                      {eventCounts[type]}
+                    </span>
                   </div>
                 )
               )}
@@ -599,24 +600,19 @@ export function Timeline({ windowId }: TimelineProps) {
           </button>
         )}
 
-        {/* Refresh */}
+        {/* Clear all events */}
         <button
           style={filterButtonStyle(false)}
-          onClick={refreshEvents}
-          disabled={isLoading}
+          onClick={telemetry.clearEvents}
+          title="Clear all events"
         >
-          <RefreshCw size={14} className={isLoading ? 'animate-spin' : ''} />
+          <Trash2 size={14} />
         </button>
       </div>
 
       {/* Timeline */}
       <div ref={containerRef} style={timelineContainerStyle}>
-        {isLoading && events.length === 0 ? (
-          <div style={emptyStateStyle}>
-            <RefreshCw size={32} color="#d4a84b" style={{ animation: 'spin 1s linear infinite' }} />
-            <span>Loading timeline...</span>
-          </div>
-        ) : filteredEvents.length === 0 ? (
+        {filteredEvents.length === 0 ? (
           <div style={emptyStateStyle}>
             <GitCommit size={40} color="#333" />
             <div style={{ textAlign: 'center' }}>
@@ -650,26 +646,16 @@ export function Timeline({ windowId }: TimelineProps) {
 
       {/* Status bar */}
       <div style={statusBarStyle}>
-        <div style={liveIndicatorStyle(isLive)}>
-          <div style={liveDotStyle(isLive)} />
-          <span>{isLive ? 'Live' : 'Paused'}</span>
-          <button
-            style={{
-              background: 'transparent',
-              border: 'none',
-              color: '#666',
-              cursor: 'pointer',
-              fontSize: '11px',
-              marginLeft: '8px',
-            }}
-            onClick={() => setIsLive(!isLive)}
-          >
-            {isLive ? 'Pause' : 'Resume'}
-          </button>
+        <div style={liveIndicatorStyle(telemetry.isConnected)}>
+          <div style={liveDotStyle(telemetry.isConnected)} />
+          <span>{telemetry.isConnected ? 'Live' : 'Disconnected'}</span>
+          <span style={{ marginLeft: '12px', color: '#888' }}>
+            Status: {telemetry.currentStatus}
+          </span>
         </div>
         <span>
           {filteredEvents.length} event{filteredEvents.length !== 1 ? 's' : ''}
-          {hasActiveFilters && ` (${events.length} total)`}
+          {hasActiveFilters && ` (${telemetry.events.length} total)`}
         </span>
       </div>
 

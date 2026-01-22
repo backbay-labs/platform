@@ -15,7 +15,6 @@
 
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
-  Send,
   MessageSquare,
   Lightbulb,
   HelpCircle,
@@ -28,8 +27,6 @@ import {
 } from 'lucide-react';
 import {
   type ChatMessage,
-  type BlockingQuestion,
-  type UserMessage,
   onChatMessage,
   sendChatMessage,
   respondToQuestion,
@@ -474,6 +471,183 @@ const highlightStyle: React.CSSProperties = {
 };
 
 // ═══════════════════════════════════════════════════════════════════════════
+// Blocking Question Card Styles (Gold border, pulsing indicator)
+// ═══════════════════════════════════════════════════════════════════════════
+
+const blockingQuestionStyle: React.CSSProperties = {
+  background: 'linear-gradient(135deg, rgba(212, 175, 55, 0.08) 0%, rgba(139, 115, 37, 0.05) 100%)',
+  border: '2px solid #D4AF37',
+  borderRadius: '12px',
+  padding: '16px',
+  margin: '8px 0',
+  boxShadow: '0 4px 24px rgba(212, 175, 55, 0.15)',
+  alignSelf: 'flex-start',
+  maxWidth: '90%',
+};
+
+const questionHeaderStyle: React.CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  gap: '10px',
+  marginBottom: '12px',
+  fontFamily: "'Cinzel', serif",
+  fontSize: '13px',
+  fontWeight: 600,
+  color: '#D4AF37',
+  textTransform: 'uppercase',
+  letterSpacing: '0.1em',
+};
+
+const pulseIndicatorStyle: React.CSSProperties = {
+  width: '10px',
+  height: '10px',
+  borderRadius: '50%',
+  background: '#D4AF37',
+  boxShadow: '0 0 12px rgba(212, 175, 55, 0.6)',
+  animation: 'questionPulse 2s ease-in-out infinite',
+};
+
+const questionTextStyle: React.CSSProperties = {
+  fontSize: '15px',
+  lineHeight: '1.6',
+  color: '#e0e0e0',
+  marginBottom: '16px',
+};
+
+const questionOptionsContainerStyle: React.CSSProperties = {
+  display: 'flex',
+  flexWrap: 'wrap',
+  gap: '10px',
+  marginBottom: '16px',
+};
+
+const questionOptionStyle: React.CSSProperties = {
+  padding: '10px 20px',
+  background: '#4A5568',
+  border: '1px solid #5A6778',
+  borderRadius: '8px',
+  color: '#e0e0e0',
+  cursor: 'pointer',
+  fontSize: '14px',
+  fontWeight: 500,
+  transition: 'all 0.2s ease',
+};
+
+const customResponseContainerStyle: React.CSSProperties = {
+  display: 'flex',
+  gap: '10px',
+  marginTop: '12px',
+  paddingTop: '12px',
+  borderTop: '1px solid rgba(212, 175, 55, 0.2)',
+};
+
+const customResponseInputStyle: React.CSSProperties = {
+  flex: 1,
+  padding: '10px 14px',
+  background: '#1a1a1a',
+  border: '1px solid #444',
+  borderRadius: '8px',
+  color: '#e0e0e0',
+  fontSize: '14px',
+  outline: 'none',
+  fontFamily: "'Rajdhani', sans-serif",
+};
+
+const customResponseButtonStyle: React.CSSProperties = {
+  padding: '10px 20px',
+  background: '#D4AF37',
+  border: 'none',
+  borderRadius: '8px',
+  color: '#0a0a0a',
+  cursor: 'pointer',
+  fontSize: '14px',
+  fontWeight: 600,
+  transition: 'all 0.15s ease',
+};
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Thought Bubble Styles (Subtle, gray italic)
+// ═══════════════════════════════════════════════════════════════════════════
+
+const thoughtBubbleStyle: React.CSSProperties = {
+  display: 'flex',
+  alignItems: 'flex-start',
+  gap: '8px',
+  padding: '10px 14px',
+  background: 'rgba(255, 255, 255, 0.02)',
+  border: '1px dashed rgba(136, 136, 136, 0.3)',
+  borderRadius: '8px',
+  alignSelf: 'flex-start',
+  maxWidth: '80%',
+  margin: '4px 0',
+};
+
+const thoughtIconStyle: React.CSSProperties = {
+  fontSize: '14px',
+  opacity: 0.6,
+  flexShrink: 0,
+};
+
+const thoughtTextStyle: React.CSSProperties = {
+  fontSize: '12px',
+  fontStyle: 'italic',
+  color: '#888',
+  lineHeight: '1.5',
+  flex: 1,
+};
+
+const confidenceStyle: React.CSSProperties = {
+  fontSize: '10px',
+  color: '#666',
+  background: 'rgba(255, 255, 255, 0.05)',
+  padding: '2px 6px',
+  borderRadius: '4px',
+  fontWeight: 500,
+  flexShrink: 0,
+};
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Guidance Input Styles (Distinct from questions)
+// ═══════════════════════════════════════════════════════════════════════════
+
+const guidanceInputContainerStyle: React.CSSProperties = {
+  display: 'flex',
+  gap: '12px',
+  padding: '16px',
+  borderTop: '1px solid #333',
+  background: 'linear-gradient(180deg, #151515 0%, #111 100%)',
+};
+
+const guidanceInputFieldStyle: React.CSSProperties = {
+  flex: 1,
+  padding: '14px 18px',
+  background: '#1a1a1a',
+  border: '1px solid #3a3a3a',
+  borderRadius: '10px',
+  color: '#e0e0e0',
+  fontSize: '14px',
+  outline: 'none',
+  fontFamily: "'Rajdhani', sans-serif",
+  transition: 'border-color 0.2s ease',
+};
+
+const guidanceButtonStyle: React.CSSProperties = {
+  padding: '14px 24px',
+  background: 'linear-gradient(135deg, #d4a84b 0%, #b8923f 100%)',
+  border: 'none',
+  borderRadius: '10px',
+  color: '#0a0a0a',
+  cursor: 'pointer',
+  fontSize: '14px',
+  fontWeight: 600,
+  transition: 'all 0.15s ease',
+  display: 'flex',
+  alignItems: 'center',
+  gap: '8px',
+  flexShrink: 0,
+};
+
+// ═══════════════════════════════════════════════════════════════════════════
 // Message Type Icon
 // ═══════════════════════════════════════════════════════════════════════════
 
@@ -501,6 +675,190 @@ function MessageTypeLabel({ type }: { type: ChatMessage['type'] }) {
     default:
       return '';
   }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Blocking Question Card Component
+// ═══════════════════════════════════════════════════════════════════════════
+
+interface BlockingQuestionCardProps {
+  question: ChatMessage;
+  onRespond: (answer: string) => void;
+}
+
+function BlockingQuestionCard({ question, onRespond }: BlockingQuestionCardProps) {
+  const [customInput, setCustomInput] = useState('');
+  const [hoveredOption, setHoveredOption] = useState<number | null>(null);
+
+  const handleCustomSubmit = () => {
+    if (customInput.trim()) {
+      onRespond(customInput.trim());
+      setCustomInput('');
+    }
+  };
+
+  return (
+    <div style={blockingQuestionStyle}>
+      <div style={questionHeaderStyle}>
+        <span style={pulseIndicatorStyle} />
+        Agent needs your input
+      </div>
+
+      <p style={questionTextStyle}>{question.content}</p>
+
+      {question.options && question.options.length > 0 && (
+        <div style={questionOptionsContainerStyle}>
+          {question.options.map((opt, i) => (
+            <button
+              key={i}
+              style={{
+                ...questionOptionStyle,
+                ...(hoveredOption === i ? {
+                  background: '#D4AF37',
+                  borderColor: '#D4AF37',
+                  color: '#0a0a0a',
+                } : {}),
+              }}
+              onClick={() => onRespond(opt)}
+              onMouseEnter={() => setHoveredOption(i)}
+              onMouseLeave={() => setHoveredOption(null)}
+            >
+              {opt}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div style={customResponseContainerStyle}>
+        <input
+          value={customInput}
+          onChange={e => setCustomInput(e.target.value)}
+          placeholder="Or type a custom response..."
+          style={customResponseInputStyle}
+          onKeyDown={e => {
+            if (e.key === 'Enter' && customInput.trim()) {
+              handleCustomSubmit();
+            }
+          }}
+          onFocus={e => {
+            (e.currentTarget as HTMLElement).style.borderColor = '#D4AF37';
+          }}
+          onBlur={e => {
+            (e.currentTarget as HTMLElement).style.borderColor = '#444';
+          }}
+        />
+        <button
+          style={{
+            ...customResponseButtonStyle,
+            opacity: customInput.trim() ? 1 : 0.5,
+            cursor: customInput.trim() ? 'pointer' : 'not-allowed',
+          }}
+          onClick={handleCustomSubmit}
+          disabled={!customInput.trim()}
+          onMouseEnter={(e) => {
+            if (customInput.trim()) {
+              (e.currentTarget as HTMLElement).style.background = 'linear-gradient(135deg, #e5ba5c 0%, #c9a348 100%)';
+            }
+          }}
+          onMouseLeave={(e) => {
+            (e.currentTarget as HTMLElement).style.background = 'linear-gradient(135deg, #d4a84b 0%, #b8923f 100%)';
+          }}
+        >
+          Send
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Thought Bubble Component
+// ═══════════════════════════════════════════════════════════════════════════
+
+interface ThoughtBubbleProps {
+  thought: ChatMessage;
+}
+
+function ThoughtBubble({ thought }: ThoughtBubbleProps) {
+  return (
+    <div style={thoughtBubbleStyle}>
+      <span style={thoughtIconStyle}>💭</span>
+      <span style={thoughtTextStyle}>{thought.content}</span>
+      {thought.confidence !== undefined && thought.confidence > 0 && (
+        <span style={confidenceStyle}>
+          {Math.round(thought.confidence * 100)}%
+        </span>
+      )}
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Guidance Input Component (Proactive messages to agent)
+// ═══════════════════════════════════════════════════════════════════════════
+
+interface GuidanceInputProps {
+  onSend: (message: string) => void;
+  disabled?: boolean;
+}
+
+function GuidanceInput({ onSend, disabled }: GuidanceInputProps) {
+  const [input, setInput] = useState('');
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const handleSend = () => {
+    if (input.trim() && !disabled) {
+      onSend(input.trim());
+      setInput('');
+      inputRef.current?.focus();
+    }
+  };
+
+  return (
+    <div style={guidanceInputContainerStyle}>
+      <input
+        ref={inputRef}
+        value={input}
+        onChange={e => setInput(e.target.value)}
+        placeholder="Send guidance to agent..."
+        style={guidanceInputFieldStyle}
+        disabled={disabled}
+        onKeyDown={e => {
+          if (e.key === 'Enter' && input.trim()) {
+            handleSend();
+          }
+        }}
+        onFocus={e => {
+          (e.currentTarget as HTMLElement).style.borderColor = '#d4a84b';
+        }}
+        onBlur={e => {
+          (e.currentTarget as HTMLElement).style.borderColor = '#3a3a3a';
+        }}
+      />
+      <button
+        style={{
+          ...guidanceButtonStyle,
+          opacity: input.trim() && !disabled ? 1 : 0.5,
+          cursor: input.trim() && !disabled ? 'pointer' : 'not-allowed',
+        }}
+        onClick={handleSend}
+        disabled={!input.trim() || disabled}
+        onMouseEnter={(e) => {
+          if (input.trim() && !disabled) {
+            (e.currentTarget as HTMLElement).style.background = 'linear-gradient(135deg, #e5ba5c 0%, #c9a348 100%)';
+            (e.currentTarget as HTMLElement).style.transform = 'translateY(-1px)';
+          }
+        }}
+        onMouseLeave={(e) => {
+          (e.currentTarget as HTMLElement).style.background = 'linear-gradient(135deg, #d4a84b 0%, #b8923f 100%)';
+          (e.currentTarget as HTMLElement).style.transform = 'translateY(0)';
+        }}
+      >
+        <Compass size={16} />
+        Guide
+      </button>
+    </div>
+  );
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -671,12 +1029,10 @@ interface AgentChatProps {
 export function AgentChat({ windowId }: AgentChatProps) {
   const { toolchain, agentThinking } = useWorkcellState();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [input, setInput] = useState('');
   const [pendingQuestion, setPendingQuestion] = useState<ChatMessage | null>(null);
   const [showSearch, setShowSearch] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLTextAreaElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   const agentHue = getAgentAccentHue(toolchain);
@@ -724,32 +1080,25 @@ export function AgentChat({ windowId }: AgentChatProps) {
     return messages.filter((m) => m.content.toLowerCase().includes(query));
   }, [messages, searchQuery]);
 
-  // Send message
-  const handleSend = useCallback(() => {
-    if (!input.trim()) return;
-
+  // Send proactive guidance to agent
+  const handleGuidance = useCallback((content: string) => {
     // Add message locally
     const newMessage: ChatMessage = {
       id: crypto.randomUUID(),
       timestamp: Date.now(),
       direction: 'to_agent',
       type: 'guidance',
-      content: input.trim(),
+      content,
     };
     setMessages((prev) => [...prev, newMessage]);
 
     // Send to agent via IPC
-    sendChatMessage({
-      direction: 'to_agent',
-      type: 'guidance',
-      content: input.trim(),
+    sendGuidance(content).catch(err => {
+      console.error('Failed to send guidance:', err);
     });
+  }, []);
 
-    setInput('');
-    inputRef.current?.focus();
-  }, [input]);
-
-  // Respond to question
+  // Respond to blocking question
   const handleRespond = useCallback((response: string) => {
     if (!pendingQuestion) return;
 
@@ -763,7 +1112,12 @@ export function AgentChat({ windowId }: AgentChatProps) {
     };
     setMessages((prev) => [...prev, newMessage]);
 
-    // Send to agent via IPC
+    // Send response to agent via IPC
+    respondToQuestion(pendingQuestion.id, response).catch(err => {
+      console.error('Failed to respond to question:', err);
+    });
+
+    // Also send via chat message for backward compatibility
     sendChatMessage({
       direction: 'to_agent',
       type: 'message',
@@ -772,17 +1126,6 @@ export function AgentChat({ windowId }: AgentChatProps) {
 
     setPendingQuestion(null);
   }, [pendingQuestion]);
-
-  // Handle key press
-  const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent) => {
-      if (e.key === 'Enter' && !e.shiftKey) {
-        e.preventDefault();
-        handleSend();
-      }
-    },
-    [handleSend]
-  );
 
   return (
     <div style={containerStyle}>
@@ -873,52 +1216,49 @@ export function AgentChat({ windowId }: AgentChatProps) {
           </div>
         ) : (
           <>
-            {filteredMessages.map((message) => (
-              <MessageBubble
-                key={message.id}
-                message={message}
-                agentHue={agentHue}
-                onRespond={message === pendingQuestion ? handleRespond : undefined}
-                searchQuery={searchQuery}
-              />
-            ))}
+            {filteredMessages.map((message) => {
+              // Use specialized components for questions and thoughts
+              if (message.type === 'question' && message.direction === 'from_agent' && message === pendingQuestion) {
+                return (
+                  <BlockingQuestionCard
+                    key={message.id}
+                    question={message}
+                    onRespond={handleRespond}
+                  />
+                );
+              }
+
+              if (message.type === 'thought' && message.direction === 'from_agent') {
+                return (
+                  <ThoughtBubble
+                    key={message.id}
+                    thought={message}
+                  />
+                );
+              }
+
+              // Default to MessageBubble for other types
+              return (
+                <MessageBubble
+                  key={message.id}
+                  message={message}
+                  agentHue={agentHue}
+                  onRespond={message.type === 'question' && message === pendingQuestion ? handleRespond : undefined}
+                  searchQuery={searchQuery}
+                />
+              );
+            })}
             {agentThinking && <TypingIndicator />}
           </>
         )}
         <div ref={messagesEndRef} />
       </div>
 
-      {/* Input */}
-      <div style={inputContainerStyle}>
-        <textarea
-          ref={inputRef}
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={handleKeyDown}
-          style={inputStyle}
-          placeholder="Send guidance to agent..."
-          rows={1}
-        />
-        <button
-          style={{
-            ...sendButtonStyle,
-            opacity: input.trim() ? 1 : 0.5,
-            cursor: input.trim() ? 'pointer' : 'not-allowed',
-          }}
-          onClick={handleSend}
-          disabled={!input.trim()}
-          onMouseEnter={(e) => {
-            if (input.trim()) {
-              (e.currentTarget as HTMLElement).style.background = '#e5ba5c';
-            }
-          }}
-          onMouseLeave={(e) => {
-            (e.currentTarget as HTMLElement).style.background = '#d4a84b';
-          }}
-        >
-          <Send size={18} />
-        </button>
-      </div>
+      {/* Guidance Input */}
+      <GuidanceInput
+        onSend={handleGuidance}
+        disabled={false}
+      />
 
       {/* CSS Animations */}
       <style>{`
@@ -929,6 +1269,16 @@ export function AgentChat({ windowId }: AgentChatProps) {
         @keyframes typingBounce {
           0%, 60%, 100% { transform: translateY(0); }
           30% { transform: translateY(-4px); }
+        }
+        @keyframes questionPulse {
+          0%, 100% {
+            opacity: 1;
+            box-shadow: 0 0 12px rgba(212, 175, 55, 0.6);
+          }
+          50% {
+            opacity: 0.7;
+            box-shadow: 0 0 20px rgba(212, 175, 55, 0.8);
+          }
         }
       `}</style>
     </div>

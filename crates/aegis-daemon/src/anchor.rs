@@ -3,12 +3,14 @@
 //! Privileged actions for enforcement, isolation, and verdict recording.
 
 use std::sync::Arc;
+use std::sync::Mutex;
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use tracing::{info, warn};
+
+use cyntra_trust::{Keypair, canonicalize_json, sha256};
 
 use crate::consensus::EscalationLevel;
 use crate::error::{AegisError, Result};
@@ -35,6 +37,8 @@ pub struct AnchorService {
     run_store: Arc<RunStore>,
     kernel_loader: Arc<KernelLoaderClient>,
     ledger: Arc<Ledger>,
+    signing_key: Mutex<Keypair>,
+    signer_node_id: String,
 }
 
 impl AnchorService {
@@ -42,12 +46,34 @@ impl AnchorService {
         run_store: Arc<RunStore>,
         kernel_loader: Arc<KernelLoaderClient>,
         ledger: Arc<Ledger>,
+        signing_key: Keypair,
     ) -> Self {
+        let signer_node_id = format!("aegis:ed25519:{}", signing_key.public_key().to_hex());
         Self {
             run_store,
             kernel_loader,
             ledger,
+            signing_key: Mutex::new(signing_key),
+            signer_node_id,
         }
+    }
+
+    fn sign_verdict(&self, verdict: &AnchorVerdict) -> Result<String> {
+        let v = serde_json::to_value(verdict)?;
+        let canonical = canonicalize_json(&v)?;
+        let digest = sha256(canonical.as_bytes());
+
+        // Domain-separated signature.
+        let mut msg = Vec::with_capacity("AegisAnchorVerdictV1".len() + 1 + 32);
+        msg.extend_from_slice(b"AegisAnchorVerdictV1");
+        msg.push(0x00);
+        msg.extend_from_slice(digest.as_bytes());
+
+        let signing_key = self
+            .signing_key
+            .lock()
+            .map_err(|_| AegisError::Server("signing key mutex poisoned".to_string()))?;
+        Ok(signing_key.sign(&msg).to_hex_prefixed())
     }
 }
 
@@ -134,7 +160,7 @@ impl Anchor for AnchorService {
     }
 
     async fn record_verdict(&self, verdict: AnchorVerdict) -> Result<String> {
-        let signature = sign_verdict(&verdict)?;
+        let signature = self.sign_verdict(&verdict)?;
 
         let event = ExecutionEvent {
             event_id: format!("verdict:{}:{}", verdict.incident_id, Utc::now().timestamp_millis()),
@@ -148,6 +174,7 @@ impl Anchor for AnchorService {
                 report_count: verdict.report_count,
                 decision_count: verdict.decision_count,
                 signature: Some(signature),
+                signer_node_id: Some(self.signer_node_id.clone()),
             }),
         };
 
@@ -177,13 +204,6 @@ pub struct AnchorVerdict {
     pub report_count: usize,
     pub decision_count: usize,
     pub recorded_at: DateTime<Utc>,
-}
-
-fn sign_verdict(verdict: &AnchorVerdict) -> Result<String> {
-    let payload = serde_json::to_string(verdict)?;
-    let mut hasher = Sha256::new();
-    hasher.update(payload.as_bytes());
-    Ok(format!("{:x}", hasher.finalize()))
 }
 
 /// Isolation handle returned after isolating a run

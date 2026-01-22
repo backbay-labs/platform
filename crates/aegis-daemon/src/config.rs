@@ -60,6 +60,9 @@ pub struct DaemonConfig {
     pub socket_path: String,
     pub log_level: String,
     pub ledger_path: String,
+    /// Optional hex-encoded 32-byte Ed25519 seed for signing (0x prefix allowed)
+    #[serde(default)]
+    pub identity_seed_hex: Option<String>,
 }
 
 impl Default for DaemonConfig {
@@ -68,6 +71,7 @@ impl Default for DaemonConfig {
             socket_path: "/run/aegis/aegis.sock".to_string(),
             log_level: "info".to_string(),
             ledger_path: "/var/lib/aegis/ledger".to_string(),
+            identity_seed_hex: None,
         }
     }
 }

@@ -11,6 +11,7 @@ use std::process::Command;
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use tracing::{debug, info, warn};
 
 use crate::error::Result;
@@ -155,7 +156,9 @@ impl SystemAttestation {
     /// Get a hash of this attestation for inclusion in receipts
     pub fn hash(&self) -> String {
         let json = serde_json::to_string(self).unwrap_or_default();
-        format!("{:x}", md5::compute(json))
+        let mut hasher = Sha256::new();
+        hasher.update(json.as_bytes());
+        format!("{:x}", hasher.finalize())
     }
 }
 
@@ -246,7 +249,9 @@ impl TpmAttestation {
             if output.status.success() {
                 if let Ok(ek_pub) = std::fs::read("/tmp/aegis_ek.pub") {
                     let _ = std::fs::remove_file("/tmp/aegis_ek.pub");
-                    return format!("tpm:{:x}", md5::compute(&ek_pub));
+                    let mut hasher = Sha256::new();
+                    hasher.update(&ek_pub);
+                    return format!("tpm:sha256:{:x}", hasher.finalize());
                 }
             }
         }
@@ -289,7 +294,9 @@ fn get_nixos_config_hash() -> Option<String> {
 
     for path in paths {
         if let Ok(content) = std::fs::read(path) {
-            let hash = format!("{:x}", md5::compute(&content));
+            let mut hasher = Sha256::new();
+            hasher.update(&content);
+            let hash = format!("{:x}", hasher.finalize());
             debug!("NixOS config hash from {}: {}", path, hash);
             return Some(hash);
         }

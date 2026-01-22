@@ -727,6 +727,55 @@ const AgentOverlay = styled(DetailOverlay)`
   padding: 24px;
 `;
 
+const EmbeddedGameOverlay = styled.div`
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: ${({ theme }) => theme.colors.bgVoid};
+  display: flex;
+  flex-direction: column;
+`;
+
+const EmbeddedGameHeader = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px;
+  background: ${({ theme }) => theme.colors.bgBase};
+  border-bottom: 1px solid ${({ theme }) => theme.colors.borderSubtle};
+`;
+
+const EmbeddedGameTitle = styled.div`
+  font-family: ${({ theme }) => theme.fonts.display};
+  font-size: 14px;
+  color: ${({ theme }) => theme.colors.textBright};
+  flex: 1;
+`;
+
+const EmbeddedGameClose = styled.button`
+  background: ${({ theme }) => theme.colors.bgRaised};
+  border: 1px solid ${({ theme }) => theme.colors.borderSubtle};
+  border-radius: 6px;
+  padding: 6px 12px;
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: 11px;
+  color: ${({ theme }) => theme.colors.textMuted};
+  cursor: pointer;
+  transition: all 0.15s ease;
+
+  &:hover {
+    background: ${({ theme }) => theme.colors.bgHover};
+    color: ${({ theme }) => theme.colors.textNormal};
+  }
+`;
+
+const EmbeddedGameFrame = styled.iframe`
+  flex: 1;
+  width: 100%;
+  border: none;
+  background: #000;
+`;
+
 const AgentModal = styled.div`
   width: 100%;
   max-width: 1200px;
@@ -948,6 +997,7 @@ export function Play({ id }: PlayProps) {
   const [health, setHealth] = useState<Record<string, unknown> | null>(null);
   const [healthError, setHealthError] = useState<string | null>(null);
   const [receiptPayload, setReceiptPayload] = useState<Record<string, unknown> | null>(null);
+  const [embeddedGame, setEmbeddedGame] = useState<Game | null>(null);
 
   const featuredGame = stubGames.find((game) => game.id === 'aegis-protocol') ?? stubGames[0];
 
@@ -1350,7 +1400,9 @@ export function Play({ id }: PlayProps) {
                 </StatBlock>
               </DetailStats>
               <DetailActions>
-                {selectedGame.installed ? (
+                {selectedGame.launchUrl ? (
+                  <PlayButton style={{ flex: 1 }} onClick={() => { setEmbeddedGame(selectedGame); setSelectedGame(null); }}>Play Now</PlayButton>
+                ) : selectedGame.installed ? (
                   <PlayButton style={{ flex: 1 }} onClick={() => setRemixExpanded(!remixExpanded)}>Play Now</PlayButton>
                 ) : selectedGame.owned ? (
                   <PlayButton style={{ flex: 1 }} onClick={() => setRemixExpanded(!remixExpanded)}>Install</PlayButton>
@@ -1518,6 +1570,22 @@ export function Play({ id }: PlayProps) {
             </AgentBody>
           </AgentModal>
         </AgentOverlay>
+      )}
+
+      {embeddedGame && embeddedGame.launchUrl && (
+        <EmbeddedGameOverlay>
+          <EmbeddedGameHeader>
+            <EmbeddedGameTitle>{embeddedGame.title}</EmbeddedGameTitle>
+            <EmbeddedGameClose onClick={() => setEmbeddedGame(null)}>
+              Exit Game
+            </EmbeddedGameClose>
+          </EmbeddedGameHeader>
+          <EmbeddedGameFrame
+            src={embeddedGame.launchUrl}
+            title={embeddedGame.title}
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+          />
+        </EmbeddedGameOverlay>
       )}
     </Container>
   );

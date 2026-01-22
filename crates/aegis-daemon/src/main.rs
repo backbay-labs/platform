@@ -43,6 +43,8 @@ use tokio::sync::RwLock;
 use tracing::info;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt, EnvFilter};
 
+use cyntra_trust::Keypair;
+
 use crate::anchor::{Anchor, AnchorService};
 use crate::config::Config;
 use crate::consensus::ConsensusEngine;
@@ -205,10 +207,24 @@ impl DaemonState {
             None
         };
 
+        let signing_key = match config.daemon.identity_seed_hex.as_deref() {
+            Some(seed_hex) => {
+                let seed_hex = seed_hex.trim().strip_prefix("0x").unwrap_or(seed_hex.trim());
+                Keypair::from_hex(seed_hex)?
+            }
+            None => {
+                info!("No daemon.identity_seed_hex configured; generating ephemeral signing key (not suitable for multi-node verification)");
+                Keypair::generate()
+            }
+        };
+        let signer_node_id = format!("aegis:ed25519:{}", signing_key.public_key().to_hex());
+        info!("Anchor signer_node_id={}", signer_node_id);
+
         let anchor: Arc<dyn Anchor> = Arc::new(AnchorService::new(
             Arc::clone(&run_store),
             Arc::clone(&kernel_loader),
             Arc::clone(&ledger),
+            signing_key,
         ));
 
         let incident_manager = Arc::new(IncidentManager::new(
