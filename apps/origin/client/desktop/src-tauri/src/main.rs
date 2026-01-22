@@ -4,6 +4,7 @@ mod aegis;
 mod ipc;
 mod poc;
 mod viewport;
+mod workcell_os;
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs;
@@ -3972,6 +3973,11 @@ async fn aegis_start(
   // Store service
   let mut local_service = state.local_service.write().await;
   *local_service = Some(service);
+  drop(local_service);
+
+  // Start event processor if not already running (publishes shell events to transparency log)
+  let state_arc: Arc<AegisState> = (*state).clone();
+  state_arc.start_event_processor();
 
   Ok(info)
 }
@@ -4350,6 +4356,7 @@ fn main() {
     .manage(viewport_manager)
     .manage(membrane_state)
     .manage(aegis_state)
+    .manage(workcell_os::WorkcellOSState::new())
     .plugin(tauri_plugin_deep_link::init())
     .invoke_handler(tauri::generate_handler![
       get_server_info,
@@ -4444,8 +4451,8 @@ fn main() {
         let _ = app.emit("cyntra://open", url);
       }
 
-      // Start shell event processor (publishes events to transparency log when both are running)
-      aegis_state_for_setup.start_event_processor();
+      // Event processor will be started when aegis_start is called
+      let _ = aegis_state_for_setup; // Suppress unused warning
 
       Ok(())
     })
