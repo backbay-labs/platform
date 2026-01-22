@@ -8,6 +8,8 @@ pub const INPUT_PORT: u32 = 5011;
 pub const CHAT_PORT: u32 = 5012;
 
 /// Deserialize a frame from wire format
+/// Note: Currently unused as we use streaming read instead of buffered deserialization
+#[allow(dead_code)]
 pub fn deserialize_frame(data: &[u8]) -> Result<(FrameMetadata, Vec<u8>)> {
     // Wire format:
     // [8 bytes: seq (u64 LE)]

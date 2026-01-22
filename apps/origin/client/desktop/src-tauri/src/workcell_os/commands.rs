@@ -1,13 +1,17 @@
 // apps/origin/client/desktop/src-tauri/src/workcell_os/commands.rs
 use super::{ChatMessage, InputEvent, WorkcellConnectionState, WorkcellOSState};
-use tauri::State;
+use tauri::{AppHandle, State};
 
 #[tauri::command]
 pub async fn connect_workcell_os(
+    app_handle: AppHandle,
     workcell_id: String,
     config_path: String,
     state: State<'_, WorkcellOSState>,
 ) -> Result<(), String> {
+    // Ensure app handle is set before connecting
+    state.set_app_handle(app_handle).await;
+
     state
         .connect(&workcell_id, &config_path)
         .await
