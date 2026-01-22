@@ -32,16 +32,16 @@ const CLUSTER_STATS: Record<ClusterId, ClusterStats> = {
     projects: { value: 5672, suffix: "", label: "Projects" },
   },
   opus: {
-    activeUsers: { value: 24156, suffix: "", label: "Active Users" },
+    activeUsers: { value: 24156, suffix: "", label: "Active Providers" },
     uptime: { value: 99.99, suffix: "%", label: "Uptime" },
-    computeHours: { value: 6.2, suffix: "M", label: "Compute Hours" },
-    projects: { value: 15893, suffix: "", label: "Projects" },
+    computeHours: { value: 2.4, suffix: "M", label: "Diagnostics/Day" },
+    projects: { value: 847, suffix: "", label: "Care Protocols" },
   },
   baia: {
-    activeUsers: { value: 3892, suffix: "", label: "Active Users" },
-    uptime: { value: 99.84, suffix: "%", label: "Uptime" },
-    computeHours: { value: 0.9, suffix: "M", label: "Compute Hours" },
-    projects: { value: 2147, suffix: "", label: "Projects" },
+    activeUsers: { value: 156842, suffix: "", label: "Active Artists" },
+    uptime: { value: 99.97, suffix: "%", label: "Uptime" },
+    computeHours: { value: 4.2, suffix: "M", label: "Works Generated" },
+    projects: { value: 847, suffix: "K", label: "Daily Renders" },
   },
   kdot: {
     activeUsers: { value: 18542, suffix: "", label: "Active Nodes" },
@@ -55,6 +55,12 @@ const CLUSTER_STATS: Record<ClusterId, ClusterStats> = {
     computeHours: { value: 2.1, suffix: "B", label: "Threats Blocked" },
     projects: { value: 4523, suffix: "", label: "Security Policies" },
   },
+  providence: {
+    activeUsers: { value: 18742, suffix: "", label: "Monitored Endpoints" },
+    uptime: { value: 99.99, suffix: "%", label: "Uptime" },
+    computeHours: { value: 847, suffix: "K", label: "Threats Analyzed" },
+    projects: { value: 2891, suffix: "", label: "Active Policies" },
+  },
 };
 
 const ACCENT_COLORS: Record<ClusterId, string> = {
@@ -64,6 +70,7 @@ const ACCENT_COLORS: Record<ClusterId, string> = {
   baia: "#7B68EE",
   kdot: "#00D4AA",
   aegis: "#4A7BF7",
+  providence: "#00D4AA",
 };
 
 interface AnimatedCounterProps {

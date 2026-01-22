@@ -37,14 +37,14 @@ const FEATURE_DATA: Record<ClusterId, Array<{ title: string; description: string
     { title: "Identity Layer", description: "Sovereign authentication across all surfaces", icon: "key" },
   ],
   opus: [
-    { title: "Artifact Forge", description: "Tools that amplify human creativity into lasting works", icon: "hammer" },
-    { title: "Quality Gates", description: "Automated checks ensure every output meets standards", icon: "shield" },
-    { title: "Collaboration", description: "Real-time multi-user editing with conflict resolution", icon: "users" },
+    { title: "Diagnostic Engines", description: "AI-powered analysis pipelines for medical imaging and patient data", icon: "scan" },
+    { title: "Care Protocols", description: "Autonomous coordination of treatment workflows and provider networks", icon: "workflow" },
+    { title: "Compliance Layer", description: "Built-in HIPAA, SOC2, and regulatory framework adherence", icon: "shield" },
   ],
   baia: [
-    { title: "Rest Protocols", description: "Structured downtime that enhances recovery", icon: "moon" },
-    { title: "Progress Archive", description: "Celebrate milestones while releasing attachments", icon: "archive" },
-    { title: "Reflection Space", description: "Guided retrospectives for continuous growth", icon: "mirror" },
+    { title: "Neural Canvas", description: "Generative models that transform prompts into visual masterpieces", icon: "palette" },
+    { title: "Sound Synthesis", description: "AI composition engines for music, ambience, and audio design", icon: "waveform" },
+    { title: "Style Transfer", description: "Cross-modal translation between artistic mediums and formats", icon: "layers" },
   ],
   kdot: [
     { title: "Mesh Network", description: "Distributed connectivity that routes around failures", icon: "network" },
@@ -55,6 +55,11 @@ const FEATURE_DATA: Record<ClusterId, Array<{ title: string; description: string
     { title: "Threat Detection", description: "Real-time monitoring for anomalous patterns", icon: "shield" },
     { title: "Access Control", description: "Fine-grained permissions and authentication flows", icon: "lock" },
     { title: "Audit Trail", description: "Immutable logs of every action and decision", icon: "log" },
+  ],
+  providence: [
+    { title: "Threat Intelligence", description: "Predictive analysis and proactive defense postures", icon: "radar" },
+    { title: "Incident Response", description: "Automated containment and remediation workflows", icon: "alert" },
+    { title: "Compliance Engine", description: "Continuous verification against security frameworks", icon: "certificate" },
   ],
 };
 
@@ -153,16 +158,16 @@ const STATS_DATA: Record<ClusterId, Array<{ value: string; label: string }>> = {
     { value: "0", label: "Breaking Changes" },
   ],
   opus: [
-    { value: "156K", label: "Artifacts Created" },
-    { value: "23K", label: "Active Creators" },
-    { value: "4.9", label: "Quality Score" },
-    { value: "8hr", label: "Avg Session" },
+    { value: "2.4M", label: "Diagnostics Processed" },
+    { value: "847", label: "Active Protocols" },
+    { value: "99.97%", label: "Compliance Rate" },
+    { value: "< 2s", label: "Analysis Latency" },
   ],
   baia: [
-    { value: "89%", label: "Recovery Rate" },
-    { value: "340", label: "Avg Rest Hours" },
-    { value: "94%", label: "Return Rate" },
-    { value: "5yr", label: "Archive Depth" },
+    { value: "4.2M", label: "Works Generated" },
+    { value: "156K", label: "Active Artists" },
+    { value: "847K", label: "Daily Renders" },
+    { value: "12TB", label: "Media Produced" },
   ],
   kdot: [
     { value: "1.2M", label: "Connected Nodes" },
@@ -175,6 +180,12 @@ const STATS_DATA: Record<ClusterId, Array<{ value: string; label: string }>> = {
     { value: "2.1B", label: "Threats Blocked" },
     { value: "99.97%", label: "Detection Rate" },
     { value: "< 1s", label: "Response Time" },
+  ],
+  providence: [
+    { value: "24/7", label: "Monitoring" },
+    { value: "847K", label: "Threats Analyzed" },
+    { value: "99.99%", label: "Uptime" },
+    { value: "< 50ms", label: "Alert Latency" },
   ],
 };
 
@@ -270,14 +281,14 @@ const CTA_DATA: Record<ClusterId, { headline: string; subtext: string; buttonLab
     buttonLabel: "Initialize",
   },
   opus: {
-    headline: "Create your masterpiece",
-    subtext: "The tools are ready. Your vision awaits.",
-    buttonLabel: "Open Workshop",
+    headline: "Healthcare, autonomous",
+    subtext: "Diagnostic pipelines and care protocols that run themselves.",
+    buttonLabel: "Enter Opus",
   },
   baia: {
-    headline: "Rest is earned",
-    subtext: "You've come far. Let Baia guide your restoration.",
-    buttonLabel: "Begin Rest",
+    headline: "Art from the machine",
+    subtext: "Generative works that blur the line between human and artificial creativity.",
+    buttonLabel: "Open Studio",
   },
   kdot: {
     headline: "Join the mesh",
@@ -288,6 +299,11 @@ const CTA_DATA: Record<ClusterId, { headline: string; subtext: string; buttonLab
     headline: "Secure your realm",
     subtext: "Protection that scales with your ambition.",
     buttonLabel: "Activate Shield",
+  },
+  providence: {
+    headline: "Foresee. Prevent. Prevail.",
+    subtext: "Security through foresight. Protection before the threat arrives.",
+    buttonLabel: "Enter Providence",
   },
 };
 

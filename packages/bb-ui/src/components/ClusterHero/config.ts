@@ -78,8 +78,8 @@ export const CLUSTER_CONFIGS: Record<ClusterId, ClusterConfig> = {
   opus: {
     id: 'opus',
     name: 'Opus',
-    tagline: 'Craft that endures',
-    latinMotto: 'MAGNUM OPUS',
+    tagline: 'Where care meets code',
+    latinMotto: 'SALUS PER MACHINAM',
     sigilSrc: '/sigils/opus.svg',
     videoSrc: '/videos/clusters/opus.mp4',
     videoPoster: '/videos/clusters/opus-poster.jpg',
@@ -103,13 +103,13 @@ export const CLUSTER_CONFIGS: Record<ClusterId, ClusterConfig> = {
       { label: 'Governance', href: '/governance/opus', variant: 'ghost' },
     ],
     // Briefing
-    description: 'The creative forge. Precision tools for visual design, 3D modeling, and generative workflows.',
-    capabilities: ['CREATE', 'RENDER', 'PUBLISH'],
-    fastPath: { label: 'Open the Forge', href: '/clusters/opus/forge' },
-    status: { network: 'STABLE', verification: 'ON', fees: '3%' },
+    description: 'The decentralized healthcare technology exchange. Autonomous production of medical systems, diagnostics, and care coordination protocols.',
+    capabilities: ['DIAGNOSE', 'COORDINATE', 'PRODUCE'],
+    fastPath: { label: 'Explore the Exchange', href: '/clusters/opus/exchange' },
+    status: { network: 'STABLE', verification: 'HIPAA', fees: '2%' },
     // Live
     liveModule: 'live',
-    liveContent: 'Trending: Incident Response Workcell template',
+    liveContent: 'New: Autonomous diagnostic pipeline • 12 protocols deployed',
     // Metrics
     metrics: { realms: 156, output24h: '892K' },
   },
@@ -117,8 +117,8 @@ export const CLUSTER_CONFIGS: Record<ClusterId, ClusterConfig> = {
   baia: {
     id: 'baia',
     name: 'Baia',
-    tagline: 'Where ambition rests',
-    latinMotto: 'REQUIES IN PACE',
+    tagline: 'Where imagination renders',
+    latinMotto: 'ARS EX MACHINA',
     sigilSrc: '/sigils/baia.svg',
     videoSrc: '/videos/clusters/baia.mp4',
     videoPoster: '/videos/clusters/baia-poster.jpg',
@@ -138,13 +138,13 @@ export const CLUSTER_CONFIGS: Record<ClusterId, ClusterConfig> = {
       { label: 'Governance', href: '/governance/baia', variant: 'ghost' },
     ],
     // Briefing
-    description: 'The harbor of completion. Archive achievements, reflect on progress, prepare for renewal.',
-    capabilities: ['ARCHIVE', 'REFLECT', 'RENEW'],
-    fastPath: { label: 'Begin your retrospective', href: '/clusters/baia/retrospective/new' },
-    status: { network: 'STABLE', verification: 'ON', fees: '0.5%' },
+    description: 'The generative AI art and music exchange. Autonomous production of visual works, soundscapes, and multimedia experiences.',
+    capabilities: ['GENERATE', 'COMPOSE', 'RENDER'],
+    fastPath: { label: 'Open the Studio', href: '/clusters/baia/studio' },
+    status: { network: 'STABLE', verification: 'ON', fees: '2.5%' },
     // Live
-    liveModule: 'governance',
-    liveContent: 'Proposal #18 — Voting ends in 6h',
+    liveModule: 'market',
+    liveContent: 'Trending: Neural symphony generator • 847 works minted today',
     // Metrics
     metrics: { realms: 89, output24h: '124K', rank: 47 },
   },
@@ -220,8 +220,8 @@ export const CLUSTER_CONFIGS: Record<ClusterId, ClusterConfig> = {
   providence: {
     id: 'providence',
     name: 'Providence',
-    tagline: 'Care that finds you',
-    latinMotto: 'SALUS OMNIBUS',
+    tagline: 'Foresight is defense',
+    latinMotto: 'PRAEVIDEO ERGO PROTEGO',
     sigilSrc: '/sigils/providence.svg',
     videoSrc: '/videos/clusters/providence.mp4',
     videoPoster: '/videos/clusters/providence-poster.jpg',
@@ -230,7 +230,7 @@ export const CLUSTER_CONFIGS: Record<ClusterId, ClusterConfig> = {
     atmosphere: {
       light: {
         type: 'godrays',
-        color: '#C9A227',
+        color: '#00D4AA',
         intensity: 0.5,
         source: { x: 0.55, y: 0.05 },
       },
@@ -243,14 +243,14 @@ export const CLUSTER_CONFIGS: Record<ClusterId, ClusterConfig> = {
     buttons: [
       { label: 'Launch', href: '/clusters/providence', variant: 'primary' },
       { label: 'Docs', href: '/docs/providence', variant: 'secondary' },
-      { label: 'Governance', href: '/governance/providence', variant: 'ghost' },
+      { label: 'Threat Intel', href: '/providence/threats', variant: 'ghost' },
     ],
-    description: 'The decentralized healthcare marketplace. Discover providers, exchange data permissions, and settle care with transparent pricing.',
-    capabilities: ['DISCOVER', 'MATCH', 'SETTLE'],
-    fastPath: { label: 'Explore the network', href: '/clusters/providence/explore' },
-    status: { network: 'STABLE', verification: 'ON', fees: '1%' },
-    liveModule: 'market',
-    liveContent: 'New clinics onboarding • 24h wait times down 12%',
+    description: 'Predictive cybersecurity operations center. Threat intelligence, incident response, and security posture management with autonomous defense.',
+    capabilities: ['PREDICT', 'RESPOND', 'DEFEND'],
+    fastPath: { label: 'View threat dashboard', href: '/clusters/providence/threats' },
+    status: { network: 'SECURE', verification: 'ENFORCED', fees: '1%' },
+    liveModule: 'live',
+    liveContent: '24/7 monitoring active • 847K threats analyzed today',
     metrics: { realms: 96, output24h: '38K', rank: 19 },
   },
 };

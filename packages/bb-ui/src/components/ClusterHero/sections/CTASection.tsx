@@ -40,19 +40,19 @@ const CTA_CONTENT: Record<ClusterId, CTAContent> = {
     secondaryHref: "/docs/alpha",
   },
   opus: {
-    headline: "Create your masterpiece",
-    subtext: "Craft demands patience. Excellence requires devotion. Your opus awaits.",
-    primaryLabel: "Begin Your Opus",
+    headline: "Healthcare runs itself",
+    subtext: "Autonomous diagnostics and care coordination. Production-grade medical systems.",
+    primaryLabel: "Enter Opus",
     primaryHref: "/clusters/opus",
-    secondaryLabel: "Study the craft",
+    secondaryLabel: "View protocols",
     secondaryHref: "/docs/opus",
   },
   baia: {
-    headline: "Experience the difference",
-    subtext: "Where ambition finds its harbor. Discover what rest makes possible.",
-    primaryLabel: "Arrive at Baia",
+    headline: "Create beyond limits",
+    subtext: "Generative AI for art and music. Production at the speed of imagination.",
+    primaryLabel: "Open Studio",
     primaryHref: "/clusters/baia",
-    secondaryLabel: "Learn more",
+    secondaryLabel: "Explore the gallery",
     secondaryHref: "/docs/baia",
   },
   kdot: {
@@ -70,6 +70,14 @@ const CTA_CONTENT: Record<ClusterId, CTAContent> = {
     primaryHref: "/clusters/aegis",
     secondaryLabel: "See the audit logs",
     secondaryHref: "/docs/aegis",
+  },
+  providence: {
+    headline: "See threats before they strike",
+    subtext: "Predictive security that anticipates attacks. Defense through foresight.",
+    primaryLabel: "Enter Providence",
+    primaryHref: "/clusters/providence",
+    secondaryLabel: "View threat intelligence",
+    secondaryHref: "/docs/providence",
   },
 };
 

@@ -94,55 +94,55 @@ const CLUSTER_FEATURES: Record<ClusterId, FeatureCard[]> = {
 
   opus: [
     {
-      icon: Paintbrush,
-      title: "Creative Tools",
+      icon: Activity,
+      title: "Diagnostic Engines",
       description:
-        "Precision instruments for visual design, 3D modeling, and procedural generation workflows.",
+        "AI-powered analysis pipelines for medical imaging, pathology, and patient data synthesis.",
     },
     {
-      icon: FolderGit2,
-      title: "Asset Pipeline",
+      icon: Network,
+      title: "Care Coordination",
       description:
-        "Automated processing, format conversion, and quality gates for production-ready assets.",
+        "Autonomous orchestration of treatment workflows across provider networks and facilities.",
     },
     {
-      icon: GitBranch,
-      title: "Version Control",
+      icon: Shield,
+      title: "Compliance Layer",
       description:
-        "Non-destructive editing with branching, merging, and complete revision history.",
+        "Built-in HIPAA, SOC2, and regulatory framework adherence with continuous auditing.",
     },
     {
-      icon: Send,
-      title: "Publishing",
+      icon: Zap,
+      title: "Real-time Processing",
       description:
-        "One-click deployment to multiple platforms with optimized delivery and CDN distribution.",
+        "Sub-second diagnostic latency with edge deployment for critical care applications.",
     },
   ],
 
   baia: [
     {
-      icon: BarChart3,
-      title: "Analytics",
+      icon: Paintbrush,
+      title: "Neural Canvas",
       description:
-        "Real-time dashboards and deep-dive reports that surface actionable insights from your data.",
+        "Generative models that transform prompts into visual masterpieces across any style or medium.",
     },
     {
       icon: Activity,
-      title: "Monitoring",
+      title: "Sound Synthesis",
       description:
-        "Comprehensive observability with anomaly detection and intelligent alerting systems.",
+        "AI composition engines for music, ambient soundscapes, and professional audio design.",
     },
     {
-      icon: Zap,
-      title: "Automation",
+      icon: GitBranch,
+      title: "Style Transfer",
       description:
-        "Visual workflow builders and event-driven triggers for hands-off operational excellence.",
+        "Cross-modal translation between artistic mediums, formats, and aesthetic vocabularies.",
     },
     {
-      icon: Plug,
-      title: "Integrations",
+      icon: Send,
+      title: "Instant Publishing",
       description:
-        "Native connectors to hundreds of services with unified authentication and data sync.",
+        "One-click minting and distribution to galleries, marketplaces, and streaming platforms.",
     },
   ],
 
@@ -197,6 +197,33 @@ const CLUSTER_FEATURES: Record<ClusterId, FeatureCard[]> = {
       title: "Compliance",
       description:
         "Automated policy enforcement with continuous auditing for SOC2, HIPAA, and GDPR.",
+    },
+  ],
+
+  providence: [
+    {
+      icon: Activity,
+      title: "Threat Intelligence",
+      description:
+        "Predictive threat analysis powered by global telemetry and machine learning models.",
+    },
+    {
+      icon: Network,
+      title: "Attack Surface Mapping",
+      description:
+        "Continuous discovery and assessment of exposed assets and potential entry points.",
+    },
+    {
+      icon: Zap,
+      title: "Incident Response",
+      description:
+        "Automated containment, forensic collection, and guided remediation playbooks.",
+    },
+    {
+      icon: Shield,
+      title: "Security Posture",
+      description:
+        "Real-time scoring and recommendations to strengthen your defensive stance.",
     },
   ],
 };

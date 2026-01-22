@@ -44,7 +44,7 @@ export function ClusterHero({ cluster, className }: ClusterHeroProps) {
   return (
     <section
       className={cn(
-        "relative min-h-screen overflow-hidden bg-black",
+        "relative min-h-screen h-full w-full overflow-hidden bg-black",
         className
       )}
       style={{ "--cluster-accent": config.accentColor } as React.CSSProperties}

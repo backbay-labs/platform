@@ -19,6 +19,8 @@ export interface VideoBackgroundProps {
   crossfadeDuration?: number;
   /** Whether to add preload hints for video and poster (default: true) */
   preload?: boolean;
+  /** Video playback rate (default: 1.0, use 0.5 for half speed) */
+  playbackRate?: number;
   /** Callback fired when video successfully loads */
   onLoad?: () => void;
   /** Callback fired when video fails to load */
@@ -45,6 +47,7 @@ export function VideoBackground({
   className,
   crossfadeDuration = 0.8,
   preload = true,
+  playbackRate = 0.75,
   onLoad,
   onError,
 }: VideoBackgroundProps) {
@@ -83,10 +86,13 @@ export function VideoBackground({
     [onError]
   );
 
-  // Attempt to play video when it becomes visible
+  // Attempt to play video when it becomes visible and set playback rate
   useEffect(() => {
     const video = videoRef.current;
     if (!video || hasError || prefersReducedMotion) return;
+
+    // Set playback rate
+    video.playbackRate = playbackRate;
 
     // Some browsers require user interaction before autoplay works
     // This attempts to play and silently handles any autoplay restrictions
@@ -97,7 +103,7 @@ export function VideoBackground({
         // This is expected behavior on some mobile browsers
       });
     }
-  }, [hasError, prefersReducedMotion]);
+  }, [hasError, prefersReducedMotion, playbackRate]);
 
   // Add preload hints to document head for faster loading
   useEffect(() => {
