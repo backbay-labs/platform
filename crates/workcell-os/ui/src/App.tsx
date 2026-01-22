@@ -26,6 +26,7 @@ import { Bot, Shield, Activity, Minimize2, Maximize2 } from 'lucide-react';
 import { processes, desktopIcons, pinnedApps, getInitialWindows } from './processes';
 import { useWorkcellState, getAgentAccentHue, getAgentName } from './hooks/useWorkcellState';
 import { reportWindowState } from './ipc';
+import { PermissionModal } from './components/PermissionModal';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Theme Configuration
@@ -644,6 +645,8 @@ export function App() {
       <DesktopApp />
       {/* Auto-launch initial windows */}
       {isReady && <InitialWindowLauncher apps={initialWindowApps} />}
+      {/* Permission escalation modal - overlays everything */}
+      <PermissionModal />
     </DesktopOSProvider>
   );
 }

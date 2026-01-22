@@ -1026,7 +1026,7 @@ interface AgentChatProps {
   windowId: string;
 }
 
-export function AgentChat({ windowId }: AgentChatProps) {
+function AgentChat({ windowId }: AgentChatProps) {
   const { toolchain, agentThinking } = useWorkcellState();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [pendingQuestion, setPendingQuestion] = useState<ChatMessage | null>(null);
@@ -1284,3 +1284,5 @@ export function AgentChat({ windowId }: AgentChatProps) {
     </div>
   );
 }
+
+export default AgentChat;

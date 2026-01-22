@@ -311,7 +311,7 @@ function formatDuration(ms: number): string {
 // Dashboard Component
 // ===============================================================================
 
-export function Dashboard({ windowId }: DashboardProps) {
+function Dashboard({ windowId }: DashboardProps) {
   const workcell = useWorkcellState();
   const telemetry = useAgentTelemetry(500);
   const [metrics, setMetrics] = useState<Metrics | null>(null);
@@ -609,3 +609,5 @@ export function Dashboard({ windowId }: DashboardProps) {
     </div>
   );
 }
+
+export default Dashboard;

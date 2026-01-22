@@ -618,7 +618,7 @@ interface FileExplorerProps {
   onOpenFile?: (path: string) => void;
 }
 
-export function FileExplorer({ windowId, onOpenFile }: FileExplorerProps) {
+function FileExplorer({ windowId, onOpenFile }: FileExplorerProps) {
   const [rootPath, setRootPath] = useState('/');
   const [tree, setTree] = useState<TreeNode[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
@@ -1027,3 +1027,5 @@ export function FileExplorer({ windowId, onOpenFile }: FileExplorerProps) {
     </div>
   );
 }
+
+export default FileExplorer;

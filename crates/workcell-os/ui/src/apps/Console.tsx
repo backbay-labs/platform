@@ -422,7 +422,7 @@ interface ConsoleProps {
   windowId: string;
 }
 
-export function Console({ windowId }: ConsoleProps) {
+function Console({ windowId }: ConsoleProps) {
   const workcell = useWorkcellState();
   const [output, setOutput] = useState<OutputLine[]>([
     {
@@ -686,3 +686,5 @@ export function Console({ windowId }: ConsoleProps) {
     </div>
   );
 }
+
+export default Console;

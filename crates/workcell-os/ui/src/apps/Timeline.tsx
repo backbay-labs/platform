@@ -419,7 +419,7 @@ function TimelineItem({ event, isExpanded, onToggle, style }: TimelineItemProps)
 // Main Timeline Component
 // ===============================================================================
 
-export function Timeline({ windowId }: TimelineProps) {
+function Timeline({ windowId }: TimelineProps) {
   // Use the agent telemetry hook
   const telemetry = useAgentTelemetry(1000);
 
@@ -676,3 +676,5 @@ export function Timeline({ windowId }: TimelineProps) {
     </div>
   );
 }
+
+export default Timeline;

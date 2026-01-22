@@ -348,7 +348,7 @@ interface ProofViewerProps {
   onFileClick?: (file: string, line: number) => void;
 }
 
-export function ProofViewer({ windowId, proofPath, onFileClick }: ProofViewerProps) {
+function ProofViewer({ windowId, proofPath, onFileClick }: ProofViewerProps) {
   const [proof, setProof] = useState<Proof | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isRerunning, setIsRerunning] = useState(false);
@@ -586,3 +586,5 @@ export function ProofViewer({ windowId, proofPath, onFileClick }: ProofViewerPro
     </div>
   );
 }
+
+export default ProofViewer;

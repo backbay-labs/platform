@@ -12,3 +12,4 @@ export * from './Editor';
 export * from './DiffViewer';
 export * from './Dashboard';
 export * from './Timeline';
+export * from './TransparencyLog';

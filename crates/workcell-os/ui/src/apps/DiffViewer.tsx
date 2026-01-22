@@ -387,7 +387,7 @@ const navButtonStyle: React.CSSProperties = {
 // Main Component
 // ===============================================================================
 
-export function DiffViewer({ windowId, leftFile, rightFile, diffText }: DiffViewerProps) {
+function DiffViewer({ windowId, leftFile, rightFile, diffText }: DiffViewerProps) {
   const [viewMode, setViewMode] = useState<ViewMode>('unified');
   const [files, setFiles] = useState<DiffFile[]>([]);
   const [activeFileIndex, setActiveFileIndex] = useState(0);
@@ -786,3 +786,5 @@ export function DiffViewer({ windowId, leftFile, rightFile, diffText }: DiffView
     </div>
   );
 }
+
+export default DiffViewer;

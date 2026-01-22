@@ -11,6 +11,15 @@ export default defineConfig({
     emptyOutDir: true,
     rollupOptions: {
       input: resolve(__dirname, 'index.html'),
+      output: {
+        manualChunks: {
+          'vendor-react': ['react', 'react-dom'],
+          'vendor-icons': ['lucide-react'],
+          'vendor-motion': ['framer-motion'],
+          'vendor-rnd': ['react-rnd'],
+          'vendor-state': ['zustand'],
+        },
+      },
     },
   },
   resolve: {

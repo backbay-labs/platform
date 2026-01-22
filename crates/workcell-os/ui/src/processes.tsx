@@ -2,9 +2,10 @@
  * Process definitions for Workcell OS desktop apps.
  *
  * Each process defines an app that can be launched in a window.
+ * Apps are lazy-loaded for optimized bundle splitting.
  */
 
-import React from 'react';
+import React, { Suspense } from 'react';
 import {
   Terminal as TerminalIcon,
   FolderOpen,
@@ -16,19 +17,75 @@ import {
   Clock,
   Grid3X3,
   Rows3,
+  Shield,
 } from 'lucide-react';
 import type { ProcessDefinition } from '@backbay/bb-ui/desktop';
 
-import { Terminal } from './apps/Terminal';
-import { FileExplorer } from './apps/FileExplorer';
-import { AgentChat } from './apps/AgentChat';
-import { Console } from './apps/Console';
-import { ProofViewer } from './apps/ProofViewer';
-import { ArtifactsBrowser } from './apps/ArtifactsBrowser';
-import { Editor } from './apps/Editor';
-import { DiffViewer } from './apps/DiffViewer';
-import { Dashboard } from './apps/Dashboard';
-import { Timeline } from './apps/Timeline';
+// ═══════════════════════════════════════════════════════════════════════════
+// Lazy-loaded app imports for code splitting
+// ═══════════════════════════════════════════════════════════════════════════
+
+const Terminal = React.lazy(() => import('./apps/Terminal'));
+const FileExplorer = React.lazy(() => import('./apps/FileExplorer'));
+const AgentChat = React.lazy(() => import('./apps/AgentChat'));
+const Editor = React.lazy(() => import('./apps/Editor'));
+const DiffViewer = React.lazy(() => import('./apps/DiffViewer'));
+const ProofViewer = React.lazy(() => import('./apps/ProofViewer'));
+const ArtifactsBrowser = React.lazy(() => import('./apps/ArtifactsBrowser'));
+const Dashboard = React.lazy(() => import('./apps/Dashboard'));
+const Timeline = React.lazy(() => import('./apps/Timeline'));
+const Console = React.lazy(() => import('./apps/Console'));
+const TransparencyLog = React.lazy(() => import('./apps/TransparencyLog'));
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Suspense wrapper and loading fallback
+// ═══════════════════════════════════════════════════════════════════════════
+
+function AppLoading() {
+  return (
+    <div
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        height: '100%',
+        background: '#0c0c0c',
+        color: '#666',
+        fontFamily: "'Rajdhani', sans-serif",
+      }}
+    >
+      Loading...
+    </div>
+  );
+}
+
+function withSuspense<P extends object>(
+  Component: React.LazyExoticComponent<React.ComponentType<P>>
+) {
+  return function SuspenseWrapper(props: P) {
+    return (
+      <Suspense fallback={<AppLoading />}>
+        <Component {...props} />
+      </Suspense>
+    );
+  };
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Wrapped components with Suspense
+// ═══════════════════════════════════════════════════════════════════════════
+
+const TerminalApp = withSuspense(Terminal);
+const FileExplorerApp = withSuspense(FileExplorer);
+const AgentChatApp = withSuspense(AgentChat);
+const EditorApp = withSuspense(Editor);
+const DiffViewerApp = withSuspense(DiffViewer);
+const ProofViewerApp = withSuspense(ProofViewer);
+const ArtifactsBrowserApp = withSuspense(ArtifactsBrowser);
+const DashboardApp = withSuspense(Dashboard);
+const TimelineApp = withSuspense(Timeline);
+const ConsoleApp = withSuspense(Console);
+const TransparencyLogApp = withSuspense(TransparencyLog);
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Icon wrapper for consistent styling
@@ -88,7 +145,7 @@ export const processes: ProcessDefinition[] = [
     id: 'terminal',
     name: 'Terminal',
     icon: <TerminalIcon size={iconSize} />,
-    component: Terminal,
+    component: TerminalApp,
     defaultSize: { width: 800, height: 500 },
     minSize: { width: 400, height: 300 },
     singleton: false,
@@ -97,7 +154,7 @@ export const processes: ProcessDefinition[] = [
     id: 'editor',
     name: 'Editor',
     icon: <FileCode size={iconSize} />,
-    component: Editor,
+    component: EditorApp,
     defaultSize: { width: 900, height: 600 },
     minSize: { width: 500, height: 400 },
     singleton: false,
@@ -106,7 +163,7 @@ export const processes: ProcessDefinition[] = [
     id: 'files',
     name: 'Files',
     icon: <FolderOpen size={iconSize} />,
-    component: FileExplorer,
+    component: FileExplorerApp,
     defaultSize: { width: 700, height: 500 },
     minSize: { width: 400, height: 300 },
     singleton: true,
@@ -115,7 +172,7 @@ export const processes: ProcessDefinition[] = [
     id: 'diff',
     name: 'Diff',
     icon: <GitBranch size={iconSize} />,
-    component: DiffViewer,
+    component: DiffViewerApp,
     defaultSize: { width: 800, height: 600 },
     minSize: { width: 500, height: 400 },
     singleton: true,
@@ -124,7 +181,7 @@ export const processes: ProcessDefinition[] = [
     id: 'chat',
     name: 'Chat',
     icon: <MessageSquare size={iconSize} />,
-    component: AgentChat,
+    component: AgentChatApp,
     defaultSize: { width: 420, height: 600 },
     minSize: { width: 320, height: 400 },
     singleton: true,
@@ -133,7 +190,7 @@ export const processes: ProcessDefinition[] = [
     id: 'proof',
     name: 'Proof',
     icon: <CheckCircle size={iconSize} />,
-    component: ProofViewer,
+    component: ProofViewerApp,
     defaultSize: { width: 700, height: 500 },
     minSize: { width: 400, height: 300 },
     singleton: true,
@@ -144,7 +201,7 @@ export const processes: ProcessDefinition[] = [
     id: 'dashboard',
     name: 'Dashboard',
     icon: <LayoutDashboard size={iconSize} />,
-    component: Dashboard,
+    component: DashboardApp,
     defaultSize: { width: 700, height: 520 },
     minSize: { width: 500, height: 400 },
     singleton: true,
@@ -153,7 +210,7 @@ export const processes: ProcessDefinition[] = [
     id: 'timeline',
     name: 'Timeline',
     icon: <Clock size={iconSize} />,
-    component: Timeline,
+    component: TimelineApp,
     defaultSize: { width: 900, height: 500 },
     minSize: { width: 600, height: 350 },
     singleton: true,
@@ -162,7 +219,7 @@ export const processes: ProcessDefinition[] = [
     id: 'artifacts',
     name: 'Artifacts',
     icon: <Grid3X3 size={iconSize} />,
-    component: ArtifactsBrowser,
+    component: ArtifactsBrowserApp,
     defaultSize: { width: 800, height: 600 },
     minSize: { width: 500, height: 400 },
     singleton: true,
@@ -171,9 +228,18 @@ export const processes: ProcessDefinition[] = [
     id: 'console',
     name: 'Console',
     icon: <Rows3 size={iconSize} />,
-    component: Console,
+    component: ConsoleApp,
     defaultSize: { width: 800, height: 500 },
     minSize: { width: 400, height: 300 },
+    singleton: true,
+  },
+  {
+    id: 'transparency-log',
+    name: 'Security',
+    icon: <Shield size={iconSize} />,
+    component: TransparencyLogApp,
+    defaultSize: { width: 900, height: 600 },
+    minSize: { width: 600, height: 400 },
     singleton: true,
   },
 ];

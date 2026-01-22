@@ -655,7 +655,7 @@ function LogItem({ event, isExpanded, onToggle }: LogItemProps) {
 // Main TransparencyLog Component
 // ===============================================================================
 
-export function TransparencyLog({ windowId }: TransparencyLogProps) {
+function TransparencyLog({ windowId }: TransparencyLogProps) {
   const [events, setEvents] = useState<AegisEvent[]>([]);
   const [isConnected, setIsConnected] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -1000,3 +1000,5 @@ export function TransparencyLog({ windowId }: TransparencyLogProps) {
     </div>
   );
 }
+
+export default TransparencyLog;

@@ -387,7 +387,7 @@ function getFileName(path: string): string {
 // Main Component
 // ===============================================================================
 
-export function Editor({ windowId, initialFile }: EditorProps) {
+function Editor({ windowId, initialFile }: EditorProps) {
   const [tabs, setTabs] = useState<FileTab[]>([]);
   const [activeTabId, setActiveTabId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -715,3 +715,5 @@ export function Editor({ windowId, initialFile }: EditorProps) {
     </div>
   );
 }
+
+export default Editor;

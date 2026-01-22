@@ -23,12 +23,49 @@ pub struct WindowRect {
     pub is_focused: bool,
 }
 
+/// Aegis envelope for frame verification
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AegisEnvelope {
     pub frame_seq: u64,
     pub sha256: String,
     pub timestamp: String,
     pub prev_hash: Option<String>,
+    /// Base64-encoded Ed25519 signature
+    pub signature: String,
+    /// Base64-encoded Ed25519 public key
+    pub public_key: String,
+}
+
+/// Guard violation event from workcell
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GuardViolation {
+    pub id: String,
+    pub guard_name: String,
+    pub severity: String, // "warning", "block", "critical"
+    pub action: String,
+    pub resource: String,
+    pub message: String,
+    pub timestamp: String,
+}
+
+/// Permission request for user escalation
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PermissionRequest {
+    pub id: String,
+    pub guard_name: String,
+    pub action: String,
+    pub resource: String,
+    pub severity: String,
+    pub message: String,
+    pub timestamp: String,
+}
+
+/// Permission response from user
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PermissionResponse {
+    pub request_id: String,
+    pub decision: String, // "grant_once", "grant_session", "deny_once", "deny_session"
+    pub timestamp: String,
 }
 
 /// Input event to send to workcell

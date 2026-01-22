@@ -682,7 +682,7 @@ interface ArtifactsBrowserProps {
   onOpenFile?: (path: string) => void;
 }
 
-export function ArtifactsBrowser({ windowId, artifactsPath, onOpenFile }: ArtifactsBrowserProps) {
+function ArtifactsBrowser({ windowId, artifactsPath, onOpenFile }: ArtifactsBrowserProps) {
   const [artifacts, setArtifacts] = useState<Artifact[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -948,3 +948,5 @@ export function ArtifactsBrowser({ windowId, artifactsPath, onOpenFile }: Artifa
     </div>
   );
 }
+
+export default ArtifactsBrowser;
