@@ -4,7 +4,7 @@ const nextConfig = {
     styledComponents: true,
   },
   typescript: {
-    // Skip type checking during build - handled by CI
+    // Type checking skipped during build - handled by CI
     ignoreBuildErrors: true,
   },
 };
