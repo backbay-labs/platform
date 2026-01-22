@@ -6,6 +6,7 @@ use std::sync::RwLock;
 
 /// Emits Aegis envelopes for frames, maintaining hash chain
 pub struct AegisEmitter {
+    #[allow(dead_code)] // Will be used for envelope metadata
     workcell_id: String,
     seq: AtomicU64,
     prev_hash: RwLock<Option<String>>,
