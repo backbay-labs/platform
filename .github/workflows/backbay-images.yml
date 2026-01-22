@@ -1,0 +1,220 @@
+name: Build Backbay Images
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - apps/backbay/services/bff/**
+      - apps/backbay/services/play-session-gateway/**
+      - apps/backbay/services/openrct2-rpc-adapter/**
+      - apps/backbay/services/bbdoom-rpc-adapter/**
+      - .github/workflows/backbay-images.yml
+  workflow_dispatch:
+    inputs:
+      services:
+        description: 'Services to build (comma-separated, or "all")'
+        required: false
+        default: 'all'
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      bff: ${{ steps.filter.outputs.bff }}
+      play-session-gateway: ${{ steps.filter.outputs.play-session-gateway }}
+      openrct2-rpc-adapter: ${{ steps.filter.outputs.openrct2-rpc-adapter }}
+      bbdoom-rpc-adapter: ${{ steps.filter.outputs.bbdoom-rpc-adapter }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            bff:
+              - 'apps/backbay/services/bff/**'
+            play-session-gateway:
+              - 'apps/backbay/services/play-session-gateway/**'
+            openrct2-rpc-adapter:
+              - 'apps/backbay/services/openrct2-rpc-adapter/**'
+            bbdoom-rpc-adapter:
+              - 'apps/backbay/services/bbdoom-rpc-adapter/**'
+
+  build-bff:
+    needs: changes
+    if: ${{ needs.changes.outputs.bff == 'true' || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    env:
+      AWS_REGION: us-east-1
+      ECR_REGISTRY: 419659069643.dkr.ecr.us-east-1.amazonaws.com
+      ECR_REPO: backbay-bff
+      ROLE_TO_ASSUME: arn:aws:iam::419659069643:role/cyntra-github-actions-ecr
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-region: ${{ env.AWS_REGION }}
+          role-to-assume: ${{ env.ROLE_TO_ASSUME }}
+
+      - name: Log in to Amazon ECR
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Extract metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.ECR_REGISTRY }}/${{ env.ECR_REPO }}
+          tags: |
+            type=sha,prefix=sha-,format=short
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: apps/backbay/services/bff
+          file: apps/backbay/services/bff/Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  build-play-session-gateway:
+    needs: changes
+    if: ${{ needs.changes.outputs.play-session-gateway == 'true' || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    env:
+      AWS_REGION: us-east-1
+      ECR_REGISTRY: 419659069643.dkr.ecr.us-east-1.amazonaws.com
+      ECR_REPO: backbay-play-session-gateway
+      ROLE_TO_ASSUME: arn:aws:iam::419659069643:role/cyntra-github-actions-ecr
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-region: ${{ env.AWS_REGION }}
+          role-to-assume: ${{ env.ROLE_TO_ASSUME }}
+
+      - name: Log in to Amazon ECR
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Extract metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.ECR_REGISTRY }}/${{ env.ECR_REPO }}
+          tags: |
+            type=sha,prefix=sha-,format=short
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: apps/backbay/services/play-session-gateway
+          file: apps/backbay/services/play-session-gateway/Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  build-openrct2-rpc-adapter:
+    needs: changes
+    if: ${{ needs.changes.outputs.openrct2-rpc-adapter == 'true' || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    env:
+      AWS_REGION: us-east-1
+      ECR_REGISTRY: 419659069643.dkr.ecr.us-east-1.amazonaws.com
+      ECR_REPO: backbay-openrct2-adapter
+      ROLE_TO_ASSUME: arn:aws:iam::419659069643:role/cyntra-github-actions-ecr
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-region: ${{ env.AWS_REGION }}
+          role-to-assume: ${{ env.ROLE_TO_ASSUME }}
+
+      - name: Log in to Amazon ECR
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Extract metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.ECR_REGISTRY }}/${{ env.ECR_REPO }}
+          tags: |
+            type=sha,prefix=sha-,format=short
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: apps/backbay/services/openrct2-rpc-adapter
+          file: apps/backbay/services/openrct2-rpc-adapter/Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  build-bbdoom-rpc-adapter:
+    needs: changes
+    if: ${{ needs.changes.outputs.bbdoom-rpc-adapter == 'true' || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    env:
+      AWS_REGION: us-east-1
+      ECR_REGISTRY: 419659069643.dkr.ecr.us-east-1.amazonaws.com
+      ECR_REPO: backbay-bbdoom-adapter
+      ROLE_TO_ASSUME: arn:aws:iam::419659069643:role/cyntra-github-actions-ecr
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-region: ${{ env.AWS_REGION }}
+          role-to-assume: ${{ env.ROLE_TO_ASSUME }}
+
+      - name: Log in to Amazon ECR
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Extract metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.ECR_REGISTRY }}/${{ env.ECR_REPO }}
+          tags: |
+            type=sha,prefix=sha-,format=short
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: apps/backbay/services/bbdoom-rpc-adapter
+          file: apps/backbay/services/bbdoom-rpc-adapter/Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
