@@ -19,6 +19,7 @@
 //! - Systemd scope property changes via `systemctl`
 
 use std::collections::HashMap;
+use std::io::ErrorKind;
 use std::path::PathBuf;
 use std::process::Command;
 use std::sync::Mutex;
@@ -355,13 +356,55 @@ fn validate_nonce(nonce: &str) -> Result<()> {
     Ok(())
 }
 
+fn load_or_generate_signing_seed(path: &PathBuf) -> Result<Keypair> {
+    match std::fs::read_to_string(path) {
+        Ok(contents) => {
+            let normalized = normalize_hex(&contents);
+            Keypair::from_hex(&normalized)
+                .with_context(|| format!("Invalid signing seed file {}", path.display()))
+        }
+        Err(e) if e.kind() == ErrorKind::NotFound => {
+            let keypair = Keypair::generate();
+            let seed_hex = keypair.to_hex();
+
+            if let Some(parent) = path.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+
+            let tmp = path.with_extension("tmp");
+            std::fs::write(&tmp, format!("{}\n", seed_hex))?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
+            }
+            std::fs::rename(&tmp, path)?;
+            Ok(keypair)
+        }
+        Err(e) => Err(anyhow!("Failed to read signing seed file {}: {}", path.display(), e)),
+    }
+}
+
+fn response_signing_from_keypair(keypair: Keypair) -> ResponseSigning {
+    let signer_node_id = format!("aegis:ed25519:{}", keypair.public_key().to_hex());
+    ResponseSigning { keypair, signer_node_id }
+}
+
 impl LoaderState {
     fn new(artifact_dir: PathBuf) -> Self {
-        Self::new_with_auth(artifact_dir, RequestAuthConfig::disabled())
+        Self::new_with_auth(artifact_dir, RequestAuthConfig::disabled(), None)
     }
 
-    fn new_with_auth(artifact_dir: PathBuf, auth: RequestAuthConfig) -> Self {
-        Self { artifact_dir, auth }
+    fn new_with_auth(
+        artifact_dir: PathBuf,
+        auth: RequestAuthConfig,
+        response_signing: Option<ResponseSigning>,
+    ) -> Self {
+        Self {
+            artifact_dir,
+            auth,
+            response_signing,
+        }
     }
 
     fn signing_bytes_for_request(&self, request: &RpcRequest, auth: &RpcAuth) -> Result<Vec<u8>> {
@@ -456,6 +499,43 @@ impl LoaderState {
         }
 
         Ok(())
+    }
+
+    fn maybe_sign_result(&self, result: serde_json::Value) -> Result<serde_json::Value> {
+        let Some(signing) = self.response_signing.as_ref() else {
+            return Ok(result);
+        };
+
+        let serde_json::Value::Object(mut obj) = result else {
+            return Ok(result);
+        };
+
+        obj.insert("kernel_loader_signed_at_ms".to_string(), serde_json::json!(now_ms()?));
+        obj.insert(
+            "kernel_loader_signer_node_id".to_string(),
+            serde_json::json!(signing.signer_node_id.clone()),
+        );
+
+        let mut unsigned_obj = obj.clone();
+        unsigned_obj.remove("kernel_loader_signature");
+        let unsigned = serde_json::Value::Object(unsigned_obj);
+
+        let canonical =
+            canonicalize_json(&unsigned).map_err(|e| anyhow!("Failed to canonicalize result: {e}"))?;
+        let digest = sha256(canonical.as_bytes());
+
+        let mut msg = Vec::with_capacity(KERNEL_LOADER_RESULT_DOMAIN.len() + 1 + 32);
+        msg.extend_from_slice(KERNEL_LOADER_RESULT_DOMAIN);
+        msg.push(0x00);
+        msg.extend_from_slice(digest.as_bytes());
+
+        let signature = signing.keypair.sign(&msg).to_hex_prefixed();
+        obj.insert(
+            "kernel_loader_signature".to_string(),
+            serde_json::json!(signature),
+        );
+
+        Ok(serde_json::Value::Object(obj))
     }
 
     fn validate_run_id(&self, run_id: &str) -> Result<()> {
@@ -1396,7 +1476,7 @@ async fn handle_connection(
             continue;
         }
 
-        let response = match request.method.as_str() {
+        let mut response = match request.method.as_str() {
             "kernel.apply_apparmor" => {
                 match serde_json::from_value::<ApplyAppArmorParams>(request.params.clone()) {
                     Ok(params) => match state.apply_apparmor(&params) {
@@ -1466,6 +1546,23 @@ async fn handle_connection(
             },
             _ => RpcResponse::error(request.id, -32601, format!("Method not found: {}", request.method)),
         };
+
+        // If response signing is enabled, failure should not silently downgrade to
+        // unsigned kernel claims. Convert signing failures into an RPC error.
+        if response.error.is_none() {
+            if let Some(result) = response.result.take() {
+                match state.maybe_sign_result(result) {
+                    Ok(signed) => response.result = Some(signed),
+                    Err(e) => {
+                        response = RpcResponse::error(
+                            request.id,
+                            -32000,
+                            format!("Failed to sign kernel-loader result: {e}"),
+                        );
+                    }
+                }
+            }
+        }
 
         let response_json = serde_json::to_string(&response)? + "\n";
         writer.write_all(response_json.as_bytes()).await?;
@@ -1673,6 +1770,12 @@ async fn main() -> Result<()> {
         ));
     }
 
+    if args.response_signing_seed_hex.is_some() && args.response_signing_seed_file.is_some() {
+        return Err(anyhow!(
+            "Use only one of --response-signing-seed-hex or --response-signing-seed-file"
+        ));
+    }
+
     let trusted_daemon_pubkey = match (&args.daemon_public_key_hex, &args.daemon_public_key_file) {
         (Some(hex_str), None) => {
             let normalized = normalize_hex(hex_str);
@@ -1701,8 +1804,33 @@ async fn main() -> Result<()> {
         seen_nonces: Mutex::new(HashMap::new()),
     };
 
+    let response_signing = if args.disable_response_signing {
+        None
+    } else {
+        let keypair = match (&args.response_signing_seed_hex, &args.response_signing_seed_file) {
+            (Some(seed_hex), None) => {
+                let normalized = normalize_hex(seed_hex);
+                Keypair::from_hex(&normalized).context("Invalid --response-signing-seed-hex")?
+            }
+            (None, Some(path)) => load_or_generate_signing_seed(path)?,
+            (None, None) => {
+                let default_seed_path =
+                    args.artifact_dir.join("kernel-loader-response-signing-seed.hex");
+                load_or_generate_signing_seed(&default_seed_path)?
+            }
+            _ => unreachable!(),
+        };
+
+        let signing = response_signing_from_keypair(keypair);
+        info!(
+            signer_node_id = %signing.signer_node_id,
+            "Kernel-loader response signing enabled"
+        );
+        Some(signing)
+    };
+
     // Create loader state
-    let state = LoaderState::new_with_auth(args.artifact_dir, auth);
+    let state = LoaderState::new_with_auth(args.artifact_dir, auth, response_signing);
 
     // Bind Unix socket
     let listener = UnixListener::bind(&args.socket)?;
