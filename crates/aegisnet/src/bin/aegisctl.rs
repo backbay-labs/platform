@@ -81,6 +81,10 @@ enum Commands {
         /// Optional policy JSON file to compare against receipt.policy_hash
         #[arg(long)]
         policy_file: Option<String>,
+
+        /// Require an enforcement tier (e.g. "linux_kernel_enforced")
+        #[arg(long)]
+        require_enforcement_tier: Option<String>,
     },
 
     /// Publish a signed run receipt as a SignedEnvelope to NATS (AegisNet)
@@ -119,6 +123,10 @@ enum Commands {
         /// Optional policy JSON file to compare against receipt.policy_hash
         #[arg(long)]
         policy_file: Option<String>,
+
+        /// Require an enforcement tier (e.g. "linux_kernel_enforced")
+        #[arg(long)]
+        require_enforcement_tier: Option<String>,
     },
 }
 
@@ -469,11 +477,25 @@ async fn main() -> Result<()> {
             println!("{}", serde_json::to_string_pretty(&json!({ "policy_hash": h }))?);
         }
 
-        Commands::ReceiptVerify { receipt_file, policy_file } => {
+        Commands::ReceiptVerify { receipt_file, policy_file, require_enforcement_tier } => {
             let receipt = read_json_file(&receipt_file)?;
             let ok = verify_run_receipt_signature(&receipt)?;
             if !ok {
                 return Err(anyhow::anyhow!("receipt signature invalid"));
+            }
+
+            if let Some(required) = require_enforcement_tier {
+                let tier = receipt
+                    .get("enforcement_tier")
+                    .and_then(|v| v.as_str())
+                    .context("receipt missing enforcement_tier")?;
+                if tier != required {
+                    return Err(anyhow::anyhow!(
+                        "enforcement tier mismatch: receipt={} required={}",
+                        tier,
+                        required
+                    ));
+                }
             }
 
             if let Some(policy_file) = policy_file {
@@ -521,7 +543,7 @@ async fn main() -> Result<()> {
             println!("{}", serde_json::to_string_pretty(&json!({ "published": env_hash }))?);
         }
 
-        Commands::ReceiptVerifyAegisnet { proofs_url, envelope_hash, run_id, policy_file } => {
+        Commands::ReceiptVerifyAegisnet { proofs_url, envelope_hash, run_id, policy_file, require_enforcement_tier } => {
             if envelope_hash.is_some() == run_id.is_some() {
                 return Err(anyhow::anyhow!("provide exactly one of --envelope-hash or --run-id"));
             }
@@ -548,6 +570,20 @@ async fn main() -> Result<()> {
 
             if !verify_run_receipt_signature(&receipt)? {
                 return Err(anyhow::anyhow!("receipt signature invalid"));
+            }
+
+            if let Some(required) = require_enforcement_tier {
+                let tier = receipt
+                    .get("enforcement_tier")
+                    .and_then(|v| v.as_str())
+                    .context("receipt missing enforcement_tier")?;
+                if tier != required {
+                    return Err(anyhow::anyhow!(
+                        "enforcement tier mismatch: receipt={} required={}",
+                        tier,
+                        required
+                    ));
+                }
             }
 
             // Optional policy verification.

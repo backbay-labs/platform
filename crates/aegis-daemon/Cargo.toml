@@ -56,6 +56,9 @@ aegisnet = { path = "../aegisnet" }
 # Hashing
 sha2 = "0.10"
 
+# Low-level socket options (SO_ORIGINAL_DST)
+libc = "0.2"
+
 # Secure temp files/dirs (TPM tooling, red-team harness)
 tempfile = "3"
 

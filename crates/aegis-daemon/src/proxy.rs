@@ -7,6 +7,8 @@
 
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+#[cfg(target_os = "linux")]
+use std::os::unix::io::AsRawFd;
 use std::sync::Arc;
 #[cfg(target_os = "linux")]
 use std::sync::{Mutex, OnceLock};
@@ -147,9 +149,16 @@ pub struct EgressProxy {
     health_status: Arc<RwLock<ProxyHealthStatus>>,
     /// Per-run DNS listeners keyed by run_id (used to avoid best-effort UDP attribution).
     per_run_dns_listeners: TokioMutex<HashMap<String, PerRunDnsListener>>,
+    /// Per-run HTTP listeners keyed by run_id (used to avoid best-effort TCP attribution).
+    per_run_http_listeners: TokioMutex<HashMap<String, PerRunHttpListener>>,
 }
 
 struct PerRunDnsListener {
+    addr: SocketAddr,
+    task: JoinHandle<()>,
+}
+
+struct PerRunHttpListener {
     addr: SocketAddr,
     task: JoinHandle<()>,
 }
@@ -219,6 +228,7 @@ impl EgressProxy {
             record_denied: true,
             health_status: Arc::new(RwLock::new(ProxyHealthStatus::default())),
             per_run_dns_listeners: TokioMutex::new(HashMap::new()),
+            per_run_http_listeners: TokioMutex::new(HashMap::new()),
         }
     }
 
@@ -244,6 +254,7 @@ impl EgressProxy {
             record_denied: true,
             health_status: Arc::new(RwLock::new(ProxyHealthStatus::default())),
             per_run_dns_listeners: TokioMutex::new(HashMap::new()),
+            per_run_http_listeners: TokioMutex::new(HashMap::new()),
         }
     }
 
@@ -274,6 +285,7 @@ impl EgressProxy {
             record_denied,
             health_status: Arc::new(RwLock::new(ProxyHealthStatus::default())),
             per_run_dns_listeners: TokioMutex::new(HashMap::new()),
+            per_run_http_listeners: TokioMutex::new(HashMap::new()),
         }
     }
 
@@ -340,6 +352,66 @@ impl EgressProxy {
     /// Stop a per-run DNS listener (best-effort).
     pub async fn stop_run_dns_listener(&self, run_id: &str) {
         let mut listeners = self.per_run_dns_listeners.lock().await;
+        if let Some(listener) = listeners.remove(run_id) {
+            listener.task.abort();
+        }
+    }
+
+    /// Ensure a dedicated per-run HTTP listener exists and return its bound address.
+    ///
+    /// When runs use cgroup-scoped nftables redirect, redirecting HTTP(S) to a unique local port
+    /// makes run attribution kernel-authoritative (no /proc inode mapping needed).
+    pub async fn ensure_run_http_listener(&self, run_id: &str) -> Result<SocketAddr> {
+        let mut listeners = self.per_run_http_listeners.lock().await;
+        if let Some(existing) = listeners.get(run_id) {
+            return Ok(existing.addr);
+        }
+
+        // Always bind per-run listeners to loopback to avoid widening the proxy surface.
+        let bind_ip = match self.http_listen.ip() {
+            IpAddr::V4(_) => IpAddr::V4(Ipv4Addr::LOCALHOST),
+            IpAddr::V6(_) => IpAddr::V6(Ipv6Addr::LOCALHOST),
+        };
+        let listener = TcpListener::bind(SocketAddr::new(bind_ip, 0)).await?;
+        let local = listener.local_addr()?;
+
+        let run_mappings = Arc::clone(&self.run_mappings);
+        let ledger = self.ledger.as_ref().map(Arc::clone);
+        let record_allowed = self.record_allowed;
+        let record_denied = self.record_denied;
+        let blocked_log = Arc::clone(&self.blocked_log);
+        let health = Arc::clone(&self.health_status);
+        let run_id_owned = run_id.to_string();
+
+        let task = tokio::spawn(async move {
+            if let Err(e) = run_http_proxy_loop(
+                run_id_owned.clone(),
+                listener,
+                run_mappings,
+                ledger,
+                record_allowed,
+                record_denied,
+                blocked_log,
+                health,
+            )
+            .await
+            {
+                warn!("Per-run HTTP proxy stopped for run_id={} err={}", run_id_owned, e);
+            }
+        });
+
+        listeners.insert(
+            run_id.to_string(),
+            PerRunHttpListener { addr: local, task },
+        );
+
+        info!("Per-run HTTP proxy listening run_id={} addr={}", run_id, local);
+        Ok(local)
+    }
+
+    /// Stop a per-run HTTP listener (best-effort).
+    pub async fn stop_run_http_listener(&self, run_id: &str) {
+        let mut listeners = self.per_run_http_listeners.lock().await;
         if let Some(listener) = listeners.remove(run_id) {
             listener.task.abort();
         }
@@ -810,6 +882,106 @@ async fn run_dns_proxy_loop(
     }
 }
 
+async fn run_http_proxy_loop(
+    run_id: String,
+    listener: TcpListener,
+    run_mappings: Arc<RunMappingStore>,
+    ledger: Option<Arc<Ledger>>,
+    record_allowed: bool,
+    record_denied: bool,
+    blocked_log: Arc<RwLock<Vec<BlockedConnection>>>,
+    health: Arc<RwLock<ProxyHealthStatus>>,
+) -> Result<()> {
+    loop {
+        let (stream, src) = listener.accept().await?;
+        let run_mappings = Arc::clone(&run_mappings);
+        let ledger = ledger.as_ref().map(Arc::clone);
+        let blocked_log = Arc::clone(&blocked_log);
+        let health_clone = Arc::clone(&health);
+        let run_id_clone = run_id.clone();
+
+        tokio::spawn(async move {
+            // Track request
+            {
+                let mut status = health_clone.write().await;
+                status.requests_handled += 1;
+            }
+
+            if let Err(e) = handle_http_connection_for_run(
+                stream,
+                src,
+                run_id_clone,
+                run_mappings,
+                ledger,
+                record_allowed,
+                record_denied,
+                blocked_log,
+                health_clone,
+            )
+            .await
+            {
+                debug!("HTTP per-run proxy connection error: {}", e);
+            }
+        });
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn original_destination_for_transparent_tcp(stream: &TcpStream) -> Option<SocketAddr> {
+    // Linux netfilter redirect/NAT supports SO_ORIGINAL_DST for retrieving the
+    // pre-redirect destination of a connection (used for transparent proxies).
+    const SO_ORIGINAL_DST: libc::c_int = 80;
+
+    let fd = stream.as_raw_fd();
+    let local = stream.local_addr().ok()?;
+
+    match local {
+        SocketAddr::V4(_) => {
+            let mut addr: libc::sockaddr_in = unsafe { std::mem::zeroed() };
+            let mut len = std::mem::size_of::<libc::sockaddr_in>() as libc::socklen_t;
+            let ret = unsafe {
+                libc::getsockopt(
+                    fd,
+                    libc::SOL_IP,
+                    SO_ORIGINAL_DST,
+                    (&mut addr as *mut libc::sockaddr_in).cast(),
+                    &mut len as *mut libc::socklen_t,
+                )
+            };
+            if ret != 0 {
+                return None;
+            }
+            let ip = Ipv4Addr::from(addr.sin_addr.s_addr.to_ne_bytes());
+            let port = u16::from_be(addr.sin_port);
+            Some(SocketAddr::new(IpAddr::V4(ip), port))
+        }
+        SocketAddr::V6(_) => {
+            let mut addr: libc::sockaddr_in6 = unsafe { std::mem::zeroed() };
+            let mut len = std::mem::size_of::<libc::sockaddr_in6>() as libc::socklen_t;
+            let ret = unsafe {
+                libc::getsockopt(
+                    fd,
+                    libc::SOL_IPV6,
+                    SO_ORIGINAL_DST,
+                    (&mut addr as *mut libc::sockaddr_in6).cast(),
+                    &mut len as *mut libc::socklen_t,
+                )
+            };
+            if ret != 0 {
+                return None;
+            }
+            let ip = Ipv6Addr::from(addr.sin6_addr.s6_addr);
+            let port = u16::from_be(addr.sin6_port);
+            Some(SocketAddr::new(IpAddr::V6(ip), port))
+        }
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn original_destination_for_transparent_tcp(_stream: &TcpStream) -> Option<SocketAddr> {
+    None
+}
+
 /// Handle an HTTP/HTTPS connection
 async fn handle_http_connection(
     mut stream: TcpStream,
@@ -825,6 +997,7 @@ async fn handle_http_connection(
     health: Arc<RwLock<ProxyHealthStatus>>,
 ) -> Result<()> {
     let local = stream.local_addr().unwrap_or_else(|_| "0.0.0.0:0".parse().unwrap());
+    let original_dst = original_destination_for_transparent_tcp(&stream);
     let mut buf = [0u8; 4096];
     let n = stream.peek(&mut buf).await?;
     
@@ -834,16 +1007,21 @@ async fn handle_http_connection(
 
     let data = &buf[..n];
     
-    // Try to extract destination from TLS SNI or HTTP Host header
-    let (host, port) = if is_tls_client_hello(data) {
-        // Extract SNI from TLS ClientHello
-        let sni = extract_sni(data).unwrap_or_default();
-        (sni, 443u16)
+    // Prefer the kernel's view of destination when available (transparent redirect).
+    let inferred_port = if is_tls_client_hello(data) { 443u16 } else { 80u16 };
+    let port = original_dst.map(|a| a.port()).unwrap_or(inferred_port);
+
+    // Best-effort hostname extraction; enforcement may fall back to the original IP when no hostname is present.
+    let mut host = if is_tls_client_hello(data) {
+        extract_sni(data).unwrap_or_default()
     } else {
-        // Try HTTP Host header
-        let host = extract_http_host(data).unwrap_or_default();
-        (host, 80u16)
+        extract_http_host(data).unwrap_or_default()
     };
+    if host.is_empty() {
+        if let Some(dst) = original_dst {
+            host = dst.ip().to_string();
+        }
+    }
 
     let effective = effective_egress_policy_for_connection(
         src,
@@ -874,7 +1052,18 @@ async fn handle_http_connection(
         return Ok(());
     }
 
-    let (allowed, deny_reason, connect_addr) = is_connection_allowed(&host, port, &effective).await;
+    let (allowed, deny_reason, connect_addr) = match original_dst {
+        Some(dst) => {
+            // If the client presented a hostname, require that it matches the original destination
+            // IP to prevent SNI/Host spoofing from selecting arbitrary IP targets.
+            if host.parse::<std::net::IpAddr>().is_ok() {
+                is_connection_allowed(&host, port, &effective).await
+            } else {
+                is_connection_allowed_with_original_destination(&host, dst, &effective).await
+            }
+        }
+        None => is_connection_allowed(&host, port, &effective).await,
+    };
 
     if allowed {
         let Some(connect_addr) = connect_addr else {
@@ -963,6 +1152,167 @@ async fn handle_http_connection(
             let _ = stream.write_all(response.as_bytes()).await;
         }
         
+        stream.shutdown().await?;
+    }
+
+    Ok(())
+}
+
+/// Handle an HTTP/HTTPS connection where the run_id is already known (per-run listener).
+async fn handle_http_connection_for_run(
+    mut stream: TcpStream,
+    src: SocketAddr,
+    run_id: String,
+    run_mappings: Arc<RunMappingStore>,
+    ledger: Option<Arc<Ledger>>,
+    record_allowed: bool,
+    record_denied: bool,
+    blocked_log: Arc<RwLock<Vec<BlockedConnection>>>,
+    health: Arc<RwLock<ProxyHealthStatus>>,
+) -> Result<()> {
+    let local = stream
+        .local_addr()
+        .unwrap_or_else(|_| "0.0.0.0:0".parse().unwrap());
+    let original_dst = original_destination_for_transparent_tcp(&stream);
+    let mut buf = [0u8; 4096];
+    let n = stream.peek(&mut buf).await?;
+
+    if n == 0 {
+        return Ok(());
+    }
+
+    let data = &buf[..n];
+
+    let inferred_port = if is_tls_client_hello(data) { 443u16 } else { 80u16 };
+    let port = original_dst.map(|a| a.port()).unwrap_or(inferred_port);
+
+    let mut host = if is_tls_client_hello(data) {
+        extract_sni(data).unwrap_or_default()
+    } else {
+        extract_http_host(data).unwrap_or_default()
+    };
+    if host.is_empty() {
+        if let Some(dst) = original_dst {
+            host = dst.ip().to_string();
+        }
+    }
+
+    let effective =
+        effective_egress_policy_for_run_id(&run_id, Arc::clone(&run_mappings)).await;
+
+    if host.is_empty() {
+        record_proxy_network_decision(
+            &ledger,
+            record_allowed,
+            record_denied,
+            effective.run_id.clone(),
+            Some(src.to_string()),
+            "<unknown>".to_string(),
+            port,
+            Some("tcp".to_string()),
+            "deny",
+            Some("Unable to determine destination host".to_string()),
+        )
+        .await;
+        stream.shutdown().await?;
+        return Ok(());
+    }
+
+    let (allowed, deny_reason, connect_addr) = match original_dst {
+        Some(dst) => {
+            if host.parse::<std::net::IpAddr>().is_ok() {
+                is_connection_allowed(&host, port, &effective).await
+            } else {
+                is_connection_allowed_with_original_destination(&host, dst, &effective).await
+            }
+        }
+        None => is_connection_allowed(&host, port, &effective).await,
+    };
+
+    if allowed {
+        let Some(connect_addr) = connect_addr else {
+            warn!("Allowed connection but no connect_addr was selected (host={host} port={port})");
+            stream.shutdown().await?;
+            return Ok(());
+        };
+        record_proxy_network_decision(
+            &ledger,
+            record_allowed,
+            record_denied,
+            effective.run_id.clone(),
+            Some(src.to_string()),
+            host.clone(),
+            port,
+            Some("tcp".to_string()),
+            "allow",
+            None,
+        )
+        .await;
+        let dest = format!("{}:{}", host, port);
+        match TcpStream::connect(connect_addr).await {
+            Ok(upstream) => {
+                debug!(
+                    "Proxying connection to {} via {} (run_id={}, local={})",
+                    dest, connect_addr, run_id, local
+                );
+
+                let (mut client_read, mut client_write) = stream.into_split();
+                let (mut server_read, mut server_write) = upstream.into_split();
+
+                tokio::select! {
+                    _ = tokio::io::copy(&mut client_read, &mut server_write) => {}
+                    _ = tokio::io::copy(&mut server_read, &mut client_write) => {}
+                }
+            }
+            Err(e) => {
+                warn!("Failed to connect to {}: {}", dest, e);
+            }
+        }
+    } else {
+        record_proxy_network_decision(
+            &ledger,
+            record_allowed,
+            record_denied,
+            effective.run_id.clone(),
+            Some(src.to_string()),
+            host.clone(),
+            port,
+            Some("tcp".to_string()),
+            "deny",
+            deny_reason.clone(),
+        )
+        .await;
+        warn!(
+            "Blocked connection to {} (run_id={}, local={})",
+            host, run_id, local
+        );
+
+        {
+            let mut status = health.write().await;
+            status.requests_blocked += 1;
+        }
+
+        let record = BlockedConnection {
+            timestamp: chrono::Utc::now(),
+            source: src.to_string(),
+            destination: host,
+            port,
+            reason: deny_reason.unwrap_or_else(|| "Blocked by policy".to_string()),
+        };
+        blocked_log.write().await.push(record);
+
+        if port == 443 {
+            let alert = [0x15, 0x03, 0x03, 0x00, 0x02, 0x02, 0x31];
+            let _ = stream.write_all(&alert).await;
+        } else {
+            let response = "HTTP/1.1 403 Forbidden\r\n\
+                          Content-Type: text/plain\r\n\
+                          Content-Length: 33\r\n\
+                          \r\n\
+                          Blocked by Aegis egress policy";
+            let _ = stream.write_all(response.as_bytes()).await;
+        }
+
         stream.shutdown().await?;
     }
 
@@ -1916,6 +2266,73 @@ pub(crate) async fn is_connection_allowed(
     (
         false,
         Some("Failed to resolve destination host".to_string()),
+        None,
+    )
+}
+
+pub(crate) async fn is_connection_allowed_with_original_destination(
+    host: &str,
+    original_dst: SocketAddr,
+    policy: &EffectiveEgressPolicy,
+) -> (bool, Option<String>, Option<SocketAddr>) {
+    let host = host.split(':').next().unwrap_or(host);
+
+    // EgressMode::DenyAll is absolute.
+    if policy.egress_mode == EgressMode::DenyAll {
+        return (false, Some("All network egress is blocked".to_string()), None);
+    }
+
+    // Direct IP connects are handled by the normal helper.
+    if host.parse::<std::net::IpAddr>().is_ok() {
+        return is_connection_allowed(host, original_dst.port(), policy).await;
+    }
+
+    // Domain allow/deny
+    if !is_domain_allowed(host, policy) {
+        return (
+            false,
+            Some(format!("Domain '{}' is not allowed by policy", host)),
+            None,
+        );
+    }
+
+    // Resolve and require the original destination IP to appear in the answer set.
+    let resolved = match tokio::net::lookup_host((host, original_dst.port())).await {
+        Ok(it) => it.collect::<Vec<_>>(),
+        Err(_) => {
+            return (
+                false,
+                Some("Failed to resolve destination host".to_string()),
+                None,
+            )
+        }
+    };
+
+    for addr in resolved {
+        if addr.ip() != original_dst.ip() {
+            continue;
+        }
+        if is_private_or_local_ip(addr.ip()) && !ip_allowed_by_cidrs(addr.ip(), &policy.allowed_ip_cidrs)
+        {
+            return (
+                false,
+                Some(format!(
+                    "Domain '{}' resolved to private/local IP '{}' (blocked; allow via allowed_ip_cidrs)",
+                    host,
+                    addr.ip()
+                )),
+                None,
+            );
+        }
+        return (true, None, Some(original_dst));
+    }
+
+    (
+        false,
+        Some(format!(
+            "Original destination '{}' does not match DNS resolution for '{}'",
+            original_dst, host
+        )),
         None,
     )
 }

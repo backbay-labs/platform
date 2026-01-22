@@ -10,6 +10,7 @@
 mod anchor;
 mod config;
 mod consensus;
+mod enforcement;
 mod error;
 mod guards;
 mod incident;
@@ -35,6 +36,7 @@ mod microvm;
 #[cfg(feature = "firecracker")]
 use crate::microvm::MicrovmManager;
 
+use std::collections::HashMap;
 use std::io::ErrorKind;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -122,6 +124,8 @@ pub struct DaemonState {
     pub aegisnet_publish_state: Mutex<AegisNetPublishState>,
     /// Run mappings shared with proxy (for egress policy per-run)
     pub run_mappings: Arc<RunMappingStore>,
+    /// Latest per-run network enforcement snapshot (kernel templates + ports).
+    pub run_network_enforcement: Mutex<HashMap<String, crate::enforcement::RunNetworkEnforcement>>,
     /// Kernel loader client for applying AppArmor/nftables
     pub kernel_loader: Arc<KernelLoaderClient>,
     /// Cgroup mapper for PID → run_id attribution
@@ -384,6 +388,7 @@ impl DaemonState {
             aegisnet_publish_state_path,
             aegisnet_publish_state: Mutex::new(aegisnet_publish_state),
             run_mappings,
+            run_network_enforcement: Mutex::new(HashMap::new()),
             kernel_loader,
             cgroup_mapper,
             auditd_ingestor,

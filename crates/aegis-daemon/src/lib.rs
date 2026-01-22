@@ -4,6 +4,7 @@ pub mod anchor;
 pub mod attestation;
 pub mod config;
 pub mod consensus;
+pub mod enforcement;
 pub mod error;
 pub mod guards;
 pub mod incident;

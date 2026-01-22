@@ -1,62 +1,62 @@
 /* Opus Cluster - Global Styles */
-/* Theme: Healthcare Autonomous • Copper Bronze • Clinical Precision */
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=DM+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap');
+/* Theme: Clinical Care • Deep Slate • Opal Ice-Blue • Sterile Trust */
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&family=IBM+Plex+Mono:wght@400;500&display=swap');
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 :root {
-  /* Base - Clinical Dark */
-  --bg-void: #060504;
-  --bg-base: #0e0c0a;
-  --bg-surface: #161311;
-  --bg-raised: #1f1b18;
-  --border-subtle: #2a2520;
-  --border-mid: #3b3530;
-  --text-muted: #666055;
-  --text-dim: #998c7a;
-  --text-base: #d6c9b8;
-  --text-bright: #f7f3ed;
+  /* Base - Hospital Night / Deep Slate */
+  --bg-void: #0a1220;
+  --bg-base: #0e1728;
+  --bg-surface: #141e32;
+  --bg-raised: #1a263c;
+  --border-subtle: #243044;
+  --border-mid: #2e3d54;
+  --text-muted: #4a5a72;
+  --text-dim: #6b7d96;
+  --text-base: #a8b8cc;
+  --text-bright: #e8eef5;
 
-  /* Accent - Medical Copper */
-  --accent: #B87333;
-  --accent-dim: #8f5a28;
-  --accent-bright: #d4924d;
-  --accent-glow: #B8733330;
-  --accent-rgb: 184, 115, 51;
+  /* Accent - Opal / Ice Blue (restrained) */
+  --accent: #5ba4d4;
+  --accent-dim: #4a8ab8;
+  --accent-bright: #7ec0e8;
+  --accent-glow: #5ba4d420;
+  --accent-rgb: 91, 164, 212;
 
-  /* Secondary - Warm Bronze */
-  --bronze: #9a6b32;
-  --bronze-dim: #7a5428;
-  --bronze-glow: #9a6b3220;
+  /* Secondary - Clinical White */
+  --clinical: #d4dce8;
+  --clinical-dim: #a8b8cc;
+  --clinical-glow: #d4dce815;
 
-  /* Status Colors */
+  /* Status Colors - Medical grade */
   --status-healthy: #4ade80;
   --status-warning: #fbbf24;
   --status-critical: #f87171;
-  --status-processing: #60a5fa;
+  --status-processing: var(--accent);
 
   /* Typography */
-  --font-display: 'Newsreader', serif;
-  --font-body: 'DM Sans', sans-serif;
-  --font-mono: 'DM Mono', monospace;
+  --font-display: 'Plus Jakarta Sans', sans-serif;
+  --font-body: 'Plus Jakarta Sans', sans-serif;
+  --font-mono: 'IBM Plex Mono', monospace;
 
   /* Spacing */
   --border-radius: 4px;
 
   /* Semantic */
-  --background: 20 15% 4%;
-  --foreground: 35 20% 88%;
-  --card: 20 18% 7%;
-  --card-foreground: 35 20% 88%;
-  --primary: 28 57% 46%;
-  --primary-foreground: 20 15% 4%;
-  --secondary: 28 50% 40%;
-  --muted: 25 12% 12%;
-  --muted-foreground: 30 15% 50%;
-  --border: 25 18% 16%;
-  --ring: 28 57% 46%;
+  --background: 215 40% 8%;
+  --foreground: 210 25% 82%;
+  --card: 215 35% 10%;
+  --card-foreground: 210 25% 82%;
+  --primary: 202 55% 56%;
+  --primary-foreground: 215 40% 8%;
+  --secondary: 210 30% 85%;
+  --muted: 215 25% 15%;
+  --muted-foreground: 210 20% 50%;
+  --border: 215 25% 20%;
+  --ring: 202 55% 56%;
   --radius: 0.25rem;
 }
 
@@ -78,27 +78,13 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Subtle grain texture */
-body::before {
-  content: '';
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  z-index: 9999;
-  opacity: 0.025;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
-}
-
-/* Selection - Copper */
+/* Selection - Ice Blue */
 ::selection {
   background: var(--accent);
   color: var(--bg-void);
 }
 
-/* Scrollbar */
+/* Scrollbar - Clinical */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
@@ -127,8 +113,8 @@ body::before {
 /* Typography utilities */
 .font-display {
   font-family: var(--font-display);
-  font-weight: 500;
-  letter-spacing: 0.01em;
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
 .font-body {
@@ -140,16 +126,16 @@ body::before {
   font-size: 0.9em;
 }
 
-/* Glass morphism */
+/* Glass morphism - Clinical */
 .glass {
-  background: rgba(22, 19, 17, 0.85);
+  background: rgba(20, 30, 50, 0.85);
   backdrop-filter: blur(16px);
   border: 1px solid var(--border-subtle);
 }
 
 /* Glow utilities */
 .glow-accent {
-  box-shadow: 0 0 25px var(--accent-glow), 0 4px 20px rgba(0,0,0,0.3);
+  box-shadow: 0 0 25px var(--accent-glow), 0 4px 20px rgba(0, 0, 0, 0.3);
 }
 
 /* Status indicators */
@@ -184,8 +170,8 @@ body::before {
   top: 0;
   left: 0;
   right: 0;
-  height: 3px;
-  background: linear-gradient(90deg, var(--accent), var(--bronze));
+  height: 2px;
+  background: linear-gradient(90deg, var(--accent), var(--clinical));
   border-radius: var(--border-radius) var(--border-radius) 0 0;
 }
 
@@ -200,4 +186,15 @@ body::before {
   border: 1px solid var(--border-mid);
   border-radius: var(--border-radius);
   color: var(--accent);
+}
+
+/* EKG line animation */
+@keyframes ekg-trace {
+  0% { stroke-dashoffset: 1000; }
+  100% { stroke-dashoffset: 0; }
+}
+
+.ekg-line {
+  stroke-dasharray: 1000;
+  animation: ekg-trace 4s linear infinite;
 }

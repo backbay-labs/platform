@@ -34,7 +34,7 @@ use tokio::net::{UnixListener, UnixStream};
 use tracing::{debug, error, info, warn};
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt, EnvFilter};
 
-use cyntra_trust::{PublicKey, Signature, canonicalize_json, sha256};
+use cyntra_trust::{Keypair, PublicKey, Signature, canonicalize_json, sha256};
 
 /// Maximum allowed size for uploaded AppArmor profiles (bytes)
 const MAX_APPARMOR_PROFILE_BYTES: usize = 256 * 1024;
@@ -42,6 +42,8 @@ const MAX_APPARMOR_PROFILE_BYTES: usize = 256 * 1024;
 const MAX_NFTABLES_RULESET_BYTES: usize = 256 * 1024;
 /// Domain separator for daemon-signed kernel-loader RPC requests
 const KERNEL_LOADER_RPC_DOMAIN: &[u8] = b"AegisKernelLoaderRpcV1";
+/// Domain separator for kernel-loader-signed result payloads (for verifiable receipts)
+const KERNEL_LOADER_RESULT_DOMAIN: &[u8] = b"AegisKernelLoaderResultV1";
 /// Maximum length of request nonce (replay protection)
 const MAX_RPC_NONCE_LEN: usize = 128;
 /// Max number of cached nonces before pruning
@@ -99,6 +101,20 @@ struct Args {
     /// Maximum clock skew for signed requests in milliseconds.
     #[arg(long, default_value_t = 60_000)]
     max_auth_skew_ms: u64,
+
+    /// Disable signing kernel-loader result payloads.
+    #[arg(long, default_value_t = false)]
+    disable_response_signing: bool,
+
+    /// Response signing seed (hex, 32 bytes; 0x prefix allowed).
+    #[arg(long)]
+    response_signing_seed_hex: Option<String>,
+
+    /// Path to a file containing the response signing seed (hex, 32 bytes; 0x prefix allowed).
+    ///
+    /// If the file does not exist, the kernel-loader will generate a seed and write it (0600).
+    #[arg(long)]
+    response_signing_seed_file: Option<PathBuf>,
 
     /// Log level (trace, debug, info, warn, error)
     #[arg(short, long, default_value = "info")]
@@ -280,10 +296,17 @@ struct ScopeProperty {
     value: String,
 }
 
+#[derive(Clone)]
+struct ResponseSigning {
+    keypair: Keypair,
+    signer_node_id: String,
+}
+
 /// State for the kernel loader
 struct LoaderState {
     artifact_dir: PathBuf,
     auth: RequestAuthConfig,
+    response_signing: Option<ResponseSigning>,
 }
 
 struct RequestAuthConfig {
@@ -740,6 +763,13 @@ impl LoaderState {
                         ));
                     }
                 }
+
+                // Deny UDP egress by default in allowlist mode (except the explicitly permitted
+                // loopback UDP ports above, used for redirected DNS).
+                lines.push(format!(
+                    "add rule inet {} output meta cgroup {} udp counter drop",
+                    table, cgroup_id
+                ));
 
                 for entry in allowed_destinations {
                     if let Ok(net) = entry.parse::<IpNet>() {
@@ -1491,6 +1521,7 @@ mod tests {
         assert!(rules.contains("meta cgroup != 123 accept"));
         assert!(rules.contains("meta cgroup 123 ip daddr 10.0.0.0/8 accept"));
         assert!(rules.contains("meta cgroup 123 ip daddr 1.2.3.4 accept"));
+        assert!(rules.contains("meta cgroup 123 udp counter drop"));
         assert!(rules.contains("meta cgroup 123 counter drop"));
     }
 
@@ -1510,6 +1541,7 @@ mod tests {
 
         assert!(rules.contains("ip daddr 127.0.0.0/8 udp dport 5353 accept"));
         assert!(rules.contains("ip daddr 127.0.0.0/8 tcp dport 8080 accept"));
+        assert!(rules.contains("meta cgroup 123 udp counter drop"));
         assert!(!rules.contains("ip daddr 127.0.0.0/8 accept"));
     }
 

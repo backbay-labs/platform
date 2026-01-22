@@ -483,6 +483,22 @@ async fn main() -> Result<()> {
                     errors.push("receipt_verify: missing_signer_node_id".to_string());
                 }
             }
+
+            // Reject "best-effort" receipts when configured.
+            if !tb.required_receipt_enforcement_tiers.is_empty() {
+                match receipt.get("enforcement_tier").and_then(|v| v.as_str()) {
+                    Some(tier) => {
+                        if !tb.receipt_enforcement_tier_allowed(tier) {
+                            receipt_ok = false;
+                            errors.push("receipt_verify: enforcement_tier_not_allowed".to_string());
+                        }
+                    }
+                    None => {
+                        receipt_ok = false;
+                        errors.push("receipt_verify: missing_enforcement_tier".to_string());
+                    }
+                }
+            }
         }
 
         if let Some(ref proofs_url) = args.proofs_url {

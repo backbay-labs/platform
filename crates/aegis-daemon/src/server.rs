@@ -408,16 +408,79 @@ async fn complete_run_receipt(
         Err(e) => return RpcResponse::error(-32000, format!("Failed to complete run: {}", e)),
     };
 
-    let (policy_hash, policy_version) = match state.run_store.get_run_policy(&params.run_id).await {
-        Ok(Some(p)) => (
-            p.policy_active
+    let run_state = state.run_store.get_run(&params.run_id).await;
+    let execution_mode = run_state
+        .as_ref()
+        .map(|s| s.mode)
+        .unwrap_or(ExecutionMode::Local);
+    let scope_name = run_state.as_ref().and_then(|s| s.scope_name.clone());
+
+    let (policy_hash, policy_version, compiled_policy) =
+        match state.run_store.get_run_policy(&params.run_id).await {
+            Ok(Some(p)) => (
+                p.policy_active
+                    .as_ref()
+                    .map(|c| c.policy_hash.clone())
+                    .unwrap_or_else(|| "<unknown>".to_string()),
+                p.policy_requested.policy_version.clone(),
+                p.policy_active.clone(),
+            ),
+            Ok(None) => ("<none>".to_string(), None, None),
+            Err(_) => ("<unknown>".to_string(), None, None),
+        };
+
+    let apparmor_profile = compiled_policy
+        .as_ref()
+        .and_then(|c| c.apparmor_profile.as_ref())
+        .map(|p| serde_json::json!({ "name": p.name, "enforce": p.enforce }));
+
+    let network_enforcement = {
+        let map = state.run_network_enforcement.lock().await;
+        map.get(&params.run_id).cloned()
+    };
+
+    let mut enforcement_primitives_applied: Vec<String> = Vec::new();
+    if apparmor_profile.is_some() {
+        enforcement_primitives_applied.push("apparmor_profile".to_string());
+    }
+    if let Some(net) = network_enforcement.as_ref() {
+        let egress_tpl = net
+            .egress
+            .get("template")
+            .and_then(|v| v.as_str())
+            .unwrap_or("cgroup-egress-v1");
+        enforcement_primitives_applied.push(format!("nftables_egress_template:{}", egress_tpl));
+        if net.redirect_enabled {
+            let redir_tpl = net
+                .redirect
+                .get("template")
+                .and_then(|v| v.as_str())
+                .unwrap_or("cgroup-redirect-v1");
+            enforcement_primitives_applied.push(format!("nftables_redirect_template:{}", redir_tpl));
+            enforcement_primitives_applied.push("per_run_proxy_ports".to_string());
+        }
+    }
+
+    let enforcement_tier = match execution_mode {
+        ExecutionMode::Local => {
+            if network_enforcement.is_some() || apparmor_profile.is_some() {
+                "linux_kernel_enforced"
+            } else {
+                "best_effort"
+            }
+        }
+        ExecutionMode::MicroVm => {
+            if compiled_policy
                 .as_ref()
-                .map(|c| c.policy_hash.clone())
-                .unwrap_or_else(|| "<unknown>".to_string()),
-            p.policy_requested.policy_version.clone(),
-        ),
-        Ok(None) => ("<none>".to_string(), None),
-        Err(_) => ("<unknown>".to_string(), None),
+                .and_then(|c| c.nftables_ruleset.as_ref())
+                .is_some()
+            {
+                "microvm_kernel_enforced"
+            } else {
+                "best_effort"
+            }
+        }
+        ExecutionMode::External => "external_unverified",
     };
 
     let run_tpm_quote = if state.hardware_id.is_some() {
@@ -430,11 +493,19 @@ async fn complete_run_receipt(
         "schema": "aegis.run_receipt.v1",
         "run_id": root.run_id,
         "status": params.status,
+        "execution_mode": execution_mode,
+        "scope_name": scope_name,
         "policy_hash": policy_hash,
         "policy_version": policy_version,
         "ledger_root": root.root_hash,
         "event_count": root.event_count,
         "violation_count": root.violation_count,
+        "enforcement_tier": enforcement_tier,
+        "enforcement_primitives_applied": enforcement_primitives_applied,
+        "apparmor_profile": apparmor_profile,
+        "kernel_network_enforcement": network_enforcement,
+        "kernel_loader_available": state.kernel_loader.is_available(),
+        "proxy_enabled": state.config.proxy.enabled,
         "signer_node_id": state.signer_node_id.clone(),
         "hardware_id": state.hardware_id.clone(),
         "run_tpm_quote": run_tpm_quote,
@@ -868,7 +939,11 @@ async fn close_run(
     // Stop any dedicated per-run DNS listener.
     if let Some(proxy) = state.egress_proxy.as_ref() {
         proxy.stop_run_dns_listener(&params.run_id).await;
+        proxy.stop_run_http_listener(&params.run_id).await;
     }
+
+    // Clear any saved enforcement snapshot.
+    state.run_network_enforcement.lock().await.remove(&params.run_id);
     
     // Stop tracking run for telemetry
     state.auditd_ingestor.untrack_run(&params.run_id).await;
@@ -1267,40 +1342,32 @@ async fn apply_run_network_enforcement(
     // Enable redirect whenever policy is not Open, so domain checks are enforceable via proxy.
     let redirect_enabled = state.config.proxy.enabled && mode != crate::policy::EgressMode::Open;
 
-    let proxy_port = if redirect_enabled {
-        let http_listen: std::net::SocketAddr = match state.config.proxy.http_listen.parse() {
-            Ok(a) => a,
-            Err(e) => {
-                return RpcResponse::error(
-                    -32000,
-                    format!(
-                        "Invalid proxy.http_listen '{}': {}",
-                        state.config.proxy.http_listen, e
-                    ),
-                )
-            }
-        };
-        Some(http_listen.port())
-    } else {
-        None
-    };
-
-    // Dedicated per-run DNS port makes attribution kernel-authoritative (no /proc inode mapping).
-    let dns_port = if redirect_enabled {
+    // Dedicated per-run DNS+HTTP ports make attribution kernel-authoritative (no /proc inode mapping).
+    let (dns_port, proxy_port) = if redirect_enabled {
         let Some(proxy) = state.egress_proxy.as_ref() else {
             return RpcResponse::error(-32000, "Proxy unavailable; cannot enable redirect".into());
         };
-        match proxy.ensure_run_dns_listener(&params.run_id).await {
-            Ok(addr) => Some(addr.port()),
+        let dns_port = match proxy.ensure_run_dns_listener(&params.run_id).await {
+            Ok(addr) => addr.port(),
             Err(e) => {
                 return RpcResponse::error(
                     -32000,
                     format!("Failed to start per-run DNS listener: {}", e),
                 )
             }
-        }
+        };
+        let proxy_port = match proxy.ensure_run_http_listener(&params.run_id).await {
+            Ok(addr) => addr.port(),
+            Err(e) => {
+                return RpcResponse::error(
+                    -32000,
+                    format!("Failed to start per-run HTTP listener: {}", e),
+                )
+            }
+        };
+        (Some(dns_port), Some(proxy_port))
     } else {
-        None
+        (None, None)
     };
 
     let (loopback_tcp_ports, loopback_udp_ports) = if let (Some(dns_port), Some(proxy_port)) =
@@ -1367,6 +1434,24 @@ async fn apply_run_network_enforcement(
             }
         }
     };
+
+    // Persist a snapshot of the applied kernel network enforcement so run receipts can
+    // include verifiable details (template + ruleset hashes + ports).
+    {
+        let mut map = state.run_network_enforcement.lock().await;
+        map.insert(
+            params.run_id.clone(),
+            crate::enforcement::RunNetworkEnforcement {
+                applied_at: chrono::Utc::now(),
+                egress_mode: mode.clone(),
+                redirect_enabled,
+                dns_port,
+                proxy_port,
+                egress: egress_result.clone(),
+                redirect: redirect_result.clone(),
+            },
+        );
+    }
 
     RpcResponse::success(
         request.id,

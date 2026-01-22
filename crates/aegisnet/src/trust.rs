@@ -30,6 +30,13 @@ pub struct TrustBundle {
     #[serde(default)]
     pub allowed_receipt_signer_node_ids: Vec<String>,
 
+    /// Required run receipt enforcement tiers (reject best-effort receipts).
+    ///
+    /// When non-empty, receipts must include an `enforcement_tier` and it must match
+    /// one of these values (e.g. "linux_kernel_enforced").
+    #[serde(default)]
+    pub required_receipt_enforcement_tiers: Vec<String>,
+
     /// Required number of *distinct* allowed witness signatures on a checkpoint.
     #[serde(default = "default_witness_quorum")]
     pub witness_quorum: usize,
@@ -87,5 +94,9 @@ impl TrustBundle {
                 .iter()
                 .any(|v| v == signer_node_id)
     }
-}
 
+    pub fn receipt_enforcement_tier_allowed(&self, tier: &str) -> bool {
+        self.required_receipt_enforcement_tiers.is_empty()
+            || self.required_receipt_enforcement_tiers.iter().any(|v| v == tier)
+    }
+}

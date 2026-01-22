@@ -5,41 +5,36 @@ import styled from 'styled-components';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   DesktopOSProvider,
-  Desktop,
-  Taskbar,
-  TaskbarButton,
-  Window,
   useDesktopOS,
   type ProcessDefinition as BBUIProcessDefinition,
-  type DesktopIcon as DesktopIconDef,
 } from '@backbay/bb-ui/desktop';
 import { Wallpaper } from '@/components/desktop/Wallpaper';
 import { processDefinitions, desktopIcons, pinnedApps } from '@/state/processRegistry';
 
 // ═══════════════════════════════════════════════════════════════════════════
-// Theme Configuration - Opus Healthcare Cluster
+// Theme Configuration - Opus Clinical Care
 // ═══════════════════════════════════════════════════════════════════════════
 
 const CLUSTER = {
   id: 'opus',
   name: 'Opus',
-  tagline: 'Where care meets code',
-  latinMotto: 'SALUS PER MACHINAM',
-  accentColor: '#B87333',
-  accentRgb: '184, 115, 51',
+  tagline: 'Where care meets clarity',
+  latinMotto: 'CURA ET CLARITAS',
+  accentColor: '#5ba4d4',
+  accentRgb: '91, 164, 212',
 };
 
 const opusTheme = {
   colors: {
     accent: CLUSTER.accentColor,
     accentGlow: `rgba(${CLUSTER.accentRgb}, 0.2)`,
-    desktopBg: '#060504',
-    windowBg: 'rgba(14, 12, 10, 0.95)',
-    windowBorder: '#2a2520',
-    taskbarBg: 'rgba(14, 12, 10, 0.92)',
-    textBase: '#d6c9b8',
-    textMuted: '#666055',
-    textBright: '#f7f3ed',
+    desktopBg: '#0a1220',
+    windowBg: 'rgba(14, 23, 40, 0.95)',
+    windowBorder: '#243044',
+    taskbarBg: 'rgba(14, 23, 40, 0.92)',
+    textBase: '#a8b8cc',
+    textMuted: '#4a5a72',
+    textBright: '#e8eef5',
   },
 };
 
@@ -58,7 +53,7 @@ const DesktopArea = styled.div`
   flex: 1;
   position: relative;
   padding: 24px;
-  padding-bottom: calc(24px + 52px); /* Account for taskbar */
+  padding-bottom: calc(24px + 52px);
 `;
 
 const IconGrid = styled.div`
@@ -77,14 +72,14 @@ const DesktopIconWrapper = styled(motion.button)<{ $selected?: boolean }>`
   justify-content: flex-start;
   gap: 6px;
   padding: 8px;
-  background: ${({ $selected }) => ($selected ? 'rgba(184, 115, 51, 0.15)' : 'transparent')};
+  background: ${({ $selected }) => ($selected ? 'rgba(91, 164, 212, 0.15)' : 'transparent')};
   border: 1px solid ${({ $selected }) => ($selected ? 'var(--accent)' : 'transparent')};
   border-radius: 4px;
   cursor: pointer;
   transition: all 0.15s ease;
 
   &:hover {
-    background: rgba(184, 115, 51, 0.1);
+    background: rgba(91, 164, 212, 0.1);
   }
 `;
 
@@ -109,7 +104,7 @@ const TaskbarContainer = styled.div`
   left: 0;
   right: 0;
   height: 52px;
-  background: rgba(14, 12, 10, 0.92);
+  background: rgba(14, 23, 40, 0.92);
   backdrop-filter: blur(16px);
   border-top: 1px solid var(--border-subtle);
   display: flex;
@@ -129,11 +124,15 @@ const StartButton = styled(motion.button)`
   border: 1px solid transparent;
   border-radius: 4px;
   cursor: pointer;
-  font-size: 22px;
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--accent);
+  letter-spacing: 0.02em;
   transition: all 0.15s ease;
 
   &:hover {
-    background: rgba(184, 115, 51, 0.15);
+    background: rgba(91, 164, 212, 0.15);
     border-color: var(--border-subtle);
   }
 `;
@@ -163,14 +162,14 @@ const TaskbarAppButton = styled(motion.button)<{ $active?: boolean }>`
   align-items: center;
   gap: 8px;
   padding: 0 12px;
-  background: ${({ $active }) => ($active ? 'rgba(184, 115, 51, 0.2)' : 'transparent')};
+  background: ${({ $active }) => ($active ? 'rgba(91, 164, 212, 0.2)' : 'transparent')};
   border: 1px solid ${({ $active }) => ($active ? 'var(--accent)' : 'transparent')};
   border-radius: 4px;
   cursor: pointer;
   transition: all 0.15s ease;
 
   &:hover {
-    background: rgba(184, 115, 51, 0.15);
+    background: rgba(91, 164, 212, 0.15);
   }
 `;
 
@@ -235,7 +234,7 @@ const WindowFrame = styled(motion.div)<{ $focused?: boolean }>`
   overflow: hidden;
   box-shadow: ${({ $focused }) =>
     $focused
-      ? '0 8px 32px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(184, 115, 51, 0.2)'
+      ? '0 8px 32px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(91, 164, 212, 0.2)'
       : '0 4px 16px rgba(0, 0, 0, 0.3)'
   };
 `;
@@ -275,9 +274,9 @@ const WindowButton = styled.button<{ $variant?: 'close' | 'minimize' | 'maximize
   cursor: pointer;
   transition: opacity 0.15s ease;
   background: ${({ $variant }) =>
-    $variant === 'close' ? '#ff5f57' :
-    $variant === 'minimize' ? '#febc2e' :
-    '#28c840'
+    $variant === 'close' ? '#f87171' :
+    $variant === 'minimize' ? '#fbbf24' :
+    'var(--accent)'
   };
 
   &:hover {
@@ -434,7 +433,7 @@ function DesktopExperience() {
           whileTap={{ scale: 0.95 }}
           title="Opus"
         >
-          ⚕
+          O
         </StartButton>
 
         <TaskbarDivider />

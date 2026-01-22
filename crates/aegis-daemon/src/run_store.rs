@@ -313,6 +313,13 @@ impl RunStore {
                         format!("--unit={}", scope_name),
                     ];
 
+                    // Ensure the command runs in the requested workdir even when the
+                    // caller executes via a launcher (ssh/wsl2/k8s) and cannot rely on
+                    // the host-side `cwd` setting.
+                    if let Some(workdir) = &state.workdir {
+                        args.push(format!("--working-directory={}", workdir.to_string_lossy()));
+                    }
+
                     // Add policy-specific overrides
                     if let Some(policy) = &state.policy {
                         if let Some(compiled) = &policy.policy_active {
@@ -397,6 +404,8 @@ impl RunStore {
                         args.push("aegis-local-exec".to_string());
                         args.push("--run-id".to_string());
                         args.push(state.run_id.clone());
+                        args.push("--daemon-socket".to_string());
+                        args.push(self.daemon_socket_path.clone());
                         args.push("--".to_string());
                     }
                     args
@@ -407,6 +416,8 @@ impl RunStore {
             ExecutionMode::MicroVm => {
                 vec![
                     "aegis-microvm-exec".to_string(),
+                    "--socket".to_string(),
+                    self.daemon_socket_path.clone(),
                     "--run-id".to_string(),
                     state.run_id.clone(),
                     "--".to_string(),
