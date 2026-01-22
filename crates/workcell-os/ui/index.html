@@ -4,6 +4,10 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Workcell OS</title>
+    <!-- Cinzel for display text, Rajdhani for body, JetBrains Mono for code -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Rajdhani:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <style>
       * {
         margin: 0;
@@ -14,7 +18,28 @@
         width: 100%;
         height: 100%;
         overflow: hidden;
-        background: #0a0a0a;
+        background: #010100;
+        font-family: 'Rajdhani', sans-serif;
+      }
+      /* Hide scrollbars globally */
+      ::-webkit-scrollbar {
+        width: 6px;
+        height: 6px;
+      }
+      ::-webkit-scrollbar-track {
+        background: transparent;
+      }
+      ::-webkit-scrollbar-thumb {
+        background: rgba(212, 168, 75, 0.3);
+        border-radius: 3px;
+      }
+      ::-webkit-scrollbar-thumb:hover {
+        background: rgba(212, 168, 75, 0.5);
+      }
+      /* Selection styling */
+      ::selection {
+        background: rgba(212, 168, 75, 0.3);
+        color: #ffffff;
       }
     </style>
   </head>
