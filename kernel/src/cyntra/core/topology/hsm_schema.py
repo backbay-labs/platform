@@ -324,6 +324,11 @@ class StateContext:
     # === External Data ===
     data: dict[str, Any] = field(default_factory=dict)
 
+    # === Cockpit Integration (optional) ===
+    cockpit_id: str | None = None
+    available_skills: list[str] = field(default_factory=list)
+    autonomy_level: str = "high"  # low, medium, high, full
+
     # === Timestamps ===
     created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
@@ -364,6 +369,48 @@ class StateContext:
     def budget_exhausted(self) -> bool:
         """Check if any budget is exhausted."""
         return self.budget_remaining_tokens <= 0 or self.budget_remaining_time_ms <= 0
+
+    @classmethod
+    def from_cockpit(
+        cls,
+        cockpit_id: str,
+        task_id: str,
+        task_description: str = "",
+        total_phases: int = 1,
+        available_skills: list[str] | None = None,
+        autonomy_level: str = "high",
+        token_budget: int = 1_000_000,
+        max_cycles: int = 5,
+    ) -> "StateContext":
+        """
+        Factory method to create StateContext from cockpit settings.
+
+        This provides a clean API for creating cockpit-integrated contexts
+        without needing to import the full cockpit module.
+
+        Args:
+            cockpit_id: ID of the cockpit session
+            task_id: Task being executed
+            task_description: Description of the task
+            total_phases: Number of phases in topology
+            available_skills: Skills available in this cockpit
+            autonomy_level: Autonomy level (low/medium/high/full)
+            token_budget: Token budget for the task
+            max_cycles: Maximum cycles per phase
+
+        Returns:
+            Configured StateContext
+        """
+        return cls(
+            task_id=task_id,
+            task_description=task_description,
+            total_phases=total_phases,
+            max_cycles=max_cycles,
+            token_budget=token_budget,
+            cockpit_id=cockpit_id,
+            available_skills=available_skills or [],
+            autonomy_level=autonomy_level,
+        )
 
 
 # =============================================================================

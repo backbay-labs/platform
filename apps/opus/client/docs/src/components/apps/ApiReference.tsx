@@ -184,9 +184,10 @@ const API_ENDPOINTS = [
 
 interface ApiReferenceProps {
   windowId: string;
+  templateId?: string;
 }
 
-export function ApiReference({ windowId }: ApiReferenceProps) {
+export function ApiReference({ windowId, templateId }: ApiReferenceProps) {
   const [activeEndpoint, setActiveEndpoint] = useState('list-engines');
 
   const groupedEndpoints = API_ENDPOINTS.reduce((acc, ep) => {

@@ -104,6 +104,17 @@ from cyntra.domain.cockpit.testing import (
     BenchmarkRunner,
 )
 
+# HSM Bridge (Cockpit ↔ HSM integration)
+from cyntra.domain.cockpit.hsm_bridge import (
+    CockpitHSMConfig,
+    cockpit_to_state_context,
+    create_cockpit_guards,
+    create_cockpit_hsm,
+    get_hsm_status,
+    RISK_TO_FAILURES,
+    AUTONOMY_GUARD_THRESHOLDS,
+)
+
 __all__ = [
     # V1 (deprecated)
     "Cockpit",
@@ -172,4 +183,12 @@ __all__ = [
     "ValidationReport",
     "TestResult",
     "BenchmarkRunner",
+    # HSM Bridge
+    "CockpitHSMConfig",
+    "cockpit_to_state_context",
+    "create_cockpit_guards",
+    "create_cockpit_hsm",
+    "get_hsm_status",
+    "RISK_TO_FAILURES",
+    "AUTONOMY_GUARD_THRESHOLDS",
 ]

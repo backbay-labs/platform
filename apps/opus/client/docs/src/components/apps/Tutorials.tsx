@@ -190,9 +190,10 @@ const TUTORIALS = [
 
 interface TutorialsProps {
   windowId: string;
+  templateId?: string;
 }
 
-export function Tutorials({ windowId }: TutorialsProps) {
+export function Tutorials({ windowId, templateId }: TutorialsProps) {
   return (
     <Container>
       <Header>

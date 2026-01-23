@@ -133,9 +133,10 @@ const StatusText = styled.span`
 
 interface AboutProps {
   windowId: string;
+  templateId?: string;
 }
 
-export function About({ windowId }: AboutProps) {
+export function About({ windowId, templateId }: AboutProps) {
   return (
     <Container>
       <Logo

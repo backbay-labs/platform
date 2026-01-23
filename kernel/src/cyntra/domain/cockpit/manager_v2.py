@@ -22,6 +22,13 @@ from typing import TYPE_CHECKING, Any
 import structlog
 import yaml
 
+from cyntra.core.topology.cycle import PolicySignals
+from cyntra.core.topology.hsm_engine import HierarchicalStateMachine
+from cyntra.core.topology.hsm_schema import StateContext, TransitionResult
+from cyntra.domain.cockpit.hsm_bridge import (
+    create_cockpit_hsm,
+    get_hsm_status,
+)
 from cyntra.domain.cockpit.knowledge import InjectedKnowledge, KnowledgeInjector
 from cyntra.domain.cockpit.routing import RoutingDecision, TaskContext, TaskRouter
 from cyntra.domain.cockpit.schema_v2 import CockpitConfigV2
@@ -50,6 +57,10 @@ class CockpitSession:
     scope_stats: ScopeStats | None = None
     injected_knowledge: InjectedKnowledge | None = None
 
+    # HSM Integration
+    hsm: HierarchicalStateMachine | None = None
+    context: StateContext | None = None
+
     # Runtime state
     tasks_completed: int = 0
     tokens_used: int = 0
@@ -57,7 +68,7 @@ class CockpitSession:
 
     def to_dict(self) -> dict:
         """Convert to dictionary."""
-        return {
+        result = {
             "id": self.id,
             "cockpit_id": self.cockpit_id,
             "started": self.started.isoformat(),
@@ -67,6 +78,41 @@ class CockpitSession:
             "tokens_used": self.tokens_used,
             "cost_usd": self.cost_usd,
         }
+        if self.hsm:
+            result["hsm_status"] = get_hsm_status(self.hsm)
+        return result
+
+    def step_task(self, signals: PolicySignals | None = None) -> TransitionResult | None:
+        """
+        Step the HSM forward.
+
+        Args:
+            signals: Policy signals for the step. If None, uses default signals.
+
+        Returns:
+            TransitionResult from the step, or None if no HSM is active.
+        """
+        if not self.hsm or not self.context:
+            return None
+
+        signals = signals or PolicySignals()
+        return self.hsm.step(signals, self.context)
+
+    def get_hsm_status(self) -> dict | None:
+        """
+        Get the current HSM status.
+
+        Returns:
+            Status dictionary or None if no HSM is active.
+        """
+        if not self.hsm:
+            return None
+        return get_hsm_status(self.hsm)
+
+    def reset_hsm(self) -> None:
+        """Reset the HSM to initial state."""
+        if self.hsm:
+            self.hsm.reset()
 
 
 @dataclass
@@ -318,6 +364,18 @@ class CockpitManagerV2:
         # Inject knowledge
         session.injected_knowledge = self.knowledge_injector.inject(config.knowledge)
 
+        # Create HSM for the session
+        task_id = issue_id or f"task_{session_id}"
+        hsm, context = create_cockpit_hsm(
+            cockpit=config,
+            session=session,
+            task_id=task_id,
+            task_description=f"Task for cockpit {cockpit_id}",
+            total_phases=1,  # Default to 1 phase, can be updated later
+        )
+        session.hsm = hsm
+        session.context = context
+
         # Store session
         self._sessions[cockpit_id] = session
 
@@ -327,6 +385,7 @@ class CockpitManagerV2:
             cockpit_id=cockpit_id,
             skills=len(session.skill_network.skills) if session.skill_network else 0,
             knowledge_tokens=session.injected_knowledge.total_tokens if session.injected_knowledge else 0,
+            hsm_state=hsm.state_path,
         )
 
         return session
@@ -342,10 +401,17 @@ class CockpitManagerV2:
             logger.warning("no_active_session", cockpit_id=cockpit_id)
             return
 
+        # Reset HSM
+        if session.hsm:
+            session.reset_hsm()
+
         # Cleanup workcell
         if cleanup_workcell and session.workcell_path and self.workcell_manager:
             if session.workcell_path.exists():
                 self.workcell_manager.cleanup(session.workcell_path)
+
+        # Get final HSM state for logging
+        final_hsm_state = session.hsm.state_path if session.hsm else None
 
         logger.info(
             "cockpit_session_ended",
@@ -353,6 +419,7 @@ class CockpitManagerV2:
             cockpit_id=cockpit_id,
             tasks_completed=session.tasks_completed,
             tokens_used=session.tokens_used,
+            final_hsm_state=final_hsm_state,
         )
 
     def get_session(self, cockpit_id: str) -> CockpitSession | None:
@@ -362,6 +429,54 @@ class CockpitManagerV2:
     def list_sessions(self) -> list[CockpitSession]:
         """List all active sessions."""
         return list(self._sessions.values())
+
+    def step_task(
+        self,
+        cockpit_id: str,
+        signals: PolicySignals | None = None,
+    ) -> TransitionResult | None:
+        """
+        Step the HSM for a cockpit session.
+
+        Args:
+            cockpit_id: ID of the cockpit
+            signals: Policy signals for the step
+
+        Returns:
+            TransitionResult from the step, or None if no session/HSM.
+        """
+        session = self._sessions.get(cockpit_id)
+        if not session:
+            logger.warning("no_active_session_for_step", cockpit_id=cockpit_id)
+            return None
+
+        result = session.step_task(signals)
+
+        if result and result.success:
+            logger.debug(
+                "hsm_step",
+                cockpit_id=cockpit_id,
+                from_state=result.from_state.name if result.from_state else None,
+                to_state=result.to_state.name if result.to_state else None,
+                transition=result.transition_name,
+            )
+
+        return result
+
+    def get_hsm_status(self, cockpit_id: str) -> dict | None:
+        """
+        Get HSM status for a cockpit session.
+
+        Args:
+            cockpit_id: ID of the cockpit
+
+        Returns:
+            Status dictionary or None if no session.
+        """
+        session = self._sessions.get(cockpit_id)
+        if not session:
+            return None
+        return session.get_hsm_status()
 
     # =========================================================================
     # Task Routing

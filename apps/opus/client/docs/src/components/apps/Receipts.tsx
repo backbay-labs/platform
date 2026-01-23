@@ -185,9 +185,10 @@ const RECEIPTS = [
 
 interface ReceiptsProps {
   windowId: string;
+  templateId?: string;
 }
 
-export function Receipts({ windowId }: ReceiptsProps) {
+export function Receipts({ windowId, templateId }: ReceiptsProps) {
   const [filter, setFilter] = useState<string | null>(null);
   const [selectedReceipt, setSelectedReceipt] = useState(RECEIPTS[0]);
 

@@ -9,7 +9,14 @@ import {
   type ProcessDefinition as BBUIProcessDefinition,
 } from '@backbay/bb-ui/desktop';
 import { Wallpaper } from '@/components/desktop/Wallpaper';
-import { processDefinitions, desktopIcons, pinnedApps } from '@/state/processRegistry';
+import { OpusSigil } from '@/components/icons/OpusSigil';
+import { OpusClusterSigil } from '@/components/icons/OpusClusterSigil';
+import { OpusAppGlyph } from '@/components/icons/OpusAppGlyph';
+import { FeaturedSection } from '@/components/desktop/FeaturedSection';
+import { StartMenu } from '@/components/shell/StartMenu';
+import { OpusSentinel } from '@/components/shell/OpusSentinel';
+import { WorkspaceIndicator } from '@/components/shell/WorkspaceIndicator';
+import { processDefinitions, desktopIcons, pinnedApps, featuredRows } from '@/state/processRegistry';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Theme Configuration - Opus Clinical Care
@@ -53,7 +60,13 @@ const DesktopArea = styled.div`
   flex: 1;
   position: relative;
   padding: 24px;
-  padding-bottom: calc(24px + 52px);
+  --taskbar-height: 52px;
+  --featured-height: clamp(220px, 36vh, 360px);
+  padding-bottom: calc(24px + var(--taskbar-height) + var(--featured-height));
+
+  @media (max-width: 900px) {
+    --featured-height: clamp(180px, 42vh, 300px);
+  }
 `;
 
 const IconGrid = styled.div`
@@ -83,9 +96,19 @@ const DesktopIconWrapper = styled(motion.button)<{ $selected?: boolean }>`
   }
 `;
 
-const IconEmoji = styled.span`
-  font-size: 36px;
-  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.3));
+const IconSigil = styled.div<{ $selected?: boolean }>`
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  filter: ${({ $selected }) =>
+    $selected ? 'drop-shadow(0 0 12px rgba(91, 164, 212, 0.35))' : 'drop-shadow(0 2px 6px rgba(0, 0, 0, 0.45))'};
+  transition: filter 0.2s ease;
+
+  ${DesktopIconWrapper}:hover & {
+    filter: drop-shadow(0 0 12px rgba(91, 164, 212, 0.4));
+  }
 `;
 
 const IconLabel = styled.span`
@@ -109,32 +132,105 @@ const TaskbarContainer = styled.div`
   border-top: 1px solid var(--border-subtle);
   display: flex;
   align-items: center;
-  padding: 0 12px;
-  gap: 8px;
+  padding: 0 10px;
+  gap: 6px;
   z-index: 9000;
 `;
 
-const StartButton = styled(motion.button)`
-  width: 42px;
-  height: 38px;
+const CenterSection = styled.div`
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  z-index: 1;
+`;
+
+const StartButton = styled(motion.button)<{ $active?: boolean }>`
+  width: 40px;
+  height: 36px;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: transparent;
-  border: 1px solid transparent;
+  background: ${({ $active }) => ($active ? 'rgba(91, 164, 212, 0.2)' : 'transparent')};
+  border: 1px solid ${({ $active }) => ($active ? 'var(--accent)' : 'transparent')};
   border-radius: 4px;
   cursor: pointer;
-  font-family: var(--font-display);
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--accent);
-  letter-spacing: 0.02em;
+  color: ${({ $active }) => ($active ? 'var(--text-bright)' : 'var(--accent)')};
   transition: all 0.15s ease;
 
   &:hover {
     background: rgba(91, 164, 212, 0.15);
     border-color: var(--border-subtle);
+    color: var(--text-bright);
   }
+`;
+
+const QuickActions = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 2px;
+`;
+
+const QuickActionButton = styled.button<{ $active?: boolean }>`
+  width: 34px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  background: ${({ $active }) => ($active ? 'rgba(91, 164, 212, 0.12)' : 'transparent')};
+  border: 1px solid transparent;
+  cursor: pointer;
+  color: ${({ $active }) => ($active ? 'var(--accent)' : 'var(--text-dim)')};
+  transition: all 0.15s ease;
+
+  &:hover {
+    background: rgba(91, 164, 212, 0.1);
+    color: var(--text-bright);
+  }
+`;
+
+const PinnedApps = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 2px;
+`;
+
+const PinnedButton = styled.button<{ $active?: boolean }>`
+  width: 34px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  background: ${({ $active }) => ($active ? 'rgba(91, 164, 212, 0.12)' : 'transparent')};
+  border: 1px solid ${({ $active }) => ($active ? 'var(--border-mid)' : 'transparent')};
+  cursor: pointer;
+  color: ${({ $active }) => ($active ? 'var(--accent)' : 'var(--text-dim)')};
+  transition: all 0.15s ease;
+  position: relative;
+
+  &:hover {
+    background: rgba(91, 164, 212, 0.1);
+    color: var(--text-bright);
+  }
+
+  ${({ $active }) =>
+    $active &&
+    `
+    &::after {
+      content: '';
+      position: absolute;
+      bottom: 3px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 4px;
+      height: 4px;
+      background: var(--accent);
+      border-radius: 50%;
+    }
+  `}
 `;
 
 const TaskbarDivider = styled.div`
@@ -174,7 +270,11 @@ const TaskbarAppButton = styled(motion.button)<{ $active?: boolean }>`
 `;
 
 const AppButtonIcon = styled.span`
-  font-size: 16px;
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 `;
 
 const AppButtonTitle = styled.span`
@@ -297,6 +397,34 @@ function DesktopExperience() {
   const { windows, processes } = useDesktopOS();
   const [selectedIcon, setSelectedIcon] = useState<string | null>(null);
   const [currentTime, setCurrentTime] = useState('');
+  const [startMenuOpen, setStartMenuOpen] = useState(false);
+
+  const toggleStartMenu = useCallback(() => {
+    setStartMenuOpen((prev) => !prev);
+  }, []);
+
+  const closeStartMenu = useCallback(() => {
+    setStartMenuOpen(false);
+  }, []);
+
+  // Check if a process is running
+  const isProcessRunning = useCallback(
+    (processId: string) => {
+      return windows.windows.some((win) => {
+        const instance = processes.getInstanceByWindow(win.id);
+        return instance?.processId === processId;
+      });
+    },
+    [windows, processes]
+  );
+
+  // Handle pinned app click
+  const handlePinnedClick = useCallback(
+    (processId: string) => {
+      processes.launch(processId);
+    },
+    [processes]
+  );
 
   // Update clock
   useEffect(() => {
@@ -316,7 +444,8 @@ function DesktopExperience() {
   const handleIconActivate = useCallback((iconId: string) => {
     const icon = desktopIcons.find(i => i.id === iconId);
     if (icon) {
-      processes.launch(icon.processId);
+      const args = icon.templateId ? { templateId: icon.templateId } : undefined;
+      processes.launch(icon.processId, args);
     }
   }, [processes]);
 
@@ -349,11 +478,14 @@ function DesktopExperience() {
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.98 }}
             >
-              <IconEmoji>{icon.icon}</IconEmoji>
+              <IconSigil $selected={selectedIcon === icon.id}>
+                <OpusSigil name={icon.icon} size={44} glyphSize={24} />
+              </IconSigil>
               <IconLabel>{icon.label}</IconLabel>
             </DesktopIconWrapper>
           ))}
         </IconGrid>
+        <FeaturedSection rows={featuredRows} />
       </DesktopArea>
 
       {/* Windows */}
@@ -366,6 +498,7 @@ function DesktopExperience() {
             if (!definition) return null;
 
             const Component = definition.component;
+            const templateId = (instance?.args as { templateId?: string } | undefined)?.templateId;
             const isFocused = windows.focusedId === win.id;
 
             return (
@@ -418,7 +551,7 @@ function DesktopExperience() {
                   </WindowControls>
                 </WindowTitlebar>
                 <WindowContent>
-                  <Component windowId={win.id} />
+                  <Component windowId={win.id} {...(templateId ? { templateId } : {})} />
                 </WindowContent>
               </WindowFrame>
             );
@@ -426,15 +559,43 @@ function DesktopExperience() {
         </AnimatePresence>
       </WindowsContainer>
 
+      {/* Start Menu */}
+      <StartMenu isOpen={startMenuOpen} onClose={closeStartMenu} />
+
       {/* Taskbar */}
       <TaskbarContainer>
+        {/* Sentinel Agent - Absolute Center */}
+        <CenterSection>
+          <OpusSentinel />
+        </CenterSection>
+
         <StartButton
+          $active={startMenuOpen}
+          onClick={toggleStartMenu}
           whileHover={{ scale: 1.05 }}
           whileTap={{ scale: 0.95 }}
-          title="Opus"
+          title="Opus Menu"
         >
-          O
+          <OpusClusterSigil size={18} />
         </StartButton>
+
+        {/* Quick Actions */}
+        <QuickActions>
+          <QuickActionButton
+            onClick={() => processes.launch('docs')}
+            $active={isProcessRunning('docs')}
+            title="Documentation"
+          >
+            <OpusAppGlyph name="docs" size={16} />
+          </QuickActionButton>
+          <QuickActionButton
+            onClick={() => processes.launch('receipts')}
+            $active={isProcessRunning('receipts')}
+            title="Receipts"
+          >
+            <OpusAppGlyph name="receipts" size={16} />
+          </QuickActionButton>
+        </QuickActions>
 
         <TaskbarDivider />
 
@@ -448,16 +609,45 @@ function DesktopExperience() {
               <TaskbarAppButton
                 key={win.id}
                 $active={isFocused}
-                onClick={() => windows.focus(win.id)}
+                onClick={() => {
+                  if (isFocused) {
+                    windows.minimize(win.id);
+                  } else {
+                    windows.focus(win.id);
+                  }
+                }}
                 whileHover={{ scale: 1.02 }}
                 whileTap={{ scale: 0.98 }}
               >
-                <AppButtonIcon>{definition?.icon ?? '📄'}</AppButtonIcon>
+                <AppButtonIcon>
+                  <OpusSigil name={(definition?.icon as import('@/components/icons/OpusAppGlyph').OpusIconName) ?? 'docs'} size={22} glyphSize={12} />
+                </AppButtonIcon>
                 <AppButtonTitle>{win.title}</AppButtonTitle>
               </TaskbarAppButton>
             );
           })}
         </TaskbarApps>
+
+        <TaskbarDivider />
+
+        {/* Pinned Apps */}
+        <PinnedApps>
+          {pinnedApps.map((app) => (
+            <PinnedButton
+              key={app.id}
+              $active={isProcessRunning(app.processId)}
+              onClick={() => handlePinnedClick(app.processId)}
+              title={app.label}
+            >
+              <OpusAppGlyph name={app.icon} size={14} />
+            </PinnedButton>
+          ))}
+        </PinnedApps>
+
+        <TaskbarDivider />
+
+        {/* Workspace Indicator */}
+        <WorkspaceIndicator />
 
         <TaskbarDivider />
 

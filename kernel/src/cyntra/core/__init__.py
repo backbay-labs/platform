@@ -15,6 +15,7 @@ Sub-packages:
     control/        Control flow utilities
     manifests/      Manifest schemas
     providers/      LLM provider abstractions
+    topology/       Multi-agent topology planning and execution
 
 Note: To avoid circular imports, import directly from submodules:
     from cyntra.core.scheduler.scheduler import Scheduler
@@ -51,6 +52,14 @@ _LAZY_IMPORTS = {
     "ShieldIngestSentinel": "cyntra.core.sentinel.sentinel",
     "MemoryGardenerSentinel": "cyntra.core.sentinel.sentinel",
     "create_sentinel_scheduler_from_config": "cyntra.core.sentinel.sentinel",
+    # Topology
+    "TaskTopology": "cyntra.core.topology.schema",
+    "TopologyPhase": "cyntra.core.topology.schema",
+    "AgentSpec": "cyntra.core.topology.schema",
+    "TopologyPlanner": "cyntra.core.topology.planner",
+    "PlanningContext": "cyntra.core.topology.planner",
+    "PhasedOrchestrator": "cyntra.core.topology.orchestrator",
+    "TopologyIntegration": "cyntra.core.topology.integration",
 }
 
 

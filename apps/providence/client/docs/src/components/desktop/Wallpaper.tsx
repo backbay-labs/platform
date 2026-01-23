@@ -2,204 +2,231 @@
 
 import styled, { keyframes } from 'styled-components';
 
-const rotate = keyframes`
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
+// Subtle inspection beam pulse
+const inspectionPulse = keyframes`
+  0%, 100% { opacity: 0.5; }
+  50% { opacity: 0.7; }
 `;
 
-const pulse = keyframes`
-  0%, 100% { opacity: 0.3; }
-  50% { opacity: 0.6; }
-`;
-
-const drift = keyframes`
+// Very slow drift for atmosphere
+const atmosphericDrift = keyframes`
   0%, 100% { transform: translateX(0) translateY(0); }
-  25% { transform: translateX(20px) translateY(-10px); }
-  50% { transform: translateX(-10px) translateY(15px); }
-  75% { transform: translateX(-15px) translateY(-5px); }
+  50% { transform: translateX(-8px) translateY(4px); }
+`;
+
+// Signal blink
+const signalBlink = keyframes`
+  0%, 90%, 100% { opacity: 0.8; }
+  95% { opacity: 0.3; }
 `;
 
 const WallpaperContainer = styled.div`
   position: fixed;
   inset: 0;
   z-index: 0;
+  height: 100vh;
+  width: 100vw;
   pointer-events: none;
   background: var(--bg-void);
-  overflow: hidden;
 `;
 
-// Mystical fog layers
-const FogLayer = styled.div<{ $depth: number }>`
+// The PNG background image (prov-bg-3)
+const BackgroundImage = styled.div`
   position: absolute;
   inset: 0;
-  opacity: ${({ $depth }) => 0.03 + $depth * 0.02};
-  animation: ${drift} ${({ $depth }) => 40 + $depth * 20}s ease-in-out infinite;
-  animation-delay: ${({ $depth }) => $depth * -10}s;
-  background: ${({ $depth }) =>
-    $depth === 0
-      ? 'radial-gradient(ellipse 120% 80% at 20% 30%, var(--ethereal-glow) 0%, transparent 60%)'
-      : $depth === 1
-      ? 'radial-gradient(ellipse 100% 60% at 80% 70%, var(--accent-glow) 0%, transparent 50%)'
-      : 'radial-gradient(ellipse 80% 50% at 50% 50%, var(--prescient-glow) 0%, transparent 45%)'
-  };
+  background-image: url('/prov-bg-3.png');
+  background-size: cover;
+  background-position: center center;
+  background-repeat: no-repeat;
 `;
 
-// Ethereal glow points
-const GlowPoint = styled.div<{ $x: number; $y: number; $color: string; $size: number }>`
+// Warm inspection beam overlay (cold white but warmer, more human)
+const InspectionBeam = styled.div`
   position: absolute;
-  left: ${({ $x }) => $x}%;
-  top: ${({ $y }) => $y}%;
-  width: ${({ $size }) => $size}px;
-  height: ${({ $size }) => $size}px;
-  border-radius: 50%;
-  background: ${({ $color }) => $color};
-  filter: blur(${({ $size }) => $size / 2}px);
-  opacity: 0.15;
-  animation: ${pulse} ${({ $size }) => 3 + $size / 30}s ease-in-out infinite;
-`;
-
-// Divination circle (outer ring)
-const DivinationCircle = styled.div<{ $size: number; $x: number; $y: number }>`
-  position: absolute;
-  left: ${({ $x }) => $x}%;
-  top: ${({ $y }) => $y}%;
-  width: ${({ $size }) => $size}px;
-  height: ${({ $size }) => $size}px;
-  transform: translate(-50%, -50%);
-  border-radius: 50%;
-  border: 1px solid var(--border-subtle);
-  opacity: 0.15;
-  animation: ${rotate} 60s linear infinite;
-
-  &::before {
-    content: '';
-    position: absolute;
-    inset: 15%;
-    border-radius: 50%;
-    border: 1px dashed var(--border-subtle);
-    opacity: 0.6;
-    animation: ${rotate} 40s linear infinite reverse;
-  }
-
-  &::after {
-    content: '';
-    position: absolute;
-    inset: 35%;
-    border-radius: 50%;
-    border: 1px solid var(--accent);
-    opacity: 0.3;
-    animation: ${rotate} 25s linear infinite;
-  }
-`;
-
-// Runic marks
-const RunicMark = styled.div<{ $x: number; $y: number; $rotation: number }>`
-  position: absolute;
-  left: ${({ $x }) => $x}%;
-  top: ${({ $y }) => $y}%;
-  font-family: var(--font-display);
-  font-size: 24px;
-  color: var(--ethereal);
-  opacity: 0.08;
-  transform: rotate(${({ $rotation }) => $rotation}deg);
-  text-shadow: 0 0 20px var(--ethereal-glow);
-`;
-
-// Constellation lines
-const ConstellationLine = styled.div<{ $x1: number; $y1: number; $x2: number; $y2: number }>`
-  position: absolute;
-  left: ${({ $x1 }) => $x1}%;
-  top: ${({ $y1 }) => $y1}%;
-  width: ${({ $x1, $y1, $x2, $y2 }) =>
-    Math.sqrt(Math.pow(($x2 - $x1), 2) + Math.pow(($y2 - $y1), 2))}%;
-  height: 1px;
-  background: linear-gradient(
-    90deg,
-    var(--accent) 0%,
-    transparent 100%
+  inset: 0;
+  background: radial-gradient(
+    ellipse 70% 50% at 70% 20%,
+    rgba(240, 237, 232, 0.06) 0%,
+    rgba(201, 160, 102, 0.03) 30%,
+    transparent 60%
   );
-  opacity: 0.05;
-  transform-origin: left center;
-  transform: rotate(${({ $x1, $y1, $x2, $y2 }) =>
-    Math.atan2($y2 - $y1, $x2 - $x1) * (180 / Math.PI)}deg);
+  animation: ${inspectionPulse} 10s ease-in-out infinite;
 `;
 
-// Grid pattern (subtle)
-const GridLayer = styled.div`
+// Blueprint grid overlay (measurement ticks / rivet grid aesthetic)
+const BlueprintGrid = styled.div`
+  position: absolute;
+  inset: 0;
+  opacity: 0.025;
+  background-image:
+    linear-gradient(var(--accent-dim) 1px, transparent 1px),
+    linear-gradient(90deg, var(--accent-dim) 1px, transparent 1px);
+  background-size: 48px 48px;
+`;
+
+// Finer measurement tick marks
+const MeasurementTicks = styled.div`
   position: absolute;
   inset: 0;
   opacity: 0.015;
   background-image:
-    linear-gradient(var(--border-subtle) 1px, transparent 1px),
-    linear-gradient(90deg, var(--border-subtle) 1px, transparent 1px);
-  background-size: 60px 60px;
+    linear-gradient(var(--border-mid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--border-mid) 1px, transparent 1px);
+  background-size: 12px 12px;
 `;
 
-// Vignette effect
+// Subtle brass glow points (like inspection lamp reflections)
+const BrassGlow = styled.div<{ $x: number; $y: number; $size: number }>`
+  position: absolute;
+  left: ${({ $x }) => $x}%;
+  top: ${({ $y }) => $y}%;
+  width: ${({ $size }) => $size}px;
+  height: ${({ $size }) => $size}px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(201, 160, 102, 0.15) 0%,
+    rgba(201, 160, 102, 0.05) 40%,
+    transparent 70%
+  );
+  filter: blur(${({ $size }) => $size / 3}px);
+  animation: ${atmosphericDrift} 25s ease-in-out infinite;
+`;
+
+// Signal red warning indicator (small, subtle)
+const SignalLight = styled.div<{ $x: number; $y: number }>`
+  position: absolute;
+  left: ${({ $x }) => $x}%;
+  top: ${({ $y }) => $y}%;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--signal);
+  box-shadow:
+    0 0 4px var(--signal),
+    0 0 12px var(--signal-glow);
+  animation: ${signalBlink} 4s ease-in-out infinite;
+`;
+
+// Serial stamp / Arsenal mark (very subtle)
+const ArsenalMark = styled.div<{ $x: number; $y: number; $rotation: number }>`
+  position: absolute;
+  left: ${({ $x }) => $x}%;
+  top: ${({ $y }) => $y}%;
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.15em;
+  color: var(--accent-dim);
+  opacity: 0.04;
+  transform: rotate(${({ $rotation }) => $rotation}deg);
+  text-transform: uppercase;
+  white-space: nowrap;
+`;
+
+// Five-point star marks (minimal)
+const StarMark = styled.div<{ $x: number; $y: number }>`
+  position: absolute;
+  left: ${({ $x }) => $x}%;
+  top: ${({ $y }) => $y}%;
+  font-size: 10px;
+  color: var(--accent);
+  opacity: 0.06;
+
+  &::before {
+    content: '★';
+  }
+`;
+
+// Vignette effect (darker, more industrial)
 const VignetteLayer = styled.div`
   position: absolute;
   inset: 0;
   background: radial-gradient(
     ellipse at center,
-    transparent 30%,
-    rgba(2, 5, 5, 0.6) 100%
+    transparent 35%,
+    rgba(8, 9, 11, 0.5) 100%
   );
 `;
 
-// Temporal shimmer
-const ShimmerLayer = styled.div`
+// Top edge brass accent line (like a document header)
+const HeaderLine = styled.div`
   position: absolute;
-  inset: 0;
+  top: 0;
+  left: 10%;
+  right: 10%;
+  height: 1px;
   background: linear-gradient(
-    135deg,
-    transparent 0%,
-    rgba(0, 212, 170, 0.01) 25%,
-    transparent 50%,
-    rgba(159, 122, 234, 0.01) 75%,
-    transparent 100%
+    90deg,
+    transparent,
+    var(--accent-dim) 20%,
+    var(--accent) 50%,
+    var(--accent-dim) 80%,
+    transparent
   );
-  animation: ${pulse} 8s ease-in-out infinite;
+  opacity: 0.15;
+`;
+
+// Corner rivets (industrial detail)
+const CornerRivet = styled.div<{ $position: 'tl' | 'tr' | 'bl' | 'br' }>`
+  position: absolute;
+  ${({ $position }) => {
+    switch ($position) {
+      case 'tl': return 'top: 20px; left: 20px;';
+      case 'tr': return 'top: 20px; right: 20px;';
+      case 'bl': return 'bottom: 70px; left: 20px;';
+      case 'br': return 'bottom: 70px; right: 20px;';
+    }
+  }}
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--border-mid) 0%, var(--bg-raised) 100%);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.06),
+    0 1px 2px rgba(0, 0, 0, 0.3);
+  opacity: 0.4;
 `;
 
 export function Wallpaper() {
   return (
     <WallpaperContainer>
-      {/* Fog layers */}
-      <FogLayer $depth={0} />
-      <FogLayer $depth={1} />
-      <FogLayer $depth={2} />
+      {/* Base image */}
+      <BackgroundImage />
 
-      {/* Glow points */}
-      <GlowPoint $x={15} $y={25} $color="var(--accent)" $size={80} />
-      <GlowPoint $x={75} $y={65} $color="var(--ethereal)" $size={100} />
-      <GlowPoint $x={45} $y={80} $color="var(--prescient)" $size={60} />
-      <GlowPoint $x={85} $y={20} $color="var(--accent)" $size={50} />
-      <GlowPoint $x={25} $y={70} $color="var(--ethereal)" $size={70} />
+      {/* Inspection beam (warm white light) */}
+      <InspectionBeam />
 
-      {/* Divination circles */}
-      <DivinationCircle $size={400} $x={20} $y={30} />
-      <DivinationCircle $size={300} $x={80} $y={70} />
-      <DivinationCircle $size={200} $x={60} $y={20} />
+      {/* Blueprint / measurement grids */}
+      <MeasurementTicks />
+      <BlueprintGrid />
 
-      {/* Runic marks */}
-      <RunicMark $x={10} $y={50} $rotation={15}>◎</RunicMark>
-      <RunicMark $x={90} $y={40} $rotation={-10}>◈</RunicMark>
-      <RunicMark $x={30} $y={85} $rotation={5}>⬡</RunicMark>
-      <RunicMark $x={70} $y={15} $rotation={-20}>⊛</RunicMark>
-      <RunicMark $x={50} $y={60} $rotation={0}>⊙</RunicMark>
+      {/* Brass glow accents */}
+      <BrassGlow $x={72} $y={18} $size={120} />
+      <BrassGlow $x={25} $y={65} $size={80} />
+      <BrassGlow $x={85} $y={75} $size={60} />
 
-      {/* Constellation lines */}
-      <ConstellationLine $x1={15} $y1={25} $x2={45} $y2={35} />
-      <ConstellationLine $x1={45} $y1={35} $x2={70} $y2={20} />
-      <ConstellationLine $x1={70} $y1={20} $x2={85} $y2={40} />
-      <ConstellationLine $x1={20} $y1={60} $x2={35} $y2={75} />
-      <ConstellationLine $x1={35} $y1={75} $x2={60} $y2={65} />
+      {/* Signal warning lights */}
+      <SignalLight $x={92} $y={8} />
+      <SignalLight $x={8} $y={88} />
 
-      {/* Grid */}
-      <GridLayer />
+      {/* Arsenal marks / serial stamps */}
+      <ArsenalMark $x={5} $y={12} $rotation={-90}>MK-VII</ArsenalMark>
+      <ArsenalMark $x={88} $y={85} $rotation={0}>PRV-2045</ArsenalMark>
 
-      {/* Shimmer */}
-      <ShimmerLayer />
+      {/* Minimal star marks */}
+      <StarMark $x={15} $y={8} />
+      <StarMark $x={78} $y={92} />
+      <StarMark $x={50} $y={5} />
+
+      {/* Header accent line */}
+      <HeaderLine />
+
+      {/* Corner rivets */}
+      <CornerRivet $position="tl" />
+      <CornerRivet $position="tr" />
+      <CornerRivet $position="bl" />
+      <CornerRivet $position="br" />
 
       {/* Vignette */}
       <VignetteLayer />

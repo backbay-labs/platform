@@ -60,6 +60,10 @@ __all__ = [
     "HSMEvent",
     "StateEntryEvent",
     "StateExitEvent",
+    # Cockpit-aware guard factories
+    "_autonomy_allows",
+    "_has_skill",
+    "_cockpit_speculation_enabled",
 ]
 
 
@@ -391,6 +395,11 @@ def _always_true(signals: "PolicySignals", context: StateContext) -> bool:
     return True
 
 
+def _always_false(signals: "PolicySignals", context: StateContext) -> bool:
+    """Guard that always returns False."""
+    return False
+
+
 def _all_phases_done(signals: "PolicySignals", context: StateContext) -> bool:
     """Guard: all phases completed."""
     return context.current_phase_index >= context.total_phases
@@ -451,9 +460,30 @@ def _can_retry(signals: "PolicySignals", context: StateContext) -> bool:
 
 
 def _speculation_enabled(signals: "PolicySignals", context: StateContext) -> bool:
-    """Guard: speculation is enabled and failures warrant it."""
+    """Guard: speculation is enabled and failures warrant it (default threshold: 2)."""
     enabled = context.get_data("speculation_enabled", True)
-    return enabled and context.consecutive_failures >= 2
+    threshold = context.get_data("speculation_threshold_failures", 2)
+    return enabled and context.consecutive_failures >= threshold
+
+
+def _speculation_enabled_at(
+    threshold: int,
+) -> Callable[["PolicySignals", StateContext], bool]:
+    """
+    Guard factory: speculation enabled with specific threshold.
+
+    Args:
+        threshold: Number of consecutive failures before speculation triggers
+
+    Returns:
+        Guard function
+    """
+
+    def guard(signals: "PolicySignals", context: StateContext) -> bool:
+        enabled = context.get_data("speculation_enabled", True)
+        return enabled and context.consecutive_failures >= threshold
+
+    return guard
 
 
 def _escalation_resolved(signals: "PolicySignals", context: StateContext) -> bool:
@@ -484,6 +514,78 @@ def _execution_complete(signals: "PolicySignals", context: StateContext) -> bool
 def _synthesis_failed(signals: "PolicySignals", context: StateContext) -> bool:
     """Guard: synthesis has failed and needs retry."""
     return context.get_data("synthesis_failed", False)
+
+
+# === Cockpit-Aware Guard Factories ===
+
+
+def _autonomy_allows(
+    min_level: str,
+) -> Callable[["PolicySignals", StateContext], bool]:
+    """
+    Guard factory: check if current autonomy level permits an action.
+
+    Autonomy levels (from lowest to highest):
+    - low: Ask before everything
+    - medium: Ask for important decisions
+    - high: Mostly autonomous
+    - full: Fully autonomous
+
+    Args:
+        min_level: Minimum autonomy level required (low/medium/high/full)
+
+    Returns:
+        Guard function that checks autonomy threshold
+    """
+    level_order = {"low": 1, "medium": 2, "high": 3, "full": 4}
+    min_threshold = level_order.get(min_level, 3)
+
+    def guard(signals: "PolicySignals", context: StateContext) -> bool:
+        current_level = context.autonomy_level or context.get_data("autonomy_level", "high")
+        current_threshold = level_order.get(current_level, 3)
+        return current_threshold >= min_threshold
+
+    return guard
+
+
+def _has_skill(
+    skill_id: str,
+) -> Callable[["PolicySignals", StateContext], bool]:
+    """
+    Guard factory: check if a skill is available in the context.
+
+    Args:
+        skill_id: Skill ID to check for
+
+    Returns:
+        Guard function that checks skill availability
+    """
+
+    def guard(signals: "PolicySignals", context: StateContext) -> bool:
+        # Check both the field and data dict for skills
+        available = context.available_skills or context.get_data("available_skills", [])
+        return skill_id in available
+
+    return guard
+
+
+def _cockpit_speculation_enabled() -> Callable[["PolicySignals", StateContext], bool]:
+    """
+    Guard: check if speculation is enabled via cockpit settings.
+
+    Returns:
+        Guard function that checks cockpit speculation config
+    """
+
+    def guard(signals: "PolicySignals", context: StateContext) -> bool:
+        enabled = context.get_data("speculation_enabled", True)
+        if not enabled:
+            return False
+
+        threshold = context.get_data("speculation_threshold_failures", 2)
+        return context.consecutive_failures >= threshold
+
+    return guard
 
 
 # === Configuration Factories ===
@@ -524,8 +626,24 @@ def create_task_config() -> StateMachineConfig:
     )
 
 
-def create_phase_config(max_cycles: int = 5, max_failures: int = 3) -> StateMachineConfig:
-    """Create configuration for PhaseStateMachine."""
+def create_phase_config(
+    max_cycles: int = 5,
+    max_failures: int = 3,
+    speculation_enabled: bool = True,
+    speculation_threshold: int = 2,
+) -> StateMachineConfig:
+    """
+    Create configuration for PhaseStateMachine.
+
+    Args:
+        max_cycles: Maximum cycles before phase fails
+        max_failures: Maximum consecutive failures before phase fails
+        speculation_enabled: Whether speculation is enabled
+        speculation_threshold: Number of failures before speculation triggers
+
+    Returns:
+        Configured StateMachineConfig for phase execution
+    """
     return StateMachineConfig(
         name="phase",
         initial_state=PhaseState.INIT,
@@ -586,12 +704,12 @@ def create_phase_config(max_cycles: int = 5, max_failures: int = 3) -> StateMach
                 guard=_phase_complete,
                 priority=130,
             ),
-            # Try speculation on repeated failures
+            # Try speculation on repeated failures (configurable threshold)
             Transition(
                 from_state=PhaseState.EVALUATE,
                 to_state=PhaseState.SPECULATE,
                 name="try_speculation",
-                guard=_speculation_enabled,
+                guard=_speculation_enabled_at(speculation_threshold) if speculation_enabled else _always_false,
                 priority=120,
             ),
             # Retry (default when under limits)

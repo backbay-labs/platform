@@ -2,6 +2,12 @@
 Claude Code Adapter - Anthropic Claude Code toolchain integration.
 
 https://github.com/anthropics/claude-code
+
+Topology Integration:
+When dispatching tasks to Claude workcells, this adapter can compile
+topology templates into Claude-native skills and copy them to the
+workcell's .claude/skills/ directory. This enables Claude Code to
+use topology-defined workflows (like research-to-plan) natively.
 """
 
 from __future__ import annotations
@@ -13,11 +19,16 @@ import shutil
 import subprocess
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import structlog
 
 from cyntra.core.adapters.base import CostEstimate, PatchProof, ToolchainAdapter
 from cyntra.core.adapters.telemetry import TelemetryWriter, resolve_kernel_events_path
+
+if TYPE_CHECKING:
+    from cyntra.core.topology.claude_compiler import ClaudeCompiler, ClaudeOrchestrationPlan
+    from cyntra.core.topology.planner import TopologyPlanner
 
 logger = structlog.get_logger()
 
@@ -73,6 +84,206 @@ class ClaudeAdapter(ToolchainAdapter):
         self.skip_permissions = self.config.get("skip_permissions", True)
         self._available: bool | None = None
 
+        # Topology integration
+        self.enable_topology = self.config.get("enable_topology", True)
+        self.topologies_dir = self.config.get("topologies_dir")
+        self._topology_planner: "TopologyPlanner | None" = None
+        self._claude_compiler: "ClaudeCompiler | None" = None
+
+    def _get_topology_planner(self, workcell_path: Path | None = None) -> "TopologyPlanner | None":
+        """Get or create the topology planner."""
+        if not self.enable_topology:
+            return None
+
+        if self._topology_planner is not None:
+            return self._topology_planner
+
+        try:
+            from cyntra.core.topology.planner import TopologyPlanner
+
+            # Find topologies directory
+            topologies_dir = None
+            if self.topologies_dir:
+                topologies_dir = Path(self.topologies_dir)
+            elif workcell_path:
+                # Look for .cyntra/topologies in the workcell or parent repos
+                for candidate in [
+                    workcell_path / ".cyntra" / "topologies",
+                    workcell_path.parent / ".cyntra" / "topologies",
+                    workcell_path.parent.parent / ".cyntra" / "topologies",
+                ]:
+                    if candidate.exists():
+                        topologies_dir = candidate
+                        break
+
+            if topologies_dir and topologies_dir.exists():
+                self._topology_planner = TopologyPlanner(templates_dir=topologies_dir)
+                logger.debug("Topology planner initialized", templates_dir=str(topologies_dir))
+            else:
+                self._topology_planner = TopologyPlanner(templates_dir=None)
+                logger.debug("Topology planner initialized without templates")
+
+            return self._topology_planner
+        except ImportError:
+            logger.debug("Topology module not available")
+            return None
+
+    def _get_claude_compiler(self) -> "ClaudeCompiler | None":
+        """Get or create the Claude compiler."""
+        if not self.enable_topology:
+            return None
+
+        if self._claude_compiler is not None:
+            return self._claude_compiler
+
+        try:
+            from cyntra.core.topology.claude_compiler import ClaudeCompiler
+            self._claude_compiler = ClaudeCompiler()
+            return self._claude_compiler
+        except ImportError:
+            logger.debug("ClaudeCompiler not available")
+            return None
+
+    def _prepare_topology_skills(
+        self,
+        manifest: dict,
+        workcell_path: Path,
+    ) -> list[Path]:
+        """
+        Prepare topology-based skills for the workcell.
+
+        Compiles matching topology templates into Claude skills and copies
+        them to the workcell's .claude/skills/ directory.
+
+        Returns:
+            List of generated skill file paths
+        """
+        if not self.enable_topology:
+            return []
+
+        planner = self._get_topology_planner(workcell_path)
+        compiler = self._get_claude_compiler()
+        if not planner or not compiler:
+            return []
+
+        generated: list[Path] = []
+        skills_dir = workcell_path / ".claude" / "skills"
+        skills_dir.mkdir(parents=True, exist_ok=True)
+
+        # Compile all templates to skills (so they're available for invocation)
+        for template in planner.templates:
+            try:
+                skill = compiler.compile_template(template)
+                filepath = skill.save(skills_dir)
+                generated.append(filepath)
+                logger.debug(
+                    "Generated topology skill",
+                    skill_name=skill.name,
+                    template=template.name,
+                )
+            except Exception as e:
+                logger.warning(
+                    "Failed to compile topology template",
+                    template=template.name,
+                    error=str(e),
+                )
+
+        if generated:
+            logger.info(
+                "Topology skills prepared for workcell",
+                workcell_path=str(workcell_path),
+                skill_count=len(generated),
+            )
+
+        return generated
+
+    def _get_topology_orchestration_hint(
+        self,
+        manifest: dict,
+        workcell_path: Path | None,
+    ) -> str | None:
+        """
+        Get orchestration hint if task matches a topology.
+
+        Returns markdown section to inject into the prompt if a matching
+        topology is found.
+        """
+        if not self.enable_topology:
+            return None
+
+        planner = self._get_topology_planner(workcell_path)
+        compiler = self._get_claude_compiler()
+        if not planner or not compiler:
+            return None
+
+        issue = manifest.get("issue", {})
+        task_description = issue.get("description", "")
+        if not task_description:
+            return None
+
+        # Check if any topology template matches the task
+        try:
+            # Use planner's internal method to find matching template
+            tags = issue.get("tags", [])
+            matching_template = planner._find_template(task_description, tags)
+
+            if matching_template:
+                # Use the template skill name (not task-specific)
+                skill = compiler.compile_template(matching_template)
+                # Get phase/agent counts from template
+                total_phases = len(matching_template.phases)
+                total_agents = 0
+                for p in matching_template.phases:
+                    parallelism = p.get("parallelism", 1)
+                    if isinstance(parallelism, dict):
+                        total_agents += parallelism.get("default", parallelism.get("fixed", 1))
+                    elif isinstance(parallelism, int):
+                        total_agents += parallelism
+                    else:
+                        total_agents += 1
+
+                return self._format_topology_hint_from_template(
+                    skill.name,
+                    total_phases,
+                    total_agents,
+                    matching_template.name,
+                )
+        except Exception as e:
+            logger.debug("Topology planning failed", error=str(e))
+
+        return None
+
+    def _format_topology_hint_from_template(
+        self,
+        skill_name: str,
+        total_phases: int,
+        total_agents: int,
+        template_name: str,
+    ) -> str:
+        """Format the topology hint from template info."""
+        lines = [
+            "## Topology Workflow Available",
+            "",
+            f"A matching topology workflow is available: **`/{skill_name}`**",
+            f"(Based on template: `{template_name}`)",
+            "",
+            "This task matches patterns that indicate a multi-phase workflow could be beneficial:",
+            "",
+            f"- **Phases:** {total_phases}",
+            f"- **Total agents:** ~{total_agents}",
+            "",
+            "**Consider using the topology workflow** if this is a research, planning, or ",
+            "multi-step task. Invoke it with:",
+            "",
+            f"```",
+            f"/{skill_name}",
+            f"```",
+            "",
+            "Or proceed with direct execution if this is a focused coding task.",
+            "",
+        ]
+        return "\n".join(lines)
+
     @property
     def available(self) -> bool:
         """Check if claude CLI is available."""
@@ -99,6 +310,9 @@ class ClaudeAdapter(ToolchainAdapter):
         # Ensure logs directory exists
         logs_dir = workcell_path / "logs"
         logs_dir.mkdir(parents=True, exist_ok=True)
+
+        # Prepare topology skills for the workcell
+        self._prepare_topology_skills(manifest, workcell_path)
 
         # Build and write prompt
         prompt = self._build_prompt(manifest, workcell_path)
@@ -199,6 +413,9 @@ class ClaudeAdapter(ToolchainAdapter):
         # Ensure logs directory exists
         logs_dir = workcell_path / "logs"
         logs_dir.mkdir(parents=True, exist_ok=True)
+
+        # Prepare topology skills for the workcell
+        self._prepare_topology_skills(manifest, workcell_path)
 
         # Build and write prompt
         prompt = self._build_prompt(manifest, workcell_path)
@@ -414,6 +631,20 @@ class ClaudeAdapter(ToolchainAdapter):
 
     def _build_prompt(self, manifest: dict, workcell_path: Path | None = None) -> str:
         prompt = super()._build_prompt(manifest, workcell_path)
+
+        # Add topology orchestration hint if task matches a topology
+        topology_hint = self._get_topology_orchestration_hint(manifest, workcell_path)
+        if topology_hint:
+            # Insert topology hint before the execution guidelines
+            # Find a good insertion point (after context, before guidelines)
+            insertion_marker = "## Execution Guidelines"
+            if insertion_marker in prompt:
+                parts = prompt.split(insertion_marker, 1)
+                prompt = f"{parts[0]}{topology_hint}\n{insertion_marker}{parts[1]}"
+            else:
+                # Fallback: append before the prompt
+                prompt = f"{topology_hint}\n\n{prompt}"
+
         if self.ultrathink and "ultrathink" not in prompt:
             return f"ultrathink\n\n{prompt}"
         return prompt

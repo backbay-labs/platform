@@ -15,28 +15,30 @@ import { processDefinitions, desktopIcons, pinnedApps } from '@/state/processReg
 // Theme Configuration
 // ═══════════════════════════════════════════════════════════════════════════
 
+// Arsenal Theme - National Armory aesthetic
 const CLUSTER = {
   id: 'providence',
   name: 'Providence',
-  tagline: 'Foresight is defense',
-  latinMotto: 'PRAEVIDEO ERGO PROTEGO',
-  accentColor: '#00D4AA',
-  etherealColor: '#9f7aea',
-  prescientColor: '#d69e2e',
-  accentRgb: '0, 212, 170',
+  tagline: 'National armory for autonomous industry',
+  latinMotto: 'INDUSTRIA ET FORTITUDO',
+  accentColor: '#c9a066',       // Muted brass
+  signalColor: '#c45c5c',       // Warning red
+  inspectionColor: '#d4d8e0',   // Cold white
+  accentRgb: '201, 160, 102',
 };
 
 const providenceTheme = {
   colors: {
     accent: CLUSTER.accentColor,
     accentGlow: `rgba(${CLUSTER.accentRgb}, 0.2)`,
-    desktopBg: '#020505',
-    windowBg: 'rgba(10, 18, 18, 0.95)',
-    windowBorder: '#1e3232',
-    taskbarBg: 'rgba(10, 18, 18, 0.92)',
-    textBase: '#a0c5c5',
-    textMuted: '#3a5555',
-    textBright: '#e8f5f5',
+    signal: CLUSTER.signalColor,
+    desktopBg: '#08090b',
+    windowBg: 'rgba(20, 23, 28, 0.95)',
+    windowBorder: '#323840',
+    taskbarBg: 'rgba(20, 23, 28, 0.92)',
+    textBase: '#b8bcc8',
+    textMuted: '#4a5060',
+    textBright: '#f0ede8',
   },
 };
 
@@ -44,9 +46,9 @@ const providenceTheme = {
 // Keyframes
 // ═══════════════════════════════════════════════════════════════════════════
 
-const oracleGlow = keyframes`
-  0%, 100% { box-shadow: 0 0 15px rgba(0, 212, 170, 0.3); }
-  50% { box-shadow: 0 0 25px rgba(0, 212, 170, 0.5), 0 0 40px rgba(159, 122, 234, 0.2); }
+const arsenalGlow = keyframes`
+  0%, 100% { box-shadow: 0 0 12px rgba(201, 160, 102, 0.25); }
+  50% { box-shadow: 0 0 20px rgba(201, 160, 102, 0.4), 0 0 30px rgba(196, 92, 92, 0.15); }
 `;
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -83,14 +85,14 @@ const DesktopIconWrapper = styled(motion.button)<{ $selected?: boolean }>`
   justify-content: flex-start;
   gap: 6px;
   padding: 8px;
-  background: ${({ $selected }) => ($selected ? 'rgba(0, 212, 170, 0.15)' : 'transparent')};
+  background: ${({ $selected }) => ($selected ? 'rgba(201, 160, 102, 0.12)' : 'transparent')};
   border: 1px solid ${({ $selected }) => ($selected ? 'var(--accent)' : 'transparent')};
-  border-radius: 4px;
+  border-radius: 2px;
   cursor: pointer;
   transition: all 0.15s ease;
 
   &:hover {
-    background: rgba(0, 212, 170, 0.1);
+    background: rgba(201, 160, 102, 0.08);
   }
 `;
 
@@ -117,8 +119,8 @@ const TaskbarContainer = styled.div`
   left: 0;
   right: 0;
   height: 52px;
-  background: rgba(10, 18, 18, 0.92);
-  backdrop-filter: blur(16px);
+  background: rgba(20, 23, 28, 0.94);
+  backdrop-filter: blur(12px);
   border-top: 1px solid var(--border-subtle);
   display: flex;
   align-items: center;
@@ -136,12 +138,12 @@ const TaskbarContainer = styled.div`
     background: linear-gradient(
       90deg,
       transparent,
-      var(--accent) 20%,
-      var(--ethereal) 50%,
-      var(--prescient) 80%,
+      var(--accent-dim) 20%,
+      var(--accent) 50%,
+      var(--accent-dim) 80%,
       transparent
     );
-    opacity: 0.3;
+    opacity: 0.25;
   }
 `;
 
@@ -153,15 +155,15 @@ const StartButton = styled(motion.button)`
   justify-content: center;
   background: transparent;
   border: 1px solid transparent;
-  border-radius: 4px;
+  border-radius: 2px;
   cursor: pointer;
-  font-size: 20px;
+  font-size: 18px;
   color: var(--accent);
   transition: all 0.15s ease;
-  animation: ${oracleGlow} 4s ease-in-out infinite;
+  animation: ${arsenalGlow} 5s ease-in-out infinite;
 
   &:hover {
-    background: rgba(0, 212, 170, 0.15);
+    background: rgba(201, 160, 102, 0.12);
     border-color: var(--border-subtle);
   }
 `;
@@ -196,14 +198,14 @@ const TaskbarAppButton = styled(motion.button)<{ $active?: boolean }>`
   align-items: center;
   gap: 8px;
   padding: 0 12px;
-  background: ${({ $active }) => ($active ? 'rgba(0, 212, 170, 0.2)' : 'transparent')};
+  background: ${({ $active }) => ($active ? 'rgba(201, 160, 102, 0.15)' : 'transparent')};
   border: 1px solid ${({ $active }) => ($active ? 'var(--accent)' : 'transparent')};
-  border-radius: 4px;
+  border-radius: 2px;
   cursor: pointer;
   transition: all 0.15s ease;
 
   &:hover {
-    background: rgba(0, 212, 170, 0.15);
+    background: rgba(201, 160, 102, 0.1);
   }
 `;
 
@@ -263,12 +265,12 @@ const WindowFrame = styled(motion.div)<{ $focused?: boolean }>`
   flex-direction: column;
   background: var(--bg-base);
   border: 1px solid ${({ $focused }) => ($focused ? 'var(--accent)' : 'var(--border-mid)')};
-  border-radius: 6px;
+  border-radius: 3px;
   overflow: hidden;
   box-shadow: ${({ $focused }) =>
     $focused
-      ? '0 8px 32px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(0, 212, 170, 0.2), 0 0 60px rgba(0, 212, 170, 0.1)'
-      : '0 4px 16px rgba(0, 0, 0, 0.3)'
+      ? '0 8px 32px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(201, 160, 102, 0.15), 0 0 40px rgba(201, 160, 102, 0.08)'
+      : '0 4px 16px rgba(0, 0, 0, 0.35)'
   };
 
   &::before {
@@ -277,16 +279,16 @@ const WindowFrame = styled(motion.div)<{ $focused?: boolean }>`
     top: 0;
     left: 0;
     right: 0;
-    height: 1px;
+    height: 2px;
     background: linear-gradient(
       90deg,
       transparent,
-      var(--accent) 20%,
-      var(--ethereal) 50%,
-      var(--prescient) 80%,
+      var(--accent-dim) 20%,
+      var(--accent) 50%,
+      var(--accent-dim) 80%,
       transparent
     );
-    opacity: ${({ $focused }) => ($focused ? 0.8 : 0.3)};
+    opacity: ${({ $focused }) => ($focused ? 0.7 : 0.25)};
     z-index: 1;
   }
 `;
@@ -323,15 +325,15 @@ const WindowControls = styled.div`
 `;
 
 const WindowButton = styled.button<{ $variant?: 'close' | 'minimize' | 'maximize' }>`
-  width: 12px;
-  height: 12px;
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
   border: none;
   cursor: pointer;
   transition: opacity 0.15s ease;
   background: ${({ $variant }) =>
-    $variant === 'close' ? '#f87171' :
-    $variant === 'minimize' ? 'var(--prescient)' :
+    $variant === 'close' ? 'var(--signal)' :
+    $variant === 'minimize' ? 'var(--border-mid)' :
     'var(--accent)'
   };
 
@@ -449,7 +451,7 @@ function DesktopExperience() {
                   }}
                 >
                   <WindowTitle>
-                    <span style={{ fontSize: '12px', color: 'var(--accent)' }}>{definition?.icon ?? '◎'}</span>
+                    <span style={{ fontSize: '12px', color: 'var(--accent)' }}>{definition?.icon ?? '★'}</span>
                     {win.title}
                   </WindowTitle>
                   <WindowControls>
@@ -492,7 +494,7 @@ function DesktopExperience() {
           whileTap={{ scale: 0.95 }}
           title="Providence"
         >
-          ◎
+          ★
         </StartButton>
 
         <TaskbarDivider />
@@ -511,7 +513,7 @@ function DesktopExperience() {
                 whileHover={{ scale: 1.02 }}
                 whileTap={{ scale: 0.98 }}
               >
-                <AppButtonIcon>{definition?.icon ?? '◎'}</AppButtonIcon>
+                <AppButtonIcon>{definition?.icon ?? '★'}</AppButtonIcon>
                 <AppButtonTitle>{win.title}</AppButtonTitle>
               </TaskbarAppButton>
             );

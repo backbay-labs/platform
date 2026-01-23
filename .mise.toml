@@ -297,3 +297,13 @@ run = "mise run -j 8 dev-medica-web ::: dev-medica-chatgpt-web ::: dev-medica-mo
 [tasks.dev-all]
 description = "All apps/services (desktop, Backbay, Origin, Medica)"
 run = "mise run -j 24 dev ::: dev-ag-ui-ext ::: dev-backbay ::: dev-origin ::: dev-medica"
+
+# ─── Deep Research Workflow ─────────────────────────────────────────────────────
+
+[tasks.deep-research]
+description = "Launch autonomous deep research workflow with Claude Code"
+run = "./scripts/deep-research.sh"
+
+[tasks.deep-research-interactive]
+description = "Start Claude Code with deep-research skill loaded"
+run = "claude --print '/deep-research'"

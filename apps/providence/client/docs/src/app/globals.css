@@ -1,62 +1,63 @@
 /* Providence Cluster - Global Styles */
-/* Theme: Foresight Oracle • Ethereal Teal • Mystical Precision */
-@import url('https://fonts.googleapis.com/css2?family=Crimson+Pro:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Spectral:ital,wght@0,400;0,500;0,600;1,400&family=Fira+Code:wght@400;500&display=swap');
+/* Theme: The Arsenal • Gunmetal & Brass • Industrial Precision */
+@import url('https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap');
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 :root {
-  /* Base - Abyssal Void */
-  --bg-void: #020505;
-  --bg-base: #050a0a;
-  --bg-surface: #0a1212;
-  --bg-raised: #101a1a;
-  --border-subtle: #152424;
-  --border-mid: #1e3232;
-  --text-muted: #3a5555;
-  --text-dim: #5a8080;
-  --text-base: #a0c5c5;
-  --text-bright: #e8f5f5;
+  /* Base - Gunmetal / Parkerized Steel / Cast Iron */
+  --bg-void: #08090b;
+  --bg-base: #0e1014;
+  --bg-surface: #14171c;
+  --bg-raised: #1c2026;
+  --border-subtle: #252a32;
+  --border-mid: #323840;
+  --text-muted: #4a5060;
+  --text-dim: #6b7280;
+  --text-base: #b8bcc8;
+  --text-bright: #f0ede8;
 
-  /* Accent - Oracle Teal */
-  --accent: #00D4AA;
-  --accent-dim: #00a888;
-  --accent-bright: #40e8c4;
-  --accent-glow: #00D4AA30;
-  --accent-rgb: 0, 212, 170;
+  /* Primary Accent - Muted Brass */
+  --accent: #c9a066;
+  --accent-dim: #a8834f;
+  --accent-bright: #ddb87a;
+  --accent-glow: #c9a06625;
+  --accent-rgb: 201, 160, 102;
 
-  /* Secondary - Ethereal Violet */
-  --ethereal: #9f7aea;
-  --ethereal-dim: #805ad5;
-  --ethereal-glow: #9f7aea25;
+  /* Secondary - Signal Red (Warning Label) */
+  --signal: #c45c5c;
+  --signal-dim: #a34848;
+  --signal-bright: #e07070;
+  --signal-glow: #c45c5c20;
 
-  /* Tertiary - Prescient Gold */
-  --prescient: #d69e2e;
-  --prescient-dim: #b7791f;
-  --prescient-glow: #d69e2e20;
+  /* Tertiary - Cold Inspection White */
+  --inspection: #d4d8e0;
+  --inspection-dim: #a8aeb8;
+  --inspection-glow: #d4d8e015;
 
-  /* Typography */
-  --font-display: 'Crimson Pro', serif;
-  --font-body: 'Spectral', serif;
-  --font-mono: 'Fira Code', monospace;
+  /* Typography - Industrial */
+  --font-display: 'Barlow Condensed', sans-serif;
+  --font-body: 'Barlow', sans-serif;
+  --font-mono: 'IBM Plex Mono', monospace;
 
   /* Spacing */
-  --border-radius: 4px;
+  --border-radius: 2px;
 
   /* Semantic */
-  --background: 180 35% 2%;
-  --foreground: 180 20% 80%;
-  --card: 180 25% 5%;
-  --card-foreground: 180 20% 80%;
-  --primary: 161 100% 42%;
-  --primary-foreground: 180 35% 2%;
-  --secondary: 270 50% 70%;
-  --muted: 180 18% 10%;
-  --muted-foreground: 180 15% 45%;
-  --border: 180 22% 13%;
-  --ring: 161 100% 42%;
-  --radius: 0.25rem;
+  --background: 220 15% 4%;
+  --foreground: 220 10% 75%;
+  --card: 220 12% 8%;
+  --card-foreground: 220 10% 75%;
+  --primary: 36 45% 56%;
+  --primary-foreground: 220 15% 4%;
+  --secondary: 0 35% 55%;
+  --muted: 220 12% 12%;
+  --muted-foreground: 220 10% 40%;
+  --border: 220 12% 18%;
+  --ring: 36 45% 56%;
+  --radius: 0.125rem;
 }
 
 * {
@@ -71,13 +72,14 @@ body {
   background: var(--bg-void);
   color: var(--text-base);
   font-family: var(--font-body);
-  font-size: 16px;
-  line-height: 1.75;
+  font-size: 15px;
+  line-height: 1.6;
+  letter-spacing: 0.01em;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Mystical fog overlay */
+/* Inspection beam overlay */
 body::before {
   content: '';
   position: fixed;
@@ -87,22 +89,22 @@ body::before {
   height: 100%;
   pointer-events: none;
   z-index: 9999;
-  opacity: 0.025;
+  opacity: 0.015;
   background:
-    radial-gradient(ellipse 120% 80% at 20% 30%, var(--ethereal-glow) 0%, transparent 50%),
-    radial-gradient(ellipse 100% 60% at 80% 70%, var(--accent-glow) 0%, transparent 50%);
+    radial-gradient(ellipse 80% 50% at 75% 25%, var(--inspection-glow) 0%, transparent 50%),
+    radial-gradient(ellipse 60% 40% at 25% 75%, var(--accent-glow) 0%, transparent 40%);
 }
 
-/* Selection - Teal */
+/* Selection - Brass */
 ::selection {
   background: var(--accent);
   color: var(--bg-void);
 }
 
-/* Scrollbar - Ethereal */
+/* Scrollbar - Industrial */
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
 }
 
 ::-webkit-scrollbar-track {
@@ -110,26 +112,27 @@ body::before {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: linear-gradient(180deg, var(--accent-dim), var(--ethereal-dim));
-  border-radius: 4px;
+  background: var(--border-mid);
+  border-radius: 1px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: linear-gradient(180deg, var(--accent), var(--ethereal));
+  background: var(--accent-dim);
 }
 
 /* Focus outline */
 :focus-visible {
   outline: 1px solid var(--accent);
-  outline-offset: 2px;
-  box-shadow: 0 0 12px var(--accent-glow);
+  outline-offset: 1px;
+  box-shadow: 0 0 8px var(--accent-glow);
 }
 
 /* Typography utilities */
 .font-display {
   font-family: var(--font-display);
   font-weight: 600;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 .font-body {
@@ -139,76 +142,63 @@ body::before {
 .font-mono {
   font-family: var(--font-mono);
   font-size: 0.9em;
+  letter-spacing: -0.02em;
 }
 
-/* Glass morphism - Mystical */
+/* Glass morphism - Arsenal Steel */
 .glass {
-  background: rgba(10, 18, 18, 0.8);
-  backdrop-filter: blur(16px);
+  background: rgba(20, 23, 28, 0.88);
+  backdrop-filter: blur(12px);
   border: 1px solid var(--border-subtle);
   box-shadow:
-    inset 0 0 40px rgba(0, 212, 170, 0.02),
-    inset 0 0 80px rgba(159, 122, 234, 0.01);
+    inset 0 1px 0 rgba(255, 255, 255, 0.03),
+    inset 0 0 30px rgba(201, 160, 102, 0.02);
 }
 
 /* Glow utilities */
 .glow-accent {
   box-shadow:
-    0 0 20px var(--accent-glow),
-    0 0 60px var(--accent-glow);
+    0 0 12px var(--accent-glow),
+    0 0 40px var(--accent-glow);
 }
 
-.glow-ethereal {
+.glow-signal {
   box-shadow:
-    0 0 25px var(--ethereal-glow),
-    0 0 50px var(--ethereal-glow);
+    0 0 12px var(--signal-glow),
+    0 0 30px var(--signal-glow);
 }
 
-/* Oracle gradient */
-.oracle-gradient {
+/* Arsenal gradient */
+.arsenal-gradient {
   background: linear-gradient(
     135deg,
     var(--accent) 0%,
-    var(--ethereal) 50%,
-    var(--prescient) 100%
+    var(--inspection) 60%,
+    var(--text-bright) 100%
   );
   background-clip: text;
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
 }
 
-/* Divination circle */
-.divination-circle {
+/* Arsenal stamp / seal */
+.arsenal-stamp {
   position: relative;
+  border: 2px solid var(--accent-dim);
   border-radius: 50%;
+  padding: 8px 16px;
 }
 
-.divination-circle::before {
+.arsenal-stamp::before {
   content: '';
   position: absolute;
-  inset: -2px;
+  inset: 3px;
   border-radius: 50%;
-  padding: 2px;
-  background: conic-gradient(
-    from 0deg,
-    var(--accent),
-    var(--ethereal),
-    var(--prescient),
-    var(--accent)
-  );
-  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  mask-composite: exclude;
-  -webkit-mask-composite: xor;
-  animation: rotate 20s linear infinite;
+  border: 1px solid var(--border-mid);
 }
 
-@keyframes rotate {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
-}
-
-/* Prophecy panel */
-.prophecy-panel {
+/* Blueprint panel */
+.blueprint-panel {
   background: var(--bg-surface);
   border: 1px solid var(--border-mid);
   border-radius: var(--border-radius);
@@ -216,79 +206,129 @@ body::before {
   overflow: hidden;
 }
 
-.prophecy-panel::before {
+.blueprint-panel::before {
   content: '';
   position: absolute;
   top: 0;
   left: 0;
   right: 0;
-  height: 1px;
+  height: 2px;
   background: linear-gradient(
     90deg,
     transparent,
-    var(--accent) 20%,
-    var(--ethereal) 50%,
-    var(--prescient) 80%,
+    var(--accent-dim) 20%,
+    var(--accent) 50%,
+    var(--accent-dim) 80%,
     transparent
   );
 }
 
-/* Vision indicator */
-.vision-indicator {
+/* Serial stamp indicator */
+.serial-indicator {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.1em;
+  font-size: 10px;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--accent);
 }
 
-.vision-indicator::before {
+.serial-indicator::before {
+  content: '●';
+  font-size: 6px;
+  color: var(--signal);
+  animation: blink 2s ease-in-out infinite;
+}
+
+@keyframes blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+
+/* Status indicator (signal red) */
+.status-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--signal);
+}
+
+.status-indicator::before {
   content: '';
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
   border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 10px var(--accent-glow);
-  animation: pulse 2s ease-in-out infinite;
+  background: var(--signal);
+  box-shadow: 0 0 8px var(--signal-glow);
+  animation: pulse 1.5s ease-in-out infinite;
 }
 
 @keyframes pulse {
   0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.6; transform: scale(0.9); }
+  50% { opacity: 0.5; transform: scale(0.85); }
 }
 
-/* Temporal line */
-.temporal-line {
+/* Measurement line */
+.measurement-line {
   height: 1px;
-  background: linear-gradient(
-    90deg,
-    var(--accent) 0%,
-    var(--ethereal) 33%,
-    var(--prescient) 66%,
-    transparent 100%
-  );
+  background: var(--border-mid);
   position: relative;
 }
 
-.temporal-line::after {
+.measurement-line::before,
+.measurement-line::after {
   content: '';
   position: absolute;
-  right: 0;
-  top: -4px;
-  width: 9px;
-  height: 9px;
-  background: var(--prescient);
-  border-radius: 50%;
-  box-shadow: 0 0 8px var(--prescient-glow);
+  top: -3px;
+  width: 1px;
+  height: 7px;
+  background: var(--accent);
 }
 
-/* Rune character styling */
-.rune {
-  font-family: var(--font-display);
-  font-style: italic;
-  color: var(--ethereal);
-  text-shadow: 0 0 10px var(--ethereal-glow);
+.measurement-line::before { left: 0; }
+.measurement-line::after { right: 0; }
+
+/* Rivet mark */
+.rivet {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--border-mid) 0%, var(--bg-raised) 100%);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.08);
+}
+
+/* Eagle silhouette (used as pseudo-element background) */
+.eagle-mark {
+  position: relative;
+}
+
+.eagle-mark::after {
+  content: '⬡';
+  position: absolute;
+  font-size: 14px;
+  color: var(--accent-dim);
+  opacity: 0.4;
+}
+
+/* Five-point star (minimal) */
+.star-mark {
+  color: var(--accent);
+  font-size: 8px;
+  opacity: 0.6;
+}
+
+.star-mark::before {
+  content: '★';
+}
+
+/* Keyframe for rotation (reused) */
+@keyframes rotate {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
 }

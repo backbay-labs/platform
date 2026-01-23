@@ -155,9 +155,10 @@ const NAV_ITEMS = [
 
 interface DocsReaderProps {
   windowId: string;
+  templateId?: string;
 }
 
-export function DocsReader({ windowId }: DocsReaderProps) {
+export function DocsReader({ windowId, templateId }: DocsReaderProps) {
   const [activeDoc, setActiveDoc] = useState('overview');
 
   const groupedNav = NAV_ITEMS.reduce((acc, item) => {
