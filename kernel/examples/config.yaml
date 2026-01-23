@@ -68,41 +68,16 @@ routing:
     claude: [codex, opencode]
 
 # ============================================
-# QUALITY GATES
+# QUALITY GATES (DEFAULT CODE GATES)
 # ============================================
 quality_gates:
-  required:
-    - name: test
-      command: "npm test"
-      timeout: 300
-      retries: 2
-
-    - name: typecheck
-      command: "npm run typecheck"
-      timeout: 120
-      retries: 1
-
-    - name: lint
-      command: "npm run lint"
-      timeout: 60
-      retries: 1
-
-    - name: build
-      command: "npm run build"
-      timeout: 180
-      retries: 1
-
-  custom:
-    - name: forbidden-paths
-      type: diff-check
-      forbidden:
-        - "*.env*"
-        - "**/secrets/**"
-
-    - name: max-diff-size
-      type: diff-check
-      max_lines: 500
-      max_files: 20
+  test_command: "npm test"
+  typecheck_command: "npm run typecheck"
+  lint_command: "npm run lint"
+  build_command: "npm run build"
+  timeout_seconds: 300
+  retry_flaky: 2
+  parallel: true
 
 # ============================================
 # SPECULATION

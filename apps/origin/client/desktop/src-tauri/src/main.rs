@@ -3435,6 +3435,334 @@ fn workcell_get_info(params: WorkcellInfoParams) -> CommandResult<WorkcellInfo> 
 }
 
 // ---------------------------------------------
+// Swarm summary / JSON artifact helpers
+// ---------------------------------------------
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SwarmSummaryParams {
+  project_root: String,
+  limit_events: Option<usize>,
+}
+
+#[tauri::command]
+async fn swarm_summary(params: SwarmSummaryParams) -> Result<serde_json::Value, String> {
+  use std::process::Command;
+
+  let limit = params.limit_events.unwrap_or(10000);
+
+  // Call Python module to build summary
+  let output = Command::new("python")
+    .args([
+      "-c",
+      &format!(
+        r#"
+import json
+import sys
+sys.path.insert(0, 'kernel/src')
+from cyntra.infra.observability.swarm_summary import build_swarm_summary
+from pathlib import Path
+state = build_swarm_summary(Path("{}"), {})
+print(json.dumps(state.to_dict()))
+"#,
+        params.project_root, limit
+      ),
+    ])
+    .current_dir(&params.project_root)
+    .output()
+    .map_err(|e| format!("Failed to run swarm_summary: {}", e))?;
+
+  if !output.status.success() {
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    return Err(format!("swarm_summary failed: {}", stderr));
+  }
+
+  let stdout = String::from_utf8_lossy(&output.stdout);
+  let state: serde_json::Value = serde_json::from_str(&stdout)
+    .map_err(|e| format!("Failed to parse swarm_summary output: {}", e))?;
+
+  Ok(state)
+}
+
+// Internal helper to get swarm summary (non-command version for use in monitor)
+fn get_swarm_summary_internal(project_root: &str, limit: usize) -> Result<serde_json::Value, String> {
+  use std::process::Command;
+
+  let output = Command::new("python")
+    .args([
+      "-c",
+      &format!(
+        r#"
+import json
+import sys
+sys.path.insert(0, 'kernel/src')
+from cyntra.infra.observability.swarm_summary import build_swarm_summary
+from pathlib import Path
+state = build_swarm_summary(Path("{}"), {})
+print(json.dumps(state.to_dict()))
+"#,
+        project_root, limit
+      ),
+    ])
+    .current_dir(project_root)
+    .output()
+    .map_err(|e| format!("Failed to run swarm_summary: {}", e))?;
+
+  if !output.status.success() {
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    return Err(format!("swarm_summary failed: {}", stderr));
+  }
+
+  let stdout = String::from_utf8_lossy(&output.stdout);
+  serde_json::from_str(&stdout)
+    .map_err(|e| format!("Failed to parse swarm_summary output: {}", e))
+}
+
+// ---------------------------------------------
+// Swarm monitor (real-time swarm updates)
+// ---------------------------------------------
+
+struct SwarmMonitorHandle {
+  watcher: RecommendedWatcher,
+  stop_tx: std::sync::mpsc::Sender<()>,
+}
+
+struct SwarmMonitorState {
+  monitors: Mutex<HashMap<String, SwarmMonitorHandle>>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SwarmMonitorParams {
+  project_root: String,
+  enabled: bool,
+  #[serde(default)]
+  limit_events: Option<usize>,
+}
+
+/// Event payload for swarm updates sent to frontend
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SwarmUpdateEvent {
+  project_root: String,
+  summary: serde_json::Value,
+  timestamp_ms: u64,
+}
+
+#[tauri::command]
+fn swarm_monitor(
+  app: AppHandle,
+  state: State<'_, Arc<SwarmMonitorState>>,
+  params: SwarmMonitorParams,
+) -> CommandResult<()> {
+  let project_root = params.project_root.clone();
+
+  if !params.enabled {
+    // Stop monitoring
+    let mut monitors = state.monitors.lock().map_err(|_| "swarm monitor state lock poisoned")?;
+    if let Some(handle) = monitors.remove(&project_root) {
+      let _ = handle.stop_tx.send(());
+    }
+    return Ok(());
+  }
+
+  // Start monitoring
+  let events_path = cyntra_events_path(&project_root);
+
+  // Ensure logs directory exists
+  if let Some(parent) = events_path.parent() {
+    let _ = fs::create_dir_all(parent);
+  }
+
+  let (stop_tx, stop_rx) = std::sync::mpsc::channel::<()>();
+  let (event_tx, event_rx) = std::sync::mpsc::channel::<notify::Result<Event>>();
+
+  let watcher = RecommendedWatcher::new(
+    move |res| {
+      let _ = event_tx.send(res);
+    },
+    Config::default().with_poll_interval(Duration::from_millis(500)),
+  )
+  .map_err(|e| format!("failed to create watcher: {}", e))?;
+
+  {
+    let mut monitors = state.monitors.lock().map_err(|_| "swarm monitor state lock poisoned")?;
+    if monitors.contains_key(&project_root) {
+      return Ok(()); // Already monitoring
+    }
+
+    monitors.insert(
+      project_root.clone(),
+      SwarmMonitorHandle {
+        watcher,
+        stop_tx,
+      },
+    );
+
+    // Watch the logs directory (parent of events.jsonl)
+    if let Some(logs_dir) = events_path.parent() {
+      if let Some(h) = monitors.get_mut(&project_root) {
+        let _ = h.watcher.watch(logs_dir, RecursiveMode::NonRecursive);
+      }
+    }
+  }
+
+  // Spawn thread to handle events and emit swarm updates
+  let app_clone = app.clone();
+  let project_root_clone = project_root.clone();
+  let events_path_clone = events_path.clone();
+  let limit = params.limit_events.unwrap_or(100);
+
+  thread::spawn(move || {
+    let mut last_size: u64 = events_path_clone
+      .metadata()
+      .map(|m| m.len())
+      .unwrap_or(0);
+
+    // Emit initial summary
+    if let Ok(summary) = get_swarm_summary_internal(&project_root_clone, limit) {
+      let timestamp_ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0);
+      let _ = app_clone.emit(
+        "kernel:swarm:update",
+        SwarmUpdateEvent {
+          project_root: project_root_clone.clone(),
+          summary,
+          timestamp_ms,
+        },
+      );
+    }
+
+    loop {
+      // Check for stop signal
+      if stop_rx.try_recv().is_ok() {
+        break;
+      }
+
+      // Wait for file change events with timeout
+      match event_rx.recv_timeout(Duration::from_millis(500)) {
+        Ok(Ok(event)) => {
+          // Check if this event is for our events.jsonl file
+          let is_our_file = event.paths.iter().any(|p| {
+            p.file_name()
+              .map(|n| n == "events.jsonl")
+              .unwrap_or(false)
+          });
+
+          if is_our_file && events_path_clone.is_file() {
+            // Check if file has grown
+            let current_size = events_path_clone
+              .metadata()
+              .map(|m| m.len())
+              .unwrap_or(0);
+
+            if current_size > last_size {
+              last_size = current_size;
+
+              // Debounce: wait a bit for writes to complete
+              thread::sleep(Duration::from_millis(100));
+
+              // Get updated swarm summary
+              if let Ok(summary) = get_swarm_summary_internal(&project_root_clone, limit) {
+                let timestamp_ms = SystemTime::now()
+                  .duration_since(UNIX_EPOCH)
+                  .map(|d| d.as_millis() as u64)
+                  .unwrap_or(0);
+                let _ = app_clone.emit(
+                  "kernel:swarm:update",
+                  SwarmUpdateEvent {
+                    project_root: project_root_clone.clone(),
+                    summary,
+                    timestamp_ms,
+                  },
+                );
+              }
+            }
+          }
+        }
+        Ok(Err(_)) => {
+          // Watcher error, continue
+        }
+        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+          // No event, check stop signal and continue
+        }
+        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+          // Channel closed, exit
+          break;
+        }
+      }
+    }
+  });
+
+  Ok(())
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ReadJsonArtifactParams {
+  project_root: String,
+  artifact_path: String,
+}
+
+#[tauri::command]
+async fn read_json_artifact(params: ReadJsonArtifactParams) -> Result<serde_json::Value, String> {
+  let full_path = std::path::Path::new(&params.project_root).join(&params.artifact_path);
+  let content = fs::read_to_string(&full_path)
+    .map_err(|e| format!("Failed to read {}: {}", params.artifact_path, e))?;
+  serde_json::from_str(&content)
+    .map_err(|e| format!("Failed to parse JSON: {}", e))
+}
+
+// ---------------------------------------------
+// Run Film Rendering (stub for Remotion integration)
+// ---------------------------------------------
+
+/// Start a Run Film render job
+/// TODO: Implement actual render via Remotion CLI
+#[tauri::command]
+async fn start_run_film_render(options: serde_json::Value) -> CommandResult<String> {
+  // Generate job ID with timestamp
+  let now = SystemTime::now()
+    .duration_since(UNIX_EPOCH)
+    .unwrap_or_default();
+  let job_id = format!("render-{}", now.as_secs());
+
+  // Log the render request for debugging
+  eprintln!(
+    "[RunFilm] Starting render job {}: {:?}",
+    job_id,
+    options.get("outputPath").and_then(|v| v.as_str())
+  );
+
+  // TODO: Spawn actual Remotion render process
+  // For now, return the job ID - frontend will wait for progress events
+
+  Ok(job_id)
+}
+
+/// Cancel an in-progress render job
+#[tauri::command]
+async fn cancel_render(job_id: String) -> CommandResult<()> {
+  eprintln!("[RunFilm] Cancelling render job: {}", job_id);
+  // TODO: Kill the render process associated with this job ID
+  Ok(())
+}
+
+/// Get the current status of a render job
+#[tauri::command]
+async fn get_render_status(job_id: String) -> CommandResult<serde_json::Value> {
+  eprintln!("[RunFilm] Getting status for job: {}", job_id);
+  // TODO: Look up actual job status
+  // For now, return a placeholder
+  Ok(serde_json::json!({
+    "phase": "preparing",
+    "progress": 0.0
+  }))
+}
+
+// ---------------------------------------------
 // Immersa integration
 // ---------------------------------------------
 
@@ -4336,6 +4664,10 @@ fn main() {
     watchers: Mutex::new(HashMap::new()),
   });
 
+  let swarm_monitor_state = Arc::new(SwarmMonitorState {
+    monitors: Mutex::new(HashMap::new()),
+  });
+
   let viewport_manager = ViewportManager::new();
 
   let membrane_state = Arc::new(MembraneState {
@@ -4353,6 +4685,7 @@ fn main() {
     .manage(pty_state)
     .manage(job_state)
     .manage(event_watcher_state)
+    .manage(swarm_monitor_state)
     .manage(viewport_manager)
     .manage(membrane_state)
     .manage(aegis_state)
@@ -4386,6 +4719,14 @@ fn main() {
       pty_list,
       workcell_get_telemetry,
       workcell_get_info,
+      // Swarm summary + monitor
+      swarm_summary,
+      swarm_monitor,
+      read_json_artifact,
+      // Run Film rendering
+      start_run_film_render,
+      cancel_render,
+      get_render_status,
       list_immersa_assets,
       save_immersa_presentation,
       load_immersa_presentation,

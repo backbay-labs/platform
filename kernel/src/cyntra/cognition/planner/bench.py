@@ -310,7 +310,10 @@ async def _run_candidate_action(
             speculate_tag="bench",
             manifest_overrides=manifest_overrides,
         )
-        verified = bool(dispatch.proof and verifier.verify(dispatch.proof, workcell_path))
+        verified = bool(
+            dispatch.proof
+            and await verifier.verify_async(dispatch.proof, workcell_path)
+        )
         verification = (
             dispatch.proof.verification
             if dispatch.proof and isinstance(dispatch.proof.verification, dict)
@@ -423,7 +426,7 @@ async def _run_speculate_vote(
                 manifest_overrides=manifest_overrides,
             )
 
-            verified = bool(dispatch.proof and verifier.verify(dispatch.proof, path))
+            verified = bool(dispatch.proof and await verifier.verify_async(dispatch.proof, path))
             verification = (
                 dispatch.proof.verification
                 if dispatch.proof and isinstance(dispatch.proof.verification, dict)

@@ -14,6 +14,9 @@ from __future__ import annotations
 import json
 import time
 from dataclasses import dataclass
+from datetime import datetime, timezone
+from fnmatch import fnmatch
+from hashlib import sha256
 from pathlib import Path
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, Any
@@ -21,7 +24,8 @@ from typing import TYPE_CHECKING, Any
 import structlog
 
 from cyntra.core.adapters.base import PatchProof
-from cyntra.core.gates.runner import GateRunner
+from cyntra.core.gates.runner import GateRunner, GateConfig, GateResult
+from cyntra.core.state.manager import FileLock
 from cyntra.infra.hooks import HookContext, HookRunner, HookTrigger
 from cyntra.cognition.rollouts.builder import write_rollout
 
@@ -29,6 +33,11 @@ if TYPE_CHECKING:
     from cyntra.core.scheduler.routing import KernelConfig
 
 logger = structlog.get_logger()
+
+
+def _utc_now() -> datetime:
+    """Return a timezone-aware UTC timestamp."""
+    return datetime.now(timezone.utc)
 
 
 @dataclass
@@ -40,6 +49,19 @@ class VerificationResult:
     gate_results: dict[str, dict]
     blocking_failures: list[str]
     forbidden_path_violations: list[str]
+
+
+@dataclass
+class GateSpec:
+    config: GateConfig
+    parallel: bool = False
+    fail_fast: bool = False
+    blocking: bool = True
+    cache: bool = True
+    cache_ttl_seconds: int | None = None
+    paths: list[str] | None = None
+    paths_exclude: list[str] | None = None
+    gate_type: str = "code"
 
 
 class Verifier:
@@ -64,6 +86,36 @@ class Verifier:
         """
         workcell_id = workcell_path.name
 
+        return self._run_verify_sync(proof, workcell_path)
+
+    async def verify_async(self, proof: PatchProof, workcell_path: Path) -> bool:
+        """Async verification with timeout/retry-aware gate execution."""
+        return await self._run_verify_async(proof, workcell_path)
+
+    def _run_verify_sync(self, proof: PatchProof, workcell_path: Path) -> bool:
+        """Run verification in a synchronous context."""
+        try:
+            import asyncio
+
+            asyncio.get_running_loop()
+        except RuntimeError:
+            return asyncio.run(self._run_verify_async(proof, workcell_path))
+
+        from concurrent.futures import ThreadPoolExecutor
+
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            def _run() -> bool:
+                import asyncio
+
+                return asyncio.run(self._run_verify_async(proof, workcell_path))
+
+            future = executor.submit(_run)
+            return future.result()
+
+    async def _run_verify_async(self, proof: PatchProof, workcell_path: Path) -> bool:
+        """Shared verification implementation for sync/async entrypoints."""
+        workcell_id = workcell_path.name
+
         # Check forbidden paths
         violations = self._check_forbidden_paths(proof)
         if violations:
@@ -72,6 +124,28 @@ class Verifier:
                 workcell_id=workcell_id,
                 violations=violations,
             )
+            verification = proof.verification if isinstance(proof.verification, dict) else {}
+            verification.setdefault("gates", {})
+            verification["gates"]["forbidden_paths"] = self._normalize_gate_result(
+                name="forbidden_paths",
+                result={
+                    "passed": False,
+                    "violations": violations,
+                    "reason": "Forbidden path modifications detected",
+                    "duration_ms": 0,
+                    "blocking": True,
+                },
+                gate_type="policy",
+            )
+            blocking = verification.get("blocking_failures")
+            if not isinstance(blocking, list):
+                blocking = []
+            if "forbidden_paths" not in blocking:
+                blocking.append("forbidden_paths")
+            verification["blocking_failures"] = blocking
+            verification["all_passed"] = False
+            proof.verification = verification
+            self._persist_proof(proof, workcell_path)
             return False
 
         # If the toolchain execution itself failed, do not allow downstream gates to
@@ -99,12 +173,17 @@ class Verifier:
         if lockdown_violations:
             verification = proof.verification if isinstance(proof.verification, dict) else {}
             verification.setdefault("gates", {})
-            verification["gates"]["psn-maturity-lockdown"] = {
-                "passed": False,
-                "blocked_skills": lockdown_violations,
-                "reason": "Attempted to modify mature skill(s) without override tag",
-                "duration_ms": 0,
-            }
+            verification["gates"]["psn-maturity-lockdown"] = self._normalize_gate_result(
+                name="psn-maturity-lockdown",
+                result={
+                    "passed": False,
+                    "blocked_skills": lockdown_violations,
+                    "reason": "Attempted to modify mature skill(s) without override tag",
+                    "duration_ms": 0,
+                    "blocking": True,
+                },
+                gate_type="policy",
+            )
 
             blocking = verification.get("blocking_failures")
             if not isinstance(blocking, list):
@@ -126,21 +205,247 @@ class Verifier:
         # Load gates from manifest (manifest-driven gates)
         gates_config = self._load_gates_from_manifest(workcell_path)
 
-        # Separate fab gates from code gates
-        fab_gates = {k: v for k, v in gates_config.items() if k.startswith("fab-")}
-        code_gates = {k: v for k, v in gates_config.items() if not k.startswith("fab-")}
+        changed_files = self._get_changed_files(proof)
+
+        fab_gates: dict[str, Any] = {}
+        llm_eval_gates: dict[str, Any] = {}
+        code_gates: dict[str, Any] = {}
+        for name, cfg in gates_config.items():
+            gate_type = ""
+            if isinstance(cfg, dict) and isinstance(cfg.get("type"), str):
+                gate_type = cfg.get("type", "")
+            if name.startswith("fab-") or gate_type.startswith("fab-"):
+                fab_gates[name] = cfg
+            elif name.startswith("llm-") or gate_type == "llm-eval":
+                llm_eval_gates[name] = cfg
+            else:
+                code_gates[name] = cfg
 
         results: dict[str, dict[str, Any]] = {}
 
-        # Run code gates
-        if code_gates:
-            runner = GateRunner(
-                logs_dir=workcell_path / "logs",
-                cwd=workcell_path,
-                gates_config=code_gates,
+        gate_cache = self._load_gate_cache()
+        cache_entries = gate_cache.get("entries")
+        if not isinstance(cache_entries, dict):
+            cache_entries = {}
+        cache_updated = False
+
+        budget_ms = getattr(self.config.gates, "total_budget_ms", None)
+        budget_deadline = None
+        if isinstance(budget_ms, int) and budget_ms > 0:
+            budget_deadline = time.monotonic() + (budget_ms / 1000.0)
+
+        runner = GateRunner(
+            logs_dir=workcell_path / "logs",
+            cwd=workcell_path,
+            gates_config=code_gates,
+        )
+
+        gate_specs, config_errors = self._normalize_gate_specs(
+            code_gates,
+            default_parallel=bool(getattr(self.config.gates, "parallel", False)),
+            gate_type="code",
+            default_cache=True,
+            default_blocking=True,
+        )
+        llm_specs, llm_config_errors = self._normalize_gate_specs(
+            llm_eval_gates,
+            default_parallel=False,
+            gate_type="llm-eval",
+            default_cache=False,
+            default_blocking=False,
+        )
+        config_errors.update(llm_config_errors)
+
+        for name, error in config_errors.items():
+            results[name] = self._normalize_gate_result(
+                name=name,
+                result={**error, "blocking": True},
+                gate_type="config",
             )
-            code_results = runner.run_all()
-            results.update(code_results)
+
+        remaining_specs: list[GateSpec] = []
+        for spec in [*gate_specs, *llm_specs]:
+            if spec.config.name in results:
+                continue
+            if not self._gate_matches_paths(
+                changed_files,
+                include=spec.paths,
+                exclude=spec.paths_exclude,
+            ):
+                results[spec.config.name] = self._normalize_gate_result(
+                    name=spec.config.name,
+                    result={
+                        "passed": True,
+                        "skipped": True,
+                        "reason": "no_matching_paths",
+                        "duration_ms": 0,
+                        "blocking": spec.blocking,
+                    },
+                    gate_type=spec.gate_type,
+                )
+                continue
+
+            cache_key = self._build_gate_cache_key(proof, spec)
+            if spec.cache and cache_key and cache_key in cache_entries:
+                cached = cache_entries.get(cache_key)
+                cached_result = cached.get("result") if isinstance(cached, dict) else None
+                created_at = cached.get("created_at") if isinstance(cached, dict) else None
+                if spec.cache_ttl_seconds is not None and not self._is_cache_entry_fresh(
+                    created_at, spec.cache_ttl_seconds
+                ):
+                    cache_entries.pop(cache_key, None)
+                    cache_updated = True
+                elif isinstance(cached_result, dict) and cached_result.get("passed") is True:
+                    cached_payload = dict(cached_result)
+                    cached_payload.setdefault("blocking", spec.blocking)
+                    results[spec.config.name] = self._normalize_gate_result(
+                        name=spec.config.name,
+                        result=cached_payload,
+                        gate_type=spec.gate_type,
+                        cached=True,
+                    )
+                    continue
+            remaining_specs.append(spec)
+
+        sequential_specs = [spec for spec in remaining_specs if not spec.parallel]
+        parallel_specs = [spec for spec in remaining_specs if spec.parallel]
+        fail_fast_triggered = False
+
+        for spec in sequential_specs:
+            if budget_deadline is not None and time.monotonic() > budget_deadline:
+                results[spec.config.name] = self._normalize_gate_result(
+                    name=spec.config.name,
+                    result={
+                        "passed": False,
+                        "skipped": True,
+                        "reason": "budget_exceeded",
+                        "duration_ms": 0,
+                        "blocking": spec.blocking,
+                    },
+                    gate_type=spec.gate_type,
+                )
+                fail_fast_triggered = True
+                continue
+
+            gate_result = await runner.run_gate_async(
+                name=spec.config.name,
+                command=spec.config.command,
+                cwd=workcell_path,
+                timeout=spec.config.timeout,
+                cpu_seconds=spec.config.cpu_seconds,
+                memory_mb=spec.config.memory_mb,
+            )
+
+            normalized = self._normalize_gate_result(
+                name=spec.config.name,
+                result={
+                    "passed": gate_result.passed,
+                    "exit_code": gate_result.exit_code,
+                    "duration_ms": gate_result.duration_ms,
+                    "output_path": gate_result.output_path,
+                    "failure_summary": gate_result.failure_summary,
+                    "attempt": gate_result.attempt,
+                    "flaky_detected": gate_result.flaky_detected,
+                    "blocking": spec.blocking,
+                },
+                gate_type=spec.gate_type,
+            )
+            results[spec.config.name] = normalized
+
+            if spec.cache and normalized.get("passed") is True and not normalized.get("flaky_detected"):
+                cache_key = self._build_gate_cache_key(proof, spec)
+                if cache_key:
+                    cache_entries[cache_key] = {
+                        "result": normalized,
+                        "created_at": _utc_now().isoformat(),
+                    }
+                    cache_updated = True
+
+            if spec.fail_fast and not normalized.get("passed"):
+                fail_fast_triggered = True
+                break
+
+        if fail_fast_triggered:
+            for spec in parallel_specs:
+                if spec.config.name in results:
+                    continue
+                results[spec.config.name] = self._normalize_gate_result(
+                    name=spec.config.name,
+                    result={
+                        "passed": True,
+                        "skipped": True,
+                        "reason": "fail_fast_triggered",
+                        "duration_ms": 0,
+                        "blocking": spec.blocking,
+                    },
+                    gate_type=spec.gate_type,
+                )
+            parallel_specs = []
+
+        if parallel_specs and budget_deadline is not None and time.monotonic() > budget_deadline:
+            for spec in parallel_specs:
+                results[spec.config.name] = self._normalize_gate_result(
+                    name=spec.config.name,
+                    result={
+                        "passed": False,
+                        "skipped": True,
+                        "reason": "budget_exceeded",
+                        "duration_ms": 0,
+                        "blocking": spec.blocking,
+                    },
+                    gate_type=spec.gate_type,
+                )
+            parallel_specs = []
+
+        if parallel_specs:
+            parallel_configs = [spec.config for spec in parallel_specs]
+            parallel_results = await runner.run_all_gates(
+                cwd=workcell_path,
+                gates=parallel_configs,
+                parallel=True,
+            )
+            for spec in parallel_specs:
+                gate_result = parallel_results.get(spec.config.name)
+                if gate_result is None:
+                    normalized = self._normalize_gate_result(
+                        name=spec.config.name,
+                        result={
+                            "passed": False,
+                            "reason": "missing_result",
+                            "duration_ms": 0,
+                            "blocking": spec.blocking,
+                        },
+                        gate_type=spec.gate_type,
+                    )
+                else:
+                    normalized = self._normalize_gate_result(
+                        name=spec.config.name,
+                        result={
+                            "passed": gate_result.passed,
+                            "exit_code": gate_result.exit_code,
+                            "duration_ms": gate_result.duration_ms,
+                            "output_path": gate_result.output_path,
+                            "failure_summary": gate_result.failure_summary,
+                            "attempt": gate_result.attempt,
+                            "flaky_detected": gate_result.flaky_detected,
+                            "blocking": spec.blocking,
+                        },
+                        gate_type=spec.gate_type,
+                    )
+                results[spec.config.name] = normalized
+
+                if spec.cache and normalized.get("passed") is True and not normalized.get("flaky_detected"):
+                    cache_key = self._build_gate_cache_key(proof, spec)
+                    if cache_key:
+                        cache_entries[cache_key] = {
+                            "result": normalized,
+                            "created_at": _utc_now().isoformat(),
+                        }
+                        cache_updated = True
+
+        if cache_updated:
+            gate_cache["entries"] = cache_entries
+            self._write_gate_cache(gate_cache)
 
         # Run fab gates: run realism-style gates first, then optional engine integration (fab-godot).
         fab_items = list(fab_gates.items())
@@ -154,7 +459,14 @@ class Verifier:
 
         for gate_name, gate_config in non_godot_fab_gates:
             fab_result = self._run_fab_gate(gate_name, gate_config, workcell_path, proof)
-            results[gate_name] = fab_result
+            blocking = True
+            if isinstance(gate_config, dict) and "blocking" in gate_config:
+                blocking = bool(gate_config.get("blocking"))
+            results[gate_name] = self._normalize_gate_result(
+                name=gate_name,
+                result={**fab_result, "blocking": blocking},
+                gate_type="fab",
+            )
 
         if godot_gate is not None:
             gate_name, gate_config = godot_gate
@@ -162,22 +474,45 @@ class Verifier:
                 results.get(name, {}).get("passed") is False for name, _ in non_godot_fab_gates
             )
             if upstream_failed:
-                results[gate_name] = {
-                    "passed": True,
-                    "skipped": True,
-                    "reason": "Skipped fab-godot because an upstream fab gate failed",
-                    "duration_ms": 0,
-                }
+                blocking = True
+                if isinstance(gate_config, dict) and "blocking" in gate_config:
+                    blocking = bool(gate_config.get("blocking"))
+                results[gate_name] = self._normalize_gate_result(
+                    name=gate_name,
+                    result={
+                        "passed": True,
+                        "skipped": True,
+                        "reason": "Skipped fab-godot because an upstream fab gate failed",
+                        "duration_ms": 0,
+                        "blocking": blocking,
+                    },
+                    gate_type="fab",
+                )
             else:
                 fab_result = self._run_fab_gate(gate_name, gate_config, workcell_path, proof)
-                results[gate_name] = fab_result
+                blocking = True
+                if isinstance(gate_config, dict) and "blocking" in gate_config:
+                    blocking = bool(gate_config.get("blocking"))
+                results[gate_name] = self._normalize_gate_result(
+                    name=gate_name,
+                    result={**fab_result, "blocking": blocking},
+                    gate_type="fab",
+                )
 
         psn_skill_tests = self._run_psn_skill_tests_gate(workcell_path=workcell_path, proof=proof)
         if psn_skill_tests is not None:
-            results["psn-skill-tests"] = psn_skill_tests
+            results["psn-skill-tests"] = self._normalize_gate_result(
+                name="psn-skill-tests",
+                result={**psn_skill_tests, "blocking": True},
+                gate_type="psn",
+            )
 
-        all_passed = all(r.get("passed", False) for r in results.values())
-        blocking_failures = [name for name, r in results.items() if not r.get("passed")]
+        blocking_failures = [
+            name
+            for name, r in results.items()
+            if not r.get("passed") and r.get("blocking", True)
+        ]
+        all_passed = len(blocking_failures) == 0
 
         if not all_passed:
             logger.warning(
@@ -218,6 +553,418 @@ class Verifier:
         self._persist_proof(proof, workcell_path)
 
         return all_passed
+
+    def _format_gate_results(self, results: dict[str, Any]) -> dict[str, dict[str, Any]]:
+        formatted: dict[str, dict[str, Any]] = {}
+        for name, result in results.items():
+            if isinstance(result, dict):
+                formatted[name] = result
+                continue
+            formatted[name] = {
+                "passed": result.passed,
+                "exit_code": result.exit_code,
+                "duration_ms": result.duration_ms,
+                "output_path": result.output_path,
+                "failure_summary": result.failure_summary,
+                "attempt": result.attempt,
+                "flaky_detected": result.flaky_detected,
+            }
+        return formatted
+
+    def _normalize_gate_specs(
+        self,
+        gates: dict[str, Any],
+        *,
+        default_parallel: bool,
+        gate_type: str,
+        default_cache: bool,
+        default_blocking: bool = True,
+    ) -> tuple[list[GateSpec], dict[str, dict[str, Any]]]:
+        """Normalize gate configs into executable specs and config error results."""
+        specs: list[GateSpec] = []
+        errors: dict[str, dict[str, Any]] = {}
+
+        def _coerce_bool(value: Any, default: bool) -> bool:
+            if value is None:
+                return default
+            if isinstance(value, bool):
+                return value
+            if isinstance(value, (int, float)):
+                return bool(value)
+            if isinstance(value, str):
+                return value.strip().lower() in {"1", "true", "yes", "y", "on"}
+            return default
+
+        def _coerce_int(value: Any, default: int) -> int:
+            if value is None:
+                return default
+            if isinstance(value, bool):
+                return default
+            try:
+                return int(value)
+            except (TypeError, ValueError):
+                raise ValueError(f"Expected int, got {value!r}")
+
+        def _coerce_optional_int(value: Any, default: int | None) -> int | None:
+            if value is None:
+                return default
+            if value == "":
+                return default
+            if isinstance(value, bool):
+                return default
+            try:
+                return int(value)
+            except (TypeError, ValueError):
+                raise ValueError(f"Expected int, got {value!r}")
+
+        def _coerce_patterns(value: Any, field: str) -> list[str] | None:
+            if value is None:
+                return None
+            if isinstance(value, str):
+                return [value]
+            if isinstance(value, (list, tuple, set)):
+                patterns = [str(v) for v in value if isinstance(v, str) and v.strip()]
+                return patterns or None
+            raise ValueError(f"Expected list/str for {field}, got {type(value).__name__}")
+
+        for name, cfg in gates.items():
+            if isinstance(cfg, dict) and cfg.get("type") == "config_error":
+                errors[name] = {
+                    "passed": False,
+                    "reason": "config_error",
+                    "error": cfg.get("error") or "Invalid quality_gates configuration",
+                    "details": cfg,
+                    "duration_ms": 0,
+                    "blocking": True,
+                }
+                continue
+
+            cfg_data: dict[str, Any] = {}
+            if isinstance(cfg, str):
+                cfg_data = {"command": cfg}
+            elif isinstance(cfg, dict):
+                cfg_data = dict(cfg)
+            else:
+                errors[name] = {
+                    "passed": False,
+                    "reason": "config_error",
+                    "error": f"Unsupported gate config type: {type(cfg).__name__}",
+                    "duration_ms": 0,
+                    "blocking": True,
+                }
+                continue
+
+            command = cfg_data.get("command") or cfg_data.get("cmd")
+            if not isinstance(command, str) or not command.strip():
+                errors[name] = {
+                    "passed": False,
+                    "reason": "config_error",
+                    "error": "Gate config missing command",
+                    "details": cfg_data,
+                    "duration_ms": 0,
+                    "blocking": True,
+                }
+                continue
+
+            try:
+                timeout = _coerce_int(
+                    cfg_data.get("timeout"),
+                    default=int(self.config.gates.timeout_seconds),
+                )
+                retries = _coerce_int(
+                    cfg_data.get("retries", cfg_data.get("retry", None)),
+                    default=int(self.config.gates.retry_flaky),
+                )
+                parallel = _coerce_bool(cfg_data.get("parallel"), default_parallel)
+                fail_fast = _coerce_bool(cfg_data.get("fail_fast"), False)
+                blocking = _coerce_bool(cfg_data.get("blocking"), default_blocking)
+                cpu_seconds = _coerce_optional_int(
+                    cfg_data.get("cpu_seconds"),
+                    default=getattr(self.config.gates, "max_cpu_seconds", None),
+                )
+                memory_mb = _coerce_optional_int(
+                    cfg_data.get("memory_mb"),
+                    default=getattr(self.config.gates, "max_memory_mb", None),
+                )
+                cache = _coerce_bool(cfg_data.get("cache"), default_cache)
+                cache_ttl_seconds = _coerce_optional_int(
+                    cfg_data.get("cache_ttl_seconds"),
+                    default=None,
+                )
+                paths = _coerce_patterns(cfg_data.get("paths") or cfg_data.get("include"), "paths")
+                paths_exclude = _coerce_patterns(
+                    cfg_data.get("paths_exclude") or cfg_data.get("exclude"),
+                    "paths_exclude",
+                )
+            except ValueError as exc:
+                errors[name] = {
+                    "passed": False,
+                    "reason": "config_error",
+                    "error": str(exc),
+                    "details": cfg_data,
+                    "duration_ms": 0,
+                    "blocking": True,
+                }
+                continue
+
+            if retries < 1:
+                retries = 1
+            if timeout < 1:
+                timeout = 1
+
+            spec_type = gate_type
+            if isinstance(cfg_data.get("type"), str):
+                spec_type = str(cfg_data.get("type"))
+
+            configs = GateConfig(
+                name=name,
+                command=command,
+                blocking=blocking,
+                timeout=timeout,
+                retries=retries,
+                parallel=parallel,
+                fail_fast=fail_fast,
+                cpu_seconds=cpu_seconds,
+                memory_mb=memory_mb,
+            )
+            specs.append(
+                GateSpec(
+                    config=configs,
+                    parallel=parallel,
+                    fail_fast=fail_fast,
+                    blocking=blocking,
+                    cache=cache,
+                    cache_ttl_seconds=cache_ttl_seconds,
+                    paths=paths,
+                    paths_exclude=paths_exclude,
+                    gate_type=spec_type,
+                )
+            )
+
+        return specs, errors
+
+    def _normalize_gate_result(
+        self,
+        *,
+        name: str,
+        result: Any,
+        gate_type: str,
+        cached: bool = False,
+    ) -> dict[str, Any]:
+        """Normalize gate result into a shared schema."""
+        if isinstance(result, GateConfig):
+            result = {
+                "passed": False,
+                "reason": "invalid_gate_result",
+                "error": "GateConfig is not a result",
+                "duration_ms": 0,
+            }
+
+        if isinstance(result, GateResult):
+            base: dict[str, Any] = {
+                "passed": result.passed,
+                "exit_code": result.exit_code,
+                "duration_ms": result.duration_ms,
+                "output_path": result.output_path,
+                "failure_summary": result.failure_summary,
+                "attempt": result.attempt,
+                "flaky_detected": result.flaky_detected,
+            }
+        elif isinstance(result, dict):
+            base = dict(result)
+        else:
+            base = {
+                "passed": False,
+                "reason": "invalid_gate_result",
+                "error": str(result),
+                "duration_ms": 0,
+            }
+
+        passed = bool(base.get("passed", False))
+        skipped = bool(base.get("skipped", False))
+        blocking = bool(base.get("blocking", True))
+        duration_ms = int(base.get("duration_ms") or 0)
+        attempt = int(base.get("attempt") or 1)
+        flaky = bool(base.get("flaky_detected", False))
+        output_path = base.get("output_path") or base.get("log_path")
+        log_paths = base.get("log_paths")
+        if isinstance(log_paths, str) and log_paths:
+            log_paths = [log_paths]
+        if not isinstance(log_paths, list):
+            log_paths = [output_path] if output_path else []
+
+        failure_summary = base.get("failure_summary")
+        if not failure_summary and not passed:
+            failure_summary = base.get("error") or base.get("reason") or base.get("stderr")
+
+        normalized: dict[str, Any] = {
+            "passed": passed,
+            "skipped": skipped,
+            "reason": base.get("reason"),
+            "exit_code": base.get("exit_code"),
+            "duration_ms": duration_ms,
+            "output_path": output_path,
+            "log_paths": log_paths,
+            "failure_summary": failure_summary,
+            "attempt": attempt,
+            "flaky_detected": flaky,
+            "cached": cached,
+            "gate_type": gate_type,
+            "blocking": blocking,
+        }
+
+        known_keys = {
+            "passed",
+            "skipped",
+            "reason",
+            "exit_code",
+            "duration_ms",
+            "output_path",
+            "log_path",
+            "log_paths",
+            "failure_summary",
+            "attempt",
+            "flaky_detected",
+            "cached",
+            "gate_type",
+            "blocking",
+        }
+        for key, value in base.items():
+            if key in known_keys:
+                continue
+            if key not in normalized:
+                normalized[key] = value
+
+        normalized["gate"] = name
+        return normalized
+
+    def _gate_matches_paths(
+        self,
+        changed_files: list[str],
+        *,
+        include: list[str] | None,
+        exclude: list[str] | None,
+    ) -> bool:
+        """Return True if gate should run based on path filters."""
+        if not include and not exclude:
+            return True
+
+        def _matches(path: str, patterns: list[str]) -> bool:
+            normalized = path.replace("\\", "/")
+            return any(fnmatch(normalized, pattern) for pattern in patterns)
+
+        candidates = list(changed_files)
+        if include:
+            candidates = [path for path in candidates if _matches(path, include)]
+        if exclude:
+            candidates = [path for path in candidates if not _matches(path, exclude)]
+
+        return bool(candidates)
+
+    def _get_changed_files(self, proof: PatchProof) -> list[str]:
+        patch = proof.patch if isinstance(proof.patch, dict) else {}
+        files = patch.get("files_modified")
+        if not isinstance(files, list):
+            return []
+        return [str(f) for f in files if isinstance(f, str) and f.strip()]
+
+    def _build_gate_cache_key(self, proof: PatchProof, spec: GateSpec) -> str | None:
+        patch = proof.patch if isinstance(proof.patch, dict) else {}
+        payload = {
+            "gate": spec.config.name,
+            "gate_type": spec.gate_type,
+            "command": spec.config.command,
+            "timeout": spec.config.timeout,
+            "retries": spec.config.retries,
+            "paths": sorted(spec.paths or []),
+            "paths_exclude": sorted(spec.paths_exclude or []),
+            "base_commit": patch.get("base_commit"),
+            "head_commit": patch.get("head_commit"),
+            "files_modified": sorted(patch.get("files_modified") or []),
+            "diff_stats": patch.get("diff_stats") or {},
+        }
+        try:
+            encoded = json.dumps(payload, sort_keys=True, default=str).encode("utf-8")
+        except Exception:
+            return None
+        return sha256(encoded).hexdigest()
+
+    def _gate_cache_path(self) -> Path:
+        return self.config.repo_root / ".cyntra" / "cache" / "gate_cache.json"
+
+    def _load_gate_cache(self) -> dict[str, Any]:
+        cache_path = self._gate_cache_path()
+        lock = FileLock(cache_path.with_suffix(".lock"), timeout=2.0)
+        if not lock.acquire(exclusive=False):
+            return {"entries": {}}
+        try:
+            if not cache_path.exists():
+                return {"entries": {}}
+            data = json.loads(cache_path.read_text())
+            if not isinstance(data, dict):
+                return {"entries": {}}
+            entries = data.get("entries")
+            if not isinstance(entries, dict):
+                data["entries"] = {}
+            return data
+        except Exception as exc:
+            logger.warning("Failed to load gate cache", error=str(exc))
+            return {"entries": {}}
+        finally:
+            lock.release()
+
+    def _write_gate_cache(self, cache: dict[str, Any]) -> None:
+        cache_path = self._gate_cache_path()
+        cache_path.parent.mkdir(parents=True, exist_ok=True)
+        lock = FileLock(cache_path.with_suffix(".lock"), timeout=2.0)
+        if not lock.acquire(exclusive=True):
+            logger.warning("Failed to acquire gate cache lock")
+            return
+        try:
+            cache_path.write_text(json.dumps(cache, indent=2, default=str))
+        except Exception as exc:
+            logger.warning("Failed to write gate cache", error=str(exc))
+        finally:
+            lock.release()
+
+    def _is_cache_entry_fresh(self, created_at: str | None, ttl_seconds: int | None) -> bool:
+        if ttl_seconds is None:
+            return True
+        if not created_at:
+            return False
+        try:
+            normalized = created_at.replace("Z", "+00:00")
+            ts = datetime.fromisoformat(normalized)
+            if ts.tzinfo is None:
+                ts = ts.replace(tzinfo=timezone.utc)
+        except Exception:
+            return False
+        return (_utc_now() - ts).total_seconds() <= ttl_seconds
+
+    def _normalize_gate_configs(self, gates: dict[str, Any]) -> list[GateConfig]:
+        configs: list[GateConfig] = []
+        for name, cfg in gates.items():
+            if isinstance(cfg, str):
+                configs.append(GateConfig(name=name, command=cfg))
+                continue
+            if isinstance(cfg, dict):
+                command = cfg.get("command") or cfg.get("cmd")
+                if not isinstance(command, str) or not command.strip():
+                    logger.warning("Gate config missing command", gate=name)
+                    continue
+                timeout = int(cfg.get("timeout", 300))
+                retries = int(cfg.get("retries", 1))
+                configs.append(
+                    GateConfig(
+                        name=name,
+                        command=command,
+                        timeout=timeout,
+                        retries=retries,
+                    )
+                )
+                continue
+            logger.warning("Unsupported gate config type", gate=name, type=str(type(cfg)))
+        return configs
 
     def _check_skill_maturity_lockdown(self, workcell_path: Path, proof: PatchProof) -> list[str]:
         """
@@ -396,19 +1143,42 @@ class Verifier:
         if manifest_path.exists():
             try:
                 manifest = json.loads(manifest_path.read_text())
-                gates = manifest.get("quality_gates", {})
-                if gates:
-                    logger.debug("Loaded gates from manifest", gates=list(gates.keys()))
-                    return gates
+                if "quality_gates" in manifest:
+                    gates = manifest.get("quality_gates")
+                    if isinstance(gates, dict):
+                        logger.debug("Loaded gates from manifest", gates=list(gates.keys()))
+                        return gates
+                    logger.warning(
+                        "Invalid quality_gates format in manifest",
+                        value_type=str(type(gates)),
+                    )
+                    return {
+                        "config_error": {
+                            "type": "config_error",
+                            "error": "quality_gates must be a mapping",
+                            "value_type": str(type(gates)),
+                        }
+                    }
             except Exception as e:
                 logger.warning("Failed to load manifest", error=str(e))
+                return {
+                    "config_error": {
+                        "type": "config_error",
+                        "error": "failed_to_load_manifest",
+                        "details": str(e),
+                    }
+                }
 
         # Fallback to config defaults
-        return {
+        gates = {
             "test": self.config.gates.test_command,
             "typecheck": self.config.gates.typecheck_command,
             "lint": self.config.gates.lint_command,
         }
+        build_command = getattr(self.config.gates, "build_command", None)
+        if isinstance(build_command, str) and build_command.strip():
+            gates["build"] = build_command
+        return gates
 
     def _load_manifest(self, workcell_path: Path) -> dict[str, Any]:
         """Load full manifest from workcell."""
@@ -451,6 +1221,7 @@ class Verifier:
                     "exit_code": 1,
                     "error": "No asset file found",
                     "duration_ms": int((time.time() - start_time) * 1000),
+                    "output_path": str(gate_output_dir),
                 }
 
             gate_config_id = gate_config.get("gate_config_id", "car_realism_v001")
@@ -502,6 +1273,7 @@ class Verifier:
                 "passed": passed,
                 "exit_code": result.returncode,
                 "duration_ms": duration_ms,
+                "output_path": str(gate_output_dir),
             }
 
             # Try to parse JSON output
@@ -539,6 +1311,7 @@ class Verifier:
                 "exit_code": -1,
                 "error": "Gate timeout",
                 "duration_ms": int((time.time() - start_time) * 1000),
+                "output_path": str(gate_output_dir),
             }
         except Exception as e:
             logger.error("Fab gate failed", gate=gate_name, error=str(e))
@@ -547,6 +1320,7 @@ class Verifier:
                 "exit_code": -1,
                 "error": str(e),
                 "duration_ms": int((time.time() - start_time) * 1000),
+                "output_path": str(gate_output_dir),
             }
 
     def _run_playability_gate(
@@ -586,6 +1360,7 @@ class Verifier:
                     "exit_code": 1,
                     "error": "No Godot project found for playability testing",
                     "duration_ms": int((time.time() - start_time) * 1000),
+                    "output_path": str(output_dir),
                 }
 
             # Extract world_id from manifest if available
@@ -612,6 +1387,7 @@ class Verifier:
                 "metrics": result.to_dict()["metrics"],
                 "failures": result.failures,
                 "warnings": result.warnings,
+                "output_path": str(output_dir),
             }
 
             # Write result to output dir
@@ -635,6 +1411,7 @@ class Verifier:
                 "exit_code": 1,
                 "error": f"Playability gate not available: {e}",
                 "duration_ms": int((time.time() - start_time) * 1000),
+                "output_path": str(output_dir),
             }
         except Exception as e:
             logger.error("Playability gate failed", error=str(e))
@@ -643,6 +1420,7 @@ class Verifier:
                 "exit_code": 1,
                 "error": str(e),
                 "duration_ms": int((time.time() - start_time) * 1000),
+                "output_path": str(output_dir),
             }
 
     def _find_godot_project(self, workcell_path: Path) -> Path | None:
@@ -715,75 +1493,6 @@ class Verifier:
             write_rollout(workcell_path)
         except Exception as e:
             logger.warning("Failed to persist rollout", error=str(e))
-
-    async def verify_async(self, proof: PatchProof, workcell_path: Path) -> VerificationResult:
-        """
-        Verify a workcell's output asynchronously.
-
-        Returns detailed verification result.
-        """
-        workcell_id = workcell_path.name
-
-        # Check forbidden paths
-        violations = self._check_forbidden_paths(proof)
-        if violations:
-            return VerificationResult(
-                workcell_id=workcell_id,
-                all_passed=False,
-                gate_results={},
-                blocking_failures=["forbidden-paths"],
-                forbidden_path_violations=violations,
-            )
-
-        if proof.status not in ("success", "partial"):
-            return VerificationResult(
-                workcell_id=workcell_id,
-                all_passed=False,
-                gate_results={},
-                blocking_failures=[f"status:{proof.status}"],
-                forbidden_path_violations=[],
-            )
-
-        # Run gates asynchronously
-        runner = GateRunner(
-            logs_dir=workcell_path / "logs",
-            cwd=workcell_path,
-            gates_config={
-                "test": self.config.gates.test_command,
-                "typecheck": self.config.gates.typecheck_command,
-                "lint": self.config.gates.lint_command,
-            },
-        )
-
-        gate_results = await runner.run_all_gates(
-            workcell_path,
-            {
-                "test": self.config.gates.test_command,
-                "typecheck": self.config.gates.typecheck_command,
-                "lint": self.config.gates.lint_command,
-            },
-            parallel=self.config.gates.parallel,
-        )
-
-        # Convert to dict format
-        results_dict = {
-            name: {
-                "passed": r.passed,
-                "exit_code": r.exit_code,
-                "duration_ms": r.duration_ms,
-            }
-            for name, r in gate_results.items()
-        }
-
-        blocking_failures = [name for name, r in gate_results.items() if not r.passed]
-
-        return VerificationResult(
-            workcell_id=workcell_id,
-            all_passed=len(blocking_failures) == 0,
-            gate_results=results_dict,
-            blocking_failures=blocking_failures,
-            forbidden_path_violations=[],
-        )
 
     def vote(self, candidates: list[PatchProof]) -> PatchProof | None:
         """

@@ -8,5 +8,11 @@ Modules:
 """
 
 from cyntra.core.gates.runner import GateRunner
+from cyntra.core.gates.registry import GateRegistryEntry, list_gate_registry, list_gate_registry_dict
 
-__all__ = ["GateRunner"]
+__all__ = [
+    "GateRunner",
+    "GateRegistryEntry",
+    "list_gate_registry",
+    "list_gate_registry_dict",
+]

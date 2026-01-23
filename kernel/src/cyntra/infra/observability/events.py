@@ -69,6 +69,10 @@ class EventType(str, Enum):
     ADAPTER_HEALTH = "adapter.health"
     ERROR = "error"
 
+    # Swarm episode events
+    SWARM_EPISODE_COMPLETE = "swarm.episode_complete"
+    SWARM_CYCLE_COMPLETE = "swarm.cycle_complete"
+
 
 @dataclass
 class Event:
@@ -312,6 +316,38 @@ class EventEmitter:
                 data={
                     "message": message,
                     "context": context or {},
+                },
+            )
+        )
+
+    def swarm_episode_complete(
+        self,
+        issue_id: str | None,
+        workcell_id: str,
+        episode_data: dict[str, Any],
+    ) -> None:
+        """Log swarm episode completion event."""
+        self.emit(
+            Event(
+                type=EventType.SWARM_EPISODE_COMPLETE,
+                issue_id=issue_id,
+                workcell_id=workcell_id,
+                data=episode_data,
+            )
+        )
+
+    def swarm_cycle_complete(
+        self,
+        cycle_number: int,
+        episode_data: dict[str, Any],
+    ) -> None:
+        """Log swarm cycle completion event."""
+        self.emit(
+            Event(
+                type=EventType.SWARM_CYCLE_COMPLETE,
+                data={
+                    "cycle": cycle_number,
+                    **episode_data,
                 },
             )
         )

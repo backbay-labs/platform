@@ -33,6 +33,7 @@ const DesktopArea = styled.div`
   position: relative;
   padding: 16px;
   padding-bottom: calc(16px + ${({ theme }) => theme.spacing.taskbarHeight});
+  user-select: none;
 `;
 
 const TopRightWidget = styled.div`

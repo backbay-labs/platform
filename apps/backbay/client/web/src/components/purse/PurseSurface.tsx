@@ -739,6 +739,12 @@ export function PurseSurface() {
   const [balanceErrors, setBalanceErrors] = useState<Partial<Record<PurseChain, string>>>({});
   const [balanceErrorAt, setBalanceErrorAt] = useState<Partial<Record<PurseChain, number>>>({});
   const [balanceSyncing, setBalanceSyncing] = useState<Partial<Record<PurseChain, boolean>>>({});
+
+  // Refs to read current values without creating dependencies (prevents infinite loops)
+  const balanceErrorAtRef = useRef(balanceErrorAt);
+  balanceErrorAtRef.current = balanceErrorAt;
+  const balanceSyncingRef = useRef(balanceSyncing);
+  balanceSyncingRef.current = balanceSyncing;
   const [assetItems, setAssetItems] = useState<AssetItem[]>([]);
   const [historyItems, setHistoryItems] = useState<HistoryItem[]>([]);
   const [swapQuote, setSwapQuote] = useState<SwapQuote | null>(null);
@@ -917,18 +923,21 @@ export function PurseSurface() {
       const starknet = connections.starknet;
       const solana = connections.solana;
       const now = Date.now();
+      // Read from refs to avoid dependency on frequently-changing state
+      const errorAt = balanceErrorAtRef.current;
+      const syncing = balanceSyncingRef.current;
       const shouldRetry = (chain: PurseChain) =>
         force ||
-        !balanceErrorAt[chain] ||
-        now - (balanceErrorAt[chain] ?? 0) > BALANCE_RETRY_COOLDOWN_MS;
+        !errorAt[chain] ||
+        now - (errorAt[chain] ?? 0) > BALANCE_RETRY_COOLDOWN_MS;
 
-      if (evm?.address && !balanceSyncing.evm && shouldRetry('evm')) {
+      if (evm?.address && !syncing.evm && shouldRetry('evm')) {
         tasks.push(refreshEvmBalance(evm.address, normalizeChainId(evm.chainId)));
       }
-      if (starknet?.address && !balanceSyncing.starknet && shouldRetry('starknet')) {
+      if (starknet?.address && !syncing.starknet && shouldRetry('starknet')) {
         tasks.push(refreshStarknetBalance(starknet.address));
       }
-      if (solana?.address && !balanceSyncing.solana && shouldRetry('solana')) {
+      if (solana?.address && !syncing.solana && shouldRetry('solana')) {
         tasks.push(refreshSolanaBalance(solana.address));
       }
 
@@ -937,10 +946,6 @@ export function PurseSurface() {
       setIsRefreshing(false);
     }
   }, [
-    balanceErrorAt,
-    balanceSyncing.evm,
-    balanceSyncing.solana,
-    balanceSyncing.starknet,
     connections,
     hasConnections,
     refreshEvmBalance,

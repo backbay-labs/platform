@@ -25,6 +25,7 @@ from cyntra.core.topology.schema import (
     TopologyResult,
 )
 from cyntra.core.workcell.manager import WorkcellManager
+from cyntra.core.verifier import Verifier
 
 if TYPE_CHECKING:
     from cyntra.core.dispatcher.dispatcher import Dispatcher, DispatchResult
@@ -46,6 +47,7 @@ class OrchestratorConfig:
     # Output settings
     output_dir: Path = field(default_factory=lambda: Path("docs"))
     write_intermediate_outputs: bool = True
+    keep_workcell_logs: bool = True
 
     # Synthesis settings
     merge_separator: str = "\n\n---\n\n"
@@ -106,8 +108,10 @@ class PhasedOrchestrator:
         self._aborted = False
         self._issue: Issue | None = None
         self._workcell_manager: WorkcellManager | None = None
+        self._verifier: Verifier | None = None
         if self.dispatcher and self.kernel_config:
             self._workcell_manager = WorkcellManager(self.kernel_config, self.kernel_config.repo_root)
+            self._verifier = Verifier(self.kernel_config)
 
     async def execute(
         self,
@@ -136,6 +140,8 @@ class PhasedOrchestrator:
         self._issue = issue
         if self.dispatcher and self.kernel_config and not self._workcell_manager:
             self._workcell_manager = WorkcellManager(self.kernel_config, self.kernel_config.repo_root)
+        if self.dispatcher and self.kernel_config and not self._verifier:
+            self._verifier = Verifier(self.kernel_config)
 
         phase_outputs: list[PhaseOutput] = []
         total_tokens = 0
@@ -215,6 +221,8 @@ class PhasedOrchestrator:
         self._issue = issue
         if self.dispatcher and self.kernel_config and not self._workcell_manager:
             self._workcell_manager = WorkcellManager(self.kernel_config, self.kernel_config.repo_root)
+        if self.dispatcher and self.kernel_config and not self._verifier:
+            self._verifier = Verifier(self.kernel_config)
 
     def update_context(self, updates: dict[str, Any]) -> None:
         """Merge additional context for prompt rendering."""
@@ -499,10 +507,24 @@ class PhasedOrchestrator:
                 manifest_overrides=manifest_overrides,
             )
 
+            verified = None
+            verification_summary: dict[str, Any] | None = None
+            if result.proof and self._verifier:
+                verified = await self._verifier.verify_async(result.proof, workcell_path)
+                verification_summary = (
+                    result.proof.verification
+                    if isinstance(result.proof.verification, dict)
+                    else None
+                )
+
             tokens_used = 0
             diff_stats = None
             files_modified: list[str] = []
             proof_status = None
+            proof_review = None
+            proof_follow_ups = None
+            proof_commands = None
+            proof_risk = None
             if result.proof:
                 proof_status = result.proof.status
                 if isinstance(result.proof.metadata, dict):
@@ -510,12 +532,22 @@ class PhasedOrchestrator:
                 if isinstance(result.proof.patch, dict):
                     diff_stats = result.proof.patch.get("diff_stats")
                     files_modified = result.proof.patch.get("files_modified", []) or []
+                proof_review = result.proof.review
+                proof_follow_ups = result.proof.follow_ups
+                proof_commands = result.proof.commands_executed
+                proof_risk = result.proof.risk_classification
 
             output = self._format_agent_output(
                 workcell_id=workcell_id,
                 proof_status=proof_status,
                 diff_stats=diff_stats,
                 files_modified=files_modified,
+                verification=verification_summary,
+                review=proof_review,
+                follow_ups=proof_follow_ups,
+                commands_executed=proof_commands,
+                risk_classification=proof_risk,
+                tokens_used=tokens_used,
             )
 
             metadata = {
@@ -524,18 +556,23 @@ class PhasedOrchestrator:
                 "proof_status": proof_status,
                 "diff_stats": diff_stats,
                 "files_modified": files_modified,
+                "verified": verified,
+                "verification": verification_summary,
             }
 
             return AgentExecutionResult(
                 output=output,
-                success=result.success,
+                success=result.success if verified is None else (result.success and verified),
                 token_usage=tokens_used,
                 error=result.error,
                 metadata=metadata,
             )
         finally:
             if workcell_path and self._workcell_manager:
-                self._workcell_manager.cleanup(workcell_path, keep_logs=True)
+                self._workcell_manager.cleanup(
+                    workcell_path,
+                    keep_logs=self.config.keep_workcell_logs,
+                )
 
     def _format_agent_output(
         self,
@@ -544,10 +581,27 @@ class PhasedOrchestrator:
         proof_status: str | None,
         diff_stats: dict[str, Any] | None,
         files_modified: list[str],
+        verification: dict[str, Any] | None,
+        review: dict[str, Any] | None,
+        follow_ups: list[dict[str, Any]] | None,
+        commands_executed: list[dict[str, Any]] | None,
+        risk_classification: str | None,
+        tokens_used: int,
     ) -> str:
         """Format dispatcher output into a synthesized string."""
         status = proof_status or "unknown"
         summary_parts = [f"Workcell {workcell_id} status: {status}"]
+        if risk_classification:
+            summary_parts.append(f"Risk classification: {risk_classification}")
+        if tokens_used:
+            summary_parts.append(f"Tokens used: {tokens_used}")
+        if verification:
+            all_passed = verification.get("all_passed")
+            blocking = verification.get("blocking_failures") or []
+            summary_parts.append(f"Gates passed: {all_passed}")
+            if blocking:
+                summary_parts.append("Blocking failures:")
+                summary_parts.extend([f"- {name}" for name in blocking[:10]])
         if diff_stats:
             files_changed = diff_stats.get("files_changed")
             insertions = diff_stats.get("insertions")
@@ -558,7 +612,67 @@ class PhasedOrchestrator:
         if files_modified:
             summary_parts.append("Files modified:")
             summary_parts.extend([f"- {path}" for path in files_modified[:20]])
+        if commands_executed:
+            summary_parts.append("Commands executed:")
+            for command in commands_executed[:10]:
+                cmd = command.get("command")
+                exit_code = command.get("exit_code")
+                if cmd:
+                    summary_parts.append(f"- {cmd} (exit={exit_code})")
+            log_tail = self._read_command_log_tail(commands_executed)
+            if log_tail:
+                summary_parts.append("Log tail:")
+                summary_parts.extend([f"- {line}" for line in log_tail])
+        if review:
+            summary_parts.append("Review notes:")
+            if isinstance(review, dict):
+                for key, value in list(review.items())[:5]:
+                    summary_parts.append(f"- {key}: {value}")
+        if follow_ups:
+            summary_parts.append("Follow ups:")
+            for follow_up in follow_ups[:5]:
+                title = follow_up.get("title") if isinstance(follow_up, dict) else None
+                action = follow_up.get("action") if isinstance(follow_up, dict) else None
+                summary_parts.append(f"- {title or action or str(follow_up)}")
         return "\n".join(summary_parts)
+
+    def _read_command_log_tail(self, commands: list[dict[str, Any]]) -> list[str]:
+        """Read a short tail of the first available command log."""
+        log_paths: list[str] = []
+        for command in commands:
+            stdout_path = command.get("stdout_path")
+            stderr_path = command.get("stderr_path")
+            if isinstance(stdout_path, str) and stdout_path:
+                log_paths.append(stdout_path)
+            if isinstance(stderr_path, str) and stderr_path:
+                log_paths.append(stderr_path)
+            if log_paths:
+                break
+
+        for path_str in log_paths:
+            path = Path(path_str)
+            if not path.exists():
+                continue
+            try:
+                lines = path.read_text(errors="ignore").splitlines()
+            except Exception:
+                continue
+            if not lines:
+                continue
+            tail = lines[-20:]
+            trimmed: list[str] = []
+            remaining_chars = 2000
+            for line in tail:
+                if remaining_chars <= 0:
+                    break
+                snippet = line.strip()
+                if not snippet:
+                    continue
+                trimmed.append(snippet[:200])
+                remaining_chars -= len(snippet)
+            if trimmed:
+                return trimmed
+        return []
 
     async def _simulate_agent_execution(self, agent: AgentSpec) -> AgentExecutionResult:
         """Simulate agent execution for testing."""

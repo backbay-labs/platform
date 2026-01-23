@@ -16,3 +16,5 @@ export * from "./syncService";
 export * from "./syncSettingsService";
 export * from "./walletAuth";
 export * from "./archiveCollectionsService";
+export * from "./swarmService";
+export * from "./renderService";

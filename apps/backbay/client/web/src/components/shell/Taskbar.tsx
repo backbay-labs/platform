@@ -47,20 +47,23 @@ const CenterSection = styled.div`
 `;
 
 const StartButton = styled.button<{ $active: boolean }>`
-  width: 40px;
-  height: 36px;
+  width: 44px;
+  height: 38px;
   display: flex;
   align-items: center;
   justify-content: center;
   border-radius: ${({ theme }) => theme.spacing.borderRadius};
-  font-size: 18px;
-  color: ${({ $active, theme }) => ($active ? theme.colors.gold : theme.colors.textDim)};
-  background: ${({ $active, theme }) => ($active ? theme.colors.goldGlow : 'transparent')};
-  transition: all 0.15s ease;
+  color: ${({ $active }) => ($active ? '#f5e0a0' : '#e8c868')};
+  background: transparent;
+  transition: all 0.2s ease;
+  filter: ${({ $active }) =>
+    $active
+      ? 'drop-shadow(0 0 6px #d4a84b) drop-shadow(0 0 14px #d4a84b) drop-shadow(0 0 24px #d4a84ba0)'
+      : 'drop-shadow(0 0 2px #d4a84b50)'};
 
   &:hover {
-    background: ${({ theme }) => theme.colors.bgRaised};
-    color: ${({ theme }) => theme.colors.gold};
+    color: #f5e8b0;
+    filter: drop-shadow(0 0 8px #d4a84b) drop-shadow(0 0 18px #d4a84b) drop-shadow(0 0 30px #d4a84ba0);
   }
 `;
 
@@ -139,41 +142,27 @@ const UserQuickActions = styled.div`
   gap: 2px;
 `;
 
-const QuickActionButton = styled.button<{ $active?: boolean; $hasWallet?: boolean }>`
-  width: 36px;
-  height: 36px;
+const QuickActionButton = styled.button<{ $active?: boolean }>`
+  width: 28px;
+  height: 28px;
   display: flex;
   align-items: center;
   justify-content: center;
   border-radius: ${({ theme }) => theme.spacing.borderRadius};
-  font-size: 15px;
-  color: ${({ $active, theme }) => ($active ? theme.colors.gold : theme.colors.textDim)};
-  background: ${({ $active }) => ($active ? 'rgba(212, 168, 75, 0.1)' : 'transparent')};
-  border: 1px solid transparent;
-  transition: all 0.15s ease;
+  background: transparent;
+  border: none;
+  transition: all 0.2s ease;
   position: relative;
+  opacity: ${({ $active }) => ($active ? 0.85 : 0.5)};
+  filter: ${({ $active }) =>
+    $active
+      ? 'drop-shadow(0 0 3px #d4a84b)'
+      : 'none'};
 
   &:hover {
-    background: ${({ theme }) => theme.colors.bgRaised};
-    color: ${({ theme }) => theme.colors.textBright};
+    opacity: 1;
+    filter: drop-shadow(0 0 4px #d4a84b);
   }
-
-  /* Connected wallet indicator */
-  ${({ $hasWallet, theme }) =>
-    $hasWallet &&
-    `
-    &::after {
-      content: '';
-      position: absolute;
-      bottom: 4px;
-      right: 4px;
-      width: 6px;
-      height: 6px;
-      background: ${theme.colors.gold};
-      border-radius: 50%;
-      box-shadow: 0 0 6px ${theme.colors.gold};
-    }
-  `}
 `;
 
 export function Taskbar() {
@@ -245,7 +234,7 @@ export function Taskbar() {
           onClick={toggleStartMenu}
           title="Start Menu"
         >
-          <BackbayIcon size={18} />
+          <BackbayIcon size={28} />
         </StartButton>
 
         {/* User Quick Actions - Vault & Purse */}
@@ -255,17 +244,16 @@ export function Taskbar() {
             $active={isProcessRunning('vault')}
             title="Vault - Your Files"
           >
-            <VaultGlyph size={16} />
+            <VaultGlyph size={14} highlight={isProcessRunning('vault')} />
           </QuickActionButton>
 
           <QuickActionButton
             onClick={togglePurse}
             $active={isPurseOpen}
-            $hasWallet={hasWallet}
             title="Purse"
-            >
-            <PurseGlyph size={16} />
-            </QuickActionButton>
+          >
+            <PurseGlyph size={14} highlight={hasWallet || isPurseOpen} />
+          </QuickActionButton>
         </UserQuickActions>
 
         <Divider />

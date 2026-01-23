@@ -316,23 +316,59 @@ class FabWorldAdapter(ToolchainAdapter):
         if not isinstance(gates, list):
             return verification
 
+        stage_outputs: list[Path] = []
+        outputs = validate_stage.get("outputs") if isinstance(validate_stage, dict) else None
+        if isinstance(outputs, list):
+            for entry in outputs:
+                if not isinstance(entry, dict):
+                    continue
+                rel_path = entry.get("path")
+                if not isinstance(rel_path, str) or not rel_path:
+                    continue
+                path = Path(rel_path)
+                if not path.is_absolute():
+                    path = build_result.run_dir / path
+                stage_outputs.append(path)
+
+        stage_errors = validate_stage.get("errors") if isinstance(validate_stage, dict) else None
+        if not isinstance(stage_errors, list):
+            stage_errors = []
+
         gate_results: dict[str, Any] = {}
         blocking: list[str] = []
         all_passed = True
-        for gate in gates:
+        for idx, gate in enumerate(gates):
             if not isinstance(gate, dict):
                 continue
             name = gate.get("gate")
             if not isinstance(name, str) or not name:
                 continue
-            passed = gate.get("passed")
-            if passed is not True:
+            passed = gate.get("passed") is True
+            if not passed:
                 all_passed = False
-            if passed is False:
+            blocking_gate = bool(gate.get("blocking", True))
+            if not passed and blocking_gate:
                 blocking.append(name)
 
-            # Preserve any structured hints (next_actions) for kernel repair flow.
-            gate_results[name] = dict(gate)
+            output_path = None
+            if idx < len(stage_outputs):
+                output_path = str(stage_outputs[idx])
+
+            failure_summary = gate.get("error") or gate.get("verdict")
+            if not failure_summary and stage_errors:
+                failure_summary = "; ".join(str(err) for err in stage_errors[:3])
+
+            gate_results[name] = {
+                **dict(gate),
+                "gate": name,
+                "passed": passed,
+                "gate_type": "fab",
+                "blocking": blocking_gate,
+                "output_path": output_path,
+                "log_paths": [output_path] if output_path else [],
+                "failure_summary": failure_summary if not passed else None,
+                "duration_ms": int(validate_stage.get("duration_ms") or 0),
+            }
 
         verification["gates"] = gate_results
         verification["blocking_failures"] = blocking

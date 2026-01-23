@@ -1,0 +1,1 @@
+export { NpcTv } from './NpcTv';

@@ -4,11 +4,6 @@
 version: "1.0"
 
 quality_gates:
-  required:
-    - name: test
-      command: "npm test"
-    - name: typecheck
-      command: "npm run typecheck"
-    - name: lint
-      command: "npm run lint"
-
+  test_command: "npm test"
+  typecheck_command: "npm run typecheck"
+  lint_command: "npm run lint"

@@ -13,7 +13,8 @@ import { OperatorHeader } from './OperatorHeader';
 import { IncantationPlaceholder } from './IncantationPlaceholder';
 import { BackbayIcon } from '@/components/icons/BackbayIcon';
 import { AppGlyph } from '@/components/icons/AppGlyph';
-import { GridGlyph, RefreshGlyph } from '@/components/icons/BackbayGlyphs';
+import { GridGlyph, VaultGlyph, PurseGlyph } from '@/components/icons/BackbayGlyphs';
+import { usePurseStore } from '@/state/purseStore';
 import type { Intercept } from '@/content/intercepts';
 
 // ============================================================================
@@ -92,8 +93,152 @@ const SidebarDivider = styled.div`
 
 const SidebarBottom = styled.div`
   margin-top: auto;
-  padding: 12px 0;
-  border-top: 1px solid ${({ theme }) => theme.colors.borderSubtle};
+  background: linear-gradient(
+    180deg,
+    rgba(212, 168, 75, 0.06) 0%,
+    rgba(212, 168, 75, 0.12) 100%
+  );
+  border-top: 1px solid ${({ theme }) => theme.colors.gold}40;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+
+  /* Gold accent line at top */
+  &::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 8px;
+    right: 8px;
+    height: 1px;
+    background: linear-gradient(
+      90deg,
+      transparent,
+      ${({ theme }) => theme.colors.gold}60,
+      transparent
+    );
+  }
+`;
+
+const SidebarBottomToggle = styled.button<{ $expanded: boolean }>`
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  color: ${({ theme }) => theme.colors.gold};
+  opacity: 0.6;
+  transition: all 0.2s ease;
+
+  &:hover {
+    opacity: 1;
+  }
+
+  svg {
+    width: 12px;
+    height: 12px;
+    transition: transform 0.25s ease;
+    transform: rotate(${({ $expanded }) => ($expanded ? '180deg' : '0deg')});
+  }
+`;
+
+const SidebarBottomContent = styled(motion.div)`
+  padding: 4px 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+`;
+
+const QuickAccessDivider = styled.div`
+  height: 1px;
+  margin: 4px 10px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(120, 30, 30, 0.5),
+    transparent
+  );
+`;
+
+// Quick access button for Vault/Purse - deep crimson accent
+const QuickAccessButton = styled.button<{ $active?: boolean }>`
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+  width: 100%;
+  border-radius: 2px;
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease;
+  white-space: nowrap;
+  overflow: hidden;
+  position: relative;
+
+  &:hover {
+    background: rgba(120, 30, 30, 0.2);
+    border-color: rgba(120, 30, 30, 0.35);
+  }
+
+  /* Active state */
+  ${({ $active }) =>
+    $active &&
+    `
+    background: rgba(120, 30, 30, 0.25);
+    border-color: rgba(120, 30, 30, 0.4);
+  `}
+
+  /* Connected wallet indicator glow */
+  ${({ $hasIndicator }) =>
+    $hasIndicator &&
+    `
+    &::after {
+      content: '';
+      position: absolute;
+      right: 10px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 6px;
+      height: 6px;
+      background: #8b2020;
+      border-radius: 50%;
+      box-shadow: 0 0 8px #8b2020;
+    }
+  `}
+`;
+
+const QuickAccessIcon = styled.span<{ $active?: boolean }>`
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: ${({ $active }) => ($active ? '#a33030' : '#8b2020')};
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  transition: all 0.2s ease;
+
+  ${QuickAccessButton}:hover & {
+    color: #c04040;
+    filter: drop-shadow(0 0 6px rgba(120, 30, 30, 0.6));
+  }
+`;
+
+const QuickAccessLabel = styled(motion.span)`
+  font-family: ${({ theme }) => theme.fonts.display};
+  font-size: 11px;
+  font-weight: ${({ theme }) => theme.fontWeights.semibold};
+  letter-spacing: 0.08em;
+  color: #8b2020;
+  text-transform: uppercase;
+
+  ${QuickAccessButton}:hover & {
+    color: #c04040;
+    text-shadow: 0 0 8px rgba(120, 30, 30, 0.5);
+  }
 `;
 
 const SidebarButton = styled.button<{ $active?: boolean; $danger?: boolean }>`
@@ -562,11 +707,18 @@ export function StartMenu({ isOpen, onClose }: StartMenuProps) {
   const { recentApps, addRecentApp, clearRecentApps } = useRecentApps();
   const { clearanceLevel, getNextIntercept } = useIntercepts();
 
+  // Purse state
+  const isPurseOpen = usePurseStore((state) => state.isOpen);
+  const togglePurse = usePurseStore((state) => state.toggle);
+  const purseConnections = usePurseStore((state) => state.connections);
+  const hasWallet = Object.keys(purseConnections).length > 0;
+
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(-1);
   const [sidebarExpanded, setSidebarExpanded] = useState(false);
   const [showAllApps, setShowAllApps] = useState(false);
   const [searchFocused, setSearchFocused] = useState(false);
+  const [quickAccessOpen, setQuickAccessOpen] = useState(false);
 
   const menuRef = useRef<HTMLElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -841,26 +993,80 @@ export function StartMenu({ isOpen, onClose }: StartMenuProps) {
               </SidebarSection>
 
               <SidebarBottom>
-                <SidebarButton
-                  $danger
-                  onClick={() => window.location.reload()}
+                <SidebarBottomToggle
+                  $expanded={quickAccessOpen}
+                  onClick={() => setQuickAccessOpen(!quickAccessOpen)}
+                  title={quickAccessOpen ? 'Collapse' : 'Expand'}
                 >
-                  <SidebarIcon $danger>
-                    <RefreshGlyph size={16} />
-                  </SidebarIcon>
-                  <AnimatePresence>
-                    {sidebarExpanded && (
-                      <SidebarLabel
-                        initial={{ opacity: 0, x: -8 }}
-                        animate={{ opacity: 1, x: 0 }}
-                        exit={{ opacity: 0, x: -8 }}
-                        transition={{ duration: 0.15, delay: 0.12 }}
+                  <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2">
+                    <path d="M2 4.5L6 8.5L10 4.5" />
+                  </svg>
+                </SidebarBottomToggle>
+
+                <AnimatePresence initial={false}>
+                  {quickAccessOpen && (
+                    <SidebarBottomContent
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: 'auto', opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      transition={{ duration: 0.2, ease: 'easeInOut' }}
+                    >
+                      {/* Vault - File System */}
+                      <QuickAccessButton
+                        $active={runningProcessIds.has('vault')}
+                        onClick={() => {
+                          openProcess('vault', {});
+                          onClose();
+                        }}
+                        title={sidebarExpanded ? undefined : 'Vault'}
                       >
-                        Restart
-                      </SidebarLabel>
-                    )}
-                  </AnimatePresence>
-                </SidebarButton>
+                        <QuickAccessIcon $active={runningProcessIds.has('vault')}>
+                          <VaultGlyph size={17} />
+                        </QuickAccessIcon>
+                        <AnimatePresence>
+                          {sidebarExpanded && (
+                            <QuickAccessLabel
+                              initial={{ opacity: 0, x: -8 }}
+                              animate={{ opacity: 1, x: 0 }}
+                              exit={{ opacity: 0, x: -8 }}
+                              transition={{ duration: 0.15, delay: 0.1 }}
+                            >
+                              Vault
+                            </QuickAccessLabel>
+                          )}
+                        </AnimatePresence>
+                      </QuickAccessButton>
+
+                      <QuickAccessDivider />
+
+                      {/* Purse - Wallet */}
+                      <QuickAccessButton
+                        $active={isPurseOpen}
+                        onClick={() => {
+                          togglePurse();
+                          onClose();
+                        }}
+                        title={sidebarExpanded ? undefined : 'Purse'}
+                      >
+                        <QuickAccessIcon $active={isPurseOpen}>
+                          <PurseGlyph size={17} />
+                        </QuickAccessIcon>
+                        <AnimatePresence>
+                          {sidebarExpanded && (
+                            <QuickAccessLabel
+                              initial={{ opacity: 0, x: -8 }}
+                              animate={{ opacity: 1, x: 0 }}
+                              exit={{ opacity: 0, x: -8 }}
+                              transition={{ duration: 0.15, delay: 0.13 }}
+                            >
+                              Purse
+                            </QuickAccessLabel>
+                          )}
+                        </AnimatePresence>
+                      </QuickAccessButton>
+                    </SidebarBottomContent>
+                  )}
+                </AnimatePresence>
               </SidebarBottom>
             </Sidebar>
 

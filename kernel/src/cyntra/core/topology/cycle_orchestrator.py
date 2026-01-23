@@ -529,12 +529,19 @@ class CycleOrchestrator:
             self._hsm_context,
         )
 
+        total_gates = 0
+        passed_gates = 0
+        for attempt in self._history:
+            total_gates += len(attempt.gates_passed) + len(attempt.gates_failed)
+            passed_gates += len(attempt.gates_passed)
+        gates_pass_rate = passed_gates / total_gates if total_gates > 0 else 0.0
+
         return PolicySignals(
             current_state_id=self._hsm.state_path,
             state_potential=potential,
             trap_probability=trap_probability,
             phase_completion=self._hsm_context.phase_progress,
-            gates_pass_rate=0.0,  # Updated per cycle
+            gates_pass_rate=gates_pass_rate,
             consecutive_failures=self._hsm_context.consecutive_failures,
             cycles_without_progress=self._hsm_context.cycles_without_progress,
             success_patterns=self._hsm_context.working_approaches,
@@ -687,15 +694,33 @@ class CycleOrchestrator:
             duration_ms = int((cycle_end - cycle_start).total_seconds() * 1000)
 
             files_modified: list[str] = []
+            gates_passed: list[str] = []
+            gates_failed: list[str] = []
             for output in agent_outputs:
                 metadata = output.get("metadata") or {}
                 files = metadata.get("files_modified")
                 if isinstance(files, list):
                     files_modified.extend([str(f) for f in files if f])
+                verification = metadata.get("verification")
+                if isinstance(verification, dict):
+                    gates = verification.get("gates")
+                    if isinstance(gates, dict):
+                        for gate_name, gate_result in gates.items():
+                            if isinstance(gate_result, dict):
+                                if gate_result.get("passed") is True:
+                                    gates_passed.append(str(gate_name))
+                                else:
+                                    gates_failed.append(str(gate_name))
+                    blocking = verification.get("blocking_failures")
+                    if isinstance(blocking, list):
+                        gates_failed.extend([str(name) for name in blocking if name])
             files_modified = list(dict.fromkeys(files_modified))
-
-            gates_passed = ["dispatch"] if success else []
-            gates_failed = [] if success else ["dispatch"]
+            if not gates_passed and not gates_failed:
+                gates_passed = ["dispatch"] if success else []
+                gates_failed = [] if success else ["dispatch"]
+            else:
+                gates_passed = list(dict.fromkeys(gates_passed))
+                gates_failed = list(dict.fromkeys(gates_failed))
 
             if self._hsm_context and phase_output.synthesized is not None:
                 self._hsm_context.intermediate_outputs[phase.name] = str(

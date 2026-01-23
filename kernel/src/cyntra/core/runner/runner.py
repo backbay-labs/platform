@@ -46,6 +46,12 @@ from cyntra.core.verifier import Verifier
 from cyntra.cognition.sleeptime import SleeptimeConfig, SleeptimeOrchestrator
 from cyntra.core.state.manager import StateManager
 from cyntra.core.workcell.manager import WorkcellManager
+from cyntra.infra.observability.events import EventEmitter
+from cyntra.infra.observability.swarm_summary import (
+    LatencyEnvelope,
+    SwarmEpisode,
+    WorkCategories,
+)
 
 if TYPE_CHECKING:
     from cyntra.cognition.planner.action_space import ActionSpace
@@ -193,8 +199,15 @@ class KernelRunner:
         # Track from_state for each workcell
         self._workcell_from_states: dict[str, dict] = {}
 
+        # Track dispatch start times for swarm episode emission
+        self._dispatch_start_times: dict[str, float] = {}
+
+        # Event emitter for swarm episodes
+        self._event_emitter = EventEmitter(self.config.logs_dir)
+
         self._running = False
         self._cycle_count = 0
+        self._cycle_start_time: float | None = None
         self._stats = {
             "issues_completed": 0,
             "issues_failed": 0,
@@ -225,6 +238,7 @@ class KernelRunner:
         try:
             while self._running:
                 self._cycle_count += 1
+                self._cycle_start_time = time.time()
                 logger.info("Starting kernel cycle", cycle=self._cycle_count)
 
                 had_work = await self._run_cycle()
@@ -386,6 +400,11 @@ class KernelRunner:
         # Kernel is now busy - reset idle state for sentinels
         self.sentinel_scheduler.set_kernel_idle(False)
 
+        # Track stats before dispatch to compute cycle-level delta
+        pre_completed = self._stats["issues_completed"]
+        pre_failed = self._stats["issues_failed"]
+        scheduled_count = len(plan.scheduled)
+
         # Dispatch work in parallel
         await self._dispatch_parallel(
             plan,
@@ -393,6 +412,16 @@ class KernelRunner:
             history_candidates=history_candidates,
             speculate_plans=speculate_plans,
             signals=signals,
+        )
+
+        # Emit swarm cycle episode
+        cycle_completed = self._stats["issues_completed"] - pre_completed
+        cycle_failed = self._stats["issues_failed"] - pre_failed
+        self._emit_swarm_cycle_episode(
+            cycle_number=self._cycle_count,
+            scheduled=scheduled_count,
+            completed=cycle_completed,
+            failed=cycle_failed,
         )
 
         return True
@@ -567,6 +596,9 @@ class KernelRunner:
         from_state = self._build_from_state(issue, topology_workcell_id, toolchain_hint)
         self._workcell_from_states[topology_workcell_id] = from_state
 
+        # Track dispatch start time for swarm episode emission
+        self._dispatch_start_times[topology_workcell_id] = time.time()
+
         self._running_tasks.add(issue.id)
         try:
             self.state_manager.update_issue_status(issue.id, "running")
@@ -655,6 +687,15 @@ class KernelRunner:
                 if consolidation_result and consolidation_result.success:
                     self.controller._report = self.controller._load_report()
                     self.sleeptime.notify_ralph(self.ralph, consolidation_result)
+
+                # Emit swarm episode for successful topology dispatch
+                self._emit_swarm_episode(
+                    workcell_id=topology_workcell_id,
+                    issue_id=issue.id,
+                    success=True,
+                    duration_ms=duration_ms,
+                    toolchain=toolchain_hint,
+                )
             else:
                 await self._handle_topology_failure(
                     issue=issue,
@@ -717,6 +758,9 @@ class KernelRunner:
             self._handle_workcell_create_failure(issue, exc)
             return
         workcell_id = workcell_path.name
+
+        # Track dispatch start time for swarm episode emission
+        self._dispatch_start_times[workcell_id] = time.time()
 
         # Only mark as running AFTER workcell creation succeeds
         self._running_tasks.add(issue.id)
@@ -842,7 +886,7 @@ class KernelRunner:
 
             if result.success and result.proof:
                 # Verify
-                verified = self.verifier.verify(result.proof, workcell_path)
+                verified = await self.verifier.verify_async(result.proof, workcell_path)
 
                 # Strategy telemetry: extract + store profile after verification.
                 self._maybe_store_strategy_profile(
@@ -1120,6 +1164,9 @@ class KernelRunner:
             from_state = self._build_from_state(issue, workcell_id, toolchain)
             self._workcell_from_states[workcell_id] = from_state
 
+            # Track dispatch start time for swarm episode emission
+            self._dispatch_start_times[workcell_id] = time.time()
+
         if not workcells:
             self._handle_workcell_create_failure(
                 issue, RuntimeError("All speculate workcell creations failed")
@@ -1211,7 +1258,10 @@ class KernelRunner:
                             if result.proof:
                                 path = workcell_by_id.get(result.workcell_id)
                                 if path:
-                                    candidate_verified = self.verifier.verify(result.proof, path)
+                                    candidate_verified = await self.verifier.verify_async(
+                                        result.proof,
+                                        path,
+                                    )
                                     self._maybe_store_strategy_profile(
                                         workcell_id=result.workcell_id,
                                         workcell_path=path,
@@ -1267,7 +1317,7 @@ class KernelRunner:
                     if r.proof:
                         path = workcell_by_id.get(r.workcell_id)
                         if path:
-                            candidate_verified = self.verifier.verify(r.proof, path)
+                            candidate_verified = await self.verifier.verify_async(r.proof, path)
                             self._maybe_store_strategy_profile(
                                 workcell_id=r.workcell_id,
                                 workcell_path=path,
@@ -1419,6 +1469,8 @@ class KernelRunner:
             for _, _, path in workcells:
                 if path.name == winner_path.name:
                     continue
+                # Cleanup dispatch start time tracking for non-winners
+                self._dispatch_start_times.pop(path.name, None)
                 self.workcell_manager.cleanup(path, keep_logs=False)
 
         finally:
@@ -1473,6 +1525,15 @@ class KernelRunner:
                 "duration_ms": result.duration_ms,
                 "speculate_tag": result.speculate_tag,
             },
+        )
+
+        # Emit swarm episode for successful dispatch
+        self._emit_swarm_episode(
+            workcell_id=workcell_id,
+            issue_id=issue.id,
+            success=True,
+            duration_ms=result.duration_ms,
+            toolchain=result.toolchain,
         )
 
         # Cleanup workcell
@@ -1933,6 +1994,15 @@ class KernelRunner:
             self.state_manager.update_issue_status(issue.id, "ready")
             console.print(f"  [dim]Attempt {current_attempts}/{issue.dk_max_attempts}[/dim]")
 
+        # Emit swarm episode for failed dispatch
+        self._emit_swarm_episode(
+            workcell_id=workcell_id,
+            issue_id=issue.id,
+            success=False,
+            duration_ms=result.duration_ms if result else 0,
+            toolchain=result.toolchain if result else None,
+        )
+
         # Cleanup workcell (keep logs for debugging)
         self.workcell_manager.cleanup(workcell_path, keep_logs=True)
 
@@ -1996,6 +2066,15 @@ class KernelRunner:
         if consolidation_result and consolidation_result.success:
             self.controller._report = self.controller._load_report()
             self.sleeptime.notify_ralph(self.ralph, consolidation_result)
+
+        # Emit swarm episode for failed topology dispatch
+        self._emit_swarm_episode(
+            workcell_id=workcell_id,
+            issue_id=issue.id,
+            success=False,
+            duration_ms=dispatch_result.duration_ms,
+            toolchain=dispatch_result.toolchain,
+        )
 
     def _maybe_update_issue_with_repair_hints(
         self,
@@ -2472,3 +2551,117 @@ class KernelRunner:
         if "world" in tags or "scene" in tags:
             return "fab_world"
         return "code"
+
+    def _emit_swarm_episode(
+        self,
+        workcell_id: str,
+        issue_id: str,
+        success: bool,
+        duration_ms: int,
+        toolchain: str | None = None,
+    ) -> None:
+        """
+        Emit a swarm episode completion event for observability.
+
+        This provides real-time episode data for the SwarmWaypoint visualization.
+        """
+        start_time = self._dispatch_start_times.pop(workcell_id, None)
+        now_ms = int(time.time() * 1000)
+
+        if start_time is not None:
+            start_ms = int(start_time * 1000)
+        else:
+            # Fallback: compute from duration
+            start_ms = now_ms - duration_ms
+
+        # Build risk flags based on outcome
+        risk_flags: list[str] = []
+        if not success:
+            risk_flags.append("failure")
+        if duration_ms > 60000:  # > 1 minute
+            risk_flags.append("slow")
+
+        # Estimate work category breakdown
+        # In practice, these would come from detailed telemetry
+        work_categories = WorkCategories(
+            llm=int(duration_ms * 0.6),  # ~60% LLM calls
+            tools=int(duration_ms * 0.2),  # ~20% tool execution
+            external=int(duration_ms * 0.1),  # ~10% external calls
+            gates=int(duration_ms * 0.1),  # ~10% quality gates
+        )
+
+        episode = SwarmEpisode(
+            id=f"dispatch-{workcell_id}",
+            kind="dispatch",
+            run_id=workcell_id,
+            start_ms=start_ms,
+            end_ms=now_ms,
+            concurrency=1,
+            latency_envelope=LatencyEnvelope(
+                p50_ms=duration_ms,
+                p95_ms=duration_ms,
+                max_ms=duration_ms,
+            ),
+            work_categories=work_categories,
+            risk_flags=risk_flags,
+        )
+
+        try:
+            self._event_emitter.swarm_episode_complete(
+                issue_id=issue_id,
+                workcell_id=workcell_id,
+                episode_data=episode.to_dict(),
+            )
+        except Exception as e:
+            logger.debug("Failed to emit swarm episode", error=str(e))
+
+    def _emit_swarm_cycle_episode(
+        self,
+        cycle_number: int,
+        scheduled: int,
+        completed: int,
+        failed: int,
+    ) -> None:
+        """
+        Emit a swarm cycle completion event for observability.
+
+        This provides cycle-level aggregation for the SwarmWaypoint visualization.
+        """
+        now_ms = int(time.time() * 1000)
+
+        if self._cycle_start_time is not None:
+            start_ms = int(self._cycle_start_time * 1000)
+            duration_ms = now_ms - start_ms
+        else:
+            start_ms = now_ms
+            duration_ms = 0
+
+        # Build risk flags based on cycle outcome
+        risk_flags: list[str] = []
+        if failed > 0:
+            risk_flags.append("has_failures")
+        if scheduled == 0:
+            risk_flags.append("no_work")
+
+        episode = SwarmEpisode(
+            id=f"cycle-{cycle_number}",
+            kind="cycle",
+            cycle_number=cycle_number,
+            start_ms=start_ms,
+            end_ms=now_ms,
+            concurrency=max(1, scheduled),
+            latency_envelope=LatencyEnvelope(
+                p50_ms=duration_ms,
+                p95_ms=duration_ms,
+                max_ms=duration_ms,
+            ),
+            risk_flags=risk_flags,
+        )
+
+        try:
+            self._event_emitter.swarm_cycle_complete(
+                cycle_number=cycle_number,
+                episode_data=episode.to_dict(),
+            )
+        except Exception as e:
+            logger.debug("Failed to emit swarm cycle episode", error=str(e))

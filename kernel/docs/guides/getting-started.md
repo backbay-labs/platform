@@ -139,14 +139,14 @@ version: "1.0"
 
 # Adjust for your project
 quality_gates:
-  required:
-    - name: test
-      command: "pytest" # Your test command
-    - name: lint
-      command: "ruff check ." # Your lint command
-    - name: typecheck
-      command: "mypy ." # Your typecheck command
+  test_command: "pytest" # Your test command
+  lint_command: "ruff check ." # Your lint command
+  typecheck_command: "mypy ." # Your typecheck command
+  build_command: "" # optional
 ```
+
+To add extra gates for a specific run, set `manifest.json["quality_gates"]`
+to include additional commands or structured configs.
 
 ## Troubleshooting
 

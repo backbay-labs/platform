@@ -56,26 +56,38 @@ function GlyphBase({
   );
 }
 
-export function VaultGlyph(props: GlyphProps) {
+export interface DualToneGlyphProps extends GlyphProps {
+  highlight?: boolean;
+}
+
+export function VaultGlyph(props: DualToneGlyphProps) {
+  const gold = props.color ?? '#d4a84b';
+  const crimson = props.highlight ? '#e04040' : '#a03030';
   return (
-    <GlyphBase {...props} title={props.title ?? 'Vault'}>
+    <GlyphBase {...props} color={gold} title={props.title ?? 'Vault'}>
+      {/* Outer frame - gold */}
       <circle cx="12" cy="12" r="9" />
       <path d="M12 3.6L20.4 12 12 20.4 3.6 12z" />
-      <circle cx="12" cy="12" r="3.4" />
-      <path d="M12 9.1v5.8" />
-      <path d="M9.1 12h5.8" />
+      {/* Inner center - crimson */}
+      <circle cx="12" cy="12" r="3.4" stroke={crimson} />
+      <path d="M12 9.1v5.8" stroke={crimson} />
+      <path d="M9.1 12h5.8" stroke={crimson} />
     </GlyphBase>
   );
 }
 
-export function PurseGlyph(props: GlyphProps) {
+export function PurseGlyph(props: DualToneGlyphProps) {
+  const gold = props.color ?? '#d4a84b';
+  const crimson = props.highlight ? '#e04040' : '#a03030';
   return (
-    <GlyphBase {...props} title={props.title ?? 'Purse'}>
+    <GlyphBase {...props} color={gold} title={props.title ?? 'Purse'}>
+      {/* Outer frame - gold */}
       <circle cx="12" cy="12" r="9" />
       <path d="M12 3.6L20.4 12 12 20.4 3.6 12z" />
-      <path d="M8.2 10.2c0-1.6 1.3-2.9 2.9-2.9h1.8c1.6 0 2.9 1.3 2.9 2.9" />
-      <path d="M7.4 10.2h9.2l-1 6.6H8.4z" />
-      <circle cx="12" cy="13.2" r="0.9" />
+      {/* Purse details - crimson */}
+      <path d="M8.2 10.2c0-1.6 1.3-2.9 2.9-2.9h1.8c1.6 0 2.9 1.3 2.9 2.9" stroke={crimson} />
+      <path d="M7.4 10.2h9.2l-1 6.6H8.4z" stroke={crimson} />
+      <circle cx="12" cy="13.2" r="0.9" stroke={crimson} fill={crimson} />
     </GlyphBase>
   );
 }

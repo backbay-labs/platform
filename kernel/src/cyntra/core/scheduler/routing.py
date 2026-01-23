@@ -63,6 +63,9 @@ class GatesConfig:
     timeout_seconds: int = 300
     retry_flaky: int = 2
     parallel: bool = True  # Run gates concurrently for ~3x speedup
+    total_budget_ms: int | None = None
+    max_cpu_seconds: int | None = None
+    max_memory_mb: int | None = None
 
 
 @dataclass
@@ -569,6 +572,10 @@ class KernelConfig:
                 "build_command",
                 "timeout_seconds",
                 "retry_flaky",
+                "parallel",
+                "total_budget_ms",
+                "max_cpu_seconds",
+                "max_memory_mb",
             },
         )
         speculation_kwargs = _filter_keys(

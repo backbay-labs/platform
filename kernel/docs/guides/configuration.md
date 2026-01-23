@@ -123,50 +123,19 @@ routing:
     crush: 0.8
 
 # ============================================
-# QUALITY GATES
+# QUALITY GATES (DEFAULT CODE GATES)
 # ============================================
 quality_gates:
-  required:
-    - name: test
-      command: "npm test"
-      timeout: 300
-      retries: 2
+  test_command: "npm test"
+  typecheck_command: "npm run typecheck"
+  lint_command: "npm run lint"
+  build_command: "npm run build" # optional
+  timeout_seconds: 300
+  retry_flaky: 2
+  parallel: true
 
-    - name: typecheck
-      command: "npm run typecheck"
-      timeout: 120
-      retries: 1
-
-    - name: lint
-      command: "npm run lint"
-      timeout: 60
-      retries: 1
-
-    - name: build
-      command: "npm run build"
-      timeout: 180
-      retries: 1
-
-  optional:
-    - name: coverage
-      command: "npm run test:coverage"
-      threshold: 80
-
-    - name: security
-      command: "npm audit --audit-level=high"
-
-  custom:
-    - name: forbidden-paths
-      type: diff-check
-      forbidden:
-        - "*.env*"
-        - "**/secrets/**"
-        - "**/migrations/**"
-
-    - name: max-diff-size
-      type: diff-check
-      max_lines: 500
-      max_files: 20
+Per‑task gates can be added in `manifest.json` using the `quality_gates` map
+(string command or structured config with `blocking`, `timeout`, `retries`, etc.).
 
 # ============================================
 # SPECULATION
@@ -303,11 +272,7 @@ For a minimal setup, only specify what differs from defaults:
 version: "1.0"
 
 quality_gates:
-  required:
-    - name: test
-      command: "pytest"
-    - name: lint
-      command: "ruff check ."
-    - name: typecheck
-      command: "mypy ."
+  test_command: "pytest"
+  lint_command: "ruff check ."
+  typecheck_command: "mypy ."
 ```

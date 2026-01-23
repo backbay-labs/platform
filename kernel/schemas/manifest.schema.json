@@ -4,6 +4,41 @@
   "title": "TaskManifest",
   "description": "Input manifest for a workcell execution",
   "type": "object",
+  "definitions": {
+    "gateConfig": {
+      "type": "object",
+      "description": "Structured gate configuration",
+      "properties": {
+        "command": { "type": "string" },
+        "cmd": { "type": "string" },
+        "timeout": { "type": "integer", "minimum": 1 },
+        "retries": { "type": "integer", "minimum": 1 },
+        "parallel": { "type": "boolean" },
+        "fail_fast": { "type": "boolean" },
+        "blocking": { "type": "boolean" },
+        "cache": { "type": "boolean" },
+        "cache_ttl_seconds": { "type": "integer", "minimum": 1 },
+        "paths": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "paths_exclude": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "type": { "type": "string" },
+        "cpu_seconds": { "type": "integer", "minimum": 1 },
+        "memory_mb": { "type": "integer", "minimum": 1 }
+      },
+      "additionalProperties": true
+    },
+    "gateValue": {
+      "anyOf": [
+        { "type": "string" },
+        { "$ref": "#/definitions/gateConfig" }
+      ]
+    }
+  },
   "required": [
     "schema_version",
     "workcell_id",
@@ -83,11 +118,8 @@
     },
     "quality_gates": {
       "type": "object",
-      "additionalProperties": {
-        "type": "string",
-        "description": "Gate name to command mapping"
-      },
-      "description": "Quality gates to run"
+      "additionalProperties": { "$ref": "#/definitions/gateValue" },
+      "description": "Quality gates to run (command string or structured config)"
     },
     "security": {
       "type": "object",

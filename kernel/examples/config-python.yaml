@@ -17,40 +17,16 @@ toolchains:
     timeout_minutes: 45
 
 quality_gates:
-  required:
-    - name: test
-      command: "pytest -v"
-      timeout: 300
-      retries: 2
+  test_command: "pytest -v"
+  typecheck_command: "mypy ."
+  lint_command: "ruff check ."
+  build_command: ""
+  timeout_seconds: 300
+  retry_flaky: 2
+  parallel: true
 
-    - name: typecheck
-      command: "mypy ."
-      timeout: 120
-      retries: 1
-
-    - name: lint
-      command: "ruff check ."
-      timeout: 60
-      retries: 1
-
-    - name: format-check
-      command: "ruff format --check ."
-      timeout: 30
-
-  optional:
-    - name: coverage
-      command: "pytest --cov=src --cov-fail-under=80"
-      
-    - name: security
-      command: "bandit -r src/"
-
-  custom:
-    - name: forbidden-paths
-      type: diff-check
-      forbidden:
-        - "*.env*"
-        - "**/secrets/**"
-        - "alembic/versions/**"
+# Additional per-task gates (coverage, bandit, format-check) can be set in
+# the workcell manifest under "quality_gates".
 
 security:
   forbidden_paths:
@@ -62,4 +38,3 @@ security:
 observability:
   log_level: "info"
   beads_viewer_integration: true
-

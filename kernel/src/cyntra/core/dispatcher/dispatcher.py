@@ -768,6 +768,9 @@ class Dispatcher:
             "typecheck": self.config.gates.typecheck_command,
             "lint": self.config.gates.lint_command,
         }
+        build_command = getattr(self.config.gates, "build_command", None)
+        if isinstance(build_command, str) and build_command.strip():
+            gates["build"] = build_command
 
         # Check for asset tags that require fab-realism gate
         asset_tags = [t for t in tags if t.startswith("asset:")]
@@ -861,6 +864,7 @@ class Dispatcher:
                 gates.pop("test", None)
                 gates.pop("typecheck", None)
                 gates.pop("lint", None)
+                gates.pop("build", None)
 
         # Backbay Imperium (Rust + optional Godot QA) gates.
         if "gate:backbay" in gate_tags:

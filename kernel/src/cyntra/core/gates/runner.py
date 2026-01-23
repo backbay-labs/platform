@@ -44,8 +44,13 @@ class GateConfig:
 
     name: str
     command: str
+    blocking: bool = True
     timeout: int = 300  # seconds
     retries: int = 1
+    parallel: bool = False
+    fail_fast: bool = False
+    cpu_seconds: int | None = None
+    memory_mb: int | None = None
 
 
 class GateRunner:
@@ -105,6 +110,8 @@ class GateRunner:
         from datetime import datetime
 
         command = self.gates_config.get(name, "")
+        if isinstance(command, dict):
+            command = command.get("command") or command.get("cmd") or ""
         if not command:
             return {"passed": False, "error": f"Unknown gate: {name}"}
 
@@ -153,6 +160,8 @@ class GateRunner:
         cwd: Path,
         timeout: int = 300,
         attempt: int = 1,
+        cpu_seconds: int | None = None,
+        memory_mb: int | None = None,
     ) -> GateResult:
         """
         Run a single quality gate.
@@ -164,8 +173,13 @@ class GateRunner:
         logger.info("Running gate", gate=name, command=command, attempt=attempt)
 
         try:
-            process = await asyncio.create_subprocess_shell(
+            wrapped_command = self._apply_resource_limits(
                 command,
+                cpu_seconds=cpu_seconds,
+                memory_mb=memory_mb,
+            )
+            process = await asyncio.create_subprocess_shell(
+                wrapped_command,
                 cwd=cwd,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
@@ -274,6 +288,8 @@ class GateRunner:
                 command=gate.command,
                 cwd=cwd,
                 timeout=gate.timeout,
+                cpu_seconds=gate.cpu_seconds,
+                memory_mb=gate.memory_mb,
             )
 
             results[gate.name] = result
@@ -294,6 +310,8 @@ class GateRunner:
                         cwd=cwd,
                         timeout=gate.timeout,
                         attempt=attempt,
+                        cpu_seconds=gate.cpu_seconds,
+                        memory_mb=gate.memory_mb,
                     )
 
                     results[gate.name] = result
@@ -332,6 +350,8 @@ class GateRunner:
                 command=gate.command,
                 cwd=cwd,
                 timeout=gate.timeout,
+                cpu_seconds=gate.cpu_seconds,
+                memory_mb=gate.memory_mb,
             )
             return gate.name, result
 
@@ -384,6 +404,8 @@ class GateRunner:
                     cwd=cwd,
                     timeout=gate.timeout,
                     attempt=attempt,
+                    cpu_seconds=gate.cpu_seconds,
+                    memory_mb=gate.memory_mb,
                 )
 
                 results[gate.name] = result
@@ -434,3 +456,28 @@ class GateRunner:
         # Default: last few lines
         all_lines = (stdout + stderr).strip().split("\n")
         return "\n".join(all_lines[-5:])
+
+    def _apply_resource_limits(
+        self,
+        command: str,
+        *,
+        cpu_seconds: int | None,
+        memory_mb: int | None,
+    ) -> str:
+        """Apply best-effort resource limits to a shell command (POSIX only)."""
+        if not command.strip():
+            return command
+        if cpu_seconds is None and memory_mb is None:
+            return command
+        import os
+
+        if os.name != "posix":
+            return command
+        parts: list[str] = []
+        if cpu_seconds is not None and cpu_seconds > 0:
+            parts.append(f"ulimit -t {int(cpu_seconds)}")
+        if memory_mb is not None and memory_mb > 0:
+            parts.append(f"ulimit -v {int(memory_mb) * 1024}")
+        if not parts:
+            return command
+        return " && ".join([*parts, command])

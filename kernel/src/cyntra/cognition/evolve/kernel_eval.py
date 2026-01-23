@@ -208,7 +208,7 @@ async def evaluate_genome_on_issues(
 
             if proof is not None:
                 status = proof.status
-                verified = verifier.verify(proof, workcell_path)
+                verified = await verifier.verify_async(proof, workcell_path)
 
                 metadata = proof.metadata if isinstance(proof.metadata, dict) else {}
                 if "cost_usd" in metadata:

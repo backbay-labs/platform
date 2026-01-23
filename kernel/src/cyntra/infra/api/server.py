@@ -128,7 +128,7 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
     )
 
     # Import and register routes
-    from cyntra.infra.api.routes import audio, dispatch, events, issues, marketplace, runs, status
+    from cyntra.infra.api.routes import audio, dispatch, events, issues, marketplace, render, runs, status
 
     # Public endpoints (no auth required)
     app.include_router(
@@ -176,6 +176,14 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
         marketplace.router,
         prefix="/api/market",
         tags=["marketplace"],
+        dependencies=[Depends(verify_api_key)],
+    )
+
+    # Render endpoints (Run Film video generation)
+    app.include_router(
+        render.router,
+        prefix="/api/render",
+        tags=["render"],
         dependencies=[Depends(verify_api_key)],
     )
 

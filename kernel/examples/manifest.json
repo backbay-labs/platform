@@ -24,7 +24,11 @@
     "test": "npm test",
     "lint": "npm run lint",
     "typecheck": "npm run typecheck",
-    "build": "npm run build"
+    "build": "npm run build",
+    "coverage": {
+      "command": "npm run test:coverage",
+      "blocking": false
+    }
   },
   "speculate_mode": false,
   "max_diff_lines": 500,

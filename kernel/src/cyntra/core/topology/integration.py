@@ -61,6 +61,7 @@ class TopologyConfig:
     # Execution settings
     max_parallel_agents: int = 6
     default_phase_timeout_ms: int = 600_000
+    keep_workcell_logs: bool = True
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "TopologyConfig":
@@ -82,6 +83,7 @@ class TopologyConfig:
             ),
             max_parallel_agents=data.get("max_parallel_agents", 6),
             default_phase_timeout_ms=data.get("default_phase_timeout_ms", 600_000),
+            keep_workcell_logs=data.get("keep_workcell_logs", True),
         )
 
 
@@ -129,6 +131,7 @@ class TopologyIntegration:
             max_concurrent_agents=self.config.max_parallel_agents,
             phase_timeout_ms=self.config.default_phase_timeout_ms,
             output_dir=self.config.output_dir or kernel_config.repo_root / "docs",
+            keep_workcell_logs=self.config.keep_workcell_logs,
         )
         self.cycle_orchestrator = CycleOrchestrator(
             config=CycleOrchestratorConfig(

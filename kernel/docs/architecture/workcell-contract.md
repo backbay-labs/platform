@@ -34,7 +34,11 @@ Each workcell receives a **Task Manifest** JSON file at `.workcells/{workcell_id
     "test": "npm test",
     "lint": "npm run lint",
     "typecheck": "npm run typecheck",
-    "build": "npm run build"
+    "build": "npm run build",
+    "coverage": {
+      "command": "npm run test:coverage",
+      "blocking": false
+    }
   },
   "speculate_mode": false,
   "max_diff_lines": 500,
@@ -82,24 +86,39 @@ Every workcell produces a `proof.json` file with this structure:
   "gates": {
     "test": {
       "passed": true,
+      "blocking": true,
+      "gate_type": "code",
       "exit_code": 0,
       "duration_ms": 4523,
-      "output_path": ".workcells/wc-42-xxx/logs/test.log"
+      "output_path": ".workcells/wc-42-xxx/logs/test.log",
+      "log_paths": [".workcells/wc-42-xxx/logs/test.log"]
     },
     "lint": {
       "passed": true,
+      "blocking": true,
+      "gate_type": "code",
       "exit_code": 0,
       "duration_ms": 1200
     },
     "typecheck": {
       "passed": true,
+      "blocking": true,
+      "gate_type": "code",
       "exit_code": 0,
       "duration_ms": 3100
     },
     "build": {
       "passed": true,
+      "blocking": true,
+      "gate_type": "code",
       "exit_code": 0,
       "duration_ms": 8900
+    },
+    "coverage": {
+      "passed": false,
+      "blocking": false,
+      "gate_type": "code",
+      "failure_summary": "coverage below threshold"
     }
   },
   "all_passed": true,
