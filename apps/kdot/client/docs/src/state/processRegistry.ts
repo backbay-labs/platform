@@ -13,6 +13,14 @@ export interface ProcessDefinition {
   defaultSize: { width: number; height: number };
   minSize?: { width: number; height: number };
   singleton?: boolean;
+  kernel?: KernelProcessMapping;
+}
+
+export interface KernelProcessMapping {
+  concept: string;
+  dataSources: string[];
+  eventTypes?: string[];
+  notes?: string;
 }
 
 // Dynamic imports for code splitting

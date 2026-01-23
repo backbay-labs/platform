@@ -7,6 +7,7 @@ import { checkDatabaseHealth, db } from "../core/db";
 import { errorHandler } from "../core/errors";
 import { plugins } from "./plugins";
 import { moduleRoutes } from "./routes";
+import { kernelWsRoutes } from "../modules/kernel/kernel.ws";
 
 /**
  * Creates and configures the main Elysia application.
@@ -20,6 +21,8 @@ export function createApp() {
     .use(errorHandler)
     // Mount v2 module routes under /api/v1
     .use(moduleRoutes)
+    // Kernel WebSocket relay (non-API prefix)
+    .use(kernelWsRoutes)
     // Root endpoint
     .get(
       "/",

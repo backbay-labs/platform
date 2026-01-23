@@ -27,6 +27,7 @@ const EVENT_CONFIG: Record<string, { icon: string; color: string }> = {
   fail: { icon: "✗", color: "var(--signal-error)" },
   verify: { icon: "◈", color: "var(--signal-info)" },
   retry: { icon: "↻", color: "var(--accent-primary)" },
+  "hsm.transition": { icon: "⇄", color: "var(--accent-primary)" },
   default: { icon: "○", color: "var(--text-tertiary)" },
 };
 

@@ -14,6 +14,14 @@ export interface ProcessDefinition {
   defaultSize: { width: number; height: number };
   minSize?: { width: number; height: number };
   singleton?: boolean;
+  kernel?: KernelProcessMapping;
+}
+
+export interface KernelProcessMapping {
+  concept: string;
+  dataSources: string[];
+  eventTypes?: string[];
+  notes?: string;
 }
 
 // Dynamic imports for code splitting
@@ -89,6 +97,11 @@ export const processDefinitions: ProcessDefinition[] = [
     defaultSize: { width: 960, height: 640 },
     minSize: { width: 720, height: 520 },
     singleton: false,
+    kernel: {
+      concept: 'Active HSM executions',
+      dataSources: ['CycleOrchestrator.execute()', 'hsm.transition events', '.cyntra/logs/events.jsonl'],
+      eventTypes: ['hsm.transition'],
+    },
   },
   {
     id: 'protocols',
@@ -98,6 +111,11 @@ export const processDefinitions: ProcessDefinition[] = [
     defaultSize: { width: 900, height: 640 },
     minSize: { width: 700, height: 520 },
     singleton: false,
+    kernel: {
+      concept: 'Topology templates',
+      dataSources: ['.cyntra/topologies/*.yaml'],
+      notes: 'Template triggers map to multi-phase kernel workflows.',
+    },
   },
   {
     id: 'receipts',
@@ -107,6 +125,11 @@ export const processDefinitions: ProcessDefinition[] = [
     defaultSize: { width: 860, height: 600 },
     minSize: { width: 700, height: 480 },
     singleton: false,
+    kernel: {
+      concept: 'Verification proofs',
+      dataSources: ['.cyntra/runs/<run_id>/proof.json', '.cyntra/runs/<run_id>/receipt.json'],
+      eventTypes: ['gates.passed', 'gates.failed', 'issue.completed'],
+    },
   },
   {
     id: 'sentinel',
@@ -116,6 +139,11 @@ export const processDefinitions: ProcessDefinition[] = [
     defaultSize: { width: 980, height: 640 },
     minSize: { width: 760, height: 520 },
     singleton: true,
+    kernel: {
+      concept: 'Verifier + security',
+      dataSources: ['verifier.results', 'gate status', '.cyntra/logs/events.jsonl'],
+      eventTypes: ['gates.passed', 'gates.failed', 'issue.failed'],
+    },
   },
   {
     id: 'conduit',
@@ -125,6 +153,11 @@ export const processDefinitions: ProcessDefinition[] = [
     defaultSize: { width: 940, height: 620 },
     minSize: { width: 720, height: 520 },
     singleton: true,
+    kernel: {
+      concept: 'Adapters + providers',
+      dataSources: ['adapter registry', 'provider health', 'adapter.health events'],
+      eventTypes: ['adapter.health'],
+    },
   },
   {
     id: 'cohorts',
@@ -134,6 +167,11 @@ export const processDefinitions: ProcessDefinition[] = [
     defaultSize: { width: 920, height: 620 },
     minSize: { width: 720, height: 520 },
     singleton: false,
+    kernel: {
+      concept: 'Issue groups',
+      dataSources: ['.beads/issues.jsonl', '.beads/deps.jsonl'],
+      notes: 'Tag filtering drives cohort segmentation.',
+    },
   },
   {
     id: 'recover-forever',
@@ -152,6 +190,11 @@ export const processDefinitions: ProcessDefinition[] = [
     defaultSize: { width: 980, height: 640 },
     minSize: { width: 760, height: 520 },
     singleton: true,
+    kernel: {
+      concept: 'Workcell manager',
+      dataSources: ['.workcells/', 'kernel workcell status'],
+      eventTypes: ['workcell.started', 'workcell.completed', 'workcell.failed'],
+    },
   },
   {
     id: 'docs',

@@ -21,6 +21,7 @@ import { agentRoutes } from "../modules/agent/agent.routes";
 import { notesRoutes } from "../modules/notes/notes.routes";
 import { agentUiRoutes } from "../modules/agent_ui/agent_ui.routes";
 import { cyntraRoutes } from "../modules/cyntra/cyntra.routes";
+import { kernelRoutes } from "../modules/kernel/kernel.routes";
 
 /**
  * All module routes mounted under /api/v1.
@@ -56,4 +57,6 @@ export const moduleRoutes = new Elysia({
   // Notes module (PKM, wiki-links, backlinks)
   .use(notesRoutes)
   // Cyntra module (projects, sync, fab worlds)
-  .use(cyntraRoutes);
+  .use(cyntraRoutes)
+  // Kernel bridge routes
+  .use(kernelRoutes);

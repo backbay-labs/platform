@@ -26,6 +26,7 @@ import {
   EventStreamWidget,
   ActivitySparklineWidget,
   IssueListWidget,
+  HsmTransitionsWidget,
 } from "./widgets";
 import { useMissionControl } from "./useMissionControl";
 import type { LensId, CockpitState } from "./types";
@@ -487,7 +488,10 @@ export function MissionControl({
 
             {/* Monitor: live events */}
             {currentLens === "monitor" && (
-              <EventStreamWidget events={visibleEvents} maxEvents={10} onSelectIssue={handleSelectIssue} />
+              <>
+                <HsmTransitionsWidget events={visibleEvents} maxEvents={8} onSelectIssue={handleSelectIssue} />
+                <EventStreamWidget events={visibleEvents} maxEvents={10} onSelectIssue={handleSelectIssue} />
+              </>
             )}
 
             {/* Kernel Agent button - opens capsule in dock */}

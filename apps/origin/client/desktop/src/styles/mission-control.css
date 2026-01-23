@@ -2465,6 +2465,67 @@
   font-style: italic;
 }
 
+/* HSM transitions widget */
+.hsm-transitions-widget .widget-content {
+  padding: var(--space-3);
+}
+
+.hsm-transitions-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.hsm-transition-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(12, 18, 28, 0.7);
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.hsm-transition-item:hover {
+  border-color: rgba(123, 219, 255, 0.5);
+  background: rgba(16, 24, 36, 0.85);
+}
+
+.hsm-transition-main {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.hsm-transition-task {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--mc-text-primary);
+}
+
+.hsm-transition-state {
+  font-size: 10px;
+  font-family: var(--font-mono);
+  color: var(--accent-primary);
+}
+
+.hsm-transition-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  color: var(--mc-text-tertiary);
+  font-family: var(--font-mono);
+}
+
+.hsm-transitions-empty-text {
+  font-size: 11px;
+  color: var(--mc-text-tertiary);
+  font-style: italic;
+}
+
 /* Activity sparkline widget */
 .activity-sparkline-widget .widget-content {
   padding: var(--space-3);

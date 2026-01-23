@@ -55,6 +55,9 @@ class EventType(str, Enum):
     SPECULATE_VOTED = "speculate.voted"
     SPECULATE_WINNER = "speculate.winner"
 
+    # HSM events
+    HSM_TRANSITION = "hsm.transition"
+
     # Issue events
     ISSUE_STARTED = "issue.started"
     ISSUE_COMPLETED = "issue.completed"

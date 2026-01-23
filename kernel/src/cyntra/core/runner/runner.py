@@ -41,6 +41,7 @@ from cyntra.core.scheduler import (
 )
 from cyntra.core.sentinel import create_sentinel_scheduler_from_config
 from cyntra.core.strategy_integration import StrategyIntegration
+from cyntra.core.topology import create_topology_integration
 from cyntra.core.verifier import Verifier
 from cyntra.cognition.sleeptime import SleeptimeConfig, SleeptimeOrchestrator
 from cyntra.core.state.manager import StateManager
@@ -155,6 +156,10 @@ class KernelRunner:
         )
 
         self.dispatcher = Dispatcher(self.config, controller=self.controller)
+        self.topology_integration = create_topology_integration(
+            self.config,
+            dispatcher=self.dispatcher,
+        )
         self.verifier = Verifier(self.config)
         self.planner_integration = KernelPlannerIntegration(self.config)
         self.workcell_manager = WorkcellManager(self.config, self.config.repo_root)
@@ -354,7 +359,11 @@ class KernelRunner:
                             repo_root=self.config.repo_root,
                             include_world=False,
                         )
-                    await self._dispatch_single_async(issue, history_candidates=history_candidates)
+                    await self._dispatch_single_async(
+                        issue,
+                        history_candidates=history_candidates,
+                        signals=signals,
+                    )
                     return True
             console.print("[dim]Nothing ready to schedule[/dim]")
             return False
@@ -383,6 +392,7 @@ class KernelRunner:
             graph,
             history_candidates=history_candidates,
             speculate_plans=speculate_plans,
+            signals=signals,
         )
 
         return True
@@ -445,6 +455,7 @@ class KernelRunner:
         *,
         history_candidates: list[dict[str, Any]],
         speculate_plans: dict[str, SpeculateDispatchPlan] | None = None,
+        signals: SchedulingSignals | None = None,
     ) -> None:
         """Dispatch all scheduled work in parallel."""
         issue_by_id = {issue.id: issue for issue in graph.issues}
@@ -461,6 +472,15 @@ class KernelRunner:
                     issue_id=issue_plan.issue_id,
                 )
                 continue
+            if self.topology_integration and self.topology_integration.should_use_topology(issue):
+                tasks.append(
+                    self._dispatch_topology_async(
+                        issue,
+                        history_candidates=history_candidates,
+                        signals=signals,
+                    )
+                )
+                continue
             if issue_plan.run_mode == "speculate":
                 dispatch_plan = speculate_plans.get(issue_plan.issue_id)
                 tasks.append(
@@ -473,7 +493,11 @@ class KernelRunner:
                 )
             else:
                 tasks.append(
-                    self._dispatch_single_async(issue, history_candidates=history_candidates)
+                    self._dispatch_single_async(
+                        issue,
+                        history_candidates=history_candidates,
+                        signals=signals,
+                    )
                 )
 
         # Run all in parallel
@@ -481,13 +505,187 @@ class KernelRunner:
             console.print(f"\n[cyan]Dispatching {len(tasks)} task(s) in parallel...[/cyan]")
             await asyncio.gather(*tasks)
 
+    async def _dispatch_topology_async(
+        self,
+        issue: Issue,
+        *,
+        history_candidates: list[dict[str, Any]],
+        signals: SchedulingSignals | None = None,
+    ) -> None:
+        """Dispatch a topology execution for an issue (HSM path)."""
+        if not self.topology_integration:
+            await self._dispatch_single_async(
+                issue,
+                history_candidates=history_candidates,
+                signals=signals,
+                allow_topology=False,
+            )
+            return
+
+        topology = self.topology_integration.plan_topology(issue, signals)
+        if not topology:
+            logger.info(
+                "Topology template not found; falling back to standard dispatch",
+                issue_id=issue.id,
+            )
+            self.state_manager.add_event(
+                issue.id,
+                "topology.skipped",
+                {"reason": "no_template"},
+            )
+            await self._dispatch_single_async(
+                issue,
+                history_candidates=history_candidates,
+                signals=signals,
+                allow_topology=False,
+            )
+            return
+
+        toolchain_hint = "topology"
+        ralph_decision = self.ralph.before_dispatch(issue, toolchain_hint)
+        if not ralph_decision.allow:
+            if ralph_decision.should_exit:
+                console.print(f"[yellow]Ralph exit:[/yellow] {ralph_decision.exit_reason}")
+                self._running = False
+                return
+            if ralph_decision.wait_seconds > 0:
+                from cyntra.core.rate_limiter import format_wait_time
+
+                console.print(
+                    f"[yellow]Rate limited:[/yellow] {ralph_decision.reason} "
+                    f"(wait {format_wait_time(ralph_decision.wait_seconds)})"
+                )
+                await asyncio.sleep(min(ralph_decision.wait_seconds, 60))
+                return
+
+        console.print(
+            f"\n[cyan]Dispatching topology[/cyan] #{issue.id}: {issue.title} "
+            f"(topology={topology.name})"
+        )
+
+        topology_workcell_id = f"topology-{issue.id}-{int(time.time() * 1000)}"
+        from_state = self._build_from_state(issue, topology_workcell_id, toolchain_hint)
+        self._workcell_from_states[topology_workcell_id] = from_state
+
+        self._running_tasks.add(issue.id)
+        try:
+            self.state_manager.update_issue_status(issue.id, "running")
+            self.state_manager.add_event(
+                issue.id,
+                "issue.started",
+                {"topology": topology.name, "mode": "hsm"},
+            )
+            self.state_manager.add_event(
+                issue.id,
+                "topology.started",
+                {
+                    "topology": topology.name,
+                    "phase_count": len(topology.phases),
+                    "mode": "hsm",
+                },
+            )
+
+            initial_context = {
+                "issue_id": issue.id,
+                "issue_title": issue.title,
+                "issue_description": issue.description or "",
+                "issue_tags": issue.tags or [],
+            }
+
+            topology_result = await self.topology_integration.execute_topology(
+                topology,
+                issue,
+                initial_context=initial_context,
+            )
+
+            duration_ms = int(getattr(topology_result, "total_duration_ms", 0) or 0)
+            tokens_used = int(getattr(topology_result, "total_tokens", 0) or 0)
+            dispatch_result = DispatchResult(
+                success=topology_result.success,
+                proof=None,
+                workcell_id=topology_workcell_id,
+                issue_id=issue.id,
+                toolchain=toolchain_hint,
+                duration_ms=duration_ms,
+                error=topology_result.error,
+            )
+
+            if topology_result.success:
+                self._stats["issues_completed"] += 1
+                self._stats["total_duration_ms"] += duration_ms
+
+                self._record_transition(
+                    topology_workcell_id,
+                    issue,
+                    dispatch_result,
+                    verified=True,
+                )
+
+                self.state_manager.update_issue_status(issue.id, "done")
+                self.state_manager.add_event(
+                    issue.id,
+                    "topology.completed",
+                    {
+                        "topology": topology.name,
+                        "duration_ms": duration_ms,
+                        "total_tokens": tokens_used,
+                        "phase_count": len(topology.phases),
+                        "files_written": topology_result.all_files_written,
+                    },
+                )
+                self.state_manager.add_event(
+                    issue.id,
+                    "issue.completed",
+                    {
+                        "toolchain": toolchain_hint,
+                        "duration_ms": duration_ms,
+                    },
+                )
+
+                self.ralph.after_dispatch(
+                    issue=issue,
+                    toolchain=toolchain_hint,
+                    success=True,
+                    response_text=str(topology_result.final_output or ""),
+                    tokens_used=tokens_used,
+                )
+                self.ralph.on_success(issue)
+
+                consolidation_result = self.sleeptime.on_workcell_complete(success=True)
+                if consolidation_result and consolidation_result.success:
+                    self.controller._report = self.controller._load_report()
+                    self.sleeptime.notify_ralph(self.ralph, consolidation_result)
+            else:
+                await self._handle_topology_failure(
+                    issue=issue,
+                    dispatch_result=dispatch_result,
+                    topology_result=topology_result,
+                    workcell_id=topology_workcell_id,
+                )
+        finally:
+            self._running_tasks.discard(issue.id)
+            self._workcell_from_states.pop(topology_workcell_id, None)
+
     async def _dispatch_single_async(
         self,
         issue: Issue,
         *,
         history_candidates: list[dict[str, Any]],
+        signals: SchedulingSignals | None = None,
+        allow_topology: bool = True,
     ) -> None:
         """Dispatch a single workcell for an issue asynchronously."""
+        if (
+            allow_topology
+            and self.topology_integration
+            and self.topology_integration.should_use_topology(issue)
+        ):
+            await self._dispatch_topology_async(
+                issue,
+                history_candidates=history_candidates,
+                signals=signals,
+            )
+            return
         # Ralph: check circuit breaker and rate limits before dispatch
         toolchain_hint = self.dispatcher._route_toolchain(issue)
         ralph_decision = self.ralph.before_dispatch(issue, toolchain_hint)
@@ -1737,6 +1935,67 @@ class KernelRunner:
 
         # Cleanup workcell (keep logs for debugging)
         self.workcell_manager.cleanup(workcell_path, keep_logs=True)
+
+    async def _handle_topology_failure(
+        self,
+        *,
+        issue: Issue,
+        dispatch_result: DispatchResult,
+        topology_result: Any,
+        workcell_id: str,
+    ) -> None:
+        """Handle topology execution failure."""
+        console.print(f"  [red]✗[/red] #{issue.id} topology failed")
+
+        self._stats["issues_failed"] += 1
+        self._stats["total_duration_ms"] += dispatch_result.duration_ms
+
+        self._record_transition(workcell_id, issue, dispatch_result, verified=False)
+
+        current_attempts = self.state_manager.increment_attempts(issue.id)
+        error_summary = topology_result.error or "Topology execution failed"
+        topology_name = getattr(topology_result, "topology_name", "unknown")
+
+        self.state_manager.add_event(
+            issue.id,
+            "topology.failed",
+            {
+                "topology": topology_name,
+                "error": error_summary,
+                "attempt": current_attempts,
+            },
+        )
+        self.state_manager.add_event(
+            issue.id,
+            "issue.failed",
+            {
+                "toolchain": dispatch_result.toolchain,
+                "error": error_summary,
+                "attempt": current_attempts,
+            },
+        )
+
+        self.ralph.after_dispatch(
+            issue=issue,
+            toolchain=dispatch_result.toolchain,
+            success=False,
+            error=error_summary,
+            tokens_used=0,
+        )
+        self.ralph.on_failure(issue, error_summary)
+
+        if current_attempts >= issue.dk_max_attempts:
+            self.state_manager.update_issue_status(issue.id, "escalated")
+            console.print(f"  [yellow]⚠[/yellow] #{issue.id} escalated (max attempts reached)")
+            self._create_escalation_issue(issue, None, error_summary=error_summary)
+        else:
+            self.state_manager.update_issue_status(issue.id, "ready")
+            console.print(f"  [dim]Attempt {current_attempts}/{issue.dk_max_attempts}[/dim]")
+
+        consolidation_result = self.sleeptime.on_workcell_complete(success=False)
+        if consolidation_result and consolidation_result.success:
+            self.controller._report = self.controller._load_report()
+            self.sleeptime.notify_ralph(self.ralph, consolidation_result)
 
     def _maybe_update_issue_with_repair_hints(
         self,

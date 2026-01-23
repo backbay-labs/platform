@@ -10,3 +10,4 @@ export { StatsWidget } from "./StatsWidget";
 export { EventStreamWidget } from "./EventStreamWidget";
 export { IssueListWidget } from "./IssueListWidget";
 export { ActivitySparklineWidget } from "./ActivitySparklineWidget";
+export { HsmTransitionsWidget } from "./HsmTransitionsWidget";

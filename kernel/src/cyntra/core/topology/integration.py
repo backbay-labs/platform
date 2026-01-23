@@ -26,8 +26,13 @@ from cyntra.core.topology.planner import (
 )
 from cyntra.core.topology.orchestrator import (
     OrchestratorConfig,
-    PhasedOrchestrator,
 )
+from cyntra.core.topology.cycle_orchestrator import (
+    CycleOrchestrator,
+    CycleOrchestratorConfig,
+)
+from cyntra.core.topology.hsm_schema import TransitionResult
+from cyntra.infra.observability.events import Event, EventEmitter, EventType
 
 if TYPE_CHECKING:
     from cyntra.core.dispatcher.dispatcher import Dispatcher
@@ -125,11 +130,19 @@ class TopologyIntegration:
             phase_timeout_ms=self.config.default_phase_timeout_ms,
             output_dir=self.config.output_dir or kernel_config.repo_root / "docs",
         )
-        self.orchestrator = PhasedOrchestrator(
-            config=orch_config,
-            kernel_config=kernel_config,
-            dispatcher=dispatcher,
+        self.cycle_orchestrator = CycleOrchestrator(
+            config=CycleOrchestratorConfig(
+                use_hsm=True,
+                orchestrator_config=orch_config,
+                enable_dynamics_logging=True,
+                on_state_transition=self._on_hsm_transition,
+                kernel_config=kernel_config,
+                dispatcher=dispatcher,
+            )
         )
+        self._event_emitter = EventEmitter(kernel_config.logs_dir)
+        self._active_issue_id: str | None = None
+        self._active_task_id: str | None = None
 
     def should_use_topology(self, issue: "Issue") -> bool:
         """
@@ -207,11 +220,50 @@ class TopologyIntegration:
         context["issue_id"] = issue.id
         context["issue_title"] = issue.title
 
-        return await self.orchestrator.execute(
-            topology=topology,
-            initial_context=context,
-            issue=issue,
+        self._active_issue_id = issue.id
+        self._active_task_id = topology.name
+        try:
+            result = await self.cycle_orchestrator.execute(
+                topology=topology,
+                initial_context=context,
+                issue=issue,
+            )
+            return result.to_topology_result()
+        finally:
+            self._active_issue_id = None
+            self._active_task_id = None
+
+    def _on_hsm_transition(self, result: TransitionResult) -> None:
+        """Emit HSM transition events for downstream streaming."""
+        if not result.success:
+            return
+
+        context_snapshot = self.cycle_orchestrator.get_hsm_context_snapshot() or {}
+        state_path = self.cycle_orchestrator.get_state_path()
+
+        event = Event(
+            type=EventType.HSM_TRANSITION,
+            issue_id=self._active_issue_id or context_snapshot.get("issue_id"),
+            data={
+                "schema_version": 1,
+                "task_id": self._active_task_id or context_snapshot.get("task_id"),
+                "from_state": str(result.from_state),
+                "to_state": str(result.to_state) if result.to_state else None,
+                "transition": result.transition_name,
+                "state_path": state_path,
+                "guard_eval_ms": result.guard_eval_ms,
+                "action_exec_ms": result.action_exec_ms,
+                "message": (
+                    f"{result.from_state} -> {result.to_state}"
+                    if result.to_state is not None
+                    else f"{result.from_state}"
+                ),
+                "context": context_snapshot,
+            },
         )
+
+        # Best-effort logging for observability dashboards.
+        self._event_emitter.emit(event)
 
     def _build_planning_context(
         self,

@@ -13,6 +13,8 @@ const envSchema = z.object({
 
   // Backend communication
   BACKEND_URL: z.string().url().default("http://localhost:8000"),
+  KERNEL_API_URL: z.string().url().default("http://localhost:8080"),
+  KERNEL_API_KEY: z.string().optional(),
 
   // CORS configuration
   CORS_ORIGIN: z.string().default("*"),

@@ -24,6 +24,7 @@ from cyntra.core.topology.schema import (
     TopologyPhase,
     TopologyResult,
 )
+from cyntra.core.workcell.manager import WorkcellManager
 
 if TYPE_CHECKING:
     from cyntra.core.dispatcher.dispatcher import Dispatcher, DispatchResult
@@ -69,6 +70,17 @@ class AgentResult:
     metadata: dict[str, Any] = field(default_factory=dict)
 
 
+@dataclass
+class AgentExecutionResult:
+    """Raw execution result from an agent runner."""
+
+    output: str
+    success: bool
+    token_usage: int = 0
+    error: str | None = None
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+
 class PhasedOrchestrator:
     """
     Executes multi-phase agent topologies.
@@ -92,6 +104,10 @@ class PhasedOrchestrator:
         self._context: dict[str, Any] = {}
         self._phase_outputs: dict[str, PhaseOutput] = {}
         self._aborted = False
+        self._issue: Issue | None = None
+        self._workcell_manager: WorkcellManager | None = None
+        if self.dispatcher and self.kernel_config:
+            self._workcell_manager = WorkcellManager(self.kernel_config, self.kernel_config.repo_root)
 
     async def execute(
         self,
@@ -117,6 +133,9 @@ class PhasedOrchestrator:
         self._context["domain"] = topology.domain
         self._phase_outputs = {}
         self._aborted = False
+        self._issue = issue
+        if self.dispatcher and self.kernel_config and not self._workcell_manager:
+            self._workcell_manager = WorkcellManager(self.kernel_config, self.kernel_config.repo_root)
 
         phase_outputs: list[PhaseOutput] = []
         total_tokens = 0
@@ -177,6 +196,55 @@ class PhasedOrchestrator:
                 success=False,
                 error=str(e),
             )
+        finally:
+            self._issue = None
+
+    def prepare_execution(
+        self,
+        topology: TaskTopology,
+        *,
+        initial_context: dict[str, Any] | None = None,
+        issue: "Issue | None" = None,
+    ) -> None:
+        """Initialize context for phase-by-phase execution."""
+        self._context = dict(initial_context or {})
+        self._context["task_description"] = topology.task_description
+        self._context["domain"] = topology.domain
+        self._phase_outputs = {}
+        self._aborted = False
+        self._issue = issue
+        if self.dispatcher and self.kernel_config and not self._workcell_manager:
+            self._workcell_manager = WorkcellManager(self.kernel_config, self.kernel_config.repo_root)
+
+    def update_context(self, updates: dict[str, Any]) -> None:
+        """Merge additional context for prompt rendering."""
+        if not updates:
+            return
+        self._context.update(updates)
+
+    async def execute_phase(
+        self,
+        *,
+        topology: TaskTopology,
+        phase: TopologyPhase,
+        context_updates: dict[str, Any] | None = None,
+        issue: "Issue | None" = None,
+    ) -> PhaseOutput:
+        """Execute a single phase with optional context updates."""
+        if not self._context:
+            self.prepare_execution(topology, initial_context=None, issue=issue)
+        if issue is not None:
+            self._issue = issue
+        if context_updates:
+            self.update_context(context_updates)
+
+        phase_output = await self._execute_phase(
+            phase=phase,
+            constraints=topology.constraints,
+        )
+        self._phase_outputs[phase.name] = phase_output
+        self._update_context_from_phase(phase, phase_output)
+        return phase_output
 
     async def _execute_phase(
         self,
@@ -219,6 +287,9 @@ class PhasedOrchestrator:
                     "output": r.output,
                     "success": r.success,
                     "duration_ms": r.duration_ms,
+                    "output_key": r.agent_spec.output_key,
+                    "output_file": r.agent_spec.output_file,
+                    "metadata": r.metadata,
                 }
                 for r in agent_results
             ],
@@ -354,6 +425,7 @@ class PhasedOrchestrator:
                 duration_ms=duration_ms,
                 token_usage=result.token_usage,
                 error=result.error,
+                metadata=result.metadata,
             )
 
         except Exception as e:
@@ -371,27 +443,133 @@ class PhasedOrchestrator:
         self,
         agent: AgentSpec,
         timeout_ms: int,
-    ) -> AgentResult:
+    ) -> AgentExecutionResult:
         """Execute agent via the kernel dispatcher."""
-        # This would integrate with the actual dispatcher
-        # For now, return a placeholder
-        raise NotImplementedError(
-            "Dispatcher integration not yet implemented. "
-            "Use _simulate_agent_execution for testing."
-        )
+        if not self.dispatcher or not self.kernel_config:
+            return AgentExecutionResult(
+                output="",
+                success=False,
+                error="Dispatcher not configured",
+            )
 
-    async def _simulate_agent_execution(self, agent: AgentSpec) -> AgentResult:
+        issue = self._issue
+        if issue is None:
+            return AgentExecutionResult(
+                output="",
+                success=False,
+                error="Issue context required for dispatcher execution",
+            )
+
+        if not self._workcell_manager:
+            self._workcell_manager = WorkcellManager(self.kernel_config, self.kernel_config.repo_root)
+
+        toolchain = agent.toolchain or self.dispatcher._route_toolchain(issue)
+        tag = f"hsm-{agent.role}" if agent.role else "hsm"
+
+        workcell_path = None
+        try:
+            workcell_path = self._workcell_manager.create(issue.id, speculate_tag=tag)
+            workcell_id = workcell_path.name
+
+            cycle_context = self._context.get("cycle_context")
+            description_parts = []
+            if isinstance(cycle_context, str) and cycle_context.strip():
+                description_parts.append(cycle_context.strip())
+            if agent.prompt_template:
+                description_parts.append(agent.prompt_template)
+            description = "\n\n".join(description_parts) if description_parts else agent.prompt_template
+
+            override_title = issue.title
+            if agent.role:
+                override_title = f"{issue.title} [{agent.role}]"
+
+            manifest_overrides: dict[str, Any] = {
+                "issue": {
+                    "title": override_title,
+                    "description": description,
+                },
+                "planner": {"timeout_seconds_override": max(1, int(timeout_ms / 1000))},
+            }
+
+            result = await self.dispatcher.dispatch_async(
+                issue,
+                workcell_path,
+                speculate_tag=tag,
+                toolchain_override=toolchain,
+                manifest_overrides=manifest_overrides,
+            )
+
+            tokens_used = 0
+            diff_stats = None
+            files_modified: list[str] = []
+            proof_status = None
+            if result.proof:
+                proof_status = result.proof.status
+                if isinstance(result.proof.metadata, dict):
+                    tokens_used = int(result.proof.metadata.get("tokens_used") or 0)
+                if isinstance(result.proof.patch, dict):
+                    diff_stats = result.proof.patch.get("diff_stats")
+                    files_modified = result.proof.patch.get("files_modified", []) or []
+
+            output = self._format_agent_output(
+                workcell_id=workcell_id,
+                proof_status=proof_status,
+                diff_stats=diff_stats,
+                files_modified=files_modified,
+            )
+
+            metadata = {
+                "workcell_id": workcell_id,
+                "toolchain": result.toolchain,
+                "proof_status": proof_status,
+                "diff_stats": diff_stats,
+                "files_modified": files_modified,
+            }
+
+            return AgentExecutionResult(
+                output=output,
+                success=result.success,
+                token_usage=tokens_used,
+                error=result.error,
+                metadata=metadata,
+            )
+        finally:
+            if workcell_path and self._workcell_manager:
+                self._workcell_manager.cleanup(workcell_path, keep_logs=True)
+
+    def _format_agent_output(
+        self,
+        *,
+        workcell_id: str,
+        proof_status: str | None,
+        diff_stats: dict[str, Any] | None,
+        files_modified: list[str],
+    ) -> str:
+        """Format dispatcher output into a synthesized string."""
+        status = proof_status or "unknown"
+        summary_parts = [f"Workcell {workcell_id} status: {status}"]
+        if diff_stats:
+            files_changed = diff_stats.get("files_changed")
+            insertions = diff_stats.get("insertions")
+            deletions = diff_stats.get("deletions")
+            summary_parts.append(
+                f"Diff stats: files={files_changed} insertions={insertions} deletions={deletions}"
+            )
+        if files_modified:
+            summary_parts.append("Files modified:")
+            summary_parts.extend([f"- {path}" for path in files_modified[:20]])
+        return "\n".join(summary_parts)
+
+    async def _simulate_agent_execution(self, agent: AgentSpec) -> AgentExecutionResult:
         """Simulate agent execution for testing."""
         # Simulate some processing time
         await asyncio.sleep(0.1)
 
         output = f"[Simulated output for {agent.role}]\n\nPrompt: {agent.prompt_template[:200]}..."
 
-        return AgentResult(
-            agent_spec=agent,
+        return AgentExecutionResult(
             output=output,
             success=True,
-            duration_ms=100,
             token_usage=1000,
         )
 

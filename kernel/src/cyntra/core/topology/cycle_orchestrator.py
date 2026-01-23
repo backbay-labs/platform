@@ -78,6 +78,9 @@ from cyntra.core.topology.hsm_dynamics import (
 )
 
 if TYPE_CHECKING:
+    from cyntra.core.dispatcher.dispatcher import Dispatcher
+    from cyntra.core.scheduler.routing import KernelConfig
+    from cyntra.core.state.models import Issue
     from cyntra.core.topology.planner import TopologyAdjustments
 
 logger = logging.getLogger(__name__)
@@ -123,6 +126,10 @@ class CycleOrchestratorConfig:
 
     # === Underlying Orchestrator ===
     orchestrator_config: OrchestratorConfig | None = None
+
+    # === Kernel Integration (optional) ===
+    kernel_config: "KernelConfig | None" = None
+    dispatcher: "Dispatcher | None" = None
 
 
 # =============================================================================
@@ -246,7 +253,11 @@ class CycleOrchestrator:
 
         # Create underlying orchestrator for actual execution
         orch_config = self.config.orchestrator_config or OrchestratorConfig()
-        self._orchestrator = PhasedOrchestrator(config=orch_config)
+        self._orchestrator = PhasedOrchestrator(
+            config=orch_config,
+            kernel_config=self.config.kernel_config,
+            dispatcher=self.config.dispatcher,
+        )
 
         # === HSM Components (initialized on execute) ===
         self._hsm: HierarchicalStateMachine | None = None
@@ -269,6 +280,25 @@ class CycleOrchestrator:
 
         # === Shared State ===
         self._history: list[AttemptSummary] = []
+        self._issue: Issue | None = None
+
+    def get_hsm_context_snapshot(self) -> dict[str, Any] | None:
+        """Return a safe snapshot of current HSM context for external observers."""
+        if not self._hsm_context:
+            return None
+        snapshot = dict(self._hsm_context.snapshot())
+        snapshot["task_id"] = self._hsm_context.task_id
+        snapshot["issue_id"] = self._hsm_context.get_data("issue_id")
+        snapshot["cycles_per_phase"] = self._hsm_context.get_data("cycles_per_phase", {})
+        snapshot["budget_remaining_tokens"] = self._hsm_context.budget_remaining_tokens
+        snapshot["budget_remaining_time_ms"] = self._hsm_context.budget_remaining_time_ms
+        return snapshot
+
+    def get_state_path(self) -> str | None:
+        """Return the current HSM state path (if initialized)."""
+        if not self._hsm:
+            return None
+        return self._hsm.state_path
 
     # =========================================================================
     # Public API
@@ -280,6 +310,7 @@ class CycleOrchestrator:
         *,
         initial_context: dict[str, Any] | None = None,
         adjustments: "TopologyAdjustments | None" = None,
+        issue: "Issue | None" = None,
     ) -> CycleExecutionResult:
         """
         Execute a topology with cycle-level orchestration.
@@ -292,10 +323,14 @@ class CycleOrchestrator:
         Returns:
             CycleExecutionResult with full execution trace
         """
-        if self.config.use_hsm:
-            return await self._execute_hsm(topology, initial_context)
-        else:
-            return await self._execute_legacy(topology, initial_context, adjustments)
+        self._issue = issue
+        try:
+            if self.config.use_hsm:
+                return await self._execute_hsm(topology, initial_context)
+            else:
+                return await self._execute_legacy(topology, initial_context, adjustments)
+        finally:
+            self._issue = None
 
     def abort(self) -> None:
         """Abort the current execution."""
@@ -325,6 +360,13 @@ class CycleOrchestrator:
         if initial_context:
             for key, value in initial_context.items():
                 self._hsm_context.set_data(key, value)
+
+        # Initialize phased orchestrator context for per-cycle execution
+        self._orchestrator.prepare_execution(
+            topology,
+            initial_context=initial_context,
+            issue=self._issue,
+        )
 
         policy_decisions: list[PolicyAction] = []
         escalations: list[dict[str, Any]] = []
@@ -627,31 +669,58 @@ class CycleOrchestrator:
         logger.info(f"Executing cycle {cycle_num}: {phase.name}")
 
         try:
-            # TODO: Actually execute via PhasedOrchestrator
-            # For now, simulate with a simple result
-            await asyncio.sleep(0.1)  # Simulate work
+            prompt_context = self._build_cycle_prompt_context(context)
+            phase_output = await self._orchestrator.execute_phase(
+                topology=topology,
+                phase=phase,
+                context_updates=prompt_context,
+                issue=self._issue,
+            )
 
-            # Simulate outcome based on signals
-            success = self._hsm_context.consecutive_failures < 2
+            success = phase_output.success
+            agent_outputs = phase_output.agent_outputs or []
+            success_count = sum(1 for o in agent_outputs if o.get("success"))
+            total_agents = max(len(agent_outputs), 1)
+            partial_progress = 1.0 if success else success_count / total_agents
 
             cycle_end = datetime.now(timezone.utc)
             duration_ms = int((cycle_end - cycle_start).total_seconds() * 1000)
+
+            files_modified: list[str] = []
+            for output in agent_outputs:
+                metadata = output.get("metadata") or {}
+                files = metadata.get("files_modified")
+                if isinstance(files, list):
+                    files_modified.extend([str(f) for f in files if f])
+            files_modified = list(dict.fromkeys(files_modified))
+
+            gates_passed = ["dispatch"] if success else []
+            gates_failed = [] if success else ["dispatch"]
+
+            if self._hsm_context and phase_output.synthesized is not None:
+                self._hsm_context.intermediate_outputs[phase.name] = str(
+                    phase_output.synthesized
+                )
 
             attempt = AttemptSummary(
                 cycle_number=cycle_num,
                 phase_name=phase.name,
                 objective=context.cycle_objective if context else f"Execute {phase.name}",
                 success=success,
-                partial_progress=0.8 if not success else 1.0,
+                partial_progress=partial_progress,
                 approach_taken=action.reasoning,
-                key_actions=["Executed phase agents", "Synthesized results"],
-                files_modified=[],
-                gates_passed=["syntax", "lint"] if success else [],
-                gates_failed=[] if success else ["test"],
-                tokens_used=50000,
+                key_actions=[
+                    f"Executed {len(agent_outputs)} agents",
+                    "Synthesized results",
+                ],
+                files_modified=files_modified,
+                gates_passed=gates_passed,
+                gates_failed=gates_failed,
+                tokens_used=phase_output.token_usage,
                 duration_ms=duration_ms,
                 what_worked=["Parallel agent execution"] if success else [],
-                what_failed=[] if success else ["Initial approach"],
+                what_failed=[] if success else ["Phase execution failed"],
+                error_summary=None if success else (phase_output.error or "Phase execution failed"),
             )
 
             if self.config.on_cycle_complete:
@@ -721,6 +790,19 @@ class CycleOrchestrator:
             remaining_budget_time_ms=self._hsm_context.budget_remaining_time_ms,
             suggested_strategy=action.reasoning,
         )
+
+    def _build_cycle_prompt_context(self, context: CycleContext) -> dict[str, Any]:
+        """Build prompt-friendly context for the phased orchestrator."""
+        return {
+            "cycle_context": context.to_prompt_section(),
+            "cycle_objective": context.cycle_objective,
+            "cycle_number": context.cycle_number,
+            "max_cycles": context.max_cycles,
+            "current_phase": context.current_phase,
+            "current_phase_index": context.current_phase_index,
+            "phase_progress": context.phase_progress,
+            "suggested_strategy": context.suggested_strategy,
+        }
 
     def _update_context_from_attempt(
         self,
