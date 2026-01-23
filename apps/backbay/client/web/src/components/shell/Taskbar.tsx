@@ -136,23 +136,28 @@ const PinnedButton = styled.button<{ $active: boolean; $icon?: string }>`
 
   /* Always-on subtle animations for living icons */
   .term-cursor {
-    animation: ${cursorBlink} 1.2s step-end infinite;
+    animation: ${cursorBlink} 1s step-end infinite;
+    stroke: ${({ theme }) => theme.colors.gold};
   }
   .term-prompt {
     animation: ${promptPulse} 2s ease-in-out infinite;
-    opacity: 0.6;
   }
 
   .play-inner {
-    animation: ${playPulse} 2s ease-in-out infinite;
+    animation: ${playPulse} 1.5s ease-in-out infinite;
     transform-origin: center;
     transform-box: fill-box;
-    opacity: 0.5;
+    fill: ${({ theme }) => theme.colors.gold};
+    opacity: 0.4;
   }
 
   .sigil-core {
-    animation: ${sigilGlow} 2s ease-in-out infinite;
-    opacity: 0.6;
+    animation: ${sigilGlow} 1.5s ease-in-out infinite;
+    fill: ${({ theme }) => theme.colors.gold};
+  }
+  .sigil-rune {
+    stroke: ${({ theme }) => theme.colors.gold};
+    opacity: 0.5;
   }
   .sigil-rune-1 {
     animation: ${sigilRotate} 2s ease-in-out infinite;

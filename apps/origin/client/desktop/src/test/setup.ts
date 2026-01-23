@@ -165,10 +165,11 @@ class MockResizeObserver {
 }
 global.ResizeObserver = MockResizeObserver as any;
 
-// Mock canvas context for axe-core color contrast testing
+// Mock canvas context for axe-core color contrast testing and component rendering
 HTMLCanvasElement.prototype.getContext = vi.fn(() => ({
   fillRect: vi.fn(),
   clearRect: vi.fn(),
+  strokeRect: vi.fn(),
   getImageData: vi.fn(() => ({
     data: new Uint8ClampedArray(4),
   })),
@@ -192,4 +193,36 @@ HTMLCanvasElement.prototype.getContext = vi.fn(() => ({
   fill: vi.fn(),
   measureText: vi.fn(() => ({ width: 0 })),
   font: "",
+  fillStyle: "",
+  strokeStyle: "",
+  lineWidth: 1,
+  lineCap: "butt",
+  lineJoin: "miter",
+  globalAlpha: 1,
+  globalCompositeOperation: "source-over",
+  arc: vi.fn(),
+  arcTo: vi.fn(),
+  bezierCurveTo: vi.fn(),
+  quadraticCurveTo: vi.fn(),
+  rect: vi.fn(),
+  clip: vi.fn(),
+  isPointInPath: vi.fn(),
+  isPointInStroke: vi.fn(),
+  createLinearGradient: vi.fn(() => ({
+    addColorStop: vi.fn(),
+  })),
+  createRadialGradient: vi.fn(() => ({
+    addColorStop: vi.fn(),
+  })),
+  createPattern: vi.fn(),
+  fillText: vi.fn(),
+  strokeText: vi.fn(),
+  setLineDash: vi.fn(),
+  getLineDash: vi.fn(() => []),
+  shadowBlur: 0,
+  shadowColor: "transparent",
+  shadowOffsetX: 0,
+  shadowOffsetY: 0,
+  textAlign: "start",
+  textBaseline: "alphabetic",
 })) as any;

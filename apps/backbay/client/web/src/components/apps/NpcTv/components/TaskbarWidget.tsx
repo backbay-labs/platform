@@ -192,20 +192,28 @@ const StatusOrb = styled.div<{ $status: 'live' | 'busy' | 'idle' }>`
 
 const DropdownPanel = styled.div<{ $visible: boolean }>`
   position: absolute;
-  bottom: calc(100% + 8px);
-  right: 0;
-  width: 240px;
-  background: ${({ theme }) => theme.colors.bgSurface};
-  border: 1px solid ${({ theme }) => theme.colors.borderMid};
-  border-radius: ${({ theme }) => theme.spacing.borderRadius};
-  box-shadow: ${({ theme }) => theme.shadows.window};
+  bottom: calc(100% + 10px);
+  right: -4px;
+  width: 220px;
+  background: linear-gradient(
+    180deg,
+    ${({ theme }) => theme.colors.bgSurface}f8 0%,
+    ${({ theme }) => theme.colors.bgBase}fa 100%
+  );
+  border: 1px solid ${({ theme }) => theme.colors.borderSubtle};
+  border-radius: 6px;
+  box-shadow:
+    0 8px 32px rgba(0, 0, 0, 0.5),
+    0 2px 8px rgba(0, 0, 0, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.03);
   overflow: hidden;
   z-index: 10000;
+  backdrop-filter: blur(12px);
 
   ${({ $visible }) =>
     $visible
       ? css`
-          animation: ${slideIn} 0.15s ease-out forwards;
+          animation: ${slideIn} 0.12s ease-out forwards;
         `
       : css`
           display: none;
@@ -216,27 +224,23 @@ const PanelHeader = styled.div`
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 12px;
-  background: linear-gradient(
-    180deg,
-    ${({ theme }) => theme.colors.bgRaised} 0%,
-    ${({ theme }) => theme.colors.bgSurface} 100%
-  );
-  border-bottom: 1px solid ${({ theme }) => theme.colors.borderSubtle};
+  padding: 12px 14px 10px;
+  border-bottom: 1px solid ${({ theme }) => theme.colors.borderSubtle}80;
 `;
 
 const PanelTitle = styled.div`
   display: flex;
-  align-items: center;
-  gap: 6px;
+  align-items: baseline;
+  gap: 0;
 `;
 
 const Logo = styled.span`
   font-family: ${({ theme }) => theme.fonts.display};
-  font-size: ${({ theme }) => theme.fontSizes.sm};
+  font-size: 13px;
   font-weight: ${({ theme }) => theme.fontWeights.bold};
-  color: ${({ theme }) => theme.colors.textBright};
-  letter-spacing: 0.05em;
+  color: ${({ theme }) => theme.colors.textDim};
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
 
   span {
     color: ${({ theme }) => theme.colors.gold};
@@ -246,64 +250,62 @@ const Logo = styled.span`
 const LiveIndicator = styled.div`
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 2px 6px;
-  background: ${({ theme }) => theme.colors.crimson};
-  border-radius: 2px;
+  gap: 5px;
   font-family: ${({ theme }) => theme.fonts.mono};
   font-size: 9px;
-  font-weight: ${({ theme }) => theme.fontWeights.bold};
-  color: ${({ theme }) => theme.colors.textBright};
+  font-weight: ${({ theme }) => theme.fontWeights.semibold};
+  color: ${({ theme }) => theme.colors.crimson};
   text-transform: uppercase;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.15em;
 
   &::before {
     content: '';
-    width: 4px;
-    height: 4px;
-    background: ${({ theme }) => theme.colors.textBright};
+    width: 5px;
+    height: 5px;
+    background: ${({ theme }) => theme.colors.crimson};
     border-radius: 50%;
-    animation: ${fadeIn} 0.5s ease-in-out infinite alternate;
+    box-shadow: 0 0 4px ${({ theme }) => theme.colors.crimson};
+    animation: ${pulse} 1.5s ease-in-out infinite;
   }
 `;
 
 const ChannelList = styled.div`
-  max-height: 200px;
+  max-height: 180px;
   overflow-y: auto;
+  padding: 4px 0;
 
   &::-webkit-scrollbar {
-    width: 4px;
+    width: 3px;
   }
 
   &::-webkit-scrollbar-track {
-    background: ${({ theme }) => theme.colors.bgBase};
+    background: transparent;
   }
 
   &::-webkit-scrollbar-thumb {
-    background: ${({ theme }) => theme.colors.borderMid};
+    background: ${({ theme }) => theme.colors.borderSubtle};
     border-radius: 2px;
   }
 `;
 
 const ChannelItem = styled.button`
   width: 100%;
-  padding: 10px 12px;
+  padding: 8px 14px;
   background: transparent;
   border: none;
-  border-bottom: 1px solid ${({ theme }) => theme.colors.borderSubtle};
   cursor: pointer;
   text-align: left;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  transition: background 0.1s ease;
+  gap: 3px;
+  transition: all 0.1s ease;
 
   &:hover {
-    background: ${({ theme }) => theme.colors.bgRaised};
-  }
+    background: ${({ theme }) => theme.colors.bgRaised}80;
 
-  &:last-child {
-    border-bottom: none;
+    & > div:first-child span:first-of-type {
+      color: ${({ theme }) => theme.colors.gold};
+    }
   }
 `;
 
@@ -317,40 +319,43 @@ const ChannelHeader = styled.div`
 const ChannelInfo = styled.div`
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   flex: 1;
   min-width: 0;
 `;
 
 const ChannelDot = styled.div<{ $isLive: boolean }>`
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
   border-radius: 50%;
   flex-shrink: 0;
   background: ${({ $isLive, theme }) =>
     $isLive ? theme.colors.crimson : theme.colors.textMuted};
-  ${({ $isLive }) =>
+  ${({ $isLive, theme }) =>
     $isLive &&
     css`
-      animation: ${pulse} 1.5s ease-in-out infinite;
+      box-shadow: 0 0 4px ${theme.colors.crimson}80;
+      animation: ${pulse} 2s ease-in-out infinite;
     `}
 `;
 
 const ChannelName = styled.span`
-  font-family: ${({ theme }) => theme.fonts.body};
-  font-size: ${({ theme }) => theme.fontSizes.sm};
-  font-weight: ${({ theme }) => theme.fontWeights.semibold};
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: 11px;
+  font-weight: ${({ theme }) => theme.fontWeights.medium};
   color: ${({ theme }) => theme.colors.textBase};
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  transition: color 0.1s ease;
 `;
 
 const ViewerCount = styled.span`
   font-family: ${({ theme }) => theme.fonts.mono};
-  font-size: 9px;
+  font-size: 10px;
   color: ${({ theme }) => theme.colors.textMuted};
   flex-shrink: 0;
+  opacity: 0.7;
 `;
 
 const ActivitySnippet = styled.div`
@@ -360,39 +365,43 @@ const ActivitySnippet = styled.div`
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  padding-left: 13px;
+  opacity: 0.8;
 `;
 
 const EmptyState = styled.div`
-  padding: 20px 12px;
+  padding: 24px 14px;
   text-align: center;
   font-family: ${({ theme }) => theme.fonts.mono};
-  font-size: ${({ theme }) => theme.fontSizes.xs};
+  font-size: 10px;
   color: ${({ theme }) => theme.colors.textMuted};
+  letter-spacing: 0.05em;
 `;
 
 const PanelFooter = styled.div`
-  padding: 8px 12px;
-  background: ${({ theme }) => theme.colors.bgBase};
-  border-top: 1px solid ${({ theme }) => theme.colors.borderSubtle};
+  padding: 10px 14px;
+  border-top: 1px solid ${({ theme }) => theme.colors.borderSubtle}60;
 `;
 
 const OpenAppButton = styled.button`
   width: 100%;
   padding: 8px 12px;
   background: transparent;
-  border: 1px dashed ${({ theme }) => theme.colors.borderMid};
-  border-radius: ${({ theme }) => theme.spacing.borderRadius};
-  font-family: ${({ theme }) => theme.fonts.body};
-  font-size: ${({ theme }) => theme.fontSizes.xs};
-  font-weight: ${({ theme }) => theme.fontWeights.semibold};
+  border: 1px solid ${({ theme }) => theme.colors.borderSubtle};
+  border-radius: 4px;
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: 10px;
+  font-weight: ${({ theme }) => theme.fontWeights.medium};
   color: ${({ theme }) => theme.colors.textDim};
   cursor: pointer;
   transition: all 0.15s ease;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 
   &:hover {
-    border-color: ${({ theme }) => theme.colors.gold};
+    border-color: ${({ theme }) => theme.colors.gold}80;
     color: ${({ theme }) => theme.colors.gold};
-    background: ${({ theme }) => theme.colors.goldGlow};
+    background: ${({ theme }) => theme.colors.gold}08;
   }
 `;
 
@@ -518,7 +527,7 @@ export function TaskbarWidget({
                     <ChannelName>{channel.agent.name}</ChannelName>
                   </ChannelInfo>
                   <ViewerCount>
-                    &#x1F441; {formatViewers(channel.agent.viewerCount)}
+                    {formatViewers(channel.agent.viewerCount)}
                   </ViewerCount>
                 </ChannelHeader>
                 <ActivitySnippet>
@@ -531,7 +540,7 @@ export function TaskbarWidget({
 
         <PanelFooter>
           <OpenAppButton onClick={handleOpenApp}>
-            Open npc.tv
+            Launch
           </OpenAppButton>
         </PanelFooter>
       </DropdownPanel>

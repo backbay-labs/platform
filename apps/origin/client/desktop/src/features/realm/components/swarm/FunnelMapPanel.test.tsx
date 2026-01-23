@@ -143,12 +143,7 @@ beforeEach(() => {
 
   vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
 
-  // Mock ResizeObserver
-  global.ResizeObserver = vi.fn().mockImplementation(() => ({
-    observe: vi.fn(),
-    unobserve: vi.fn(),
-    disconnect: vi.fn(),
-  }));
+  // ResizeObserver is mocked globally in test/setup.ts
 
   // Mock devicePixelRatio
   Object.defineProperty(window, "devicePixelRatio", {

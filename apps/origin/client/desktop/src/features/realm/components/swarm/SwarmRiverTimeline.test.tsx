@@ -464,12 +464,7 @@ describe("SwarmRiverTimeline - Component Rendering", () => {
       toJSON: () => {},
     }));
 
-    // Mock ResizeObserver
-    global.ResizeObserver = vi.fn().mockImplementation(() => ({
-      observe: vi.fn(),
-      unobserve: vi.fn(),
-      disconnect: vi.fn(),
-    }));
+    // ResizeObserver is mocked globally in test/setup.ts
   });
 
   afterEach(() => {
@@ -607,12 +602,7 @@ describe("SwarmRiverTimeline - Hit Detection", () => {
       toJSON: () => {},
     }));
 
-    // Mock ResizeObserver
-    global.ResizeObserver = vi.fn().mockImplementation(() => ({
-      observe: vi.fn(),
-      unobserve: vi.fn(),
-      disconnect: vi.fn(),
-    }));
+    // ResizeObserver is mocked globally in test/setup.ts
   });
 
   afterEach(() => {
@@ -723,11 +713,7 @@ describe("SwarmRiverTimeline - CSS and Structure", () => {
       toJSON: () => {},
     }));
 
-    global.ResizeObserver = vi.fn().mockImplementation(() => ({
-      observe: vi.fn(),
-      unobserve: vi.fn(),
-      disconnect: vi.fn(),
-    }));
+    // ResizeObserver is mocked globally in test/setup.ts
   });
 
   it("applies custom className to container", () => {
