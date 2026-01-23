@@ -1,7 +1,8 @@
 'use client';
 
 import { Canvas } from '@react-three/fiber';
-import { Suspense, useRef, useCallback, useState, useEffect } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import { Suspense, useRef, useCallback, useState, useEffect, memo } from 'react';
 import styled, { keyframes, css } from 'styled-components';
 import { GlyphObject } from '@/components/three/glyph/GlyphObject';
 import { useProcessStore } from '@/state/processStore';
@@ -26,11 +27,12 @@ const glitchFlicker = keyframes`
   100% { opacity: 1; transform: translateX(0); text-shadow: none; }
 `;
 
-const Container = styled.div`
+const Container = styled(motion.div)`
   display: flex;
   align-items: center;
   gap: 6px;
   pointer-events: auto;
+  will-change: opacity;
 `;
 
 const OrbWrap = styled.button`
@@ -101,6 +103,20 @@ const ActionButton = styled.button<{ $isGlitch?: boolean }>`
 function randomBetween(min: number, max: number): number {
   return Math.floor(Math.random() * (max - min + 1)) + min;
 }
+
+/** Memoized orb canvas to prevent Three.js re-initialization */
+const OrbCanvas = memo(function OrbCanvas() {
+  return (
+    <Canvas dpr={[1, 1.5]} gl={{ antialias: true, alpha: true }}>
+      <ambientLight intensity={0.5} />
+      <pointLight position={[3, 2, 4]} intensity={0.8} color="#d4a84b" />
+      <pointLight position={[-3, -2, -4]} intensity={0.5} color="#6b8cbe" />
+      <Suspense fallback={null}>
+        <GlyphObject state="idle" variant="sentinel" scale={0.85} />
+      </Suspense>
+    </Canvas>
+  );
+});
 
 /** Hook to manage glitch cycle timing */
 function useGlitchCycle(): boolean {
@@ -178,26 +194,29 @@ export function AngelSentinel() {
   const rightLabel = isGlitch ? '< ERA >' : 'WITNESS';
 
   return (
-    <Container style={{ opacity: isVisible ? 1 : 0, pointerEvents: isVisible ? 'auto' : 'none' }}>
-      <ActionButton type="button" onClick={() => openProcess('console')} $isGlitch={isGlitch}>
-        {leftLabel}
-      </ActionButton>
-      <OrbWrap ref={orbRef} onClick={handleOrbClick}>
-        <Halo />
-        <CanvasWrap>
-          <Canvas dpr={[1, 1.5]} gl={{ antialias: true, alpha: true }}>
-            <ambientLight intensity={0.5} />
-            <pointLight position={[3, 2, 4]} intensity={0.8} color="#d4a84b" />
-            <pointLight position={[-3, -2, -4]} intensity={0.5} color="#6b8cbe" />
-            <Suspense fallback={null}>
-              <GlyphObject state="idle" variant="sentinel" scale={0.85} />
-            </Suspense>
-          </Canvas>
-        </CanvasWrap>
-      </OrbWrap>
-      <ActionButton type="button" onClick={() => openProcess('graphlens')} $isGlitch={isGlitch}>
-        {rightLabel}
-      </ActionButton>
-    </Container>
+    <AnimatePresence mode="wait">
+      {isVisible && (
+        <Container
+          key="angel-sentinel"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.15 }}
+        >
+          <ActionButton type="button" onClick={() => openProcess('console')} $isGlitch={isGlitch}>
+            {leftLabel}
+          </ActionButton>
+          <OrbWrap ref={orbRef} onClick={handleOrbClick}>
+            <Halo />
+            <CanvasWrap>
+              <OrbCanvas />
+            </CanvasWrap>
+          </OrbWrap>
+          <ActionButton type="button" onClick={() => openProcess('graphlens')} $isGlitch={isGlitch}>
+            {rightLabel}
+          </ActionButton>
+        </Container>
+      )}
+    </AnimatePresence>
   );
 }

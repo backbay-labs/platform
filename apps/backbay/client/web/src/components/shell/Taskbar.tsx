@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useCallback } from 'react';
-import styled from 'styled-components';
+import styled, { keyframes, css } from 'styled-components';
 import { useWindowStore, useIsFullscreenActive } from '@/state/windowStore';
 import { useProcessStore } from '@/state/processStore';
 import { usePurseStore } from '@/state/purseStore';
@@ -16,10 +16,38 @@ import { BackbayIcon } from '@/components/icons/BackbayIcon';
 import { PurseGlyph, VaultGlyph } from '@/components/icons/BackbayGlyphs';
 import type { AppIconName } from '@/types/iconography';
 import { AppGlyph } from '@/components/icons/AppGlyph';
+import { TaskbarWidget } from '@/components/apps/NpcTv/components/TaskbarWidget';
+import { mockChannels } from '@/components/apps/NpcTv/data/mockAgents';
 
 // =============================================================================
 // Animations
 // =============================================================================
+
+const cursorBlink = keyframes`
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+`;
+
+const promptPulse = keyframes`
+  0%, 100% { opacity: 0.7; stroke-width: 1.5; }
+  50% { opacity: 1; stroke-width: 2; }
+`;
+
+const playPulse = keyframes`
+  0%, 100% { opacity: 0.5; transform: scale(1); }
+  50% { opacity: 0.9; transform: scale(1.1); }
+`;
+
+const sigilGlow = keyframes`
+  0%, 100% { opacity: 0.6; }
+  50% { opacity: 1; }
+`;
+
+const sigilRotate = keyframes`
+  0%, 100% { opacity: 0.4; }
+  33% { opacity: 0.9; }
+  66% { opacity: 0.4; }
+`;
 
 const TaskbarContainer = styled.div`
   position: fixed;
@@ -92,7 +120,7 @@ const PinnedApps = styled.div`
   gap: 2px;
 `;
 
-const PinnedButton = styled.button<{ $active: boolean }>`
+const PinnedButton = styled.button<{ $active: boolean; $icon?: string }>`
   width: 36px;
   height: 36px;
   display: flex;
@@ -106,27 +134,87 @@ const PinnedButton = styled.button<{ $active: boolean }>`
   transition: all 0.15s ease;
   position: relative;
 
+  /* Always-on subtle animations for living icons */
+  .term-cursor {
+    animation: ${cursorBlink} 1.2s step-end infinite;
+  }
+  .term-prompt {
+    animation: ${promptPulse} 2s ease-in-out infinite;
+    opacity: 0.6;
+  }
+
+  .play-inner {
+    animation: ${playPulse} 2s ease-in-out infinite;
+    transform-origin: center;
+    transform-box: fill-box;
+    opacity: 0.5;
+  }
+
+  .sigil-core {
+    animation: ${sigilGlow} 2s ease-in-out infinite;
+    opacity: 0.6;
+  }
+  .sigil-rune-1 {
+    animation: ${sigilRotate} 2s ease-in-out infinite;
+  }
+  .sigil-rune-2 {
+    animation: ${sigilRotate} 2s ease-in-out infinite 0.6s;
+  }
+  .sigil-rune-3 {
+    animation: ${sigilRotate} 2s ease-in-out infinite 1.2s;
+  }
+
   &:hover {
     background: ${({ theme }) => theme.colors.bgRaised};
-    color: ${({ theme }) => theme.colors.textBright};
+    color: ${({ theme }) => theme.colors.gold};
+    filter: drop-shadow(0 0 4px ${({ theme }) => theme.colors.gold}30);
+
+    /* Intensify animations on hover */
+    .term-prompt {
+      opacity: 1;
+      animation: ${promptPulse} 1s ease-in-out infinite;
+    }
+    .play-inner {
+      opacity: 0.9;
+      animation: ${playPulse} 0.8s ease-in-out infinite;
+    }
+    .sigil-core {
+      opacity: 1;
+      animation: ${sigilGlow} 0.8s ease-in-out infinite;
+    }
   }
+
+  /* Brighten when active */
+  ${({ $active }) =>
+    $active &&
+    css`
+      .term-cursor {
+        animation: ${cursorBlink} 1s step-end infinite;
+      }
+      .sigil-core {
+        animation: ${sigilGlow} 1.5s ease-in-out infinite;
+      }
+      .play-inner {
+        opacity: 0.7;
+      }
+    `}
 
   /* Active indicator dot */
   ${({ $active, theme }) =>
     $active &&
-    `
-    &::after {
-      content: '';
-      position: absolute;
-      bottom: 3px;
-      left: 50%;
-      transform: translateX(-50%);
-      width: 4px;
-      height: 4px;
-      background: ${theme.colors.gold};
-      border-radius: 50%;
-    }
-  `}
+    css`
+      &::after {
+        content: '';
+        position: absolute;
+        bottom: 3px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 4px;
+        height: 4px;
+        background: ${theme.colors.gold};
+        border-radius: 50%;
+      }
+    `}
 `;
 
 const SystemTray = styled.div`
@@ -269,16 +357,29 @@ export function Taskbar() {
         </RunningApps>
         <Divider />
         <PinnedApps>
-          {taskbarApps.map((app) => (
-            <PinnedButton
-              key={app.id}
-              $active={isProcessRunning(app.processId)}
-              onClick={() => handlePinnedClick(app.processId)}
-              title={app.label}
-            >
-              <AppGlyph name={app.icon} size={14} />
-            </PinnedButton>
-          ))}
+          {taskbarApps.map((app) =>
+            app.processId === 'npctv' ? (
+              <TaskbarWidget
+                key={app.id}
+                channels={mockChannels}
+                onOpenApp={() => handlePinnedClick('npctv')}
+                onSelectChannel={() => {
+                  // Open npctv app (channel selection can be added later)
+                  handlePinnedClick('npctv');
+                }}
+              />
+            ) : (
+              <PinnedButton
+                key={app.id}
+                $active={isProcessRunning(app.processId)}
+                $icon={app.icon}
+                onClick={() => handlePinnedClick(app.processId)}
+                title={app.label}
+              >
+                <AppGlyph name={app.icon} size={16} />
+              </PinnedButton>
+            )
+          )}
         </PinnedApps>
         <Divider />
 

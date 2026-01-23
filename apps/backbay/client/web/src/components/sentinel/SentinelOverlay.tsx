@@ -22,6 +22,8 @@ const Backdrop = styled(motion.div)`
   z-index: 9500;
   background: rgba(0, 0, 0, 0.3);
   pointer-events: auto;
+  will-change: opacity;
+  contain: strict;
 `;
 
 const OverlayContainer = styled(motion.div)`
@@ -29,6 +31,8 @@ const OverlayContainer = styled(motion.div)`
   inset: 0;
   z-index: 9500;
   pointer-events: none;
+  will-change: opacity;
+  contain: layout style;
 
   & > * {
     pointer-events: auto;

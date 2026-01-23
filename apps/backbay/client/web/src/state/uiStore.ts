@@ -23,6 +23,13 @@ export interface SelectionRect {
   endY: number;
 }
 
+export interface SentinelCardBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 export interface PointerState {
   x: number;
   y: number;
@@ -61,6 +68,11 @@ interface UiState {
   addSidebarApp: (app: SidebarAppConfig) => void;
   removeSidebarApp: (id: string) => void;
   reorderSidebarApps: (fromIndex: number, toIndex: number) => void;
+
+  // Sentinel Card (contextual interaction surface)
+  sentinelCard: SentinelCardBounds | null;
+  showSentinelCard: (bounds: SentinelCardBounds) => void;
+  hideSentinelCard: () => void;
 }
 
 // Default sidebar apps (core apps for quick access)
@@ -148,6 +160,11 @@ export const useUiStore = create<UiState>()(
           apps.splice(toIndex, 0, removed);
           return { sidebarApps: apps };
         }),
+
+      // Sentinel Card
+      sentinelCard: null,
+      showSentinelCard: (bounds) => set({ sentinelCard: bounds }),
+      hideSentinelCard: () => set({ sentinelCard: null }),
     }),
     {
       name: 'backbay-ui-settings',

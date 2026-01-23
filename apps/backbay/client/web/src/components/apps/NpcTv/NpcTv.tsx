@@ -1,0 +1,314 @@
+'use client';
+
+import { useState, useEffect, useCallback } from 'react';
+import styled from 'styled-components';
+import { AudioEngine } from './components/AudioEngine';
+import { StreamView } from './components/StreamView';
+import { ChannelSidebar } from './components/ChannelSidebar';
+import { ChatPanel } from './components/ChatPanel';
+import { Ticker } from './components/Ticker';
+import { ReactionsBar } from './components/ReactionsBar';
+import {
+  mockChannels,
+  mockTickerItems,
+  getTotalViewers,
+  formatViewerCount,
+  generateSingleEvent,
+} from './data/mockAgents';
+import type { Channel } from './types';
+
+const Container = styled.div`
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: ${({ theme }) => theme.colors.bgVoid};
+  overflow: hidden;
+`;
+
+// Header - Broadcast news style with live branding
+const Header = styled.header`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  background: linear-gradient(
+    180deg,
+    ${({ theme }) => theme.colors.bgRaised} 0%,
+    ${({ theme }) => theme.colors.bgBase} 100%
+  );
+  border-bottom: 1px solid ${({ theme }) => theme.colors.borderMid};
+`;
+
+const BrandingGroup = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 8px;
+`;
+
+const Logo = styled.div`
+  font-family: ${({ theme }) => theme.fonts.display};
+  font-size: ${({ theme }) => theme.fontSizes.lg};
+  font-weight: ${({ theme }) => theme.fontWeights.bold};
+  color: ${({ theme }) => theme.colors.textBright};
+  letter-spacing: 0.05em;
+
+  span {
+    color: ${({ theme }) => theme.colors.gold};
+  }
+`;
+
+const LiveBadge = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  background: ${({ theme }) => theme.colors.crimson};
+  border-radius: 2px;
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: ${({ theme }) => theme.fontSizes.xs};
+  font-weight: ${({ theme }) => theme.fontWeights.bold};
+  color: ${({ theme }) => theme.colors.textBright};
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+
+  &::before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    background: ${({ theme }) => theme.colors.textBright};
+    border-radius: 50%;
+    animation: pulse 1.5s ease-in-out infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+  }
+`;
+
+const OnlineCount = styled.div`
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: ${({ theme }) => theme.fontSizes.xs};
+  color: ${({ theme }) => theme.colors.textDim};
+
+  span {
+    color: ${({ theme }) => theme.colors.gold};
+    font-weight: ${({ theme }) => theme.fontWeights.semibold};
+  }
+`;
+
+// Main content area
+const MainContent = styled.div`
+  flex: 1;
+  display: flex;
+  min-height: 0;
+`;
+
+// Stream view - main viewing area
+const StreamViewArea = styled.div`
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  background: ${({ theme }) => theme.colors.bgVoid};
+  border-right: 1px solid ${({ theme }) => theme.colors.borderSubtle};
+`;
+
+// Bottom bar - reactions and chat
+const BottomBar = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  background: ${({ theme }) => theme.colors.bgBase};
+  border-top: 1px solid ${({ theme }) => theme.colors.borderSubtle};
+`;
+
+
+const VolumeControl = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 6px;
+`;
+
+const VolumeButton = styled.button<{ $muted?: boolean }>`
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 1px solid ${({ theme }) => theme.colors.borderSubtle};
+  border-radius: ${({ theme }) => theme.spacing.borderRadius};
+  font-size: 14px;
+  cursor: pointer;
+  opacity: ${({ $muted }) => ($muted ? 0.5 : 1)};
+  transition: all 0.15s ease;
+
+  &:hover {
+    background: ${({ theme }) => theme.colors.bgRaised};
+    border-color: ${({ theme }) => theme.colors.gold};
+  }
+`;
+
+const VolumeSlider = styled.input`
+  width: 60px;
+  height: 4px;
+  -webkit-appearance: none;
+  background: ${({ theme }) => theme.colors.borderSubtle};
+  border-radius: 2px;
+  cursor: pointer;
+
+  &::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 12px;
+    height: 12px;
+    background: ${({ theme }) => theme.colors.gold};
+    border-radius: 50%;
+    cursor: pointer;
+  }
+`;
+
+interface NpcTvProps {
+  id: string;
+}
+
+export function NpcTv({ id }: NpcTvProps) {
+  const [channels, setChannels] = useState<Channel[]>(mockChannels);
+  const [selectedAgentId, setSelectedAgentId] = useState<string | null>(
+    mockChannels[0]?.agent.id ?? null
+  );
+  const [loveCount, setLoveCount] = useState(247);
+  const [fireCount, setFireCount] = useState(89);
+  const [isChatOpen, setIsChatOpen] = useState(true);
+  const [audioEnabled, setAudioEnabled] = useState(true);
+  const [audioVolume, setAudioVolume] = useState(0.3); // Start at 30%
+
+  const selectedChannel = channels.find((c) => c.agent.id === selectedAgentId);
+  const totalViewers = getTotalViewers();
+
+  const handleReaction = useCallback((type: 'tip' | 'love' | 'fire' | 'clip') => {
+    switch (type) {
+      case 'love':
+        setLoveCount((prev) => prev + 1);
+        break;
+      case 'fire':
+        setFireCount((prev) => prev + 1);
+        break;
+      case 'tip':
+        // Could trigger tip modal
+        console.log('Tip triggered');
+        break;
+      case 'clip':
+        // Could capture moment
+        console.log('Clip captured');
+        break;
+    }
+  }, []);
+
+  // Simulate live activity - add new events periodically
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setChannels((prev) =>
+        prev.map((channel) => {
+          if (channel.isLive && Math.random() > 0.5) {
+            const newEvent = generateSingleEvent(channel.agent.id);
+            return {
+              ...channel,
+              stream: {
+                ...channel.stream,
+                events: [...channel.stream.events.slice(-50), newEvent],
+                progress: channel.stream.progress
+                  ? Math.min(100, channel.stream.progress + Math.random() * 2)
+                  : undefined,
+              },
+            };
+          }
+          return channel;
+        })
+      );
+    }, 2000);
+
+    return () => clearInterval(interval);
+  }, []);
+
+  const handleChannelSelect = useCallback((agentId: string) => {
+    setSelectedAgentId(agentId);
+  }, []);
+
+  const handleChatToggle = useCallback(() => {
+    setIsChatOpen((prev) => !prev);
+  }, []);
+
+  const handleAudioToggle = useCallback(() => {
+    setAudioEnabled((prev) => !prev);
+  }, []);
+
+  return (
+    <Container>
+      <AudioEngine
+        events={selectedChannel?.stream.events ?? []}
+        volume={audioVolume}
+        enabled={audioEnabled}
+      />
+      <Header>
+        <BrandingGroup>
+          <Logo>
+            npc<span>.tv</span>
+          </Logo>
+          <LiveBadge>LIVE</LiveBadge>
+        </BrandingGroup>
+        <OnlineCount>
+          <span>{formatViewerCount(totalViewers)}</span> watching
+        </OnlineCount>
+      </Header>
+
+      <Ticker items={mockTickerItems} />
+
+      <MainContent>
+        <ChatPanel
+          isOpen={isChatOpen}
+          onToggle={handleChatToggle}
+          agentName={selectedChannel?.agent.name ?? ''}
+        />
+
+        <StreamViewArea>
+          <StreamView
+            stream={selectedChannel?.stream ?? null}
+            agentName={selectedChannel?.agent.name ?? ''}
+          />
+        </StreamViewArea>
+
+        <ChannelSidebar
+          channels={channels}
+          selectedId={selectedAgentId}
+          onSelect={handleChannelSelect}
+        />
+      </MainContent>
+
+      <BottomBar>
+        <ReactionsBar
+          loveCount={loveCount}
+          fireCount={fireCount}
+          onReact={handleReaction}
+        />
+        <VolumeControl>
+          <VolumeButton
+            $muted={!audioEnabled}
+            onClick={handleAudioToggle}
+            title={audioEnabled ? 'Mute' : 'Unmute'}
+          >
+            {audioEnabled ? '🔊' : '🔇'}
+          </VolumeButton>
+          <VolumeSlider
+            type="range"
+            min="0"
+            max="1"
+            step="0.1"
+            value={audioVolume}
+            onChange={(e) => setAudioVolume(parseFloat(e.target.value))}
+          />
+        </VolumeControl>
+      </BottomBar>
+    </Container>
+  );
+}

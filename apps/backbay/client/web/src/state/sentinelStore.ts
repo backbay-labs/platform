@@ -43,6 +43,36 @@ export interface OrbPosition {
   y: number;
 }
 
+// Behavior system for complex orb animations
+export type OrbBehavior =
+  | 'idle'           // Floating in place with subtle motion
+  | 'attentive'      // Focused on user, minimal drift
+  | 'thinking'       // Processing, orbital motion
+  | 'excited'        // Energetic, bouncy motion
+  | 'curious'        // Tilting, exploring
+  | 'speaking'       // Pulsing with speech
+  | 'listening'      // Subtle expansion/contraction
+  | 'wandering';     // Autonomous exploration
+
+export interface OrbMotionTarget {
+  x: number;
+  y: number;
+  duration?: number;  // ms, defaults to spring physics
+  easing?: 'spring' | 'linear' | 'easeOut';
+}
+
+export interface OrbBehaviorState {
+  current: OrbBehavior;
+  intensity: number;      // 0-1, affects animation magnitude
+  autoWander: boolean;    // Enable autonomous movement
+  wanderBounds?: {        // Constrain wandering area
+    minX: number;
+    maxX: number;
+    minY: number;
+    maxY: number;
+  };
+}
+
 // -----------------------------------------------------------------------------
 // Store Interface
 // -----------------------------------------------------------------------------
@@ -72,6 +102,10 @@ interface SentinelState {
   // Caption state
   currentCaption: string | null;
 
+  // Behavior system for complex animations
+  behavior: OrbBehaviorState;
+  motionTarget: OrbMotionTarget | null;  // Current movement target
+
   // Actions
   summon: () => void;
   dismiss: () => void;
@@ -98,6 +132,12 @@ interface SentinelState {
 
   // Caption actions
   setCurrentCaption: (text: string | null) => void;
+
+  // Behavior actions
+  setBehavior: (behavior: OrbBehavior, intensity?: number) => void;
+  setAutoWander: (enabled: boolean, bounds?: OrbBehaviorState['wanderBounds']) => void;
+  moveTo: (target: OrbMotionTarget) => void;
+  clearMotionTarget: () => void;
 }
 
 // -----------------------------------------------------------------------------
@@ -141,6 +181,15 @@ export const useSentinelStore = create<SentinelState>()(
 
       // Caption state
       currentCaption: null,
+
+      // Behavior system
+      behavior: {
+        current: 'idle',
+        intensity: 0.5,
+        autoWander: false,
+        wanderBounds: undefined,
+      },
+      motionTarget: null,
 
       // Actions
       summon: () => {
@@ -230,6 +279,21 @@ export const useSentinelStore = create<SentinelState>()(
 
       // Caption actions
       setCurrentCaption: (currentCaption) => set({ currentCaption }),
+
+      // Behavior actions
+      setBehavior: (current, intensity = 0.5) =>
+        set((state) => ({
+          behavior: { ...state.behavior, current, intensity },
+        })),
+
+      setAutoWander: (autoWander, wanderBounds) =>
+        set((state) => ({
+          behavior: { ...state.behavior, autoWander, wanderBounds },
+        })),
+
+      moveTo: (motionTarget) => set({ motionTarget }),
+
+      clearMotionTarget: () => set({ motionTarget: null }),
     }),
     {
       name: 'sentinel-storage',

@@ -12,6 +12,7 @@ export type AppIconName =
   | 'live'
   | 'musicae'
   | 'nodes'
+  | 'npctv'
   | 'ops'
   | 'play'
   | 'portfolio'

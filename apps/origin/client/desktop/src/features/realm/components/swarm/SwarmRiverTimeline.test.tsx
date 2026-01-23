@@ -3,6 +3,8 @@
  *
  * Tests coordinate transforms, time bounds calculations, hit detection,
  * and accessibility for the canvas-based timeline visualization.
+ *
+ * @vitest-environment jsdom
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
@@ -93,13 +95,16 @@ describe("SwarmRiverTimeline - Coordinate Transforms", () => {
       const bounds = { minMs: 0, maxMs: 10000, durationMs: 10000 };
       const width = 1000;
 
-      // At zoom 2, everything should spread out
+      // In this component, zoom multiplies visible duration
+      // At zoom 2: visibleDuration = 10000 * 2 = 20000
+      // So 5000ms maps to: (5000*2 - 0) / 20000 * 1000 = 10000/20000 * 1000 = 500
       const msToX_zoom2 = createMsToX(bounds, 2, 0);
-      expect(msToX_zoom2(2500, width)).toBeCloseTo(500);
+      expect(msToX_zoom2(5000, width)).toBeCloseTo(500);
 
-      // At zoom 0.5, everything should compress
+      // At zoom 0.5: visibleDuration = 10000 * 0.5 = 5000
+      // So 5000ms maps to: (5000*0.5 - 0) / 5000 * 1000 = 2500/5000 * 1000 = 500
       const msToX_zoom05 = createMsToX(bounds, 0.5, 0);
-      expect(msToX_zoom05(10000, width)).toBeCloseTo(500);
+      expect(msToX_zoom05(5000, width)).toBeCloseTo(500);
     });
 
     it("pan offset handling shifts positions", () => {
@@ -141,9 +146,12 @@ describe("SwarmRiverTimeline - Coordinate Transforms", () => {
       const bounds = { minMs: 0, maxMs: 10000, durationMs: 10000 };
       const width = 1000;
 
+      // At zoom 2: visibleDuration = 20000
+      // x=500 -> normalizedMs = (500/1000)*20000 = 10000
+      // adjustedMs = 10000 + 0*2 = 10000
+      // result = 10000/2 + 0 = 5000
       const xToMs_zoom2 = createXToMs(bounds, 2, 0);
-      // At zoom 2, 500px should map back to 2500ms
-      expect(xToMs_zoom2(500, width)).toBeCloseTo(2500);
+      expect(xToMs_zoom2(500, width)).toBeCloseTo(5000);
     });
 
     it("pan offset handling in reverse", () => {

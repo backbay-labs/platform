@@ -125,9 +125,9 @@ export function LedgerGlyph(props: GlyphProps) {
 export function TerminalGlyph(props: GlyphProps) {
   return (
     <GlyphBase {...props} title={props.title ?? 'Terminal'}>
-      <rect x="4" y="5" width="16" height="14" rx="1" />
-      <path d="M7 10l3 2-3 2" />
-      <path d="M12 14h4" />
+      <rect x="4" y="5" width="16" height="14" rx="1" className="term-frame" />
+      <path d="M7 10l3 2-3 2" className="term-prompt" />
+      <path d="M12 14h4" className="term-cursor" />
     </GlyphBase>
   );
 }
@@ -250,7 +250,8 @@ export function AtlasGlyph(props: GlyphProps) {
 export function PlayGlyph(props: GlyphProps) {
   return (
     <GlyphBase {...props} title={props.title ?? 'Play'}>
-      <path d="M8 6l10 6-10 6z" />
+      <path d="M8 6l10 6-10 6z" className="play-outer" />
+      <path d="M10 9l5 3-5 3z" fill="currentColor" stroke="none" className="play-inner" />
     </GlyphBase>
   );
 }
@@ -287,8 +288,12 @@ export function ProvidenceGlyph(props: GlyphProps) {
 export function BaiaGlyph(props: GlyphProps) {
   return (
     <GlyphBase {...props} title={props.title ?? 'Baia'}>
-      <path d="M12 4l6 6-6 10-6-10z" />
-      <path d="M6 10h12" />
+      <path d="M12 4l6 6-6 10-6-10z" className="sigil-diamond" />
+      <path d="M6 10h12" className="sigil-bar" />
+      <circle cx="12" cy="11" r="1.5" fill="currentColor" stroke="none" className="sigil-core" />
+      <path d="M12 7v2" strokeWidth="1" className="sigil-rune sigil-rune-1" />
+      <path d="M10 12l1.5-1" strokeWidth="0.8" className="sigil-rune sigil-rune-2" />
+      <path d="M14 12l-1.5-1" strokeWidth="0.8" className="sigil-rune sigil-rune-3" />
     </GlyphBase>
   );
 }
@@ -360,6 +365,25 @@ export function GraphLensGlyph(props: GlyphProps) {
       <circle cx="17" cy="14" r="1.5" />
       <path d="M8.3 10.8l5.4 2.4" />
       <path d="M12 7v3" />
+    </GlyphBase>
+  );
+}
+
+export function NpcTvGlyph(props: GlyphProps) {
+  return (
+    <GlyphBase {...props} title={props.title ?? 'npc.tv'}>
+      {/* TV screen frame */}
+      <rect x="4" y="6" width="16" height="11" rx="1" />
+      {/* Screen inner */}
+      <rect x="5.5" y="7.5" width="13" height="8" rx="0.5" strokeWidth="0.8" className="tv-screen" />
+      {/* Broadcast signal waves */}
+      <path d="M15 10a2 2 0 0 1 0 3" strokeWidth="1.2" className="tv-wave tv-wave-1" />
+      <path d="M17 9a4 4 0 0 1 0 5" strokeWidth="1.2" className="tv-wave tv-wave-2" />
+      {/* Live dot */}
+      <circle cx="8" cy="11.5" r="1.2" fill="currentColor" stroke="none" className="tv-dot" />
+      {/* Stand */}
+      <path d="M9 17h6" />
+      <path d="M12 17v2" />
     </GlyphBase>
   );
 }

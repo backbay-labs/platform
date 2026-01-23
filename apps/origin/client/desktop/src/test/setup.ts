@@ -153,6 +153,18 @@ Object.defineProperty(window, "localStorage", {
   value: localStorageMock,
 });
 
+// Mock ResizeObserver (used by SwarmRiverTimeline and other components)
+class MockResizeObserver {
+  callback: ResizeObserverCallback;
+  constructor(callback: ResizeObserverCallback) {
+    this.callback = callback;
+  }
+  observe = vi.fn();
+  unobserve = vi.fn();
+  disconnect = vi.fn();
+}
+global.ResizeObserver = MockResizeObserver as any;
+
 // Mock canvas context for axe-core color contrast testing
 HTMLCanvasElement.prototype.getContext = vi.fn(() => ({
   fillRect: vi.fn(),

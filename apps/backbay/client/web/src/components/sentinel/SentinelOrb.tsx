@@ -7,9 +7,10 @@ import React, { useEffect, useCallback } from 'react';
 import { GlyphObject } from '@/components/three/glyph/GlyphObject';
 import { useSentinelStore } from '@/state/sentinelStore';
 import { useThrowPhysics } from './useThrowPhysics';
+import { useSentinelBehavior } from './useSentinelBehavior';
 
 const DOCKED_SIZE = 38;
-const SUMMONED_SIZE = 80;
+const SUMMONED_SIZE = 120;
 
 export const SentinelOrb: React.FC = () => {
   const controls = useAnimation();
@@ -22,29 +23,47 @@ export const SentinelOrb: React.FC = () => {
   const setOrbPosition = useSentinelStore((s) => s.setOrbPosition);
   const dockAt = useSentinelStore((s) => s.dockAt);
 
-  // Throw physics handlers
+  // Throw physics handlers - only update motion controls during animation
+  // Store update happens on settle to avoid 60fps re-renders
   const handlePositionUpdate = useCallback(
     (pos: { x: number; y: number }) => {
-      setOrbPosition(pos);
       controls.set({
         x: pos.x - SUMMONED_SIZE / 2,
         y: pos.y - SUMMONED_SIZE / 2,
       });
     },
-    [controls, setOrbPosition]
+    [controls]
   );
 
   const handleSettle = useCallback(
     (position: { edge: 'top' | 'left' | 'right'; percent: number }) => {
+      // Update store position only on settle (not during animation)
+      const finalX = position.edge === 'left'
+        ? 16
+        : position.edge === 'right'
+          ? window.innerWidth - 16
+          : window.innerWidth * position.percent;
+      const finalY = position.edge === 'top'
+        ? 16
+        : window.innerHeight * position.percent;
+      setOrbPosition({ x: finalX, y: finalY });
       setPhase('docked');
       dockAt(position);
     },
-    [setPhase, dockAt]
+    [setPhase, dockAt, setOrbPosition]
   );
 
   const { isDragging, startDrag, onPointerMove, endDrag } = useThrowPhysics({
     onPositionUpdate: handlePositionUpdate,
     onSettle: handleSettle,
+  });
+
+  // Behavior system for complex movement and animations
+  const { currentBehavior } = useSentinelBehavior({
+    controls,
+    basePosition: orbPosition,
+    size: SUMMONED_SIZE,
+    enabled: phase === 'open' && !isDragging,
   });
 
   // Handle drag start - switch to throwing phase
@@ -151,6 +170,8 @@ export const SentinelOrb: React.FC = () => {
         cursor,
         boxShadow: '0 4px 24px rgba(0, 0, 0, 0.4)',
         touchAction: 'none',  // Prevent touch scrolling during drag
+        willChange: 'transform, width, height',
+        contain: 'layout style paint',
       }}
       onPointerDown={handlePointerDown}
       onPointerMove={onPointerMove}

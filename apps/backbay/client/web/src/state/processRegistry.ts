@@ -37,6 +37,11 @@ const Musicae = dynamic(
   { ssr: false }
 );
 
+const NpcTv = dynamic(
+  () => import('@/components/apps/NpcTv').then((mod) => mod.NpcTv),
+  { ssr: false }
+);
+
 const Baia = dynamic(
   () => import('@/components/apps/Baia').then((mod) => mod.Baia),
   { ssr: false }
@@ -183,6 +188,16 @@ export const processRegistry: Record<string, ProcessDefinition> = {
     defaultSize: { width: 380, height: 420 },
     minSize: { width: 340, height: 360 },
     singleton: true,
+    windowType: 'node',
+  },
+  npctv: {
+    Component: NpcTv,
+    title: 'npc.tv',
+    icon: 'npctv',
+    defaultSize: { width: 600, height: 500 },
+    minSize: { width: 500, height: 400 },
+    singleton: true,
+    backgroundColor: 'rgba(1, 1, 0, 0.98)',
     windowType: 'node',
   },
   brief: {
@@ -499,7 +514,7 @@ export const allApps: DesktopIconConfig[] = [
 // Taskbar pinned apps - system utilities shown in taskbar
 export const taskbarApps: DesktopIconConfig[] = [
   { id: 'terminal', processId: 'terminal', icon: 'terminal', label: 'Terminal', classification: 'SYS', status: 'ACTIVE' },
-  { id: 'musicae', processId: 'musicae', icon: 'musicae', label: 'Musicae', classification: 'CIV', status: 'ACTIVE' },
+  { id: 'npctv', processId: 'npctv', icon: 'npctv', label: 'npc.tv', classification: 'CIV', status: 'ACTIVE' },
   { id: 'sigilforge', processId: 'sigilforge', icon: 'baia', label: 'Sigil Forge', classification: 'CIV', status: 'ACTIVE' },
   { id: 'play', processId: 'play', icon: 'play', label: 'Play', classification: 'CIV', status: 'ACTIVE' },
 ];

@@ -10,12 +10,19 @@ import { MicSigil } from './sigils/MicSigil';
 import { TextSigil } from './sigils/TextSigil';
 
 // -----------------------------------------------------------------------------
+// Constants
+// -----------------------------------------------------------------------------
+
+const ORB_SIZE = 120;  // Match SentinelOrb SUMMONED_SIZE
+const CAPTION_OFFSET = 24;  // Gap between orb and captions
+
+// -----------------------------------------------------------------------------
 // Styled Components
 // -----------------------------------------------------------------------------
 
-const ConversationContainer = styled(motion.div)`
-  position: absolute;
-  top: calc(50% + 100px);
+const ConversationContainer = styled(motion.div)<{ $orbY: number }>`
+  position: fixed;
+  top: ${({ $orbY }) => $orbY + ORB_SIZE / 2 + CAPTION_OFFSET}px;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -26,6 +33,7 @@ const ConversationContainer = styled(motion.div)`
   max-width: 600px;
   padding: 0 24px;
   pointer-events: auto;
+  will-change: top;
 `;
 
 const CaptionsZone = styled.div`
@@ -206,6 +214,8 @@ export const SentinelConversation: React.FC = () => {
   const toggleMute = useSentinelStore((s) => s.toggleMute);
   const currentCaption = useSentinelStore((s) => s.currentCaption);
   const setCurrentCaption = useSentinelStore((s) => s.setCurrentCaption);
+  const orbPosition = useSentinelStore((s) => s.orbPosition);
+  const targetPosition = useSentinelStore((s) => s.targetPosition);
 
   const [inputValue, setInputValue] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
@@ -239,8 +249,12 @@ export const SentinelConversation: React.FC = () => {
 
   const isListening = conversationState === 'listening';
 
+  // Use targetPosition when available (during animation), otherwise orbPosition
+  const currentY = targetPosition.y || orbPosition.y || window.innerHeight / 2;
+
   return (
     <ConversationContainer
+      $orbY={currentY}
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: 20 }}

@@ -1,7 +1,7 @@
 'use client';
 
 import { motion } from 'motion/react';
-import React from 'react';
+import React, { memo } from 'react';
 
 import { useSentinelStore } from '@/state/sentinelStore';
 
@@ -10,8 +10,9 @@ import { useSentinelStore } from '@/state/sentinelStore';
  *
  * An SVG line connecting the Sentinel orb to its taskbar origin.
  * Visible during summoning phase, fades out during open phase.
+ * Memoized to prevent unnecessary re-renders.
  */
-export const SentinelTether: React.FC = () => {
+export const SentinelTether: React.FC = memo(function SentinelTether() {
   const phase = useSentinelStore((s) => s.phase);
   const orbPosition = useSentinelStore((s) => s.orbPosition);
   const taskbarOrigin = useSentinelStore((s) => s.taskbarOrigin);
@@ -76,7 +77,8 @@ export const SentinelTether: React.FC = () => {
         initial={{ opacity: 1 }}
         animate={{ opacity: targetOpacity }}
         transition={{ duration: 0.2, ease: 'easeOut' }}
+        style={{ willChange: 'opacity' }}
       />
     </svg>
   );
-};
+});

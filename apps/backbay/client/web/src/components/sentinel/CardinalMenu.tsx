@@ -1,7 +1,7 @@
 'use client';
 
 import { AnimatePresence, motion } from 'motion/react';
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useState, useMemo } from 'react';
 import styled from 'styled-components';
 
 import { Cardinal, DocketItem, useSentinelStore } from '@/state/sentinelStore';
@@ -54,11 +54,13 @@ const MenuContainer = styled(motion.div)`
   transform: translate(-50%, -50%);
   z-index: 9600;
   pointer-events: none;
+  will-change: opacity;
 `;
 
 const ItemWrapper = styled(motion.div)`
   position: absolute;
   pointer-events: auto;
+  will-change: transform, opacity;
 `;
 
 const EditLink = styled(motion.button)`
@@ -172,6 +174,12 @@ export const CardinalMenu: React.FC<CardinalMenuProps> = ({ items, onEdit }) => 
   // Use provided items or fall back to docket items with position
   const arcItems = items || docket.filter((item) => item.position !== undefined);
 
+  // Memoize arc positions to avoid recalculating trigonometry on every render
+  const arcPositions = useMemo(
+    () => arcItems.map((_, index) => calculateArcPosition(index, arcItems.length)),
+    [arcItems.length]
+  );
+
   // Get expanded item (by index for dynamic items, or by cardinal for legacy)
   const expandedItem = expandedIndex !== null
     ? arcItems[expandedIndex]
@@ -229,9 +237,9 @@ export const CardinalMenu: React.FC<CardinalMenuProps> = ({ items, onEdit }) => 
       if (itemId && expandedItem?.children) {
         const item = expandedItem.children.find((c) => c.id === itemId);
         setHoveredRadialItem(item || null);
-        // Calculate position based on screen center + arc position
+        // Use memoized arc position
         if (item && expandedIndex !== null) {
-          const arcOffset = calculateArcPosition(expandedIndex, arcItems.length);
+          const arcOffset = arcPositions[expandedIndex];
           setRadialItemPosition({
             x: window.innerWidth / 2 + arcOffset.x,
             y: window.innerHeight / 2 + arcOffset.y,
@@ -242,7 +250,7 @@ export const CardinalMenu: React.FC<CardinalMenuProps> = ({ items, onEdit }) => 
         setRadialItemPosition(null);
       }
     },
-    [expandedItem, expandedIndex, arcItems.length]
+    [expandedItem, expandedIndex, arcPositions]
   );
 
   const handleVerticalItemClick = useCallback(
@@ -266,7 +274,7 @@ export const CardinalMenu: React.FC<CardinalMenuProps> = ({ items, onEdit }) => 
           exit="exit"
         >
           {arcItems.map((item, index) => {
-            const offset = calculateArcPosition(index, arcItems.length);
+            const offset = arcPositions[index];
             const isExpanded =
               expandedIndex === index ||
               (item.position && expandedCardinal === item.position);

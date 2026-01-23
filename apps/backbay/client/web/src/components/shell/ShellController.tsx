@@ -5,7 +5,12 @@ import styled from 'styled-components';
 import { useUiStore, type ShellTargetType } from '@/state/uiStore';
 import { ContextMenu } from './ContextMenu';
 import { MarqueeSelection } from './MarqueeSelection';
+import { SentinelCard } from './SentinelCard';
 import { desktopIcons } from '@/state/processRegistry';
+
+// Minimum selection size to trigger Sentinel Card
+const MIN_SENTINEL_WIDTH = 100;
+const MIN_SENTINEL_HEIGHT = 80;
 
 const ShellRoot = styled.div`
   position: fixed;
@@ -55,6 +60,9 @@ export function ShellController({ children }: ShellControllerProps) {
   const selectionRect = useUiStore((s) => s.selectionRect);
   const selectIcons = useUiStore((s) => s.selectIcons);
   const clearSelection = useUiStore((s) => s.clearSelection);
+  const selectedIconIds = useUiStore((s) => s.selectedIconIds);
+  const showSentinelCard = useUiStore((s) => s.showSentinelCard);
+  const hideSentinelCard = useUiStore((s) => s.hideSentinelCard);
 
   const isSelecting = useRef(false);
   const iconRefs = useRef<Map<string, DOMRect>>(new Map());
@@ -105,8 +113,9 @@ export function ShellController({ children }: ShellControllerProps) {
   // Handle mouse down - start marquee or clear selection
   const handleMouseDown = useCallback(
     (e: React.MouseEvent) => {
-      // Close context menu on any click
+      // Close context menu and sentinel card on any click
       closeContextMenu();
+      hideSentinelCard();
 
       // Only start marquee on left-click on empty desktop
       if (e.button !== 0) return;
@@ -120,16 +129,36 @@ export function ShellController({ children }: ShellControllerProps) {
         startSelection(e.clientX, e.clientY);
       }
     },
-    [closeContextMenu, startSelection, updateIconBounds]
+    [closeContextMenu, hideSentinelCard, startSelection, updateIconBounds]
   );
 
-  // Handle mouse up - finish marquee selection
+  // Handle mouse up - finish marquee selection or show Sentinel Card
   const handleMouseUp = useCallback(() => {
     if (isSelecting.current) {
       isSelecting.current = false;
+
+      // Get final selection rect before clearing
+      const rect = useUiStore.getState().selectionRect;
+      const currentSelectedIds = useUiStore.getState().selectedIconIds;
+
+      // If no icons selected and rect is large enough, show Sentinel Card
+      if (rect && currentSelectedIds.size === 0) {
+        const width = Math.abs(rect.endX - rect.startX);
+        const height = Math.abs(rect.endY - rect.startY);
+
+        if (width >= MIN_SENTINEL_WIDTH && height >= MIN_SENTINEL_HEIGHT) {
+          showSentinelCard({
+            x: Math.min(rect.startX, rect.endX),
+            y: Math.min(rect.startY, rect.endY),
+            width,
+            height,
+          });
+        }
+      }
+
       endSelection();
     }
-  }, [endSelection]);
+  }, [endSelection, showSentinelCard]);
 
   // Compute which icons intersect the selection rect
   useEffect(() => {
@@ -164,13 +193,33 @@ export function ShellController({ children }: ShellControllerProps) {
     const handleGlobalMouseUp = () => {
       if (isSelecting.current) {
         isSelecting.current = false;
+
+        // Get final selection rect before clearing
+        const rect = useUiStore.getState().selectionRect;
+        const currentSelectedIds = useUiStore.getState().selectedIconIds;
+
+        // If no icons selected and rect is large enough, show Sentinel Card
+        if (rect && currentSelectedIds.size === 0) {
+          const width = Math.abs(rect.endX - rect.startX);
+          const height = Math.abs(rect.endY - rect.startY);
+
+          if (width >= MIN_SENTINEL_WIDTH && height >= MIN_SENTINEL_HEIGHT) {
+            showSentinelCard({
+              x: Math.min(rect.startX, rect.endX),
+              y: Math.min(rect.startY, rect.endY),
+              width,
+              height,
+            });
+          }
+        }
+
         endSelection();
       }
     };
 
     window.addEventListener('mouseup', handleGlobalMouseUp);
     return () => window.removeEventListener('mouseup', handleGlobalMouseUp);
-  }, [endSelection]);
+  }, [endSelection, showSentinelCard]);
 
   return (
     <ShellRoot
@@ -182,6 +231,7 @@ export function ShellController({ children }: ShellControllerProps) {
       {children}
       <ContextMenu />
       <MarqueeSelection />
+      <SentinelCard />
     </ShellRoot>
   );
 }
