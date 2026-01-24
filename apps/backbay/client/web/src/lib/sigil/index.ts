@@ -8,6 +8,8 @@ export * from './prng';
 export * from './hash';
 export * from './geometry';
 export * from './traits';
+export * from './canonical';
+export * from './signing';
 
 import { generateSigilGeometry } from './geometry';
 import { detectTraits, calculateRarity, generateSigilId } from './traits';

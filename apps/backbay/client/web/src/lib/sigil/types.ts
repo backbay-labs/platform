@@ -74,6 +74,40 @@ export interface SigilGeometry {
   baseRadius: number;
 }
 
+/**
+ * Cryptographic provenance for signed sigils
+ */
+export interface SigilProvenance {
+  /** Ed25519 public key of creator (hex) */
+  creator_pubkey: string;
+  /** Ed25519 signature over content hash (hex) */
+  signature: string;
+  /** Keccak256 hash of canonical sigil data (0x-prefixed) */
+  content_hash: `0x${string}`;
+  /** Epoch ID at creation time */
+  epoch_id: string;
+  /** Hash of epoch state at creation */
+  epoch_state_hash: `0x${string}`;
+  /** Creation timestamp (ms) */
+  created_at: number;
+  /** Parent sigil ID if forked */
+  parent_id?: string;
+}
+
+/**
+ * On-chain attestation metadata (after crystallization)
+ */
+export interface SigilAttestation {
+  /** EAS attestation UID */
+  uid: string;
+  /** Chain ID where attested (8453 = Base) */
+  chain_id: number;
+  /** IPFS CID of stored sigil data */
+  ipfs_cid?: string;
+  /** Attestation timestamp */
+  attested_at?: number;
+}
+
 export interface Sigil {
   id: string;
   seed: string;
@@ -85,6 +119,10 @@ export interface Sigil {
   traits: SigilTraits;
   rarity: RarityTier;
   createdAt: Date;
+  /** Cryptographic provenance (if signed) */
+  provenance?: SigilProvenance;
+  /** On-chain attestation (if crystallized) */
+  attestation?: SigilAttestation;
 }
 
 export interface SigilGenerationParams {
