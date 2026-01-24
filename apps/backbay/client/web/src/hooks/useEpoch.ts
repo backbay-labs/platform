@@ -35,8 +35,6 @@ export interface UseEpochReturn {
   progress: number;
   /** Deterministic hash of the current epoch state */
   epochHash: string;
-  /** Whether epoch is being fetched/refreshed */
-  isLoading: boolean;
   /** Error if epoch fetch/refresh failed */
   error: Error | null;
   /** Manually refresh epoch state */
@@ -67,20 +65,16 @@ export function useEpoch(options: UseEpochOptions = {}): UseEpochReturn {
 
   // State
   const [epoch, setEpoch] = useState<EpochState>(() => getCurrentEpoch());
-  const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<Error | null>(null);
 
   // Refresh function
   const refresh = useCallback(() => {
-    setIsLoading(true);
     setError(null);
     try {
       const newEpoch = refreshEpoch();
       setEpoch(newEpoch);
     } catch (err) {
       setError(err instanceof Error ? err : new Error(String(err)));
-    } finally {
-      setIsLoading(false);
     }
   }, []);
 
@@ -114,11 +108,8 @@ export function useEpoch(options: UseEpochOptions = {}): UseEpochReturn {
     epoch,
     progress,
     epochHash,
-    isLoading,
     error,
     refresh,
     cssVariables,
   };
 }
-
-export default useEpoch;

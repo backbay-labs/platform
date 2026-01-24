@@ -32,7 +32,6 @@ describe('useEpoch module', () => {
       epoch: unknown;
       progress: number;
       epochHash: string;
-      isLoading: boolean;
       error: Error | null;
       refresh: () => void;
       cssVariables: unknown;
@@ -41,12 +40,6 @@ describe('useEpoch module', () => {
     // If this compiles, the interface is correct
     const _typeCheck: ExpectedReturn = {} as import('../useEpoch').UseEpochReturn;
     expect(_typeCheck).toBeDefined();
-  });
-
-  it('should export default as useEpoch', async () => {
-    const defaultExport = await import('../useEpoch');
-    expect(defaultExport.default).toBeDefined();
-    expect(defaultExport.default).toBe(defaultExport.useEpoch);
   });
 });
 

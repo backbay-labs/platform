@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   epochToCssVariables,
   applyEpochTheme,
+  clearEpochTheme,
   CSS_VAR_PREFIX,
   generateEpochGradient,
 } from '../css';
@@ -115,6 +116,35 @@ describe('Epoch CSS Utilities', () => {
         '--epoch-primary',
         epoch.palette.primary
       );
+    });
+
+    it('should be SSR-safe when document is undefined', () => {
+      const epoch = createDefaultEpoch();
+      // applyEpochTheme without element should not throw when document is undefined
+      // (it uses optional chaining and returns early)
+      expect(() => applyEpochTheme(epoch)).not.toThrow();
+    });
+  });
+
+  describe('clearEpochTheme', () => {
+    it('should remove CSS variables from element', () => {
+      const mockRemoveProperty = vi.fn();
+      const element = {
+        style: { removeProperty: mockRemoveProperty },
+      } as unknown as HTMLElement;
+
+      clearEpochTheme(element);
+
+      expect(mockRemoveProperty).toHaveBeenCalled();
+      const calls = mockRemoveProperty.mock.calls.map(c => c[0]);
+      expect(calls).toContain('--epoch-primary');
+      expect(calls).toContain('--epoch-secondary');
+      expect(calls).toContain('--epoch-accent');
+    });
+
+    it('should be SSR-safe when document is undefined', () => {
+      // clearEpochTheme without element should not throw when document is undefined
+      expect(() => clearEpochTheme()).not.toThrow();
     });
   });
 

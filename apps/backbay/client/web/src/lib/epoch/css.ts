@@ -73,12 +73,15 @@ export function epochToCssVariables(epoch: EpochState): EpochCssVariables {
  */
 export function applyEpochTheme(
   epoch: EpochState,
-  element: HTMLElement = document.documentElement
+  element?: HTMLElement
 ): void {
+  const target = element ?? (typeof document !== 'undefined' ? document.documentElement : null);
+  if (!target) return;
+
   const variables = epochToCssVariables(epoch);
 
   for (const [property, value] of Object.entries(variables)) {
-    element.style.setProperty(property, value);
+    target.style.setProperty(property, value);
   }
 }
 
@@ -86,8 +89,11 @@ export function applyEpochTheme(
  * Remove epoch theme from an element
  */
 export function clearEpochTheme(
-  element: HTMLElement = document.documentElement
+  element?: HTMLElement
 ): void {
+  const target = element ?? (typeof document !== 'undefined' ? document.documentElement : null);
+  if (!target) return;
+
   const props = [
     'primary', 'secondary', 'accent', 'void', 'glow',
     'tempo', 'beat-duration', 'energy', 'light-dark',
@@ -99,7 +105,7 @@ export function clearEpochTheme(
   ];
 
   for (const prop of props) {
-    element.style.removeProperty(`${CSS_VAR_PREFIX}-${prop}`);
+    target.style.removeProperty(`${CSS_VAR_PREFIX}-${prop}`);
   }
 }
 
