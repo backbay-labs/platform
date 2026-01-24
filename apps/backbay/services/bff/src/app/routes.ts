@@ -34,8 +34,16 @@ import { marketRoutes } from "../modules/market/market.routes";
 // Industry management (Terminal)
 import { industryRoutes } from "../modules/industry/industry.routes";
 
+<<<<<<< HEAD
 // BAIA Epoch Engine
 import { epochRoutes } from "../modules/epoch/epoch.routes";
+=======
+// BAIA Living Sigil Network
+import { sigilsRoutes } from "../modules/sigils/sigils.routes";
+import { synchronicityRoutes } from "../modules/synchronicity/synchronicity.routes";
+import { ritualsRoutes } from "../modules/rituals/rituals.routes";
+import { interpretationRoutes } from "../modules/interpretation/interpretation.routes";
+>>>>>>> wc/baia-phase2/20260124T071052Z
 
 export const moduleRoutes = new Elysia({
   name: "module-routes",
@@ -72,5 +80,13 @@ export const moduleRoutes = new Elysia({
   // Industry management (Terminal)
   .use(industryRoutes)
   .use(vaultRoutes)
+<<<<<<< HEAD
   // BAIA Epoch Engine
   .use(epochRoutes);
+=======
+  // BAIA Living Sigil Network
+  .use(sigilsRoutes)
+  .use(synchronicityRoutes)
+  .use(ritualsRoutes)
+  .use(interpretationRoutes);
+>>>>>>> wc/baia-phase2/20260124T071052Z

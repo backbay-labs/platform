@@ -12,10 +12,14 @@ triggers:
   - "formalize a plan"
 generated_from: research-to-plan
 <<<<<<< HEAD
+<<<<<<< HEAD
 generated_at: 2026-01-24T07:10:52.974109+00:00
 =======
 generated_at: 2026-01-24T07:14:39.965464+00:00
 >>>>>>> wc/baia-phase1/20260124T071343Z
+=======
+generated_at: 2026-01-24T07:11:22.297216+00:00
+>>>>>>> wc/baia-phase2/20260124T071052Z
 ---
 
 # research-to-plan

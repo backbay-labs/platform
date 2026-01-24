@@ -321,6 +321,45 @@ enum VaultProposalType {
   revoke_role
 }
 
+// BAIA Sigil enums
+enum SigilStyle {
+  gothic
+  circuit
+  runic
+  organic
+}
+
+enum SigilRarity {
+  common
+  uncommon
+  rare
+  legendary
+  mythic
+}
+
+// Ritual enums
+enum RitualType {
+  convergence
+  lunar
+  epoch_transition
+  flash
+}
+
+enum RitualStatus {
+  pending
+  active
+  completed
+  failed
+}
+
+// Synchronicity enums
+enum SynchronicityType {
+  same_element
+  same_rarity
+  semantic_match
+  fork_convergence
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Models
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1078,4 +1117,154 @@ model VaultAuditLog {
 
   @@index([realmId])
   @@map("vault_audit_log")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// BAIA (Living Sigil Network)
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Sigil {
+  id            String      @id @db.Text // content-addressed hash
+  seed          String      @db.Text
+  intention     String      @db.Text
+  style         SigilStyle
+  complexity    Int
+  rarity        SigilRarity
+  creatorPubkey String      @db.Text
+  signature     String      @db.Text
+  contentHash   String      @db.Text
+  epochId       String      @db.Text
+  epochStateHash String?    @db.Text
+  svgData       String?     @db.Text // Cached SVG rendering
+  traits        Json?       // SigilTraits JSON
+  parentId      String?     @db.Text // Fork lineage
+
+  // Metrics
+  views         Int         @default(0)
+  uniqueViewers Int         @default(0)
+  shares        Int         @default(0)
+  forks         Int         @default(0)
+
+  // Interpretation cache
+  interpretation    String?   @db.Text
+  interpretedAt     DateTime? @db.Timestamp
+
+  createdAt     DateTime    @default(now()) @db.Timestamp
+  updatedAt     DateTime    @updatedAt @db.Timestamp
+
+  // Relations
+  parent        Sigil?      @relation("SigilLineage", fields: [parentId], references: [id], onDelete: SetNull)
+  children      Sigil[]     @relation("SigilLineage")
+  viewEvents    SigilView[]
+  shareEvents   SigilShare[]
+  synchronicities SynchronicityEventSigil[]
+  ritualParticipations RitualParticipant[]
+
+  @@index([creatorPubkey])
+  @@index([epochId])
+  @@index([rarity])
+  @@index([createdAt])
+  @@index([parentId])
+  @@map("sigils")
+}
+
+model SigilView {
+  id        String   @id @default(cuid()) @db.Text
+  sigilId   String   @db.Text
+  viewerId  String?  @db.Text // Anonymous if null
+  ipHash    String?  @db.Text // Hashed IP for uniqueness
+  createdAt DateTime @default(now()) @db.Timestamp
+
+  sigil Sigil @relation(fields: [sigilId], references: [id], onDelete: Cascade)
+
+  @@index([sigilId])
+  @@index([viewerId])
+  @@index([createdAt])
+  @@map("sigil_views")
+}
+
+model SigilShare {
+  id        String   @id @default(cuid()) @db.Text
+  sigilId   String   @db.Text
+  sharerId  String?  @db.Text
+  format    String   @db.Text // link, embed, video, card
+  platform  String?  @db.Text // twitter, discord, etc.
+  createdAt DateTime @default(now()) @db.Timestamp
+
+  sigil Sigil @relation(fields: [sigilId], references: [id], onDelete: Cascade)
+
+  @@index([sigilId])
+  @@index([createdAt])
+  @@map("sigil_shares")
+}
+
+model SynchronicityEvent {
+  id         String           @id @default(cuid()) @db.Text
+  type       SynchronicityType
+  strength   Float            // 0-1 similarity/coincidence strength
+  detectedAt DateTime         @db.Timestamp
+  metadata   Json?            // Additional context
+  notified   Boolean          @default(false)
+  createdAt  DateTime         @default(now()) @db.Timestamp
+
+  sigils     SynchronicityEventSigil[]
+
+  @@index([type])
+  @@index([detectedAt])
+  @@map("synchronicity_events")
+}
+
+model SynchronicityEventSigil {
+  eventId   String @db.Text
+  sigilId   String @db.Text
+  creatorPubkey String @db.Text
+
+  event SynchronicityEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  sigil Sigil              @relation(fields: [sigilId], references: [id], onDelete: Cascade)
+
+  @@id([eventId, sigilId])
+  @@index([sigilId])
+  @@map("synchronicity_event_sigils")
+}
+
+model Ritual {
+  id              String       @id @default(cuid()) @db.Text
+  type            RitualType
+  intention       String       @db.Text
+  creatorPubkey   String       @db.Text
+  scheduledAt     DateTime     @db.Timestamp
+  startedAt       DateTime?    @db.Timestamp
+  completedAt     DateTime?    @db.Timestamp
+  minParticipants Int          @default(2)
+  maxParticipants Int?
+  status          RitualStatus @default(pending)
+  resultSigilId   String?      @db.Text // Collective sigil generated
+  epochId         String       @db.Text
+  metadata        Json?
+  createdAt       DateTime     @default(now()) @db.Timestamp
+  updatedAt       DateTime     @updatedAt @db.Timestamp
+
+  participants RitualParticipant[]
+
+  @@index([status])
+  @@index([scheduledAt])
+  @@index([creatorPubkey])
+  @@map("rituals")
+}
+
+model RitualParticipant {
+  id           String   @id @default(cuid()) @db.Text
+  ritualId     String   @db.Text
+  pubkey       String   @db.Text
+  sigilId      String?  @db.Text // Sigil contributed to ritual
+  intention    String?  @db.Text // Individual intention for collective
+  joinedAt     DateTime @default(now()) @db.Timestamp
+
+  ritual Ritual @relation(fields: [ritualId], references: [id], onDelete: Cascade)
+  sigil  Sigil? @relation(fields: [sigilId], references: [id], onDelete: SetNull)
+
+  @@unique([ritualId, pubkey])
+  @@index([ritualId])
+  @@index([pubkey])
+  @@map("ritual_participants")
 }

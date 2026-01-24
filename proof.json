@@ -1,10 +1,10 @@
 {
   "schema_version": "1.0.0",
-  "workcell_id": "wc-baia-phase1-20260124T071343Z",
-  "issue_id": "baia-phase1",
+  "workcell_id": "wc-baia-phase2-20260124T071052Z",
+  "issue_id": "baia-phase2",
   "status": "success",
   "patch": {
-    "branch": "wc/baia-phase1/wc-baia-phase1-20260124T071343Z",
+    "branch": "wc/baia-phase2/wc-baia-phase2-20260124T071052Z",
     "base_commit": "e5dd2b14305c9c7b448d2b8bc3ae23650dba8c1c",
     "head_commit": "e5dd2b14305c9c7b448d2b8bc3ae23650dba8c1c",
     "diff_stats": {
@@ -146,14 +146,14 @@
     "model": "claude-opus-4-5-20251101",
     "prompt_genome_id": null,
     "sampling": null,
-    "started_at": "2026-01-24T07:14:39.948357Z",
-    "completed_at": "2026-01-24T07:28:32.212685Z",
-    "duration_ms": 832264,
+    "started_at": "2026-01-24T07:11:22.297142Z",
+    "completed_at": "2026-01-24T07:26:24.928390Z",
+    "duration_ms": 902631,
     "exit_code": 0,
     "tokens_used": null,
     "cost_usd": null,
-    "run_id": "wc-baia-phase1-20260124T071343Z",
-    "run_dir": "/Users/connor/Medica/glia-fab/.cyntra/runs/wc-baia-phase1-20260124T071343Z",
+    "run_id": "wc-baia-phase2-20260124T071052Z",
+    "run_dir": "/Users/connor/Medica/glia-fab/.cyntra/runs/wc-baia-phase2-20260124T071052Z",
     "security_policy": {
       "egress_mode": "open",
       "allowed_domains": [],
@@ -169,7 +169,7 @@
       "redact_in_logs": true,
       "on_violation": "escalate"
     },
-    "ledger_root": "0xd9883ecb3358bd24bf5f2759b2f8c0e143e51766462b05a653cb58bb53f424b4",
+    "ledger_root": "0x68352e1216fb0817356ca6e6c39c3b4d51fd6f44b45f2101ba06f4cbc40b40dc",
     "ledger_root_source": "telemetry_hash",
     "ledger_root_event_count": 0,
     "ledger_root_violation_count": 0
@@ -178,9 +178,9 @@
     {
       "command": "claude",
       "exit_code": 0,
-      "duration_ms": 832264,
-      "stdout_path": "/Users/connor/Medica/glia-fab/.workcells/wc-baia-phase1-20260124T071343Z/logs/claude-stdout.log",
-      "stderr_path": "/Users/connor/Medica/glia-fab/.workcells/wc-baia-phase1-20260124T071343Z/logs/claude-stderr.log"
+      "duration_ms": 902631,
+      "stdout_path": "/Users/connor/Medica/glia-fab/.workcells/wc-baia-phase2-20260124T071052Z/logs/claude-stdout.log",
+      "stderr_path": "/Users/connor/Medica/glia-fab/.workcells/wc-baia-phase2-20260124T071052Z/logs/claude-stderr.log"
     }
   ],
   "artifacts": null,
