@@ -214,7 +214,7 @@ class ParameterBounds:
         if self.last_changed_at:
             elapsed = (datetime.now(UTC) - self.last_changed_at).total_seconds() / 3600
             if elapsed < self.min_time_between_changes_hours:
-                return False, f"Minimum time between changes not elapsed"
+                return False, "Minimum time between changes not elapsed"
 
             # Calculate daily rate
             days = elapsed / 24

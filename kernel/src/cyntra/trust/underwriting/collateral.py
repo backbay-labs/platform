@@ -343,7 +343,7 @@ class CollateralPool:
         if deposit.is_locked and not deposit.is_lock_expired:
             raise ValueError(f"Deposit is locked until {deposit.lock_expires_at}")
         if deposit.is_withdrawn:
-            raise ValueError(f"Deposit already withdrawn")
+            raise ValueError("Deposit already withdrawn")
 
         deposit.withdrawn_at = datetime.now(UTC)
         logger.info(f"Deposit withdrawn: {deposit_id}")

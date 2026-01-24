@@ -19,8 +19,8 @@ from cyntra.trust.economics.pricing import (
     DisputeRateMetrics,
     HistoricalLossAggregator,
     JobFamilyPricing,
-    PricingEngine,
     PricingConfig,
+    PricingEngine,
 )
 
 __all__ = [

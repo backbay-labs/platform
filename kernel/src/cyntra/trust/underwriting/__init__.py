@@ -21,16 +21,16 @@ from cyntra.trust.underwriting.products import (
     CircuitBreaker,
     CircuitBreakerConfig,
     CircuitBreakerState,
+    CoverageLimit,
     CoverageProduct,
     CoverageType,
-    CoverageLimit,
     ProductRegistry,
 )
 from cyntra.trust.underwriting.tranches import (
+    LossWaterfall,
     TrancheConfig,
     TranchePosition,
     TranchingEngine,
-    LossWaterfall,
     WaterfallAllocation,
 )
 

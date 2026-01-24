@@ -245,7 +245,7 @@ class GovernanceAuditLog:
         if not self._log_path:
             return
 
-        with open(self._log_path, "r", encoding="utf-8") as f:
+        with open(self._log_path, encoding="utf-8") as f:
             for line in f:
                 line = line.strip()
                 if not line:
@@ -401,7 +401,7 @@ class GovernanceAuditLog:
 
         # Verify first entry links to genesis
         if self._entries[0].prev_hash != self.GENESIS_HASH:
-            errors.append(f"First entry does not link to genesis hash")
+            errors.append("First entry does not link to genesis hash")
 
         # Verify each entry
         for i, entry in enumerate(self._entries):

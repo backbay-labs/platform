@@ -7,7 +7,6 @@ and determines verification pricing by job family.
 
 from __future__ import annotations
 
-import hashlib
 import logging
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -19,7 +18,6 @@ from cyntra.trust.economics.loss_curves import (
     LossCurveData,
     LossCurvePoint,
     PremiumSchedule,
-    PremiumTier,
     compute_expected_loss,
     interpolate_loss_rate,
 )
