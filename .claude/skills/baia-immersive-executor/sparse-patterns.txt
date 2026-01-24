@@ -1,0 +1,34 @@
+# Sparse checkout patterns for BAIA Immersive UI phases
+# Includes only necessary files to minimize worktree size
+
+# Root configs
+.mise.toml
+package.json
+bun.lockb
+tsconfig.json
+CLAUDE.md
+
+# BackBay web client (primary work area)
+apps/backbay/client/web/
+
+# Shared packages needed for types/imports
+packages/membrane/src/
+packages/baychat-core/src/
+
+# Epoch system
+apps/backbay/client/web/src/lib/epoch/
+
+# Sigil system
+apps/backbay/client/web/src/lib/sigil/
+
+# Theme
+apps/backbay/client/web/src/lib/theme.ts
+
+# Exclude heavy directories
+!apps/backbay/game/
+!fab/outora-library/
+!crates/
+!kernel/
+!.worktrees/
+!.workcells/
+!node_modules/

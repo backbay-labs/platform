@@ -1,16 +1,17 @@
 'use client';
 
 /**
- * Whisper Briefing - Living Intelligence Document
+ * Whisper Briefing - Intelligence Console
  *
- * A multi-layered, evolving briefing that lives on the wallpaper.
- * Text appears chiseled into the surface - sacred, premium, integrated.
+ * A three-zone briefing surface that floats above the wallpaper:
+ * - Zone A: "Now" strip with status, focus, time window, confidence
+ * - Zone B: Typed module feed (Insight, Signal, Opportunity, Risk, Drop)
+ * - Zone C: Timeline rail showing autonomous history
  */
 
 import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import styled, { keyframes, css } from 'styled-components';
 import { AnimatePresence, motion } from 'motion/react';
-import { useWhisperVault, type KnowledgeNode, type InsightCategory, type InsightDepth } from './useWhisperVault';
 
 // =============================================================================
 // Types
@@ -22,456 +23,803 @@ interface WhisperBriefingProps {
   onClose: () => void;
 }
 
+type ModuleType = 'insight' | 'signal' | 'opportunity' | 'risk' | 'drop';
+type ModuleAction = 'OPEN' | 'DEPLOY' | 'SIMULATE' | 'ARCHIVE' | 'DISMISS';
+type SystemStatus = 'OPERATIONAL' | 'DEGRADED' | 'WATCHLIST';
+type TrustTier = 'BRONZE' | 'SILVER' | 'GOLD';
+
+interface BriefingModule {
+  id: string;
+  type: ModuleType;
+  title: string;
+  gist: string;
+  detail?: string;
+  source?: string;
+  action?: ModuleAction;
+  timestamp: number;
+  isUrgent?: boolean;
+  isNew?: boolean;
+}
+
+interface TimelineEvent {
+  id: string;
+  type: 'run' | 'mission' | 'drop' | 'alert';
+  label: string;
+  moduleId?: string;
+  timestamp: number;
+}
+
 // =============================================================================
 // Mock Data
 // =============================================================================
 
-const INITIAL_BRIEFING: Omit<KnowledgeNode, 'id' | 'createdAt' | 'expiresAt' | 'lastAccessedAt'>[] = [
+const MOCK_MODULES: BriefingModule[] = [
   {
-    category: 'fundamentals',
-    depth: 'surface',
-    title: 'Autonomous Production Markets',
-    content: 'Networks where AI agents generate, verify, and trade digital assets without human intervention. The arbitrage opportunity exists in the gaps between agent capabilities and market pricing.',
-    hasUpdate: false,
-    comprehension: 0,
-    relatedIds: [],
-    tags: ['intro', 'core'],
-    layers: [
-      {
-        id: 'layer-1',
-        category: 'fundamentals',
-        depth: 'context',
-        title: 'The Three-Layer Stack',
-        content: 'Production markets operate across compute (raw processing), generation (asset creation), and settlement (verification + exchange). Each layer has different latency, cost, and trust characteristics.',
-        createdAt: 0,
-        expiresAt: 0,
-        lastAccessedAt: 0,
-        hasUpdate: false,
-        comprehension: 0,
-        relatedIds: [],
-        tags: ['architecture'],
-      },
-    ],
+    id: 'mod-1',
+    type: 'insight',
+    title: 'Settlement Congestion Window',
+    gist: 'Verification backlogs creating 2.3% arbitrage spreads between immediate and batched settlement.',
+    detail: 'The spread exists because high-throughput generators are overwhelming settlement layer capacity. Batch your verification requests during off-peak hours. Target 15-20 assets per batch for optimal efficiency. Window typically closes within 72 hours.',
+    source: 'Aegis',
+    action: 'SIMULATE',
+    timestamp: Date.now() - 1000 * 60 * 30,
+    isNew: true,
   },
   {
-    category: 'pipeline',
-    depth: 'surface',
-    title: 'The Glia Fab Pipeline',
-    content: 'Deterministic 3D asset generation with cryptographic proofs. Each render is reproducible, each asset traceable. This creates verifiable scarcity in a world of infinite generation.',
-    hasUpdate: true,
-    comprehension: 0,
-    relatedIds: [],
-    tags: ['glia', 'pipeline'],
-    layers: [
-      {
-        id: 'layer-2',
-        category: 'pipeline',
-        depth: 'context',
-        title: 'Render Compute Economics',
-        content: 'GPU time is the new oil. But unlike oil, compute is fungible and instantly transportable. The spread between spot compute prices and finished asset value is where edge lives.',
-        createdAt: 0,
-        expiresAt: 0,
-        lastAccessedAt: 0,
-        hasUpdate: false,
-        comprehension: 0,
-        relatedIds: [],
-        tags: ['compute', 'economics'],
-        layers: [
-          {
-            id: 'layer-2-1',
-            category: 'pipeline',
-            depth: 'technical',
-            title: 'Cost Structure Breakdown',
-            content: 'Typical render: 40% compute, 25% verification, 20% storage, 15% settlement. The verification layer is where most value leaks occur.',
-            createdAt: 0,
-            expiresAt: 0,
-            lastAccessedAt: 0,
-            hasUpdate: false,
-            comprehension: 0,
-            relatedIds: [],
-            tags: ['costs', 'analysis'],
-          },
-        ],
-      },
-    ],
+    id: 'mod-2',
+    type: 'signal',
+    title: 'Render Compute Spot Price',
+    gist: 'GPU spot down 12% from weekly high. Favorable generation window.',
+    source: 'Alpha',
+    action: 'DEPLOY',
+    timestamp: Date.now() - 1000 * 60 * 60 * 2,
   },
   {
-    category: 'arbitrage',
-    depth: 'surface',
-    title: 'Your Edge This Week',
-    content: 'Settlement layer congestion is creating 2.3% spreads between immediate and batched verification. This window typically closes within 72 hours.',
-    hasUpdate: true,
-    comprehension: 0,
-    relatedIds: [],
-    tags: ['alpha', 'time-sensitive'],
-    layers: [
-      {
-        id: 'layer-3',
-        category: 'arbitrage',
-        depth: 'context',
-        title: 'How to Capture',
-        content: 'Batch your verification requests during off-peak hours. Use speculate-and-vote for parallel processing. Target 15-20 assets per batch for optimal efficiency.',
-        createdAt: 0,
-        expiresAt: 0,
-        lastAccessedAt: 0,
-        hasUpdate: false,
-        comprehension: 0,
-        relatedIds: [],
-        tags: ['execution', 'strategy'],
-      },
-    ],
+    id: 'mod-3',
+    type: 'opportunity',
+    title: 'Fab Pipeline Efficiency',
+    gist: 'Speculate-and-vote parallelism showing 3.2x throughput gains on quality gates.',
+    detail: 'Multi-critic ensemble outperforming single-pass by significant margin. Consider routing high-value assets through speculative execution.',
+    source: 'Opus',
+    action: 'OPEN',
+    timestamp: Date.now() - 1000 * 60 * 60 * 4,
   },
+  {
+    id: 'mod-4',
+    type: 'risk',
+    title: 'Verification Slippage',
+    gist: 'Quality gate false-positive rate elevated. Review thresholds.',
+    source: 'Aegis',
+    action: 'ARCHIVE',
+    timestamp: Date.now() - 1000 * 60 * 60 * 6,
+    isUrgent: true,
+  },
+  {
+    id: 'mod-5',
+    type: 'drop',
+    title: 'New Asset Library Update',
+    gist: 'Outora library refreshed with 47 new procedural vehicle prefabs.',
+    source: 'Alexandria',
+    action: 'OPEN',
+    timestamp: Date.now() - 1000 * 60 * 60 * 12,
+    isNew: true,
+  },
+];
+
+const MOCK_TIMELINE: TimelineEvent[] = [
+  { id: 'tl-1', type: 'run', label: 'Fab gate passed', moduleId: 'mod-3', timestamp: Date.now() - 1000 * 60 * 30 },
+  { id: 'tl-2', type: 'alert', label: 'Threshold warning', moduleId: 'mod-4', timestamp: Date.now() - 1000 * 60 * 60 },
+  { id: 'tl-3', type: 'mission', label: 'Batch verified', timestamp: Date.now() - 1000 * 60 * 60 * 2 },
+  { id: 'tl-4', type: 'drop', label: 'Library synced', moduleId: 'mod-5', timestamp: Date.now() - 1000 * 60 * 60 * 4 },
+  { id: 'tl-5', type: 'run', label: 'Pipeline complete', timestamp: Date.now() - 1000 * 60 * 60 * 6 },
+  { id: 'tl-6', type: 'mission', label: 'Assets shipped', timestamp: Date.now() - 1000 * 60 * 60 * 8 },
+];
+
+const QUERY_CHIPS = [
+  'What changed since Monday?',
+  'Show my active risks',
+  "Where's my edge?",
+  'Generate next actions',
 ];
 
 // =============================================================================
 // Animations
 // =============================================================================
 
-const sacredPulse = keyframes`
+const breathingGlow = keyframes`
   0%, 100% {
-    text-shadow:
-      0 0 20px rgba(212, 168, 75, 0),
-      0 1px 0 rgba(0, 0, 0, 0.8);
+    box-shadow:
+      inset 0 1px 0 rgba(212, 168, 75, 0.04),
+      inset 0 -1px 0 rgba(0, 0, 0, 0.4),
+      0 0 60px rgba(0, 0, 0, 0.6);
   }
   50% {
-    text-shadow:
-      0 0 30px rgba(212, 168, 75, 0.15),
-      0 1px 0 rgba(0, 0, 0, 0.8);
+    box-shadow:
+      inset 0 1px 0 rgba(212, 168, 75, 0.08),
+      inset 0 -1px 0 rgba(0, 0, 0, 0.4),
+      0 0 80px rgba(0, 0, 0, 0.5);
   }
 `;
 
-const gentleFade = keyframes`
-  0%, 100% { opacity: 0.6; }
-  50% { opacity: 1; }
+const scanline = keyframes`
+  0% {
+    transform: translateY(-100%);
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.15;
+  }
+  90% {
+    opacity: 0.15;
+  }
+  100% {
+    transform: translateY(100%);
+    opacity: 0;
+  }
+`;
+
+const urgentPulse = keyframes`
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(180, 60, 60, 0);
+  }
+  50% {
+    box-shadow: 0 0 4px 2px rgba(180, 60, 60, 0.3);
+  }
+`;
+
+const dotPulse = keyframes`
+  0%, 100% { transform: scale(1); opacity: 0.6; }
+  50% { transform: scale(1.2); opacity: 1; }
 `;
 
 // =============================================================================
-// Styled Components - Chiseled / Etched Aesthetic
+// Styled Components - Smoked Glass Panel
 // =============================================================================
 
-const BriefingContainer = styled(motion.div)`
+const PanelContainer = styled(motion.div)<{ $isFocused: boolean }>`
   position: fixed;
-  width: 520px;
-  max-height: 75vh;
+  width: 600px;
+  max-height: 80vh;
   z-index: 100;
   pointer-events: auto;
-
-  /* No background - text floats on wallpaper */
-  background: transparent;
-
+  display: flex;
+  flex-direction: row;
+  border-radius: 4px;
   overflow: hidden;
+
+  /* Smoked glass slab with grain */
+  background:
+    url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E"),
+    linear-gradient(
+      145deg,
+      rgba(18, 16, 14, 0.97) 0%,
+      rgba(12, 11, 10, 0.98) 50%,
+      rgba(8, 7, 6, 0.99) 100%
+    );
+  background-blend-mode: overlay, normal;
+
+  /* Inner bevel + brass edge highlight */
+  border: 1px solid rgba(212, 168, 75, 0.12);
+  box-shadow:
+    inset 0 1px 0 rgba(212, 168, 75, 0.06),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.5),
+    0 0 60px rgba(0, 0, 0, 0.7),
+    0 4px 24px rgba(0, 0, 0, 0.5);
+
+  animation: ${breathingGlow} 8s ease-in-out infinite;
+
+  /* Vignette overlay */
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(
+      ellipse 80% 60% at 50% 30%,
+      transparent 0%,
+      rgba(0, 0, 0, 0.3) 100%
+    );
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  /* Scanline sweep */
+  &::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      rgba(212, 168, 75, 0.08) 30%,
+      rgba(212, 168, 75, 0.12) 50%,
+      rgba(212, 168, 75, 0.08) 70%,
+      transparent 100%
+    );
+    animation: ${scanline} 25s linear infinite;
+    pointer-events: none;
+    z-index: 2;
+  }
+
+  /* Focus state dims wallpaper behind */
+  ${({ $isFocused }) =>
+    $isFocused &&
+    css`
+      border-color: rgba(212, 168, 75, 0.2);
+      box-shadow:
+        inset 0 1px 0 rgba(212, 168, 75, 0.1),
+        inset 0 -1px 0 rgba(0, 0, 0, 0.5),
+        0 0 100px rgba(0, 0, 0, 0.8),
+        0 8px 40px rgba(0, 0, 0, 0.6);
+    `}
+`;
+
+const MainContent = styled.div`
+  flex: 1;
   display: flex;
   flex-direction: column;
+  min-width: 0;
+  position: relative;
+  z-index: 3;
 `;
 
-const Header = styled.div`
-  padding: 0 0 24px 0;
+// =============================================================================
+// Zone A - Status Strip
+// =============================================================================
+
+const StatusStrip = styled.div`
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 20px;
+  border-bottom: 1px solid rgba(212, 168, 75, 0.06);
+  flex-shrink: 0;
 `;
 
-const Title = styled.h2`
-  font-family: 'Cormorant Garamond', 'Times New Roman', serif;
-  font-size: 11px;
-  font-weight: 300;
-  letter-spacing: 0.35em;
+const StatusIndicator = styled.div<{ $status: SystemStatus }>`
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
-  margin: 0;
 
-  /* Chiseled text effect */
-  color: rgba(212, 168, 75, 0.4);
-  text-shadow:
-    0 1px 0 rgba(0, 0, 0, 0.9),
-    0 -1px 0 rgba(255, 255, 255, 0.03);
+  color: ${({ $status }) =>
+    $status === 'OPERATIONAL' ? 'rgba(120, 180, 120, 0.8)' :
+    $status === 'DEGRADED' ? 'rgba(212, 168, 75, 0.8)' :
+    'rgba(180, 100, 100, 0.8)'};
+
+  &::before {
+    content: '';
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: currentColor;
+    box-shadow: 0 0 6px currentColor;
+  }
 `;
 
-const DateStamp = styled.span`
+const StatusDivider = styled.div`
+  width: 1px;
+  height: 16px;
+  background: rgba(212, 168, 75, 0.1);
+`;
+
+const StatusLabel = styled.span`
   font-family: 'Cormorant Garamond', serif;
-  font-size: 10px;
-  font-weight: 300;
-  font-style: italic;
-  letter-spacing: 0.1em;
-  color: rgba(212, 168, 75, 0.2);
-  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.8);
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  color: rgba(255, 255, 255, 0.35);
 `;
 
-const ContentScroll = styled.div`
+const StatusValue = styled.span`
+  font-family: 'Cormorant Garamond', serif;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: rgba(212, 168, 75, 0.6);
+`;
+
+const ConfidenceMeter = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+`;
+
+const ConfidenceBar = styled.div<{ $filled: boolean }>`
+  width: 3px;
+  height: 10px;
+  border-radius: 1px;
+  background: ${({ $filled }) =>
+    $filled ? 'rgba(212, 168, 75, 0.5)' : 'rgba(212, 168, 75, 0.1)'};
+  transition: background 0.3s ease;
+`;
+
+const TrustLabel = styled.span`
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 8px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  color: rgba(212, 168, 75, 0.4);
+  margin-left: 6px;
+`;
+
+// =============================================================================
+// Zone B - Briefing Feed
+// =============================================================================
+
+const FeedContainer = styled.div`
   flex: 1;
   overflow-y: auto;
-  padding-right: 8px;
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 
-  /* Invisible scrollbar */
+  /* Subtle scrollbar */
   &::-webkit-scrollbar {
-    width: 2px;
+    width: 3px;
   }
   &::-webkit-scrollbar-track {
     background: transparent;
   }
   &::-webkit-scrollbar-thumb {
-    background: rgba(212, 168, 75, 0.08);
+    background: rgba(212, 168, 75, 0.15);
     border-radius: 1px;
   }
 `;
 
-const Section = styled(motion.div)<{ $depth: number }>`
-  padding: ${({ $depth }) => `${$depth === 0 ? 20 : 14}px 0`};
-  margin-left: ${({ $depth }) => `${$depth * 28}px`};
+const ModuleCard = styled(motion.div)<{ $type: ModuleType; $isUrgent?: boolean }>`
+  position: relative;
+  padding: 14px 16px;
+  border-radius: 2px;
+  cursor: pointer;
 
-  /* Subtle left edge for nested items */
-  ${({ $depth }) =>
-    $depth > 0 &&
+  /* Near-black with marbling texture */
+  background:
+    url("data:image/svg+xml,%3Csvg viewBox='0 0 100 100' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='m'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.04' numOctaves='3'/%3E%3CfeColorMatrix values='0 0 0 0 0.05 0 0 0 0 0.04 0 0 0 0 0.03 0 0 0 0.5 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23m)'/%3E%3C/svg%3E"),
+    linear-gradient(
+      135deg,
+      rgba(20, 18, 16, 0.95) 0%,
+      rgba(16, 14, 12, 0.98) 100%
+    );
+  background-blend-mode: overlay, normal;
+
+  /* Oxidized brass border */
+  border: 1px solid rgba(180, 140, 60, 0.12);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.02),
+    0 2px 8px rgba(0, 0, 0, 0.3);
+
+  transition: all 0.2s ease;
+
+  &:hover {
+    border-color: rgba(212, 168, 75, 0.25);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.03),
+      0 4px 16px rgba(0, 0, 0, 0.4);
+  }
+
+  /* Urgent pulse */
+  ${({ $isUrgent }) =>
+    $isUrgent &&
     css`
-      border-left: 1px solid rgba(212, 168, 75, 0.06);
-      padding-left: 20px;
-      margin-left: ${($depth - 1) * 28 + 8}px;
+      &::before {
+        content: '';
+        position: absolute;
+        top: 8px;
+        right: 8px;
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: rgba(180, 80, 80, 0.8);
+        animation: ${urgentPulse} 2s ease-in-out infinite;
+      }
     `}
 `;
 
-const SectionHeader = styled.button<{ $hasUpdate?: boolean }>`
-  width: 100%;
+const ModuleHeader = styled.div`
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+`;
+
+const ModuleTypeBadge = styled.span<{ $type: ModuleType }>`
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 8px;
+  font-weight: 600;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  padding: 2px 6px;
+  border-radius: 1px;
+  flex-shrink: 0;
+
+  background: ${({ $type }) => {
+    switch ($type) {
+      case 'insight': return 'rgba(100, 140, 180, 0.15)';
+      case 'signal': return 'rgba(120, 180, 120, 0.15)';
+      case 'opportunity': return 'rgba(212, 168, 75, 0.15)';
+      case 'risk': return 'rgba(180, 100, 100, 0.15)';
+      case 'drop': return 'rgba(160, 120, 180, 0.15)';
+    }
+  }};
+
+  color: ${({ $type }) => {
+    switch ($type) {
+      case 'insight': return 'rgba(140, 170, 200, 0.8)';
+      case 'signal': return 'rgba(140, 190, 140, 0.8)';
+      case 'opportunity': return 'rgba(212, 168, 75, 0.8)';
+      case 'risk': return 'rgba(200, 120, 120, 0.8)';
+      case 'drop': return 'rgba(180, 140, 200, 0.8)';
+    }
+  }};
+`;
+
+const ModuleTitle = styled.h3`
+  font-family: 'Cormorant Garamond', serif;
+  font-size: 14px;
+  font-weight: 500;
+  font-variant: small-caps;
+  letter-spacing: 0.08em;
+  margin: 0;
+  flex: 1;
+  color: rgba(212, 168, 75, 0.75);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.8);
+`;
+
+const ModuleGist = styled.p`
+  font-family: 'Cormorant Garamond', serif;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.6;
+  letter-spacing: 0.01em;
+  margin: 0;
+  color: rgba(200, 190, 175, 0.55);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.6);
+
+  /* Cap line length for readability */
+  max-width: 52ch;
+`;
+
+const ModuleDetail = styled(motion.p)`
+  font-family: 'Cormorant Garamond', serif;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.7;
+  letter-spacing: 0.01em;
+  margin: 10px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid rgba(212, 168, 75, 0.06);
+  color: rgba(200, 190, 175, 0.45);
+  max-width: 52ch;
+`;
+
+const ModuleFooter = styled.div`
   display: flex;
   align-items: center;
-  gap: 12px;
-  background: transparent;
-  border: none;
-  padding: 0;
+  justify-content: space-between;
+  margin-top: 10px;
+  padding-top: 8px;
+`;
+
+const ModuleSource = styled.span`
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9px;
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  color: rgba(212, 168, 75, 0.3);
+
+  &::before {
+    content: 'from: ';
+    color: rgba(255, 255, 255, 0.2);
+  }
+`;
+
+const ModuleActionButton = styled.button<{ $type: ModuleType }>`
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 4px 10px;
+  border-radius: 1px;
+  border: 1px solid rgba(212, 168, 75, 0.2);
+  background: rgba(212, 168, 75, 0.05);
+  color: rgba(212, 168, 75, 0.6);
   cursor: pointer;
-  text-align: left;
+  transition: all 0.2s ease;
 
-  &:hover .section-title {
+  &:hover {
+    background: rgba(212, 168, 75, 0.12);
+    border-color: rgba(212, 168, 75, 0.35);
     color: rgba(212, 168, 75, 0.85);
-    text-shadow:
-      0 0 40px rgba(212, 168, 75, 0.2),
-      0 1px 0 rgba(0, 0, 0, 0.9);
   }
 `;
 
-const ExpandIndicator = styled.span<{ $expanded: boolean }>`
-  font-family: 'Cormorant Garamond', serif;
-  font-size: 14px;
-  font-weight: 300;
-  color: rgba(212, 168, 75, 0.25);
-  transition: all 0.3s ease;
-  transform: rotate(${({ $expanded }) => ($expanded ? '90deg' : '0deg')});
+const NewBadge = styled.span`
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 7px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  padding: 2px 5px;
+  border-radius: 1px;
+  background: rgba(212, 168, 75, 0.15);
+  color: rgba(212, 168, 75, 0.7);
+  margin-left: 8px;
+`;
+
+// =============================================================================
+// Zone C - Timeline Rail
+// =============================================================================
+
+const TimelineRail = styled.div`
+  width: 48px;
   flex-shrink: 0;
-  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.8);
-  width: 12px;
-  text-align: center;
+  border-left: 1px solid rgba(212, 168, 75, 0.06);
+  padding: 48px 0 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  position: relative;
+  z-index: 3;
 `;
 
-const SectionTitle = styled.span<{ $hasUpdate?: boolean; $depth: number }>`
-  font-family: 'Cormorant Garamond', serif;
-  font-size: ${({ $depth }) => ($depth === 0 ? '18px' : '15px')};
-  font-weight: ${({ $depth }) => ($depth === 0 ? '400' : '300')};
-  letter-spacing: 0.04em;
-  flex: 1;
-  transition: all 0.3s ease;
-
-  /* Chiseled gold text */
-  color: rgba(212, 168, 75, ${({ $depth }) => ($depth === 0 ? '0.65' : '0.5')});
-  text-shadow:
-    0 1px 0 rgba(0, 0, 0, 0.9),
-    0 -1px 0 rgba(255, 255, 255, 0.02);
-
-  ${({ $hasUpdate }) =>
-    $hasUpdate &&
-    css`
-      animation: ${sacredPulse} 4s ease-in-out infinite;
-    `}
-`;
-
-const UpdateDot = styled.span`
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: rgba(212, 168, 75, 0.7);
-  box-shadow: 0 0 8px rgba(212, 168, 75, 0.4);
-  animation: ${gentleFade} 3s ease-in-out infinite;
-  flex-shrink: 0;
-`;
-
-const SectionContent = styled(motion.div)`
-  margin-top: 12px;
-  font-family: 'Cormorant Garamond', serif;
-  font-size: 14px;
-  font-weight: 300;
-  line-height: 1.8;
-  letter-spacing: 0.02em;
-
-  /* Etched into stone */
-  color: rgba(255, 255, 255, 0.4);
-  text-shadow:
-    0 1px 0 rgba(0, 0, 0, 0.85),
-    0 -1px 0 rgba(255, 255, 255, 0.02);
-
-  code {
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 11px;
-    color: rgba(212, 168, 75, 0.5);
-    text-shadow: 0 1px 0 rgba(0, 0, 0, 0.9);
-  }
-
-  pre {
-    margin: 16px 0;
-    padding: 0;
-    background: transparent;
-
-    code {
-      display: block;
-      white-space: pre;
-      line-height: 1.6;
-    }
-  }
-`;
-
-const Divider = styled.div`
-  height: 1px;
-  margin: 8px 0;
+const TimelineLine = styled.div`
+  position: absolute;
+  left: 50%;
+  top: 60px;
+  bottom: 80px;
+  width: 1px;
   background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(212, 168, 75, 0.08) 20%,
-    rgba(212, 168, 75, 0.08) 80%,
-    transparent 100%
+    180deg,
+    rgba(212, 168, 75, 0.15) 0%,
+    rgba(212, 168, 75, 0.06) 100%
   );
 `;
 
-const WhisperInput = styled.div`
-  margin-top: 32px;
-  padding-top: 24px;
+const TimelineDot = styled.button<{ $type: TimelineEvent['type']; $isActive?: boolean }>`
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: none;
+  cursor: pointer;
   position: relative;
+  z-index: 1;
+  margin: 8px 0;
+  transition: all 0.2s ease;
 
-  &::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 30%;
-    height: 1px;
-    background: linear-gradient(
-      90deg,
-      rgba(212, 168, 75, 0.12) 0%,
-      transparent 100%
-    );
+  background: ${({ $type }) => {
+    switch ($type) {
+      case 'run': return 'rgba(120, 180, 120, 0.5)';
+      case 'mission': return 'rgba(100, 140, 180, 0.5)';
+      case 'drop': return 'rgba(160, 120, 180, 0.5)';
+      case 'alert': return 'rgba(180, 100, 100, 0.5)';
+    }
+  }};
+
+  box-shadow: ${({ $type }) => {
+    switch ($type) {
+      case 'run': return '0 0 6px rgba(120, 180, 120, 0.3)';
+      case 'mission': return '0 0 6px rgba(100, 140, 180, 0.3)';
+      case 'drop': return '0 0 6px rgba(160, 120, 180, 0.3)';
+      case 'alert': return '0 0 6px rgba(180, 100, 100, 0.3)';
+    }
+  }};
+
+  &:hover {
+    transform: scale(1.4);
   }
+
+  ${({ $isActive }) =>
+    $isActive &&
+    css`
+      animation: ${dotPulse} 1.5s ease-in-out infinite;
+    `}
 `;
 
-const InputField = styled.input`
+const TimelineTooltip = styled(motion.div)`
+  position: absolute;
+  right: 100%;
+  margin-right: 8px;
+  padding: 6px 10px;
+  background: rgba(20, 18, 16, 0.95);
+  border: 1px solid rgba(212, 168, 75, 0.15);
+  border-radius: 2px;
+  white-space: nowrap;
+
+  font-family: 'Cormorant Garamond', serif;
+  font-size: 11px;
+  color: rgba(212, 168, 75, 0.7);
+`;
+
+// =============================================================================
+// Command Aperture
+// =============================================================================
+
+const CommandAperture = styled.div<{ $isFocused: boolean }>`
+  padding: 16px 20px;
+  border-top: 1px solid rgba(212, 168, 75, 0.06);
+  position: relative;
+  z-index: 3;
+  transition: all 0.3s ease;
+
+  ${({ $isFocused }) =>
+    $isFocused &&
+    css`
+      background: rgba(212, 168, 75, 0.02);
+      border-top-color: rgba(212, 168, 75, 0.12);
+    `}
+`;
+
+const CommandInput = styled.input`
   width: 100%;
   background: transparent;
   border: none;
   padding: 0;
   font-family: 'Cormorant Garamond', serif;
-  font-size: 14px;
-  font-weight: 300;
-  font-style: italic;
-  letter-spacing: 0.03em;
+  font-size: 13px;
+  font-weight: 400;
+  font-variant: small-caps;
+  letter-spacing: 0.12em;
   outline: none;
-
-  /* Etched placeholder */
-  color: rgba(212, 168, 75, 0.5);
-  text-shadow:
-    0 1px 0 rgba(0, 0, 0, 0.85),
-    0 -1px 0 rgba(255, 255, 255, 0.02);
-  caret-color: rgba(212, 168, 75, 0.5);
+  color: rgba(212, 168, 75, 0.6);
+  caret-color: rgba(212, 168, 75, 0.6);
 
   &::placeholder {
-    color: rgba(212, 168, 75, 0.2);
-    font-style: italic;
+    color: rgba(212, 168, 75, 0.25);
+    font-style: normal;
   }
 
   &:focus {
-    color: rgba(212, 168, 75, 0.7);
+    color: rgba(212, 168, 75, 0.8);
+  }
+`;
+
+const ChipContainer = styled(motion.div)`
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+`;
+
+const QueryChip = styled.button`
+  font-family: 'Cormorant Garamond', serif;
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  padding: 5px 10px;
+  border-radius: 2px;
+  border: 1px solid rgba(212, 168, 75, 0.12);
+  background: rgba(212, 168, 75, 0.03);
+  color: rgba(212, 168, 75, 0.5);
+  cursor: pointer;
+  transition: all 0.2s ease;
+
+  &:hover {
+    background: rgba(212, 168, 75, 0.08);
+    border-color: rgba(212, 168, 75, 0.25);
+    color: rgba(212, 168, 75, 0.75);
   }
 `;
 
 // =============================================================================
-// Insight Section Component
+// Module Component
 // =============================================================================
 
-interface InsightSectionProps {
-  node: KnowledgeNode;
-  depth?: number;
-  onAccess: (id: string) => void;
-  onMarkRead: (id: string) => void;
+interface ModuleCardComponentProps {
+  module: BriefingModule;
+  index: number;
 }
 
-function InsightSection({ node, depth = 0, onAccess, onMarkRead }: InsightSectionProps) {
-  const [expanded, setExpanded] = useState(depth === 0);
-  const hasLayers = node.layers && node.layers.length > 0;
+function ModuleCardComponent({ module, index }: ModuleCardComponentProps) {
+  const [expanded, setExpanded] = useState(false);
 
-  const handleToggle = useCallback(() => {
-    setExpanded((prev) => !prev);
-    onAccess(node.id);
-    if (node.hasUpdate) {
-      onMarkRead(node.id);
+  const handleClick = useCallback(() => {
+    if (module.detail) {
+      setExpanded((prev) => !prev);
     }
-  }, [node.id, node.hasUpdate, onAccess, onMarkRead]);
+  }, [module.detail]);
 
-  const formattedContent = useMemo(() => {
-    if (node.content.includes('\n') && node.content.includes('cyntra')) {
-      return (
-        <pre>
-          <code>{node.content}</code>
-        </pre>
-      );
-    }
-    return node.content;
-  }, [node.content]);
+  const handleAction = useCallback((e: React.MouseEvent) => {
+    e.stopPropagation();
+    console.log('[Briefing] Action:', module.action, 'on module:', module.id);
+  }, [module]);
 
   return (
-    <Section
-      $depth={depth}
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      transition={{ duration: 0.5, delay: depth * 0.1 }}
+    <ModuleCard
+      $type={module.type}
+      $isUrgent={module.isUrgent}
+      onClick={handleClick}
+      initial={{ opacity: 0, y: 4 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.3, delay: index * 0.05 }}
+      layout
     >
-      <SectionHeader $hasUpdate={node.hasUpdate} onClick={handleToggle}>
-        {hasLayers && (
-          <ExpandIndicator $expanded={expanded}>
-            ›
-          </ExpandIndicator>
-        )}
-        <SectionTitle
-          $hasUpdate={node.hasUpdate}
-          $depth={depth}
-          className="section-title"
-        >
-          {node.title}
-        </SectionTitle>
-        {node.hasUpdate && <UpdateDot />}
-      </SectionHeader>
+      <ModuleHeader>
+        <ModuleTypeBadge $type={module.type}>{module.type}</ModuleTypeBadge>
+        <ModuleTitle>
+          {module.title}
+          {module.isNew && <NewBadge>NEW</NewBadge>}
+        </ModuleTitle>
+      </ModuleHeader>
+
+      <ModuleGist>{module.gist}</ModuleGist>
 
       <AnimatePresence>
-        {expanded && (
-          <SectionContent
+        {expanded && module.detail && (
+          <ModuleDetail
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: 'auto' }}
             exit={{ opacity: 0, height: 0 }}
-            transition={{ duration: 0.3 }}
+            transition={{ duration: 0.2 }}
           >
-            {formattedContent}
-
-            {hasLayers && (
-              <div style={{ marginTop: 4 }}>
-                {node.layers!.map((layer) => (
-                  <InsightSection
-                    key={layer.id}
-                    node={layer}
-                    depth={depth + 1}
-                    onAccess={onAccess}
-                    onMarkRead={onMarkRead}
-                  />
-                ))}
-              </div>
-            )}
-          </SectionContent>
+            {module.detail}
+          </ModuleDetail>
         )}
       </AnimatePresence>
 
-      {depth === 0 && <Divider />}
-    </Section>
+      <ModuleFooter>
+        {module.source && <ModuleSource>{module.source}</ModuleSource>}
+        {module.action && (
+          <ModuleActionButton $type={module.type} onClick={handleAction}>
+            {module.action}
+          </ModuleActionButton>
+        )}
+      </ModuleFooter>
+    </ModuleCard>
+  );
+}
+
+// =============================================================================
+// Timeline Component
+// =============================================================================
+
+interface TimelineComponentProps {
+  events: TimelineEvent[];
+  onEventClick: (event: TimelineEvent) => void;
+}
+
+function TimelineComponent({ events, onEventClick }: TimelineComponentProps) {
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
+
+  return (
+    <TimelineRail>
+      <TimelineLine />
+      {events.map((event, index) => (
+        <div
+          key={event.id}
+          style={{ position: 'relative' }}
+          onMouseEnter={() => setHoveredId(event.id)}
+          onMouseLeave={() => setHoveredId(null)}
+        >
+          <TimelineDot
+            $type={event.type}
+            $isActive={index === 0}
+            onClick={() => onEventClick(event)}
+          />
+          <AnimatePresence>
+            {hoveredId === event.id && (
+              <TimelineTooltip
+                initial={{ opacity: 0, x: 4 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: 4 }}
+                transition={{ duration: 0.15 }}
+              >
+                {event.label}
+              </TimelineTooltip>
+            )}
+          </AnimatePresence>
+        </div>
+      ))}
+    </TimelineRail>
   );
 }
 
@@ -480,20 +828,19 @@ function InsightSection({ node, depth = 0, onAccess, onMarkRead }: InsightSectio
 // =============================================================================
 
 export function WhisperBriefing({ isVisible, position, onClose }: WhisperBriefingProps) {
-  const vault = useWhisperVault();
   const [inputValue, setInputValue] = useState('');
-  const [initialized, setInitialized] = useState(false);
+  const [inputFocused, setInputFocused] = useState(false);
+  const [modules] = useState<BriefingModule[]>(MOCK_MODULES);
+  const [timeline] = useState<TimelineEvent[]>(MOCK_TIMELINE);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!vault.loading && vault.nodes.length === 0 && !initialized) {
-      setInitialized(true);
-      INITIAL_BRIEFING.forEach((node) => {
-        vault.addNode(node);
-      });
-    }
-  }, [vault, initialized]);
+  // Status data (would come from real system state)
+  const status: SystemStatus = 'OPERATIONAL';
+  const activeMissions = 3;
+  const trustTier: TrustTier = 'SILVER';
+  const signalQuality = 4; // out of 5
 
+  // Click outside to close
   useEffect(() => {
     if (!isVisible) return;
 
@@ -513,6 +860,7 @@ export function WhisperBriefing({ isVisible, position, onClose }: WhisperBriefin
     };
   }, [isVisible, onClose]);
 
+  // Escape to close
   useEffect(() => {
     if (!isVisible) return;
 
@@ -526,43 +874,30 @@ export function WhisperBriefing({ isVisible, position, onClose }: WhisperBriefin
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [isVisible, onClose]);
 
-  const handleAccessNode = useCallback(
-    (id: string) => {
-      vault.accessNode(id);
-    },
-    [vault]
-  );
-
-  const handleMarkRead = useCallback(
-    (id: string) => {
-      vault.markAsRead(id);
-    },
-    [vault]
-  );
-
-  const handleWhisper = useCallback(
+  const handleSubmit = useCallback(
     (e: React.FormEvent) => {
       e.preventDefault();
       if (!inputValue.trim()) return;
-      console.log('[WhisperBriefing] Whisper:', inputValue);
+      console.log('[Briefing] Query:', inputValue);
       setInputValue('');
     },
     [inputValue]
   );
 
-  const dateStr = useMemo(() => {
-    const now = new Date();
-    return now.toLocaleDateString('en-US', {
-      month: 'long',
-      day: 'numeric',
-      year: 'numeric',
-    });
+  const handleChipClick = useCallback((chip: string) => {
+    setInputValue(chip);
+    console.log('[Briefing] Chip selected:', chip);
+  }, []);
+
+  const handleTimelineClick = useCallback((event: TimelineEvent) => {
+    console.log('[Briefing] Timeline event clicked:', event);
+    // Could scroll to related module
   }, []);
 
   const clampedPosition = useMemo(() => {
     const padding = 40;
-    const width = 520;
-    const height = Math.min(window.innerHeight * 0.75, 700);
+    const width = 600;
+    const height = Math.min(window.innerHeight * 0.8, 700);
 
     return {
       x: Math.min(Math.max(position.x, padding), window.innerWidth - width - padding),
@@ -570,58 +905,98 @@ export function WhisperBriefing({ isVisible, position, onClose }: WhisperBriefin
     };
   }, [position]);
 
+  const dateRange = useMemo(() => {
+    const now = new Date();
+    const weekStart = new Date(now);
+    weekStart.setDate(now.getDate() - now.getDay());
+    const weekEnd = new Date(weekStart);
+    weekEnd.setDate(weekStart.getDate() + 6);
+
+    const format = (d: Date) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    return `${format(weekStart)}\u2013${format(weekEnd)}`;
+  }, []);
+
   if (!isVisible) return null;
 
   return (
     <AnimatePresence>
-      <BriefingContainer
+      <PanelContainer
         ref={containerRef}
+        $isFocused={inputFocused}
         style={{ left: clampedPosition.x, top: clampedPosition.y }}
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        transition={{ duration: 0.4, ease: 'easeOut' }}
+        initial={{ opacity: 0, scale: 0.98 }}
+        animate={{ opacity: 1, scale: 1 }}
+        exit={{ opacity: 0, scale: 0.98 }}
+        transition={{ duration: 0.25, ease: 'easeOut' }}
       >
-        <Header>
-          <Title>Intelligence Briefing</Title>
-          <DateStamp>{dateStr}</DateStamp>
-        </Header>
+        <MainContent>
+          {/* Zone A: Status Strip */}
+          <StatusStrip>
+            <StatusIndicator $status={status}>{status}</StatusIndicator>
+            <StatusDivider />
+            <StatusLabel>Your missions</StatusLabel>
+            <StatusValue>({activeMissions})</StatusValue>
+            <StatusDivider />
+            <StatusLabel>This week</StatusLabel>
+            <StatusValue>{dateRange}</StatusValue>
+            <ConfidenceMeter>
+              {[1, 2, 3, 4, 5].map((n) => (
+                <ConfidenceBar key={n} $filled={n <= signalQuality} />
+              ))}
+              <TrustLabel>{trustTier}</TrustLabel>
+            </ConfidenceMeter>
+          </StatusStrip>
 
-        <ContentScroll>
-          {vault.loading ? (
-            <Section $depth={0}>
-              <SectionContent
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-              >
-                Consulting the archives...
-              </SectionContent>
-            </Section>
-          ) : (
-            vault.nodes.map((node) => (
-              <InsightSection
-                key={node.id}
-                node={node}
-                onAccess={handleAccessNode}
-                onMarkRead={handleMarkRead}
+          {/* Zone B: Briefing Feed */}
+          <FeedContainer>
+            {modules.map((module, index) => (
+              <ModuleCardComponent key={module.id} module={module} index={index} />
+            ))}
+          </FeedContainer>
+
+          {/* Command Aperture */}
+          <CommandAperture $isFocused={inputFocused}>
+            <form onSubmit={handleSubmit}>
+              <CommandInput
+                type="text"
+                value={inputValue}
+                onChange={(e) => setInputValue(e.target.value)}
+                onFocus={() => setInputFocused(true)}
+                onBlur={() => setInputFocused(false)}
+                placeholder="QUERY THE BRIEFING"
+                autoComplete="off"
+                spellCheck={false}
               />
-            ))
-          )}
-        </ContentScroll>
+            </form>
+            <AnimatePresence>
+              {inputFocused && (
+                <ChipContainer
+                  initial={{ opacity: 0, y: -4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.2 }}
+                >
+                  {QUERY_CHIPS.map((chip) => (
+                    <QueryChip
+                      key={chip}
+                      type="button"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        handleChipClick(chip);
+                      }}
+                    >
+                      {chip}
+                    </QueryChip>
+                  ))}
+                </ChipContainer>
+              )}
+            </AnimatePresence>
+          </CommandAperture>
+        </MainContent>
 
-        <WhisperInput>
-          <form onSubmit={handleWhisper}>
-            <InputField
-              type="text"
-              value={inputValue}
-              onChange={(e) => setInputValue(e.target.value)}
-              placeholder="ask deeper..."
-              autoComplete="off"
-              spellCheck={false}
-            />
-          </form>
-        </WhisperInput>
-      </BriefingContainer>
+        {/* Zone C: Timeline Rail */}
+        <TimelineComponent events={timeline} onEventClick={handleTimelineClick} />
+      </PanelContainer>
     </AnimatePresence>
   );
 }

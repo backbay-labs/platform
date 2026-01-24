@@ -1,13 +1,15 @@
 'use client';
 
-import { useCallback, useRef, useEffect } from 'react';
+import React, { useCallback, useRef, useEffect } from 'react';
 import styled from 'styled-components';
 import { useUiStore, type ShellTargetType } from '@/state/uiStore';
 import { ContextMenu } from './ContextMenu';
 import { MarqueeSelection } from './MarqueeSelection';
 import { SentinelCard } from './SentinelCard';
-import { WhisperBriefing } from './WhisperBriefing';
-import { desktopIcons } from '@/state/processRegistry';
+import { FolioProvider } from './Folio/FolioContext';
+import { HitZones } from './Folio/HitZones';
+import { LeftFolio } from './Folio/LeftFolio';
+import { RightFolio } from './Folio/RightFolio';
 
 // Minimum selection size to trigger Sentinel Card
 const MIN_SENTINEL_WIDTH = 100;
@@ -60,13 +62,8 @@ export function ShellController({ children }: ShellControllerProps) {
   const endSelection = useUiStore((s) => s.endSelection);
   const selectionRect = useUiStore((s) => s.selectionRect);
   const selectIcons = useUiStore((s) => s.selectIcons);
-  const clearSelection = useUiStore((s) => s.clearSelection);
-  const selectedIconIds = useUiStore((s) => s.selectedIconIds);
   const showSentinelCard = useUiStore((s) => s.showSentinelCard);
   const hideSentinelCard = useUiStore((s) => s.hideSentinelCard);
-  const whisperBriefing = useUiStore((s) => s.whisperBriefing);
-  const showWhisperBriefing = useUiStore((s) => s.showWhisperBriefing);
-  const hideWhisperBriefing = useUiStore((s) => s.hideWhisperBriefing);
 
   const isSelecting = useRef(false);
   const iconRefs = useRef<Map<string, DOMRect>>(new Map());
@@ -84,27 +81,21 @@ export function ShellController({ children }: ShellControllerProps) {
   }, []);
 
   // Handle context menu (right-click / 2-finger click)
-  // Desktop: Opens Whisper Briefing
-  // Ctrl+right-click or other targets: Opens context menu
+  // Opens context menu for targets (icons, windows, taskbar)
+  // Desktop right-click is now a no-op since Folio uses left-click hit zones
   const handleContextMenu = useCallback(
     (e: React.MouseEvent) => {
       e.preventDefault();
       e.stopPropagation();
       const { target, id } = getTargetFromEvent(e);
 
-      // If clicking on desktop without modifier, show Whisper Briefing
-      if (target === 'desktop' && !e.ctrlKey && !e.metaKey) {
-        hideWhisperBriefing(); // Close if already open, then reopen at new position
-        setTimeout(() => {
-          showWhisperBriefing({ x: e.clientX, y: e.clientY });
-        }, 50);
-        return;
+      // Only show context menu for non-desktop targets
+      if (target !== 'desktop') {
+        openContextMenu({ x: e.clientX, y: e.clientY, target, id });
       }
-
-      // Otherwise show context menu (other targets, or Ctrl+click on desktop)
-      openContextMenu({ x: e.clientX, y: e.clientY, target, id });
+      // Desktop context is now handled by Folio's hit zones (left-click)
     },
-    [openContextMenu, showWhisperBriefing, hideWhisperBriefing]
+    [openContextMenu]
   );
 
   // Handle pointer move for reactive wallpaper
@@ -151,7 +142,7 @@ export function ShellController({ children }: ShellControllerProps) {
 
   // Handle mouse up - finish marquee selection or show Sentinel Card
   const handleMouseUp = useCallback(
-    (e: React.MouseEvent) => {
+    (_e: React.MouseEvent) => {
       if (isSelecting.current) {
         isSelecting.current = false;
 
@@ -241,27 +232,24 @@ export function ShellController({ children }: ShellControllerProps) {
     return () => window.removeEventListener('mouseup', handleGlobalMouseUp);
   }, [endSelection, showSentinelCard]);
 
-  // Handle closing whisper briefing
-  const handleCloseWhisper = useCallback(() => {
-    hideWhisperBriefing();
-  }, [hideWhisperBriefing]);
-
   return (
-    <ShellRoot
-      onContextMenu={handleContextMenu}
-      onPointerMove={handlePointerMove}
-      onMouseDown={handleMouseDown}
-      onMouseUp={handleMouseUp}
-    >
-      {children}
-      <ContextMenu />
-      <MarqueeSelection />
-      <SentinelCard />
-      <WhisperBriefing
-        isVisible={whisperBriefing !== null}
-        position={whisperBriefing ?? { x: 0, y: 0 }}
-        onClose={handleCloseWhisper}
-      />
-    </ShellRoot>
+    <FolioProvider>
+      <ShellRoot
+        onContextMenu={handleContextMenu}
+        onPointerMove={handlePointerMove}
+        onMouseDown={handleMouseDown}
+        onMouseUp={handleMouseUp}
+      >
+        {children}
+        <ContextMenu />
+        <MarqueeSelection />
+        <SentinelCard />
+        {/* Folio Intelligence Periodical components */}
+        <HitZones enabled />
+        <LeftFolio />
+        <RightFolio />
+        {/* Arc dial is now integrated into AngelSentinel (taskbar) */}
+      </ShellRoot>
+    </FolioProvider>
   );
 }

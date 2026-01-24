@@ -1,0 +1,8 @@
+{
+  "name": "baia-immersive-phase-d",
+  "description": "Phase D: Audio-Visual & Polish - audio reactivity, micro-interactions, performance",
+  "version": "1.0.0",
+  "triggers": ["/baia-immersive-phase-d", "/baia-audio-visual"],
+  "category": "baia",
+  "workstream": true
+}

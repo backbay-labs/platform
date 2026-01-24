@@ -9,3 +9,6 @@ export type {
   WhisperVaultActions,
   UseWhisperVaultReturn,
 } from './useWhisperVault';
+
+// Note: BriefingModule and TimelineEvent types are internal to WhisperBriefing
+// The vault hook is preserved for future integration with real data sources

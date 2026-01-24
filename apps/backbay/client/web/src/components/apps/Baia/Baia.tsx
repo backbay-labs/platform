@@ -16,6 +16,12 @@ import { strokesToUserSketchGeometry, analyzeSketch, normalizeStrokes } from '@/
 import type { IntentionSuggestion } from '@/lib/sigil/drawing/types';
 import type { ProcessedFile } from '@/lib/sigil/upload/types';
 
+// Epoch Engine integration
+import { EpochThemeProvider } from '@/lib/epoch';
+import { EpochIndicator } from './EpochIndicator';
+import { AtmosphereControls } from './AtmosphereControls';
+import { useSigilAudio } from './hooks/useSigilAudio';
+
 interface BaiaProps {
   id: string;
 }
@@ -395,7 +401,7 @@ const MODES: { value: BaiaMode; label: string }[] = [
   { value: 'upload', label: 'Upload' },
 ];
 
-export function Baia({ id }: BaiaProps) {
+function BaiaContent({ id }: BaiaProps) {
   const [state, actions] = useSigilGenerator();
   const { addSigil, getActivatedSigils } = useGrimoire();
   const [isBurning, setIsBurning] = useState(false);
@@ -411,7 +417,21 @@ export function Baia({ id }: BaiaProps) {
   // File upload state
   const fileProcessor = useFileProcessor();
 
+  // Sigil audio - plays unique tone when sigil is generated
+  const { state: audioState, actions: audioActions } = useSigilAudio(state.sigil);
+
   const colors = PALETTE_COLORS[state.palette];
+
+  // Auto-play sigil audio when a new sigil is generated
+  useEffect(() => {
+    if (state.sigil && !state.isGenerating && !state.showAnimation) {
+      // Small delay to let the visual animation settle
+      const timer = setTimeout(() => {
+        audioActions.play();
+      }, 500);
+      return () => clearTimeout(timer);
+    }
+  }, [state.sigil?.id, state.isGenerating, state.showAnimation]);
 
   // Analyze strokes when they change (debounced)
   useEffect(() => {
@@ -656,6 +676,16 @@ export function Baia({ id }: BaiaProps) {
       </CanvasArea>
 
       <Sidebar>
+        {/* Epoch Indicator - shows current epoch name, day, mood */}
+        <Section data-testid="epoch-indicator">
+          <EpochIndicator mode="compact" />
+        </Section>
+
+        {/* Atmosphere Controls - epoch-based ambient audio */}
+        <Section data-testid="atmosphere-controls">
+          <AtmosphereControls mode="compact" />
+        </Section>
+
         {/* Draw toolbar when in draw mode */}
         {state.mode === 'draw' && (
           <DrawToolbar
@@ -819,5 +849,17 @@ export function Baia({ id }: BaiaProps) {
         )}
       </Sidebar>
     </Container>
+  );
+}
+
+/**
+ * Baia (Sigil Forge) - Main exported component
+ * Wraps BaiaContent with EpochThemeProvider for epoch-based theming
+ */
+export function Baia({ id }: BaiaProps) {
+  return (
+    <EpochThemeProvider autoApply>
+      <BaiaContent id={id} />
+    </EpochThemeProvider>
   );
 }
