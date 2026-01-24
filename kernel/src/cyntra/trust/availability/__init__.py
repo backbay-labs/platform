@@ -8,16 +8,16 @@ Provides:
 - Fail-closed settlement blocking on DA failure
 """
 
-from cyntra.trust.availability.obligation import (
-    AvailabilityObligation,
-    AvailabilityCheck,
-    AvailabilityStatus,
-    FetcherResult,
-    DABondRegistry,
-)
 from cyntra.trust.availability.checker import (
     MultiFetcherChecker,
     check_availability_obligation,
+)
+from cyntra.trust.availability.obligation import (
+    AvailabilityCheck,
+    AvailabilityObligation,
+    AvailabilityStatus,
+    DABondRegistry,
+    FetcherResult,
 )
 
 __all__ = [

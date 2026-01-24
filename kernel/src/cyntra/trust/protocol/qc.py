@@ -20,7 +20,6 @@ from cyntra.trust.protocol.task_protocol import (
     TaskRegistry,
     TaskState,
     Verdict,
-    VerdictOutcome,
     VerificationTask,
 )
 
@@ -245,13 +244,16 @@ class QualityController:
             )
 
         # Check transcript hash (if both have it)
-        if original.transcript_hash and reverified.transcript_hash:
-            if original.transcript_hash != reverified.transcript_hash:
-                return (
-                    False,
-                    MismatchType.TRANSCRIPT_MISMATCH,
-                    f"Transcript: original={original.transcript_hash[:16]}..., reverified={reverified.transcript_hash[:16]}...",
-                )
+        if (
+            original.transcript_hash
+            and reverified.transcript_hash
+            and original.transcript_hash != reverified.transcript_hash
+        ):
+            return (
+                False,
+                MismatchType.TRANSCRIPT_MISMATCH,
+                f"Transcript: original={original.transcript_hash[:16]}..., reverified={reverified.transcript_hash[:16]}...",
+            )
 
         return (True, None, None)
 

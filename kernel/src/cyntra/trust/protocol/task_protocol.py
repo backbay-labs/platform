@@ -2,10 +2,10 @@
 Verifier task protocol with state machine.
 
 Implements the verification task lifecycle:
-OPEN → CLAIMED → SUBMITTED → FINALIZED
-                ↓
-            DISPUTED → RESOLVED
-                ↓
+OPEN -> CLAIMED -> SUBMITTED -> FINALIZED
+                |
+            DISPUTED -> RESOLVED
+                |
             SLASHED (on liveness/mismatch failure)
 """
 
@@ -202,9 +202,10 @@ class VerificationTask:
         Finalize the task, accepting the verdict.
 
         Raises:
-            TaskStateError: If task is not in SUBMITTED state
+            TaskStateError: If task is not in SUBMITTED or DISPUTED state
         """
-        if self.state != TaskState.SUBMITTED:
+        # Can finalize from SUBMITTED (normal flow) or DISPUTED (challenge rejected)
+        if self.state not in (TaskState.SUBMITTED, TaskState.DISPUTED):
             raise TaskStateError(f"Cannot finalize task in state {self.state}")
 
         self.finalized_at = datetime.now(UTC)
@@ -426,7 +427,7 @@ class TaskRegistry:
     @property
     def tasks_by_state(self) -> dict[TaskState, int]:
         """Count of tasks by state."""
-        counts: dict[TaskState, int] = {state: 0 for state in TaskState}
+        counts: dict[TaskState, int] = dict.fromkeys(TaskState, 0)
         for task in self._tasks.values():
             counts[task.state] += 1
         return counts

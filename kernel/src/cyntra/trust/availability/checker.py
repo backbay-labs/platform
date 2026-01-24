@@ -19,7 +19,6 @@ from typing import Any, Protocol
 from cyntra.trust.availability.obligation import (
     AvailabilityCheck,
     AvailabilityObligation,
-    AvailabilityStatus,
     DABondRegistry,
     FetcherResult,
 )
@@ -279,11 +278,7 @@ class MultiFetcherChecker:
         # Deduplicate by fetcher (keep best result per fetcher)
         best_by_fetcher: dict[str, FetcherResult] = {}
         for result in results:
-            if result.fetcher_id not in best_by_fetcher:
-                best_by_fetcher[result.fetcher_id] = result
-            elif result.success and not best_by_fetcher[result.fetcher_id].success:
-                best_by_fetcher[result.fetcher_id] = result
-            elif (
+            if result.fetcher_id not in best_by_fetcher or result.success and not best_by_fetcher[result.fetcher_id].success or (
                 result.success
                 and best_by_fetcher[result.fetcher_id].success
                 and result.latency_ms < best_by_fetcher[result.fetcher_id].latency_ms

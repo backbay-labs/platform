@@ -201,6 +201,12 @@ See [RALPH_FULL_SCALE_ARCHITECTURE.md](../RALPH_FULL_SCALE_ARCHITECTURE.md) for 
 - [Security & Safety](./security.md) - Sandboxing, guardrails
 - [Failure Handling](./failure-handling.md) - Self-healing, escalation
 - [Observability](./observability.md) - Events, audit logs, Ralph metrics
+- [Decision-Theoretic Framing](./decision-theoretic-framing.md) - Dec-POMDP/FSC/macro-action lens + critique/roadmap
+- [Kernel MDP/POMDP Spec](./kernel-mdp-spec.md) - Explicit state/action/reward + logging schema
+- [Speculation Budgeting](./speculation-budgeting.md) - Budgeted speculate+vote (probe → focus → select)
+- [Learnable HSM Policy](./hsm-policy-learning.md) - Safe “off/log/enforce” path to learned guard tuning
+- [Closed-Loop Stability](./closed-loop-stability.md) - Control-system pitfalls + guardrails
+- [3-Phase Roadmap](./three-phase-roadmap.md) - Final synthesis + phased implementation plan
 
 ### Fab (Asset Creation & Realism Gate)
 

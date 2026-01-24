@@ -405,12 +405,14 @@ class WorkProductValidator:
             errors.append("Duplicate verifier public keys")
 
         # Anti-correlation check
-        if wp.recent_agreement_rate is not None:
-            if wp.recent_agreement_rate > self.max_recent_agreement_t2:
-                warnings.append(
-                    f"High historical agreement ({wp.recent_agreement_rate:.2f}): "
-                    "possible verifier collusion"
-                )
+        if (
+            wp.recent_agreement_rate is not None
+            and wp.recent_agreement_rate > self.max_recent_agreement_t2
+        ):
+            warnings.append(
+                f"High historical agreement ({wp.recent_agreement_rate:.2f}): "
+                "possible verifier collusion"
+            )
 
         return ValidationResult(
             valid=len(errors) == 0,

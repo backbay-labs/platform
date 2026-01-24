@@ -2,38 +2,38 @@
 Aegis Net verification protocol.
 
 Provides:
-- Task protocol: OPEN → CLAIMED → SUBMITTED → FINALIZED state machine
+- Task protocol: OPEN -> CLAIMED -> SUBMITTED -> FINALIZED state machine
 - Work products: Tier-dependent verification deliverables
 - Quality control: Random re-verification with mismatch penalties
 - Challenges: Challenge economics and flow
 """
 
+from cyntra.trust.protocol.challenges import (
+    Challenge,
+    ChallengeConfig,
+    ChallengeRegistry,
+    ChallengeStatus,
+)
+from cyntra.trust.protocol.qc import (
+    MismatchType,
+    QCResult,
+    QualityController,
+    ReVerificationConfig,
+)
 from cyntra.trust.protocol.task_protocol import (
+    TaskRegistry,
     TaskState,
-    VerificationTask,
+    TaskStateError,
     Verdict,
     VerdictOutcome,
-    TaskRegistry,
-    TaskStateError,
+    VerificationTask,
 )
 from cyntra.trust.protocol.work_products import (
+    GateReplayResult,
     Tier0WorkProduct,
     Tier1WorkProduct,
     Tier2WorkProduct,
-    GateReplayResult,
     WorkProductValidator,
-)
-from cyntra.trust.protocol.qc import (
-    ReVerificationConfig,
-    QualityController,
-    QCResult,
-    MismatchType,
-)
-from cyntra.trust.protocol.challenges import (
-    ChallengeConfig,
-    Challenge,
-    ChallengeStatus,
-    ChallengeRegistry,
 )
 
 __all__ = [
