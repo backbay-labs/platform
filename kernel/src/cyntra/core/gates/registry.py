@@ -32,6 +32,7 @@ class GateRegistryEntry:
 
 
 BASE_GATE_REGISTRY: list[GateRegistryEntry] = [
+    # === Code Quality Gates ===
     GateRegistryEntry(
         name="test",
         gate_type="code",
@@ -127,6 +128,58 @@ BASE_GATE_REGISTRY: list[GateRegistryEntry] = [
         gate_type="provider",
         description="Workbench scoring gate",
         owner="workbench",
+    ),
+    # === Integration Invariant Gates (Autonomous) ===
+    # These gates cannot be skipped - they catch "built but not wired" failures
+    GateRegistryEntry(
+        name="exports-have-importers",
+        gate_type="integration",
+        description="Verify new exports are imported somewhere",
+        owner="kernel",
+        blocking_default=True,
+    ),
+    GateRegistryEntry(
+        name="components-are-rendered",
+        gate_type="integration",
+        description="Verify new React components are rendered",
+        owner="kernel",
+        blocking_default=True,
+    ),
+    GateRegistryEntry(
+        name="hooks-are-called",
+        gate_type="integration",
+        description="Verify new React hooks are called",
+        owner="kernel",
+        blocking_default=True,
+    ),
+    GateRegistryEntry(
+        name="integration-review",
+        gate_type="review",
+        description="Integration reviewer agent verification",
+        owner="kernel",
+        blocking_default=True,
+    ),
+    GateRegistryEntry(
+        name="adversarial-review",
+        gate_type="review",
+        description="Adversarial 'break it' reviewer agent",
+        owner="kernel",
+        blocking_default=False,
+    ),
+    # === Canary/Smoke Tests ===
+    GateRegistryEntry(
+        name="canary",
+        gate_type="e2e",
+        description="Run canary smoke tests",
+        owner="kernel",
+        blocking_default=True,
+    ),
+    GateRegistryEntry(
+        name="visual-regression",
+        gate_type="e2e",
+        description="Visual regression screenshot comparison",
+        owner="kernel",
+        blocking_default=False,
     ),
 ]
 

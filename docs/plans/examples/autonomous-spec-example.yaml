@@ -1,0 +1,240 @@
+# Example Autonomous Spec
+# This demonstrates the new outcome-based spec format that prevents
+# the "built but not wired" failure mode.
+
+name: baia-phase1-epoch-engine
+version: "1.0.0"
+
+goal: "User opens Baia and experiences time-based theming with ambient audio that reflects the current epoch"
+
+context:
+  codebase_areas:
+    - "apps/backbay/client/web/src/lib/epoch/"
+    - "apps/backbay/client/web/src/components/apps/Baia/"
+    - "apps/backbay/client/web/src/hooks/"
+  dependencies:
+    - "baia-phase0-foundation"
+  constraints:
+    - "Must work without backend initially (local epoch calculation)"
+    - "Audio must respect browser autoplay policies"
+
+# REQUIRED: Observable outcomes that define success
+outcomes:
+  - id: "epoch-visible"
+    description: "User sees epoch name and day counter in Baia UI"
+    verification: "screenshot"
+    critical: true
+
+  - id: "theme-applied"
+    description: "UI colors reflect current epoch palette (CSS variables applied)"
+    verification: "screenshot"
+    critical: true
+
+  - id: "atmosphere-playable"
+    description: "User can click play button and hear ambient audio"
+    verification: "manual"
+    critical: true
+
+  - id: "sigil-audio"
+    description: "Generated sigil plays unique harmonic tone"
+    verification: "manual"
+    critical: false
+
+workstreams:
+  # Library workstreams (build the parts)
+  - id: "1A"
+    name: "Epoch State & Types"
+    type: "library"
+    location: "apps/backbay/client/web/src/lib/epoch/"
+    tasks:
+      - description: "Create EpochState TypeScript interface"
+        file: "types.ts"
+      - description: "Create getCurrentEpoch() function"
+        file: "state.ts"
+      - description: "Create epochToCssVariables() function"
+        file: "css.ts"
+    outputs:
+      - "EpochState"
+      - "getCurrentEpoch"
+      - "epochToCssVariables"
+
+  - id: "1B"
+    name: "Epoch Theme Provider"
+    type: "library"
+    location: "apps/backbay/client/web/src/lib/epoch/"
+    depends_on: ["1A"]
+    tasks:
+      - description: "Create EpochThemeProvider React context"
+        file: "EpochThemeProvider.tsx"
+      - description: "Create useEpochContext hook"
+        file: "EpochThemeProvider.tsx"
+    outputs:
+      - "EpochThemeProvider"
+      - "useEpochContext"
+
+  - id: "1C"
+    name: "Epoch Audio"
+    type: "library"
+    location: "apps/backbay/client/web/src/lib/epoch/audio/"
+    depends_on: ["1A"]
+    tasks:
+      - description: "Create useEpochAtmosphere hook with Web Audio"
+        file: "useEpochAtmosphere.ts"
+      - description: "Create atmosphere parameter mapping"
+        file: "atmosphere.ts"
+    outputs:
+      - "useEpochAtmosphere"
+
+  - id: "1D"
+    name: "UI Components"
+    type: "library"
+    location: "apps/backbay/client/web/src/components/apps/Baia/"
+    depends_on: ["1A", "1B", "1C"]
+    tasks:
+      - description: "Create EpochIndicator component"
+        file: "EpochIndicator.tsx"
+      - description: "Create AtmosphereControls component"
+        file: "AtmosphereControls.tsx"
+    outputs:
+      - "EpochIndicator"
+      - "AtmosphereControls"
+
+  # REQUIRED: Integration workstream (wire the parts together)
+  - id: "1E"
+    name: "Integration"
+    type: "integration"
+    location: "apps/backbay/client/web/src/components/apps/Baia/"
+    depends_on: ["1B", "1C", "1D"]
+    tasks:
+      - description: "Import EpochThemeProvider in Baia.tsx"
+        file: "Baia.tsx"
+        verification: "grep 'import.*EpochThemeProvider' Baia.tsx"
+      - description: "Wrap Baia Container in EpochThemeProvider"
+        file: "Baia.tsx"
+        verification: "grep '<EpochThemeProvider>' Baia.tsx"
+      - description: "Add EpochIndicator to Baia sidebar"
+        file: "Baia.tsx"
+        verification: "grep '<EpochIndicator' Baia.tsx"
+      - description: "Add AtmosphereControls to Baia UI"
+        file: "Baia.tsx"
+        verification: "grep '<AtmosphereControls' Baia.tsx"
+      - description: "Wire useSigilAudio hook to sigil generation"
+        file: "Baia.tsx"
+        verification: "grep 'useSigilAudio' Baia.tsx"
+    outputs: []
+
+  # Test workstream
+  - id: "1F"
+    name: "Tests"
+    type: "test"
+    location: "apps/backbay/client/web/src/lib/epoch/__tests__/"
+    depends_on: ["1A", "1B", "1C", "1D"]
+    tasks:
+      - description: "Add tests for epoch state calculations"
+        file: "state.test.ts"
+      - description: "Add tests for CSS variable generation"
+        file: "css.test.ts"
+      - description: "Add tests for useEpoch hook"
+        file: "useEpoch.test.ts"
+    outputs: []
+
+# REQUIRED: Explicit integration points
+integrations:
+  - new_export: "EpochThemeProvider"
+    source_file: "apps/backbay/client/web/src/lib/epoch/EpochThemeProvider.tsx"
+    target_file: "apps/backbay/client/web/src/components/apps/Baia/Baia.tsx"
+    usage: "Wrap the Container component with <EpochThemeProvider>"
+    required: true
+
+  - new_export: "EpochIndicator"
+    source_file: "apps/backbay/client/web/src/components/apps/Baia/EpochIndicator.tsx"
+    target_file: "apps/backbay/client/web/src/components/apps/Baia/Baia.tsx"
+    usage: "Add <EpochIndicator mode='compact' /> to the sidebar section"
+    required: true
+
+  - new_export: "AtmosphereControls"
+    source_file: "apps/backbay/client/web/src/components/apps/Baia/AtmosphereControls.tsx"
+    target_file: "apps/backbay/client/web/src/components/apps/Baia/Baia.tsx"
+    usage: "Add <AtmosphereControls mode='minimal' /> near the EpochIndicator"
+    required: true
+
+  - new_export: "useSigilAudio"
+    source_file: "apps/backbay/client/web/src/components/apps/Baia/hooks/useSigilAudio.ts"
+    target_file: "apps/backbay/client/web/src/components/apps/Baia/Baia.tsx"
+    usage: "Call useSigilAudio(state.sigil) and wire audioActions.play() to sigil generation"
+    required: false
+
+# REQUIRED: Acceptance criteria by completion level
+acceptance:
+  L1_compiles:
+    - "No TypeScript errors: bun typecheck passes"
+    - "App builds: bun build succeeds"
+
+  L2_tested:
+    - "Unit tests pass: bun test src/lib/epoch"
+    - "At least 10 new tests added"
+    - "Coverage > 70% for new files"
+
+  L3_integrated:
+    - "EpochThemeProvider wraps Baia component"
+    - "EpochIndicator is rendered in Baia UI"
+    - "AtmosphereControls is rendered in Baia UI"
+    - "All new exports have at least one importer"
+
+  L4_functional:
+    - "App starts without errors: bun dev"
+    - "Baia opens without console errors"
+    - "Epoch indicator displays epoch name and day"
+    - "Atmosphere play button is clickable"
+
+  L5_accepted:
+    - "User can see current epoch in Baia"
+    - "User can play/pause atmosphere audio"
+    - "Visual theme reflects epoch colors"
+
+# REQUIRED: How to verify completion
+verification:
+  method: "canary"
+  steps:
+    - action: "Open Baia app"
+      expected: "Window opens without errors"
+    - action: "Look for epoch indicator"
+      expected: "Epoch name and day visible in UI"
+      selector: "[data-testid='epoch-indicator']"
+    - action: "Look for atmosphere controls"
+      expected: "Play/pause button visible"
+      selector: "[data-testid='atmosphere-controls']"
+    - action: "Click atmosphere play"
+      expected: "Audio starts playing (or autoplay blocked message)"
+    - action: "Generate a sigil"
+      expected: "Sigil appears with no console errors"
+
+  canary_config:
+    start_command: "cd apps/backbay/client/web && bun dev"
+    url: "http://localhost:3000"
+    wait_for_selector: "[data-testid='taskbar']"
+    assertions:
+      - type: "visible"
+        selector: "[data-testid='epoch-indicator']"
+        description: "Epoch indicator visible"
+      - type: "visible"
+        selector: "[data-testid='atmosphere-controls']"
+        description: "Atmosphere controls visible"
+      - type: "no_console_errors"
+        description: "No JavaScript errors"
+
+# Gate configuration
+gates:
+  - name: "integration-check"
+    command: "python -m cyntra.core.gates.integration --check-exports"
+    blocking: true
+
+  - name: "canary"
+    command: "cyntra canary run baia-epoch"
+    blocking: true
+
+# Review configuration
+review_config:
+  require_integration_review: true
+  require_adversarial_review: true
+  require_visual_evidence: true
