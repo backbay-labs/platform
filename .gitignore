@@ -190,3 +190,6 @@ crash.*.log
 *storybook-dev*.log
 *storybook-dev*.pid
 .vercel
+
+# Developer worktrees
+.worktrees/
