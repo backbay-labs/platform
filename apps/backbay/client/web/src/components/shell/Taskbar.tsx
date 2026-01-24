@@ -55,7 +55,7 @@ const TaskbarContainer = styled.div`
   left: 0;
   right: 0;
   height: ${({ theme }) => theme.spacing.taskbarHeight};
-  background: ${({ theme }) => theme.colors.bgSurface}cc;
+  background: ${({ theme }) => theme.colors.bgChrome};
   backdrop-filter: ${({ theme }) => theme.blur.backdrop};
   border-top: 1px solid ${({ theme }) => theme.colors.borderSubtle};
   display: flex;
@@ -170,9 +170,8 @@ const PinnedButton = styled.button<{ $active: boolean; $icon?: string }>`
   }
 
   &:hover {
-    background: ${({ theme }) => theme.colors.bgRaised};
     color: ${({ theme }) => theme.colors.gold};
-    filter: drop-shadow(0 0 4px ${({ theme }) => theme.colors.gold}30);
+    filter: drop-shadow(0 0 6px ${({ theme }) => theme.colors.gold}66) drop-shadow(0 0 12px ${({ theme }) => theme.colors.gold}33);
 
     /* Intensify animations on hover */
     .term-prompt {

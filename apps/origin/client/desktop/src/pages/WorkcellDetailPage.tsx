@@ -31,7 +31,7 @@ function getAgentType(toolchain: string | null | undefined): string {
 export function WorkcellDetailPage() {
   const { workcellId } = useParams<{ workcellId: string }>();
   const navigate = useNavigate();
-  const { workcells, snapshot } = useKernel();
+  const { workcells, snapshot, events } = useKernel();
 
   const workcell = useMemo(() => {
     const found = workcells?.find((w) => w.id === workcellId);
@@ -42,6 +42,47 @@ export function WorkcellDetailPage() {
     if (!workcell?.issueId || !snapshot?.issues) return null;
     return snapshot.issues.find((i) => i.id === workcell.issueId) ?? null;
   }, [workcell, snapshot]);
+
+  const gateEvent = useMemo(() => {
+    if (!workcell) return null;
+    const sourceEvents = events?.length ? events : snapshot?.events ?? [];
+    const gateEvents = sourceEvents.filter(
+      (event) =>
+        event?.workcellId === workcell.id &&
+        (event.type === "gates.passed" || event.type === "gates.failed")
+    );
+    if (!gateEvents.length) return null;
+    const parseTs = (value?: string | null) => {
+      if (!value) return 0;
+      const parsed = Date.parse(value);
+      return Number.isFinite(parsed) ? parsed : 0;
+    };
+    return gateEvents.reduce((latest, event) => {
+      if (!latest) return event;
+      const latestTs = parseTs(latest.timestamp);
+      const nextTs = parseTs(event.timestamp);
+      if (nextTs === 0 && latestTs === 0) return event;
+      return nextTs >= latestTs ? event : latest;
+    });
+  }, [events, snapshot, workcell]);
+
+  const gateSummary = (gateEvent?.data as { gate_summary?: Record<string, unknown> })?.gate_summary;
+  const gateStatus =
+    gateEvent?.type === "gates.passed" ? "passed" : gateEvent?.type === "gates.failed" ? "failed" : "pending";
+  const gateTotals = {
+    total: Number(gateSummary?.total ?? 0),
+    passed: Number(gateSummary?.passed ?? 0),
+    failed: Number(gateSummary?.failed ?? 0),
+    blockingFailed: Number(gateSummary?.blocking_failed ?? 0),
+    informationalFailed: Number(gateSummary?.informational_failed ?? 0),
+    durationMs: Number(gateSummary?.duration_ms ?? 0),
+  };
+  const blockingFailures = Array.isArray(gateSummary?.failed_blocking)
+    ? (gateSummary?.failed_blocking as string[])
+    : [];
+  const informationalFailures = Array.isArray(gateSummary?.failed_informational)
+    ? (gateSummary?.failed_informational as string[])
+    : [];
 
   const agentType = getAgentType(workcell?.toolchain);
   const agentMeta = AGENT_META[agentType] ?? { name: "Unknown", code: "??", hue: 0 };
@@ -151,6 +192,62 @@ export function WorkcellDetailPage() {
                   {workcell.path}
                 </span>
               </div>
+            )}
+          </div>
+        </section>
+
+        <section className="workcell-detail-page__section">
+          <h2 className="workcell-detail-page__section-title">Gates</h2>
+          <div className="workcell-detail-page__gate-card">
+            <div className="workcell-detail-page__gate-header">
+              <span className={`workcell-detail-page__gate-status workcell-detail-page__gate-status--${gateStatus}`}>
+                {gateStatus}
+              </span>
+              {gateSummary ? (
+                <span className="workcell-detail-page__gate-score">
+                  {gateTotals.passed}/{gateTotals.total} passed
+                </span>
+              ) : (
+                <span className="workcell-detail-page__gate-score">No gate summary yet</span>
+              )}
+            </div>
+            {gateSummary && (
+              <>
+                <div className="workcell-detail-page__gate-metrics">
+                  <div>
+                    <span>Failed</span>
+                    <strong>{gateTotals.failed}</strong>
+                  </div>
+                  <div>
+                    <span>Blocking</span>
+                    <strong>{gateTotals.blockingFailed}</strong>
+                  </div>
+                  <div>
+                    <span>Info</span>
+                    <strong>{gateTotals.informationalFailed}</strong>
+                  </div>
+                  <div>
+                    <span>Duration</span>
+                    <strong>{Math.round(gateTotals.durationMs / 1000)}s</strong>
+                  </div>
+                </div>
+                {(blockingFailures.length > 0 || informationalFailures.length > 0) && (
+                  <div className="workcell-detail-page__gate-failures">
+                    {blockingFailures.length > 0 && (
+                      <div>
+                        <span>Blocking failures</span>
+                        <p>{blockingFailures.slice(0, 3).join(", ")}</p>
+                      </div>
+                    )}
+                    {informationalFailures.length > 0 && (
+                      <div>
+                        <span>Informational failures</span>
+                        <p>{informationalFailures.slice(0, 3).join(", ")}</p>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </>
             )}
           </div>
         </section>

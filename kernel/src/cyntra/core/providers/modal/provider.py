@@ -15,6 +15,7 @@ import logging
 import os
 from collections.abc import AsyncIterator
 from datetime import datetime, timedelta
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from cyntra.core.providers.base import (
@@ -23,6 +24,12 @@ from cyntra.core.providers.base import (
     ExecutionResult,
 )
 from cyntra.core.providers.capabilities import ExecutionCapabilities
+from cyntra.core.gates.results import (
+    build_verification_payload,
+    emit_gates_event,
+    normalize_gate_result,
+    resolve_logs_dir,
+)
 
 if TYPE_CHECKING:
     from cyntra.core.manifests.schema import ToolchainManifest
@@ -136,8 +143,8 @@ class ModalProvider(ExecutionProvider):
             if result["exit_code"] == 0:
                 gate_results = await self._run_gates(manifest, context)
 
-            # Determine status
-            all_gates_passed = all(g["passed"] for g in gate_results)
+            verification = self._build_gate_verification(gate_results)
+            all_gates_passed = bool(verification.get("all_passed", False))
             if result["exit_code"] != 0:
                 status = "failed"
             elif not all_gates_passed:
@@ -152,8 +159,17 @@ class ModalProvider(ExecutionProvider):
                 "run_id": run_id,
                 "exit_code": result["exit_code"],
                 "gates": gate_results,
+                "verification": verification,
                 "completed_at": datetime.utcnow().isoformat(),
             }
+            if gate_results:
+                emit_gates_event(
+                    logs_dir=resolve_logs_dir(Path.cwd()),
+                    workcell_id=run_id,
+                    passed=all_gates_passed,
+                    results=verification.get("gates", {}),
+                    summary=verification.get("gate_summary"),
+                )
 
             return ExecutionResult(
                 status=status,
@@ -370,6 +386,7 @@ class ModalProvider(ExecutionProvider):
         # This is a simplified implementation
         for gate in manifest.gates:
             try:
+                started = datetime.utcnow()
                 # Build gate function
                 gate_func = self._build_gate_function(gate, manifest)
                 run_dir = Path(manifest.runtime.working_dir) / ".cyntra" / "runs" / context.run_id
@@ -387,6 +404,7 @@ class ModalProvider(ExecutionProvider):
                     ),
                     timeout=gate.timeout.total_seconds(),
                 )
+                duration_ms = int((datetime.utcnow() - started).total_seconds() * 1000)
 
                 passed = result["exit_code"] == gate.expected_exit_code
 
@@ -405,6 +423,7 @@ class ModalProvider(ExecutionProvider):
                     "name": gate.name,
                     "passed": passed,
                     "exit_code": result["exit_code"],
+                    "duration_ms": duration_ms,
                     "blocking": gate.blocking,
                     "stdout": result.get("stdout", "")[:10000],
                     "stderr": result.get("stderr", "")[:10000],
@@ -419,6 +438,7 @@ class ModalProvider(ExecutionProvider):
                     "passed": False,
                     "exit_code": -1,
                     "blocking": gate.blocking,
+                    "duration_ms": int(gate.timeout.total_seconds() * 1000),
                     "error": f"Gate timed out after {gate.timeout}",
                 })
                 if gate.blocking:
@@ -430,12 +450,25 @@ class ModalProvider(ExecutionProvider):
                     "passed": False,
                     "exit_code": -1,
                     "blocking": gate.blocking,
+                    "duration_ms": 0,
                     "error": str(e),
                 })
                 if gate.blocking:
                     break
 
         return results
+
+    def _build_gate_verification(self, gate_results: list[dict[str, Any]]) -> dict[str, Any]:
+        normalized: dict[str, dict[str, Any]] = {}
+        for idx, gate in enumerate(gate_results):
+            name = gate.get("name") if isinstance(gate, dict) else None
+            gate_name = str(name) if name else f"gate-{idx}"
+            normalized[gate_name] = normalize_gate_result(
+                name=gate_name,
+                result=gate,
+                gate_type="code",
+            )
+        return build_verification_payload(normalized)
 
     def _build_gate_function(self, gate: Any, manifest: ToolchainManifest) -> Any:
         """Build a Modal function for a quality gate."""

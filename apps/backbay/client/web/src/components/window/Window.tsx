@@ -53,6 +53,9 @@ const RESTORE_TRANSITION: Transition = {
   mass: 0.8,
 };
 
+// Transition duration for maximize/tile state changes (in ms)
+const STATE_TRANSITION_DURATION_MS = 350;
+
 // Animation variants per window type
 function getWindowAnimations(windowType: WindowType) {
   if (windowType === 'cluster') {
@@ -127,22 +130,34 @@ function getMinimizeRestoreVariants(
 }
 
 // =============================================================================
-// GPU-ACCELERATED WINDOW FRAME
+// GPU-ACCELERATED WINDOW FRAME - LUXURY OVERHAUL
 // =============================================================================
 // PERFORMANCE OPTIMIZATIONS:
 // - will-change: transform, opacity - hints browser to prepare GPU layer
 // - transform: translateZ(0) - forces GPU compositing for smoother animations
 // - contain: layout paint - isolates layout recalculations from rest of page
 // - Animations use transform/opacity (GPU-composited) not top/left (layout-triggering)
+
+const CORNER_SIZE = 14;
+
 const WindowFrame = styled(motion.div)<{ $focused: boolean; $windowType: WindowType; $hasGroup: boolean }>`
   position: absolute;
   display: flex;
   flex-direction: column;
-  background: ${({ theme }) => theme.colors.bgBase};
+
+  /* Glass background - luxury aesthetic */
+  background: linear-gradient(
+    180deg,
+    rgba(8, 8, 12, 0.95) 0%,
+    rgba(4, 4, 8, 0.98) 100%
+  );
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+
   border: ${({ theme }) => theme.spacing.windowBorderWidth} solid
-    ${({ $focused, $windowType, theme }) =>
-      $windowType === 'cluster' && $focused
-        ? 'rgba(212, 168, 75, 0.25)'
+    ${({ $focused, theme }) =>
+      $focused
+        ? 'rgba(212, 168, 75, 0.2)'
         : theme.colors.borderMid};
   border-radius: ${({ theme }) => theme.spacing.borderRadius};
   overflow: visible;
@@ -156,17 +171,24 @@ const WindowFrame = styled(motion.div)<{ $focused: boolean; $windowType: WindowT
   /* Layout containment - isolates reflows from parent */
   contain: layout paint;
 
-  /* Enhanced shadow for cluster windows - dramatic depth + ambient glow */
-  box-shadow: ${({ theme, $windowType, $focused }) =>
+  /* Enhanced shadow with inset highlight */
+  box-shadow: ${({ $windowType, $focused }) =>
     $windowType === 'cluster'
       ? $focused
         ? `0 32px 80px -12px rgba(0, 0, 0, 0.6),
            0 16px 40px -8px rgba(0, 0, 0, 0.4),
            0 0 80px -20px rgba(212, 168, 75, 0.15),
-           0 0 0 1px rgba(212, 168, 75, 0.15)`
+           inset 0 1px 0 rgba(212, 168, 75, 0.08)`
         : `0 24px 60px -12px rgba(0, 0, 0, 0.5),
-           0 12px 30px -8px rgba(0, 0, 0, 0.35)`
-      : theme.shadows.window};
+           0 12px 30px -8px rgba(0, 0, 0, 0.35),
+           inset 0 1px 0 rgba(212, 168, 75, 0.04)`
+      : $focused
+        ? `0 16px 48px -8px rgba(0, 0, 0, 0.5),
+           0 8px 24px -4px rgba(0, 0, 0, 0.3),
+           inset 0 1px 0 rgba(212, 168, 75, 0.08)`
+        : `0 12px 32px -8px rgba(0, 0, 0, 0.4),
+           0 4px 16px -4px rgba(0, 0, 0, 0.25),
+           inset 0 1px 0 rgba(212, 168, 75, 0.04)`};
 
   /* Subtle dim for unfocused cluster windows */
   ${({ $windowType, $focused }) =>
@@ -174,37 +196,32 @@ const WindowFrame = styled(motion.div)<{ $focused: boolean; $windowType: WindowT
       ? 'filter: brightness(0.92);'
       : ''}
 
-  /* Corner accents container */
-  &::before,
-  &::after {
+  /* Corner accents - ALWAYS visible, brighter when focused */
+  &::before {
     content: '';
     position: absolute;
-    pointer-events: none;
-    opacity: ${({ $focused }) => ($focused ? 1 : 0)};
-    transition: opacity 0.25s ease;
-  }
-
-  /* Top-left and top-right corners */
-  &::before {
     top: -1px;
     left: -1px;
     right: -1px;
     bottom: -1px;
+    pointer-events: none;
+    opacity: ${({ $focused }) => ($focused ? 0.45 : 0.15)};
+    transition: opacity 0.25s ease;
     background:
       /* Top-left corner */
-      linear-gradient(to right, ${({ theme }) => theme.colors.gold} 12px, transparent 12px) 0 0,
-      linear-gradient(to bottom, ${({ theme }) => theme.colors.gold} 12px, transparent 12px) 0 0,
+      linear-gradient(to right, rgba(212, 168, 75, 1) ${CORNER_SIZE}px, transparent ${CORNER_SIZE}px) 0 0,
+      linear-gradient(to bottom, rgba(212, 168, 75, 1) ${CORNER_SIZE}px, transparent ${CORNER_SIZE}px) 0 0,
       /* Top-right corner */
-      linear-gradient(to left, ${({ theme }) => theme.colors.gold} 12px, transparent 12px) 100% 0,
-      linear-gradient(to bottom, ${({ theme }) => theme.colors.gold} 12px, transparent 12px) 100% 0,
+      linear-gradient(to left, rgba(212, 168, 75, 1) ${CORNER_SIZE}px, transparent ${CORNER_SIZE}px) 100% 0,
+      linear-gradient(to bottom, rgba(212, 168, 75, 1) ${CORNER_SIZE}px, transparent ${CORNER_SIZE}px) 100% 0,
       /* Bottom-left corner */
-      linear-gradient(to right, ${({ theme }) => theme.colors.gold} 12px, transparent 12px) 0 100%,
-      linear-gradient(to top, ${({ theme }) => theme.colors.gold} 12px, transparent 12px) 0 100%,
+      linear-gradient(to right, rgba(212, 168, 75, 1) ${CORNER_SIZE}px, transparent ${CORNER_SIZE}px) 0 100%,
+      linear-gradient(to top, rgba(212, 168, 75, 1) ${CORNER_SIZE}px, transparent ${CORNER_SIZE}px) 0 100%,
       /* Bottom-right corner */
-      linear-gradient(to left, ${({ theme }) => theme.colors.gold} 12px, transparent 12px) 100% 100%,
-      linear-gradient(to top, ${({ theme }) => theme.colors.gold} 12px, transparent 12px) 100% 100%;
+      linear-gradient(to left, rgba(212, 168, 75, 1) ${CORNER_SIZE}px, transparent ${CORNER_SIZE}px) 100% 100%,
+      linear-gradient(to top, rgba(212, 168, 75, 1) ${CORNER_SIZE}px, transparent ${CORNER_SIZE}px) 100% 100%;
     background-repeat: no-repeat;
-    background-size: 14px 2px, 2px 14px;
+    background-size: ${CORNER_SIZE}px 2px, 2px ${CORNER_SIZE}px;
     border-radius: ${({ theme }) => theme.spacing.borderRadius};
   }
 `;
@@ -214,6 +231,25 @@ const WindowContent = styled.div`
   min-height: 0; /* Critical: allows flex to constrain height for children using height: 100% */
   overflow: auto;
   position: relative;
+
+  /* Luxury scrollbar styling */
+  &::-webkit-scrollbar {
+    width: 4px;
+  }
+
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background: rgba(212, 168, 75, 0.12);
+    border-radius: 2px;
+    transition: background 0.2s ease;
+
+    &:hover {
+      background: rgba(212, 168, 75, 0.25);
+    }
+  }
 `;
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -328,6 +364,12 @@ function WindowInner({ id, children }: WindowProps) {
   // Group drop zone state
   const [showGroupDropZone, setShowGroupDropZone] = useState(false);
 
+  // CRITICAL: Refs to avoid stale closures in event handlers
+  const windowRef = useRef(window);
+  windowRef.current = window;
+  const showGroupDropZoneRef = useRef(showGroupDropZone);
+  showGroupDropZoneRef.current = showGroupDropZone;
+
   // Handle minimize/restore animation state
   // We intentionally only depend on isMinimized to avoid re-running on every window property change
   useEffect(() => {
@@ -360,13 +402,19 @@ function WindowInner({ id, children }: WindowProps) {
   // Track maximize/tile state changes for smooth Rnd transitions
   // We intentionally only depend on isMaximized/isTiled to avoid re-running on every window property change
   useEffect(() => {
+    let mounted = true;
     if (window && (prevMaximized.current !== window.isMaximized || prevTiled.current !== window.isTiled)) {
       setIsTransitioning(true);
       prevMaximized.current = window.isMaximized;
       prevTiled.current = window.isTiled;
       // Clear transition flag after animation completes
-      const timer = setTimeout(() => setIsTransitioning(false), 350);
-      return () => clearTimeout(timer);
+      const timer = setTimeout(() => {
+        if (mounted) setIsTransitioning(false);
+      }, STATE_TRANSITION_DURATION_MS);
+      return () => {
+        mounted = false;
+        clearTimeout(timer);
+      };
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [window?.isMaximized, window?.isTiled]);
@@ -379,16 +427,18 @@ function WindowInner({ id, children }: WindowProps) {
     }
 
     const handleMouseMove = (e: MouseEvent) => {
-      if (!window || window.isMinimized) {
+      // Use ref to get current window state, avoiding stale closure
+      const currentWindow = windowRef.current;
+      if (!currentWindow || currentWindow.isMinimized) {
         setShowGroupDropZone(false);
         return;
       }
 
       // Check if cursor is over center 50% of this window
-      const centerX = window.x + window.width / 2;
-      const centerY = window.y + window.height / 2;
-      const halfWidth = window.width * 0.25;
-      const halfHeight = window.height * 0.25;
+      const centerX = currentWindow.x + currentWindow.width / 2;
+      const centerY = currentWindow.y + currentWindow.height / 2;
+      const halfWidth = currentWindow.width * 0.25;
+      const halfHeight = currentWindow.height * 0.25;
 
       const isInCenter =
         e.clientX >= centerX - halfWidth &&
@@ -405,10 +455,11 @@ function WindowInner({ id, children }: WindowProps) {
 
   // Handle window drop for grouping
   useEffect(() => {
-    if (!draggingWindowId || draggingWindowId === id || !showGroupDropZone) return;
+    if (!draggingWindowId || draggingWindowId === id) return;
 
     const handleMouseUp = () => {
-      if (showGroupDropZone) {
+      // Use ref to get current drop zone state, avoiding stale closure
+      if (showGroupDropZoneRef.current) {
         // Create group with dragged window and this window
         createGroup(draggingWindowId, id);
         setShowGroupDropZone(false);
@@ -417,7 +468,7 @@ function WindowInner({ id, children }: WindowProps) {
 
     globalThis.addEventListener('mouseup', handleMouseUp);
     return () => globalThis.removeEventListener('mouseup', handleMouseUp);
-  }, [draggingWindowId, id, showGroupDropZone, createGroup]);
+  }, [draggingWindowId, id, createGroup]);
 
   // Get fullscreenWindow action for F11 shortcut
   const fullscreenWindow = useWindowStore((state) => state.fullscreenWindow);
@@ -547,7 +598,7 @@ function WindowInner({ id, children }: WindowProps) {
   // Smooth transition style for maximize/restore
   const transitionStyle = isTransitioning
     ? {
-        transition: 'all 0.35s cubic-bezier(0.22, 1, 0.36, 1)',
+        transition: `all ${STATE_TRANSITION_DURATION_MS / 1000}s cubic-bezier(0.22, 1, 0.36, 1)`,
       }
     : undefined;
 
@@ -638,7 +689,6 @@ function WindowInner({ id, children }: WindowProps) {
             isFullscreen={isFullscreen}
             isTiled={window.isTiled}
             isFocused={isFocused}
-            groupId={window.groupId}
           />
         )}
         <WindowContent>{children}</WindowContent>

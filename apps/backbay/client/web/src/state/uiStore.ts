@@ -30,6 +30,11 @@ export interface SentinelCardBounds {
   height: number;
 }
 
+export interface WhisperBriefingState {
+  x: number;
+  y: number;
+}
+
 export interface PointerState {
   x: number;
   y: number;
@@ -73,6 +78,11 @@ interface UiState {
   sentinelCard: SentinelCardBounds | null;
   showSentinelCard: (bounds: SentinelCardBounds) => void;
   hideSentinelCard: () => void;
+
+  // Whisper Briefing (living intelligence document on wallpaper)
+  whisperBriefing: WhisperBriefingState | null;
+  showWhisperBriefing: (position: WhisperBriefingState) => void;
+  hideWhisperBriefing: () => void;
 }
 
 // Default sidebar apps (core apps for quick access)
@@ -165,6 +175,11 @@ export const useUiStore = create<UiState>()(
       sentinelCard: null,
       showSentinelCard: (bounds) => set({ sentinelCard: bounds }),
       hideSentinelCard: () => set({ sentinelCard: null }),
+
+      // Whisper Briefing
+      whisperBriefing: null,
+      showWhisperBriefing: (position) => set({ whisperBriefing: position }),
+      hideWhisperBriefing: () => set({ whisperBriefing: null }),
     }),
     {
       name: 'backbay-ui-settings',

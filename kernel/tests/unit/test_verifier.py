@@ -4,8 +4,10 @@ import json
 from pathlib import Path
 
 from cyntra.core.adapters.base import PatchProof
+from cyntra.core.gates.runner import GateConfig
 from cyntra.core.scheduler.routing import GatesConfig, KernelConfig, PostExecutionHooksConfig
 from cyntra.core.verifier import Verifier
+from cyntra.core.verifier.verifier import GateSpec
 
 
 def test_verifier_never_passes_failed_execution(tmp_path: Path) -> None:
@@ -266,3 +268,150 @@ def test_verifier_fails_psn_skill_tests_when_no_runnable_examples(tmp_path: Path
     assert passed is False
     assert isinstance(proof.verification, dict)
     assert "psn-skill-tests" in (proof.verification.get("blocking_failures") or [])
+
+
+def test_verifier_runs_max_diff_gate(tmp_path: Path) -> None:
+    config = KernelConfig(
+        repo_root=tmp_path,
+        max_concurrent_workcells=1,
+        toolchain_priority=["codex"],
+        post_execution_hooks=PostExecutionHooksConfig(enabled=False),
+        gates=GatesConfig(
+            test_command='python -c "import sys; sys.exit(0)"',
+            typecheck_command='python -c "import sys; sys.exit(0)"',
+            lint_command='python -c "import sys; sys.exit(0)"',
+        ),
+    )
+    verifier = Verifier(config)
+
+    workcell_path = tmp_path / "wc-diff-1"
+    workcell_path.mkdir(parents=True, exist_ok=True)
+    (workcell_path / "manifest.json").write_text(
+        json.dumps(
+            {
+                "workcell_id": "wc-diff-1",
+                "quality_gates": {
+                    "max-diff-size": {"type": "diff-check", "max_lines": 5}
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    proof = PatchProof(
+        schema_version="1.0.0",
+        workcell_id="wc-diff-1",
+        issue_id="1",
+        status="success",
+        patch={
+            "diff_stats": {"insertions": 4, "deletions": 4},
+            "files_modified": ["src/main.py"],
+        },
+        verification={},
+        metadata={},
+    )
+
+    passed = verifier.verify(proof, workcell_path)
+
+    assert passed is False
+    gates = proof.verification.get("gates") or {}
+    assert gates["max-diff-size"]["passed"] is False
+    summary = proof.verification.get("gate_summary") or {}
+    assert summary.get("blocking_failed") == 1
+
+
+def test_verifier_runs_secret_detection_gate(tmp_path: Path) -> None:
+    config = KernelConfig(
+        repo_root=tmp_path,
+        max_concurrent_workcells=1,
+        toolchain_priority=["codex"],
+        post_execution_hooks=PostExecutionHooksConfig(enabled=False),
+        gates=GatesConfig(
+            test_command='python -c "import sys; sys.exit(0)"',
+            typecheck_command='python -c "import sys; sys.exit(0)"',
+            lint_command='python -c "import sys; sys.exit(0)"',
+        ),
+    )
+    verifier = Verifier(config)
+
+    workcell_path = tmp_path / "wc-diff-2"
+    workcell_path.mkdir(parents=True, exist_ok=True)
+    secret_path = workcell_path / "secrets.txt"
+    secret_path.write_text("AKIA1234567890ABCD12", encoding="utf-8")
+
+    (workcell_path / "manifest.json").write_text(
+        json.dumps(
+            {
+                "workcell_id": "wc-diff-2",
+                "quality_gates": {
+                    "secret-detection": {"type": "diff-check", "paths": ["**/*.txt"]}
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    proof = PatchProof(
+        schema_version="1.0.0",
+        workcell_id="wc-diff-2",
+        issue_id="2",
+        status="success",
+        patch={"files_modified": ["secrets.txt"]},
+        verification={},
+        metadata={},
+    )
+
+    passed = verifier.verify(proof, workcell_path)
+
+    assert passed is False
+    gates = proof.verification.get("gates") or {}
+    assert gates["secret-detection"]["passed"] is False
+
+
+def test_gate_cache_key_includes_repo_head_and_gate_files(tmp_path: Path) -> None:
+    config = KernelConfig(
+        repo_root=tmp_path,
+        max_concurrent_workcells=1,
+        toolchain_priority=["codex"],
+    )
+    verifier = Verifier(config)
+
+    spec = GateSpec(
+        config=GateConfig(name="test", command="pytest"),
+        gate_type="code",
+    )
+    proof = PatchProof(
+        schema_version="1.0.0",
+        workcell_id="wc-cache",
+        issue_id="3",
+        status="success",
+        patch={
+            "files_modified": ["src/main.py"],
+            "diff_stats": {"insertions": 1, "deletions": 0},
+        },
+        verification={},
+        metadata={},
+    )
+
+    key_a = verifier._build_gate_cache_key(
+        proof,
+        spec,
+        gate_files=["src/main.py"],
+        repo_head="abc123",
+    )
+    key_b = verifier._build_gate_cache_key(
+        proof,
+        spec,
+        gate_files=["src/other.py"],
+        repo_head="abc123",
+    )
+    key_c = verifier._build_gate_cache_key(
+        proof,
+        spec,
+        gate_files=["src/main.py"],
+        repo_head="def456",
+    )
+
+    assert key_a and key_b and key_c
+    assert key_a != key_b
+    assert key_a != key_c

@@ -187,6 +187,11 @@ describe("RunFilmPanel", () => {
         expect(mockStartRender).toHaveBeenCalled();
       });
 
+      // Wait for subscription to be set up (happens after startRender resolves)
+      await waitFor(() => {
+        expect(mockSubscribeToCompletion).toHaveBeenCalled();
+      });
+
       // Simulate completion
       act(() => {
         completeCallback?.({
@@ -196,7 +201,9 @@ describe("RunFilmPanel", () => {
         });
       });
 
-      expect(screen.getByText("Ready")).toBeInTheDocument();
+      await waitFor(() => {
+        expect(screen.getByText("Ready")).toBeInTheDocument();
+      });
     });
   });
 

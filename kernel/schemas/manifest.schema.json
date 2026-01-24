@@ -28,7 +28,22 @@
         },
         "type": { "type": "string" },
         "cpu_seconds": { "type": "integer", "minimum": 1 },
-        "memory_mb": { "type": "integer", "minimum": 1 }
+        "memory_mb": { "type": "integer", "minimum": 1 },
+        "max_lines": { "type": "integer", "minimum": 1 },
+        "max_diff_lines": { "type": "integer", "minimum": 1 },
+        "max_files": { "type": "integer", "minimum": 1 },
+        "max_diff_files": { "type": "integer", "minimum": 1 },
+        "max_bytes": { "type": "integer", "minimum": 1 },
+        "max_kb": { "type": "integer", "minimum": 1 },
+        "patterns": {
+          "anyOf": [
+            { "type": "string" },
+            {
+              "type": "array",
+              "items": { "type": "string" }
+            }
+          ]
+        }
       },
       "additionalProperties": true
     },

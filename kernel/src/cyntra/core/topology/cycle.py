@@ -69,6 +69,9 @@ class AttemptSummary:
     # Results
     gates_passed: list[str]
     gates_failed: list[str]
+    gate_summary: dict[str, Any] | None = None
+    blocking_failures: list[str] = field(default_factory=list)
+    informational_failures: list[str] = field(default_factory=list)
     error_summary: str | None = None
 
     # Metrics
@@ -261,6 +264,9 @@ class PolicySignals:
     # === From Current Execution ===
     phase_completion: float = 0.0
     gates_pass_rate: float = 0.0
+    gate_summary: dict[str, Any] | None = None
+    blocking_failures: list[str] = field(default_factory=list)
+    informational_failures: list[str] = field(default_factory=list)
     token_efficiency: float = 0.0  # quality / tokens
     time_efficiency: float = 0.0  # progress / time
 
@@ -409,6 +415,14 @@ class HeuristicCyclePolicy(CyclePolicy):
                 confidence=0.7,
             )
 
+        if signals.blocking_failures and signals.consecutive_failures < self.max_consecutive_failures:
+            failures = ", ".join(signals.blocking_failures[:2])
+            return PolicyAction(
+                decision=CycleDecision.RETRY,
+                reasoning=f"Blocking gate failures detected: {failures}",
+                confidence=0.65,
+            )
+
         # Check for too many failures
         if signals.consecutive_failures >= self.max_consecutive_failures:
             if signals.consecutive_failures >= self.speculation_threshold_failures:
@@ -543,6 +557,10 @@ class HeuristicCyclePolicy(CyclePolicy):
         if signals.trap_probability > 0.5:
             return "High trap probability detected. Try a fundamentally different approach rather than iterating on the current one."
 
+        if signals.blocking_failures:
+            failures = ", ".join(signals.blocking_failures[:2])
+            return f"Blocking gate failures ({failures}). Focus on addressing these before expanding scope."
+
         if signals.consecutive_failures >= 2:
             return "Multiple failures suggest the current approach isn't working. Consider: (1) simplifying the task, (2) breaking into smaller steps, (3) consulting documentation."
 
@@ -564,6 +582,12 @@ class HeuristicCyclePolicy(CyclePolicy):
 
         if signals.consecutive_failures >= 1:
             risks.append(f"Consecutive failures: {signals.consecutive_failures}")
+
+        if signals.gate_summary and signals.gate_summary.get("blocking_failed"):
+            risks.append(f"Blocking gate failures: {signals.gate_summary.get('blocking_failed')}")
+
+        if signals.gate_summary and signals.gate_summary.get("informational_failed"):
+            risks.append(f"Informational gate failures: {signals.gate_summary.get('informational_failed')}")
 
         if signals.anti_patterns:
             risks.append(f"Known anti-patterns in play: {len(signals.anti_patterns)}")

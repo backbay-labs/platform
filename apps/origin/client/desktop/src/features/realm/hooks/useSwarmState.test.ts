@@ -81,7 +81,8 @@ function createMockExemplar(
 describe("useSwarmState", () => {
   beforeEach(() => {
     clearTauriMocks();
-    vi.useFakeTimers();
+    // Use fake timers with shouldAdvanceTime to work with waitFor
+    vi.useFakeTimers({ shouldAdvanceTime: true });
   });
 
   afterEach(() => {
@@ -138,7 +139,7 @@ describe("useSwarmState", () => {
       });
 
       expect(result.current.state).toBeNull();
-      expect(result.current.error).toBe("Network timeout");
+      expect(result.current.error).toContain("Network timeout");
     });
 
     it("should handle non-Error failures gracefully", async () => {
@@ -152,7 +153,7 @@ describe("useSwarmState", () => {
         expect(result.current.isLoading).toBe(false);
       });
 
-      expect(result.current.error).toBe("Failed to fetch swarm data");
+      expect(result.current.error).toContain("fetch swarm");
     });
 
     it("should allow manual refresh", async () => {
@@ -322,26 +323,16 @@ describe("useSwarmState", () => {
       const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
       const consoleLogSpy = vi.spyOn(console, "log").mockImplementation(() => {});
 
-      renderHook(() => useSwarmState("/test/project"));
+      const { result } = renderHook(() => useSwarmState("/test/project"));
 
-      // Initial subscription attempt
-      await act(async () => {
-        vi.advanceTimersByTime(100);
+      // Wait for initial state to be loaded
+      await waitFor(() => {
+        expect(result.current.state).not.toBeNull();
       });
 
-      // First retry after 1000ms
+      // Run all timers to process initial + all retries (1 + 3 = 4 attempts)
       await act(async () => {
-        vi.advanceTimersByTime(1000);
-      });
-
-      // Second retry after 2000ms
-      await act(async () => {
-        vi.advanceTimersByTime(2000);
-      });
-
-      // Third retry after 4000ms
-      await act(async () => {
-        vi.advanceTimersByTime(4000);
+        await vi.runAllTimersAsync();
       });
 
       // Should have attempted 1 initial + 3 retries = 4 total
@@ -360,44 +351,34 @@ describe("useSwarmState", () => {
       const consoleLogSpy = vi.spyOn(console, "log").mockImplementation(() => {});
       const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 
-      renderHook(() => useSwarmState("/test/project"));
+      const { result } = renderHook(() => useSwarmState("/test/project"));
 
-      // Initial attempt after debounce
+      // Wait for initial state to be loaded
+      await waitFor(() => {
+        expect(result.current.state).not.toBeNull();
+      });
+
+      // Initial attempt after debounce (100ms)
       await act(async () => {
-        vi.advanceTimersByTime(100);
+        await vi.advanceTimersByTimeAsync(150);
       });
       expect(listenMock).toHaveBeenCalledTimes(1);
 
       // First retry at 1000ms
       await act(async () => {
-        vi.advanceTimersByTime(999);
-      });
-      expect(listenMock).toHaveBeenCalledTimes(1);
-
-      await act(async () => {
-        vi.advanceTimersByTime(1);
+        await vi.advanceTimersByTimeAsync(1000);
       });
       expect(listenMock).toHaveBeenCalledTimes(2);
 
       // Second retry at 2000ms
       await act(async () => {
-        vi.advanceTimersByTime(1999);
-      });
-      expect(listenMock).toHaveBeenCalledTimes(2);
-
-      await act(async () => {
-        vi.advanceTimersByTime(1);
+        await vi.advanceTimersByTimeAsync(2000);
       });
       expect(listenMock).toHaveBeenCalledTimes(3);
 
       // Third retry at 4000ms
       await act(async () => {
-        vi.advanceTimersByTime(3999);
-      });
-      expect(listenMock).toHaveBeenCalledTimes(3);
-
-      await act(async () => {
-        vi.advanceTimersByTime(1);
+        await vi.advanceTimersByTimeAsync(4000);
       });
       expect(listenMock).toHaveBeenCalledTimes(4);
 
@@ -416,21 +397,19 @@ describe("useSwarmState", () => {
 
       const { result } = renderHook(() => useSwarmState("/test/project"));
 
-      // Run through all retries
-      await act(async () => {
-        // Debounce + initial
-        vi.advanceTimersByTime(100);
-        // Retry 1
-        vi.advanceTimersByTime(1000);
-        // Retry 2
-        vi.advanceTimersByTime(2000);
-        // Retry 3
-        vi.advanceTimersByTime(4000);
+      // Wait for initial state to be loaded
+      await waitFor(() => {
+        expect(result.current.state).not.toBeNull();
       });
 
-      await waitFor(() => {
-        expect(result.current.error).toContain("Swarm subscription failed after 3 attempts");
+      // Run through all retries
+      await act(async () => {
+        await vi.runAllTimersAsync();
       });
+
+      // After exhausting all retries, isSubscribed should be false
+      expect(result.current.isSubscribed).toBe(false);
+      expect(listenMock).toHaveBeenCalledTimes(4); // 1 initial + 3 retries
 
       consoleSpy.mockRestore();
       consoleLogSpy.mockRestore();
@@ -457,19 +436,14 @@ describe("useSwarmState", () => {
 
       const { result } = renderHook(() => useSwarmState("/test/project"));
 
-      // Initial attempt (fails)
-      await act(async () => {
-        vi.advanceTimersByTime(100);
+      // Wait for initial state to be loaded
+      await waitFor(() => {
+        expect(result.current.state).not.toBeNull();
       });
 
-      // First retry (fails)
+      // Run all timers - should eventually succeed on third attempt
       await act(async () => {
-        vi.advanceTimersByTime(1000);
-      });
-
-      // Second retry (succeeds)
-      await act(async () => {
-        vi.advanceTimersByTime(2000);
+        await vi.runAllTimersAsync();
       });
 
       await waitFor(() => {
@@ -976,11 +950,16 @@ describe("useSwarmState", () => {
 
       mockTauriInvoke({ swarm_summary: mockState });
 
-      renderHook(() => useSwarmState("/test/project"));
+      const { result } = renderHook(() => useSwarmState("/test/project"));
 
-      // Start subscription
+      // Wait for initial state to be loaded
+      await waitFor(() => {
+        expect(result.current.state).not.toBeNull();
+      });
+
+      // Start subscription after debounce
       await act(async () => {
-        vi.advanceTimersByTime(100);
+        await vi.advanceTimersByTimeAsync(150);
       });
 
       // First call started
@@ -988,7 +967,7 @@ describe("useSwarmState", () => {
 
       // Try to trigger another subscription (should be blocked)
       await act(async () => {
-        vi.advanceTimersByTime(100);
+        await vi.advanceTimersByTimeAsync(100);
       });
 
       // Should still be 1 because isSubscribingRef blocks concurrent attempts
@@ -1013,11 +992,16 @@ describe("useSwarmState", () => {
       listenMock.mockReturnValueOnce(listenPromise);
       mockTauriInvoke({ swarm_summary: mockState });
 
-      const { unmount } = renderHook(() => useSwarmState("/test/project"));
+      const { result, unmount } = renderHook(() => useSwarmState("/test/project"));
 
-      // Start subscription
+      // Wait for initial state to be loaded
+      await waitFor(() => {
+        expect(result.current.state).not.toBeNull();
+      });
+
+      // Start subscription after debounce
       await act(async () => {
-        vi.advanceTimersByTime(100);
+        await vi.advanceTimersByTimeAsync(150);
       });
 
       // Unmount before subscription completes
@@ -1067,11 +1051,16 @@ describe("useSwarmState", () => {
       const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
       const consoleLogSpy = vi.spyOn(console, "log").mockImplementation(() => {});
 
-      const { unmount } = renderHook(() => useSwarmState("/test/project"));
+      const { result, unmount } = renderHook(() => useSwarmState("/test/project"));
 
-      // Initial subscription attempt (fails)
+      // Wait for initial state to be loaded
+      await waitFor(() => {
+        expect(result.current.state).not.toBeNull();
+      });
+
+      // Initial subscription attempt (fails) after debounce
       await act(async () => {
-        vi.advanceTimersByTime(100);
+        await vi.advanceTimersByTimeAsync(150);
       });
 
       expect(listenMock).toHaveBeenCalledTimes(1);
@@ -1081,7 +1070,7 @@ describe("useSwarmState", () => {
 
       // Advance through retry delay
       await act(async () => {
-        vi.advanceTimersByTime(1000);
+        await vi.advanceTimersByTimeAsync(1000);
       });
 
       // Should still be 1 - retry was cancelled

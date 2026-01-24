@@ -297,14 +297,18 @@ class EventEmitter:
         workcell_id: str,
         passed: bool,
         results: dict[str, Any],
+        summary: dict[str, Any] | None = None,
     ) -> None:
         """Log gates result."""
+        payload = {"gates": results}
+        if isinstance(summary, dict):
+            payload["gate_summary"] = summary
         event_type = EventType.GATES_PASSED if passed else EventType.GATES_FAILED
         self.emit(
             Event(
                 type=event_type,
                 workcell_id=workcell_id,
-                data={"gates": results},
+                data=payload,
             )
         )
 

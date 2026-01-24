@@ -102,6 +102,12 @@ vi.mock("@tauri-apps/plugin-deep-link", () => {
   };
 });
 
+vi.mock("@tauri-apps/plugin-shell", () => {
+  return {
+    open: vi.fn(() => Promise.resolve()),
+  };
+});
+
 // Cleanup after each test case
 afterEach(() => {
   cleanup();

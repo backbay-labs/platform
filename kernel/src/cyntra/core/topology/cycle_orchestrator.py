@@ -531,9 +531,18 @@ class CycleOrchestrator:
 
         total_gates = 0
         passed_gates = 0
+        latest_gate_summary: dict[str, Any] | None = None
+        blocking_failures: list[str] = []
+        informational_failures: list[str] = []
         for attempt in self._history:
             total_gates += len(attempt.gates_passed) + len(attempt.gates_failed)
             passed_gates += len(attempt.gates_passed)
+            if attempt.gate_summary:
+                latest_gate_summary = attempt.gate_summary
+            if attempt.blocking_failures:
+                blocking_failures.extend([str(name) for name in attempt.blocking_failures if name])
+            if attempt.informational_failures:
+                informational_failures.extend([str(name) for name in attempt.informational_failures if name])
         gates_pass_rate = passed_gates / total_gates if total_gates > 0 else 0.0
 
         return PolicySignals(
@@ -542,6 +551,9 @@ class CycleOrchestrator:
             trap_probability=trap_probability,
             phase_completion=self._hsm_context.phase_progress,
             gates_pass_rate=gates_pass_rate,
+            gate_summary=latest_gate_summary,
+            blocking_failures=list(dict.fromkeys(blocking_failures)),
+            informational_failures=list(dict.fromkeys(informational_failures)),
             consecutive_failures=self._hsm_context.consecutive_failures,
             cycles_without_progress=self._hsm_context.cycles_without_progress,
             success_patterns=self._hsm_context.working_approaches,
@@ -696,6 +708,9 @@ class CycleOrchestrator:
             files_modified: list[str] = []
             gates_passed: list[str] = []
             gates_failed: list[str] = []
+            gate_summary: dict[str, Any] | None = None
+            blocking_failures: list[str] = []
+            informational_failures: list[str] = []
             for output in agent_outputs:
                 metadata = output.get("metadata") or {}
                 files = metadata.get("files_modified")
@@ -703,6 +718,15 @@ class CycleOrchestrator:
                     files_modified.extend([str(f) for f in files if f])
                 verification = metadata.get("verification")
                 if isinstance(verification, dict):
+                    summary = verification.get("gate_summary")
+                    if isinstance(summary, dict):
+                        gate_summary = summary
+                        failed_blocking = summary.get("failed_blocking")
+                        if isinstance(failed_blocking, list):
+                            blocking_failures.extend([str(name) for name in failed_blocking if name])
+                        failed_info = summary.get("failed_informational")
+                        if isinstance(failed_info, list):
+                            informational_failures.extend([str(name) for name in failed_info if name])
                     gates = verification.get("gates")
                     if isinstance(gates, dict):
                         for gate_name, gate_result in gates.items():
@@ -714,6 +738,7 @@ class CycleOrchestrator:
                     blocking = verification.get("blocking_failures")
                     if isinstance(blocking, list):
                         gates_failed.extend([str(name) for name in blocking if name])
+                        blocking_failures.extend([str(name) for name in blocking if name])
             files_modified = list(dict.fromkeys(files_modified))
             if not gates_passed and not gates_failed:
                 gates_passed = ["dispatch"] if success else []
@@ -721,6 +746,8 @@ class CycleOrchestrator:
             else:
                 gates_passed = list(dict.fromkeys(gates_passed))
                 gates_failed = list(dict.fromkeys(gates_failed))
+            blocking_failures = list(dict.fromkeys(blocking_failures))
+            informational_failures = list(dict.fromkeys(informational_failures))
 
             if self._hsm_context and phase_output.synthesized is not None:
                 self._hsm_context.intermediate_outputs[phase.name] = str(
@@ -741,6 +768,9 @@ class CycleOrchestrator:
                 files_modified=files_modified,
                 gates_passed=gates_passed,
                 gates_failed=gates_failed,
+                gate_summary=gate_summary,
+                blocking_failures=blocking_failures,
+                informational_failures=informational_failures,
                 tokens_used=phase_output.token_usage,
                 duration_ms=duration_ms,
                 what_worked=["Parallel agent execution"] if success else [],
@@ -1148,14 +1178,26 @@ class CycleOrchestrator:
         # Compute gate pass rate
         total_gates = 0
         passed_gates = 0
+        latest_gate_summary: dict[str, Any] | None = None
+        blocking_failures: list[str] = []
+        informational_failures: list[str] = []
         for attempt in phase_attempts:
             total_gates += len(attempt.gates_passed) + len(attempt.gates_failed)
             passed_gates += len(attempt.gates_passed)
+            if attempt.gate_summary:
+                latest_gate_summary = attempt.gate_summary
+            if attempt.blocking_failures:
+                blocking_failures.extend([str(name) for name in attempt.blocking_failures if name])
+            if attempt.informational_failures:
+                informational_failures.extend([str(name) for name in attempt.informational_failures if name])
         gate_pass_rate = passed_gates / total_gates if total_gates > 0 else 0.0
 
         signals = PolicySignals(
             phase_completion=phase_completion,
             gates_pass_rate=gate_pass_rate,
+            gate_summary=latest_gate_summary,
+            blocking_failures=list(dict.fromkeys(blocking_failures)),
+            informational_failures=list(dict.fromkeys(informational_failures)),
             consecutive_failures=self._state.consecutive_failures,
             cycles_without_progress=self._state.cycles_without_progress,
         )

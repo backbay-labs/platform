@@ -1,5 +1,27 @@
 """Route modules for Cyntra HTTP API."""
 
-from cyntra.infra.api.routes import audio, dispatch, events, issues, marketplace, render, runs, status
+from cyntra.infra.api.routes import (
+    audio,
+    dispatch,
+    events,
+    gates,
+    issues,
+    marketplace,
+    render,
+    runs,
+    sentinel,
+    status,
+)
 
-__all__ = ["audio", "issues", "dispatch", "events", "marketplace", "render", "runs", "status"]
+__all__ = [
+    "audio",
+    "dispatch",
+    "events",
+    "gates",
+    "issues",
+    "marketplace",
+    "render",
+    "runs",
+    "sentinel",
+    "status",
+]

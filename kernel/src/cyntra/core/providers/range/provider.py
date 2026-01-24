@@ -28,6 +28,12 @@ from typing import Any
 
 from cyntra.core.providers.base import ExecutionContext, ExecutionResult, SandboxProvider
 from cyntra.core.providers.capabilities import ExecutionCapabilities
+from cyntra.core.gates.results import (
+    build_verification_payload,
+    emit_gates_event,
+    normalize_gate_result,
+    resolve_logs_dir,
+)
 from cyntra.core.providers.sandbox.runtime import (
     SandboxMount,
     SandboxRuntimeConfig,
@@ -680,12 +686,15 @@ class AttackRangeProvider(SandboxProvider):
             "threshold": score_data.get("thresholds", {}).get("overall_threshold"),
         }
 
+        verification = self._build_gate_verification(status, score_data, verdict)
+
         proof = {
             "schema_version": "1.0",
             "run_id": ctx.run_id,
             "provider": self.name,
             "status": status,
             "verdict": verdict,
+            "verification": verification,
             "artifacts": {
                 "ground_truth": "ground_truth.json",
                 "detections": "detections.json",
@@ -695,6 +704,70 @@ class AttackRangeProvider(SandboxProvider):
             "completed_at": self._generated_at(ctx, instance),
         }
         (instance.artifacts_dir / "proof.json").write_text(json.dumps(proof, indent=2))
+        if verification.get("gates"):
+            emit_gates_event(
+                logs_dir=resolve_logs_dir(self.range_root),
+                workcell_id=ctx.run_id,
+                passed=bool(verification.get("all_passed", False)),
+                results=verification.get("gates", {}),
+                summary=verification.get("gate_summary"),
+            )
+
+    def _build_gate_verification(
+        self,
+        status: str,
+        score_data: dict[str, Any],
+        verdict: dict[str, Any],
+    ) -> dict[str, Any]:
+        gate_name = score_data.get("gate_id") or verdict.get("gate_id") or "drill-score"
+        passed = bool(score_data.get("passed", verdict.get("passed", status == "success")))
+        timing = score_data.get("timing") if isinstance(score_data.get("timing"), dict) else {}
+        duration_ms = int(timing.get("duration_ms") or 0)
+        errors = score_data.get("errors")
+        failure_summary = None
+        if not passed:
+            if isinstance(errors, list) and errors:
+                failure_summary = "; ".join(str(e) for e in errors[:3])
+            else:
+                failure_summary = score_data.get("verdict") or "gate_failed"
+
+        raw_result: dict[str, Any] = {
+            "passed": passed,
+            "duration_ms": duration_ms,
+            "blocking": True,
+            "gate_type": "provider",
+            "score": score_data.get("score"),
+            "threshold": verdict.get("threshold"),
+            "metrics": score_data.get("metrics"),
+            "verdict": score_data.get("verdict") or verdict.get("verdict"),
+            "failure_summary": failure_summary,
+        }
+
+        if not score_data:
+            raw_result.update(
+                {
+                    "passed": status == "success",
+                    "skipped": True,
+                    "reason": "score_missing",
+                }
+            )
+
+        normalized = normalize_gate_result(
+            name=str(gate_name),
+            result=raw_result,
+            gate_type="provider",
+        )
+        verification = build_verification_payload({str(gate_name): normalized})
+        if status != "success":
+            blocking = verification.get("blocking_failures")
+            if not isinstance(blocking, list):
+                blocking = []
+            status_marker = f"status:{status}"
+            if status_marker not in blocking:
+                blocking.append(status_marker)
+            verification["blocking_failures"] = blocking
+            verification["all_passed"] = False
+        return verification
 
     def _ordered_events(self, events: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """Deterministically order events by timestamp (fallback to original index)."""

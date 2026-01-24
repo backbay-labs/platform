@@ -24,6 +24,12 @@ from cyntra.core.providers.base import (
     SandboxProvider,
 )
 from cyntra.core.providers.capabilities import ExecutionCapabilities
+from cyntra.core.gates.results import (
+    build_verification_payload,
+    emit_gates_event,
+    normalize_gate_result,
+    resolve_logs_dir,
+)
 
 if TYPE_CHECKING:
     from cyntra.core.manifests.schema import ToolchainManifest
@@ -146,8 +152,8 @@ class E2BProvider(SandboxProvider):
                 # Collect artifacts
                 artifacts = await self._collect_artifacts(sandbox, context.artifact_store)
 
-                # Determine status
-                all_gates_passed = all(g["passed"] for g in gate_results)
+                verification = self._build_gate_verification(gate_results)
+                all_gates_passed = bool(verification.get("all_passed", False))
                 if result["exit_code"] != 0:
                     status = "failed"
                 elif not all_gates_passed:
@@ -162,8 +168,17 @@ class E2BProvider(SandboxProvider):
                     "sandbox_id": run_id,
                     "exit_code": result["exit_code"],
                     "gates": gate_results,
+                    "verification": verification,
                     "completed_at": datetime.utcnow().isoformat(),
                 }
+                if gate_results:
+                    emit_gates_event(
+                        logs_dir=resolve_logs_dir(Path.cwd()),
+                        workcell_id=run_id,
+                        passed=all_gates_passed,
+                        results=verification.get("gates", {}),
+                        summary=verification.get("gate_summary"),
+                    )
 
                 return ExecutionResult(
                     status=status,
@@ -349,6 +364,7 @@ class E2BProvider(SandboxProvider):
             working_dir = gate.working_dir or manifest.runtime.working_dir
 
             try:
+                started = datetime.utcnow()
                 # Bind loop variables to avoid closure issues
                 cmd = f"cd {working_dir} && {gate.command}"
                 result = await asyncio.wait_for(
@@ -358,6 +374,7 @@ class E2BProvider(SandboxProvider):
                     ),
                     timeout=gate.timeout.total_seconds(),
                 )
+                duration_ms = int((datetime.utcnow() - started).total_seconds() * 1000)
 
                 passed = result.exit_code == gate.expected_exit_code
 
@@ -376,6 +393,7 @@ class E2BProvider(SandboxProvider):
                     "name": gate.name,
                     "passed": passed,
                     "exit_code": result.exit_code,
+                    "duration_ms": duration_ms,
                     "blocking": gate.blocking,
                     "stdout": result.stdout[:10000],
                     "stderr": result.stderr[:10000],
@@ -390,6 +408,7 @@ class E2BProvider(SandboxProvider):
                     "passed": False,
                     "exit_code": -1,
                     "blocking": gate.blocking,
+                    "duration_ms": int(gate.timeout.total_seconds() * 1000),
                     "error": f"Gate timed out after {gate.timeout}",
                 })
                 if gate.blocking:
@@ -401,12 +420,25 @@ class E2BProvider(SandboxProvider):
                     "passed": False,
                     "exit_code": -1,
                     "blocking": gate.blocking,
+                    "duration_ms": 0,
                     "error": str(e),
                 })
                 if gate.blocking:
                     break
 
         return results
+
+    def _build_gate_verification(self, gate_results: list[dict[str, Any]]) -> dict[str, Any]:
+        normalized: dict[str, dict[str, Any]] = {}
+        for idx, gate in enumerate(gate_results):
+            name = gate.get("name") if isinstance(gate, dict) else None
+            gate_name = str(name) if name else f"gate-{idx}"
+            normalized[gate_name] = normalize_gate_result(
+                name=gate_name,
+                result=gate,
+                gate_type="code",
+            )
+        return build_verification_payload(normalized)
 
     async def _collect_artifacts(
         self,

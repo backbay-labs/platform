@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import json
 import time
+import subprocess
+import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from fnmatch import fnmatch
@@ -24,7 +26,13 @@ from typing import TYPE_CHECKING, Any
 import structlog
 
 from cyntra.core.adapters.base import PatchProof
-from cyntra.core.gates.runner import GateRunner, GateConfig, GateResult
+from cyntra.core.gates.runner import GateRunner, GateConfig
+from cyntra.core.gates.results import (
+    build_verification_payload,
+    default_blocking_for_gate_type,
+    emit_gates_event,
+    normalize_gate_result as normalize_gate_result_shared,
+)
 from cyntra.core.state.manager import FileLock
 from cyntra.infra.hooks import HookContext, HookRunner, HookTrigger
 from cyntra.cognition.rollouts.builder import write_rollout
@@ -115,6 +123,7 @@ class Verifier:
     async def _run_verify_async(self, proof: PatchProof, workcell_path: Path) -> bool:
         """Shared verification implementation for sync/async entrypoints."""
         workcell_id = workcell_path.name
+        logs_dir = self.config.logs_dir
 
         # Check forbidden paths
         violations = self._check_forbidden_paths(proof)
@@ -124,77 +133,88 @@ class Verifier:
                 workcell_id=workcell_id,
                 violations=violations,
             )
-            verification = proof.verification if isinstance(proof.verification, dict) else {}
-            verification.setdefault("gates", {})
-            verification["gates"]["forbidden_paths"] = self._normalize_gate_result(
-                name="forbidden_paths",
-                result={
-                    "passed": False,
-                    "violations": violations,
-                    "reason": "Forbidden path modifications detected",
-                    "duration_ms": 0,
-                    "blocking": True,
-                },
-                gate_type="policy",
-            )
-            blocking = verification.get("blocking_failures")
-            if not isinstance(blocking, list):
-                blocking = []
-            if "forbidden_paths" not in blocking:
-                blocking.append("forbidden_paths")
-            verification["blocking_failures"] = blocking
+            results = {
+                "forbidden_paths": self._normalize_gate_result(
+                    name="forbidden_paths",
+                    result={
+                        "passed": False,
+                        "violations": violations,
+                        "reason": "Forbidden path modifications detected",
+                        "duration_ms": 0,
+                        "blocking": True,
+                    },
+                    gate_type="policy",
+                )
+            }
+            verification = build_verification_payload(results)
             verification["all_passed"] = False
             proof.verification = verification
             self._persist_proof(proof, workcell_path)
+            emit_gates_event(
+                logs_dir=logs_dir,
+                workcell_id=workcell_id,
+                passed=False,
+                results=verification.get("gates", {}),
+                summary=verification.get("gate_summary"),
+            )
             return False
 
         # If the toolchain execution itself failed, do not allow downstream gates to
         # "green" the run (a failed execution cannot be considered verified).
         if proof.status not in ("success", "partial"):
             verification = proof.verification if isinstance(proof.verification, dict) else {}
-            verification["all_passed"] = False
-
-            blocking = verification.get("blocking_failures")
+            gates = verification.get("gates")
+            if not isinstance(gates, dict):
+                gates = {}
+            verification_payload = build_verification_payload(gates)
+            blocking = verification_payload.get("blocking_failures")
             if not isinstance(blocking, list):
                 blocking = []
             status_marker = f"status:{proof.status}"
             if status_marker not in blocking:
                 blocking.append(status_marker)
-            verification["blocking_failures"] = blocking
-
-            verification.setdefault("gates", {})
-            proof.verification = verification
+            verification_payload["blocking_failures"] = blocking
+            verification_payload["all_passed"] = False
+            proof.verification = verification_payload
             self._persist_proof(proof, workcell_path)
+            emit_gates_event(
+                logs_dir=logs_dir,
+                workcell_id=workcell_id,
+                passed=False,
+                results=verification_payload.get("gates", {}),
+                summary=verification_payload.get("gate_summary"),
+            )
             return False
 
         # PSN: maturity lockdown for battle-tested skills (ensure critical workflow
         # primitives aren't casually modified).
         lockdown_violations = self._check_skill_maturity_lockdown(workcell_path, proof)
         if lockdown_violations:
-            verification = proof.verification if isinstance(proof.verification, dict) else {}
-            verification.setdefault("gates", {})
-            verification["gates"]["psn-maturity-lockdown"] = self._normalize_gate_result(
-                name="psn-maturity-lockdown",
-                result={
-                    "passed": False,
-                    "blocked_skills": lockdown_violations,
-                    "reason": "Attempted to modify mature skill(s) without override tag",
-                    "duration_ms": 0,
-                    "blocking": True,
-                },
-                gate_type="policy",
-            )
-
-            blocking = verification.get("blocking_failures")
-            if not isinstance(blocking, list):
-                blocking = []
-            if "psn-maturity-lockdown" not in blocking:
-                blocking.append("psn-maturity-lockdown")
-            verification["blocking_failures"] = blocking
+            results = {
+                "psn-maturity-lockdown": self._normalize_gate_result(
+                    name="psn-maturity-lockdown",
+                    result={
+                        "passed": False,
+                        "blocked_skills": lockdown_violations,
+                        "reason": "Attempted to modify mature skill(s) without override tag",
+                        "duration_ms": 0,
+                        "blocking": True,
+                    },
+                    gate_type="policy",
+                )
+            }
+            verification = build_verification_payload(results)
             verification["all_passed"] = False
             proof.verification = verification
 
             self._persist_proof(proof, workcell_path)
+            emit_gates_event(
+                logs_dir=logs_dir,
+                workcell_id=workcell_id,
+                passed=False,
+                results=verification.get("gates", {}),
+                summary=verification.get("gate_summary"),
+            )
             return False
 
         # Check if proof already has passing verification
@@ -207,6 +227,7 @@ class Verifier:
 
         changed_files = self._get_changed_files(proof)
 
+        diff_gates: dict[str, Any] = {}
         fab_gates: dict[str, Any] = {}
         llm_eval_gates: dict[str, Any] = {}
         code_gates: dict[str, Any] = {}
@@ -214,20 +235,47 @@ class Verifier:
             gate_type = ""
             if isinstance(cfg, dict) and isinstance(cfg.get("type"), str):
                 gate_type = cfg.get("type", "")
-            if name.startswith("fab-") or gate_type.startswith("fab-"):
+            normalized_type = gate_type.strip().lower()
+            if normalized_type in {"diff-check", "diff_check"} or name in {"max-diff-size", "secret-detection"}:
+                diff_gates[name] = cfg
+            elif name.startswith("fab-") or normalized_type.startswith("fab-"):
                 fab_gates[name] = cfg
-            elif name.startswith("llm-") or gate_type == "llm-eval":
+            elif name.startswith("llm-") or normalized_type == "llm-eval":
                 llm_eval_gates[name] = cfg
             else:
                 code_gates[name] = cfg
 
         results: dict[str, dict[str, Any]] = {}
+        if diff_gates:
+            diff_results = self._run_diff_gates(
+                diff_gates,
+                proof=proof,
+                workcell_path=workcell_path,
+                changed_files=changed_files,
+            )
+            results.update(diff_results)
+            diff_verification = build_verification_payload(results)
+            diff_blocking = diff_verification.get("blocking_failures", [])
+            if isinstance(diff_blocking, list) and diff_blocking:
+                diff_verification["all_passed"] = False
+                proof.verification = diff_verification
+                self._persist_proof(proof, workcell_path)
+                emit_gates_event(
+                    logs_dir=logs_dir,
+                    workcell_id=workcell_id,
+                    passed=False,
+                    results=diff_verification.get("gates", {}),
+                    summary=diff_verification.get("gate_summary"),
+                )
+                return False
 
         gate_cache = self._load_gate_cache()
         cache_entries = gate_cache.get("entries")
         if not isinstance(cache_entries, dict):
             cache_entries = {}
         cache_updated = False
+        repo_head = self._get_repo_head(workcell_path)
+        gate_files_map: dict[str, list[str]] = {}
 
         budget_ms = getattr(self.config.gates, "total_budget_ms", None)
         budget_deadline = None
@@ -245,14 +293,12 @@ class Verifier:
             default_parallel=bool(getattr(self.config.gates, "parallel", False)),
             gate_type="code",
             default_cache=True,
-            default_blocking=True,
         )
         llm_specs, llm_config_errors = self._normalize_gate_specs(
             llm_eval_gates,
             default_parallel=False,
             gate_type="llm-eval",
             default_cache=False,
-            default_blocking=False,
         )
         config_errors.update(llm_config_errors)
 
@@ -267,11 +313,13 @@ class Verifier:
         for spec in [*gate_specs, *llm_specs]:
             if spec.config.name in results:
                 continue
-            if not self._gate_matches_paths(
+            gate_files = self._filter_gate_files(
                 changed_files,
                 include=spec.paths,
                 exclude=spec.paths_exclude,
-            ):
+            )
+            gate_files_map[spec.config.name] = gate_files
+            if not gate_files:
                 results[spec.config.name] = self._normalize_gate_result(
                     name=spec.config.name,
                     result={
@@ -285,7 +333,12 @@ class Verifier:
                 )
                 continue
 
-            cache_key = self._build_gate_cache_key(proof, spec)
+            cache_key = self._build_gate_cache_key(
+                proof,
+                spec,
+                gate_files=gate_files,
+                repo_head=repo_head,
+            )
             if spec.cache and cache_key and cache_key in cache_entries:
                 cached = cache_entries.get(cache_key)
                 cached_result = cached.get("result") if isinstance(cached, dict) else None
@@ -353,7 +406,12 @@ class Verifier:
             results[spec.config.name] = normalized
 
             if spec.cache and normalized.get("passed") is True and not normalized.get("flaky_detected"):
-                cache_key = self._build_gate_cache_key(proof, spec)
+                cache_key = self._build_gate_cache_key(
+                    proof,
+                    spec,
+                    gate_files=gate_files_map.get(spec.config.name),
+                    repo_head=repo_head,
+                )
                 if cache_key:
                     cache_entries[cache_key] = {
                         "result": normalized,
@@ -435,7 +493,12 @@ class Verifier:
                 results[spec.config.name] = normalized
 
                 if spec.cache and normalized.get("passed") is True and not normalized.get("flaky_detected"):
-                    cache_key = self._build_gate_cache_key(proof, spec)
+                    cache_key = self._build_gate_cache_key(
+                        proof,
+                        spec,
+                        gate_files=gate_files_map.get(spec.config.name),
+                        repo_head=repo_head,
+                    )
                     if cache_key:
                         cache_entries[cache_key] = {
                             "result": normalized,
@@ -507,12 +570,11 @@ class Verifier:
                 gate_type="psn",
             )
 
-        blocking_failures = [
-            name
-            for name, r in results.items()
-            if not r.get("passed") and r.get("blocking", True)
-        ]
-        all_passed = len(blocking_failures) == 0
+        verification_payload = build_verification_payload(results)
+        blocking_failures = verification_payload.get("blocking_failures", [])
+        if not isinstance(blocking_failures, list):
+            blocking_failures = []
+        all_passed = bool(verification_payload.get("all_passed", False))
 
         if not all_passed:
             logger.warning(
@@ -529,7 +591,11 @@ class Verifier:
                 issue_id=proof.issue_id,
                 proof=proof,
                 manifest=manifest,
-                verification_result={"results": results, "all_passed": False},
+                verification_result={
+                    "results": results,
+                    "all_passed": False,
+                    "gate_summary": verification_payload.get("gate_summary"),
+                },
                 gate_failures=blocking_failures,
             )
             hook_results = self.hook_runner.run_hooks(
@@ -543,14 +609,17 @@ class Verifier:
                 }
 
         # Update proof verification
-        proof.verification = {
-            "gates": results,
-            "all_passed": all_passed,
-            "blocking_failures": blocking_failures,
-        }
+        proof.verification = verification_payload
 
         # Persist updated proof to disk
         self._persist_proof(proof, workcell_path)
+        emit_gates_event(
+            logs_dir=logs_dir,
+            workcell_id=workcell_id,
+            passed=all_passed,
+            results=verification_payload.get("gates", {}),
+            summary=verification_payload.get("gate_summary"),
+        )
 
         return all_passed
 
@@ -578,7 +647,6 @@ class Verifier:
         default_parallel: bool,
         gate_type: str,
         default_cache: bool,
-        default_blocking: bool = True,
     ) -> tuple[list[GateSpec], dict[str, dict[str, Any]]]:
         """Normalize gate configs into executable specs and config error results."""
         specs: list[GateSpec] = []
@@ -666,6 +734,11 @@ class Verifier:
                 }
                 continue
 
+            spec_type = gate_type
+            if isinstance(cfg_data.get("type"), str):
+                spec_type = str(cfg_data.get("type"))
+            blocking_default = default_blocking_for_gate_type(spec_type)
+
             try:
                 timeout = _coerce_int(
                     cfg_data.get("timeout"),
@@ -677,7 +750,7 @@ class Verifier:
                 )
                 parallel = _coerce_bool(cfg_data.get("parallel"), default_parallel)
                 fail_fast = _coerce_bool(cfg_data.get("fail_fast"), False)
-                blocking = _coerce_bool(cfg_data.get("blocking"), default_blocking)
+                blocking = _coerce_bool(cfg_data.get("blocking"), blocking_default)
                 cpu_seconds = _coerce_optional_int(
                     cfg_data.get("cpu_seconds"),
                     default=getattr(self.config.gates, "max_cpu_seconds", None),
@@ -711,10 +784,6 @@ class Verifier:
                 retries = 1
             if timeout < 1:
                 timeout = 1
-
-            spec_type = gate_type
-            if isinstance(cfg_data.get("type"), str):
-                spec_type = str(cfg_data.get("type"))
 
             configs = GateConfig(
                 name=name,
@@ -752,91 +821,13 @@ class Verifier:
         cached: bool = False,
     ) -> dict[str, Any]:
         """Normalize gate result into a shared schema."""
-        if isinstance(result, GateConfig):
-            result = {
-                "passed": False,
-                "reason": "invalid_gate_result",
-                "error": "GateConfig is not a result",
-                "duration_ms": 0,
-            }
-
-        if isinstance(result, GateResult):
-            base: dict[str, Any] = {
-                "passed": result.passed,
-                "exit_code": result.exit_code,
-                "duration_ms": result.duration_ms,
-                "output_path": result.output_path,
-                "failure_summary": result.failure_summary,
-                "attempt": result.attempt,
-                "flaky_detected": result.flaky_detected,
-            }
-        elif isinstance(result, dict):
-            base = dict(result)
-        else:
-            base = {
-                "passed": False,
-                "reason": "invalid_gate_result",
-                "error": str(result),
-                "duration_ms": 0,
-            }
-
-        passed = bool(base.get("passed", False))
-        skipped = bool(base.get("skipped", False))
-        blocking = bool(base.get("blocking", True))
-        duration_ms = int(base.get("duration_ms") or 0)
-        attempt = int(base.get("attempt") or 1)
-        flaky = bool(base.get("flaky_detected", False))
-        output_path = base.get("output_path") or base.get("log_path")
-        log_paths = base.get("log_paths")
-        if isinstance(log_paths, str) and log_paths:
-            log_paths = [log_paths]
-        if not isinstance(log_paths, list):
-            log_paths = [output_path] if output_path else []
-
-        failure_summary = base.get("failure_summary")
-        if not failure_summary and not passed:
-            failure_summary = base.get("error") or base.get("reason") or base.get("stderr")
-
-        normalized: dict[str, Any] = {
-            "passed": passed,
-            "skipped": skipped,
-            "reason": base.get("reason"),
-            "exit_code": base.get("exit_code"),
-            "duration_ms": duration_ms,
-            "output_path": output_path,
-            "log_paths": log_paths,
-            "failure_summary": failure_summary,
-            "attempt": attempt,
-            "flaky_detected": flaky,
-            "cached": cached,
-            "gate_type": gate_type,
-            "blocking": blocking,
-        }
-
-        known_keys = {
-            "passed",
-            "skipped",
-            "reason",
-            "exit_code",
-            "duration_ms",
-            "output_path",
-            "log_path",
-            "log_paths",
-            "failure_summary",
-            "attempt",
-            "flaky_detected",
-            "cached",
-            "gate_type",
-            "blocking",
-        }
-        for key, value in base.items():
-            if key in known_keys:
-                continue
-            if key not in normalized:
-                normalized[key] = value
-
-        normalized["gate"] = name
-        return normalized
+        return normalize_gate_result_shared(
+            name=name,
+            result=result,
+            gate_type=gate_type,
+            cached=cached,
+            blocking_default=default_blocking_for_gate_type(gate_type),
+        )
 
     def _gate_matches_paths(
         self,
@@ -846,8 +837,18 @@ class Verifier:
         exclude: list[str] | None,
     ) -> bool:
         """Return True if gate should run based on path filters."""
+        return bool(self._filter_gate_files(changed_files, include=include, exclude=exclude))
+
+    def _filter_gate_files(
+        self,
+        changed_files: list[str],
+        *,
+        include: list[str] | None,
+        exclude: list[str] | None,
+    ) -> list[str]:
+        """Filter changed files based on include/exclude globs."""
         if not include and not exclude:
-            return True
+            return list(changed_files)
 
         def _matches(path: str, patterns: list[str]) -> bool:
             normalized = path.replace("\\", "/")
@@ -859,7 +860,7 @@ class Verifier:
         if exclude:
             candidates = [path for path in candidates if not _matches(path, exclude)]
 
-        return bool(candidates)
+        return candidates
 
     def _get_changed_files(self, proof: PatchProof) -> list[str]:
         patch = proof.patch if isinstance(proof.patch, dict) else {}
@@ -868,7 +869,236 @@ class Verifier:
             return []
         return [str(f) for f in files if isinstance(f, str) and f.strip()]
 
-    def _build_gate_cache_key(self, proof: PatchProof, spec: GateSpec) -> str | None:
+    def _extract_gate_paths(self, gate_config: Any) -> tuple[list[str] | None, list[str] | None]:
+        if not isinstance(gate_config, dict):
+            return None, None
+
+        def _coerce_patterns(value: Any) -> list[str] | None:
+            if value is None:
+                return None
+            if isinstance(value, str):
+                return [value]
+            if isinstance(value, (list, tuple, set)):
+                patterns = [str(v) for v in value if isinstance(v, str) and v.strip()]
+                return patterns or None
+            return None
+
+        include = _coerce_patterns(gate_config.get("paths") or gate_config.get("include"))
+        exclude = _coerce_patterns(gate_config.get("paths_exclude") or gate_config.get("exclude"))
+        return include, exclude
+
+    def _run_diff_gates(
+        self,
+        diff_gates: dict[str, Any],
+        *,
+        proof: PatchProof,
+        workcell_path: Path,
+        changed_files: list[str],
+    ) -> dict[str, dict[str, Any]]:
+        results: dict[str, dict[str, Any]] = {}
+        for name, cfg in diff_gates.items():
+            gate_type = "diff-check"
+            if isinstance(cfg, dict) and isinstance(cfg.get("type"), str):
+                gate_type = str(cfg.get("type"))
+            blocking_override = cfg.get("blocking") if isinstance(cfg, dict) else None
+
+            if name == "max-diff-size":
+                raw = self._run_max_diff_gate(cfg, proof)
+            elif name == "secret-detection":
+                raw = self._run_secret_detection_gate(cfg, workcell_path, changed_files)
+            else:
+                raw = {
+                    "passed": False,
+                    "reason": "unsupported_diff_gate",
+                    "error": f"Unknown diff gate: {name}",
+                    "duration_ms": 0,
+                }
+
+            if isinstance(raw, dict) and blocking_override is not None:
+                raw["blocking"] = bool(blocking_override)
+
+            results[name] = self._normalize_gate_result(
+                name=name,
+                result=raw,
+                gate_type=gate_type,
+            )
+
+        return results
+
+    def _run_max_diff_gate(self, gate_config: Any, proof: PatchProof) -> dict[str, Any]:
+        started = time.perf_counter()
+        cfg = gate_config if isinstance(gate_config, dict) else {}
+        patch = proof.patch if isinstance(proof.patch, dict) else {}
+        diff_stats = patch.get("diff_stats") if isinstance(patch.get("diff_stats"), dict) else {}
+        files_modified = patch.get("files_modified")
+
+        def _coerce_int(value: Any) -> int | None:
+            if value is None:
+                return None
+            if isinstance(value, bool):
+                return None
+            try:
+                return int(value)
+            except (TypeError, ValueError):
+                return None
+
+        max_lines = _coerce_int(cfg.get("max_lines") or cfg.get("max_diff_lines"))
+        max_files = _coerce_int(cfg.get("max_files") or cfg.get("max_diff_files"))
+
+        if max_lines is None and max_files is None:
+            duration_ms = int((time.perf_counter() - started) * 1000)
+            return {
+                "passed": False,
+                "reason": "config_error",
+                "error": "max-diff-size requires max_lines or max_files",
+                "duration_ms": duration_ms,
+            }
+
+        files_changed = diff_stats.get("files_changed")
+        if files_changed is None and isinstance(files_modified, list):
+            files_changed = len(files_modified)
+
+        insertions = diff_stats.get("insertions")
+        deletions = diff_stats.get("deletions")
+        has_line_stats = insertions is not None or deletions is not None
+        total_lines = None
+        if has_line_stats:
+            total_lines = int(insertions or 0) + int(deletions or 0)
+
+        if files_changed is None and total_lines is None:
+            duration_ms = int((time.perf_counter() - started) * 1000)
+            return {
+                "passed": True,
+                "skipped": True,
+                "reason": "missing_diff_stats",
+                "duration_ms": duration_ms,
+            }
+
+        failures: list[str] = []
+        if max_files is not None and files_changed is not None and int(files_changed) > max_files:
+            failures.append("max_files_exceeded")
+        if max_lines is not None and total_lines is not None and int(total_lines) > max_lines:
+            failures.append("max_lines_exceeded")
+
+        duration_ms = int((time.perf_counter() - started) * 1000)
+        return {
+            "passed": len(failures) == 0,
+            "reason": failures[0] if failures else None,
+            "duration_ms": duration_ms,
+            "diff_stats": diff_stats,
+            "max_lines": max_lines,
+            "max_files": max_files,
+            "files_changed": files_changed,
+            "total_lines": total_lines,
+        }
+
+    def _run_secret_detection_gate(
+        self,
+        gate_config: Any,
+        workcell_path: Path,
+        changed_files: list[str],
+    ) -> dict[str, Any]:
+        started = time.perf_counter()
+        cfg = gate_config if isinstance(gate_config, dict) else {}
+        include, exclude = self._extract_gate_paths(cfg)
+        scan_files = self._filter_gate_files(changed_files, include=include, exclude=exclude)
+
+        if not scan_files:
+            duration_ms = int((time.perf_counter() - started) * 1000)
+            return {
+                "passed": True,
+                "skipped": True,
+                "reason": "no_matching_paths",
+                "duration_ms": duration_ms,
+            }
+
+        patterns = cfg.get("patterns")
+        if isinstance(patterns, str):
+            patterns = [patterns]
+        if not isinstance(patterns, list):
+            patterns = [
+                r"AKIA[0-9A-Z]{16}",
+                r"ASIA[0-9A-Z]{16}",
+                r"ghp_[0-9A-Za-z]{36}",
+                r"xox[baprs]-[0-9A-Za-z-]{10,48}",
+                r"-----BEGIN (?:RSA|DSA|EC|OPENSSH|PGP) PRIVATE KEY-----",
+            ]
+        compiled = [re.compile(p) for p in patterns if isinstance(p, str) and p.strip()]
+
+        max_bytes = cfg.get("max_bytes") or cfg.get("max_kb")
+        try:
+            max_bytes = int(max_bytes)
+        except (TypeError, ValueError):
+            max_bytes = 200_000
+        if max_bytes < 1_000:
+            max_bytes = max_bytes * 1024
+
+        matches: list[dict[str, Any]] = []
+        skipped_files = 0
+        scanned_files = 0
+        root = workcell_path.resolve()
+
+        for rel_path in scan_files:
+            candidate = Path(rel_path)
+            if candidate.is_absolute():
+                resolved = candidate
+            else:
+                resolved = (workcell_path / candidate)
+            try:
+                resolved = resolved.resolve()
+            except Exception:
+                skipped_files += 1
+                continue
+            if root not in resolved.parents and resolved != root:
+                skipped_files += 1
+                continue
+            if not resolved.exists() or not resolved.is_file():
+                skipped_files += 1
+                continue
+            try:
+                if resolved.stat().st_size > max_bytes:
+                    skipped_files += 1
+                    continue
+                content = resolved.read_text(errors="ignore")
+            except Exception:
+                skipped_files += 1
+                continue
+            if "\x00" in content:
+                skipped_files += 1
+                continue
+            scanned_files += 1
+            for pattern in compiled:
+                if pattern.search(content):
+                    matches.append({"path": str(rel_path), "pattern": pattern.pattern})
+
+        duration_ms = int((time.perf_counter() - started) * 1000)
+        if matches:
+            return {
+                "passed": False,
+                "reason": "secrets_detected",
+                "duration_ms": duration_ms,
+                "matches": matches[:20],
+                "match_count": len(matches),
+                "files_scanned": scanned_files,
+                "files_skipped": skipped_files,
+            }
+
+        return {
+            "passed": True,
+            "reason": "no_secrets_found",
+            "duration_ms": duration_ms,
+            "files_scanned": scanned_files,
+            "files_skipped": skipped_files,
+        }
+
+    def _build_gate_cache_key(
+        self,
+        proof: PatchProof,
+        spec: GateSpec,
+        *,
+        gate_files: list[str] | None = None,
+        repo_head: str | None = None,
+    ) -> str | None:
         patch = proof.patch if isinstance(proof.patch, dict) else {}
         payload = {
             "gate": spec.config.name,
@@ -878,6 +1108,8 @@ class Verifier:
             "retries": spec.config.retries,
             "paths": sorted(spec.paths or []),
             "paths_exclude": sorted(spec.paths_exclude or []),
+            "gate_files": sorted(gate_files or []),
+            "repo_head": repo_head,
             "base_commit": patch.get("base_commit"),
             "head_commit": patch.get("head_commit"),
             "files_modified": sorted(patch.get("files_modified") or []),
@@ -888,6 +1120,22 @@ class Verifier:
         except Exception:
             return None
         return sha256(encoded).hexdigest()
+
+    def _get_repo_head(self, workcell_path: Path) -> str | None:
+        try:
+            result = subprocess.run(
+                ["git", "rev-parse", "HEAD"],
+                cwd=workcell_path,
+                capture_output=True,
+                text=True,
+                timeout=2,
+            )
+        except Exception:
+            return None
+        if result.returncode != 0:
+            return None
+        head = result.stdout.strip()
+        return head or None
 
     def _gate_cache_path(self) -> Path:
         return self.config.repo_root / ".cyntra" / "cache" / "gate_cache.json"

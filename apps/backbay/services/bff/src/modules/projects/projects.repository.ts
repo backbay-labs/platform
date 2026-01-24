@@ -1,6 +1,7 @@
 import { db } from "../../core/db";
 import { randomUUID } from "crypto";
 import { Prisma } from "../../generated/prisma/client";
+import { SEED_WORKSPACE_ID } from "../workspaces/workspaces.repository";
 
 export type AppType = "baia" | "musicae" | "canon" | "forge";
 
@@ -44,6 +45,76 @@ function toIso(date: Date): string {
 }
 
 const memoryProjects = new Map<string, Project>();
+
+// Seed projects for development (when no database)
+function seedDevProjects() {
+  if (memoryProjects.size > 0) return;
+
+  const now = new Date();
+  const seedProjects: Project[] = [
+    {
+      id: "proj-canon-001",
+      workspace_id: SEED_WORKSPACE_ID,
+      app: "canon",
+      name: "The Backbay Chronicles",
+      world_id: "world-canon-001",
+      world_version: "1.0.0",
+      metadata: { genre: "sci-fi", episodes: 12 },
+      created_at: toIso(now),
+      updated_at: toIso(now),
+      artifact_count: 3,
+      run_count: 2,
+    },
+    {
+      id: "proj-forge-001",
+      workspace_id: SEED_WORKSPACE_ID,
+      app: "forge",
+      name: "Imperium UI Components",
+      world_id: "world-forge-001",
+      world_version: "1.0.0",
+      metadata: { framework: "react", components: 24 },
+      created_at: toIso(now),
+      updated_at: toIso(now),
+      artifact_count: 8,
+      run_count: 5,
+    },
+    {
+      id: "proj-baia-001",
+      workspace_id: SEED_WORKSPACE_ID,
+      app: "baia",
+      name: "Glia Research Assistant",
+      world_id: "world-baia-001",
+      world_version: "1.0.0",
+      metadata: { domain: "research", model: "opus" },
+      created_at: toIso(now),
+      updated_at: toIso(now),
+      artifact_count: 2,
+      run_count: 10,
+    },
+    {
+      id: "proj-musicae-001",
+      workspace_id: SEED_WORKSPACE_ID,
+      app: "musicae",
+      name: "Ambient Soundscapes",
+      world_id: "world-musicae-001",
+      world_version: "1.0.0",
+      metadata: { genre: "ambient", tracks: 8 },
+      created_at: toIso(now),
+      updated_at: toIso(now),
+      artifact_count: 8,
+      run_count: 8,
+    },
+  ];
+
+  for (const project of seedProjects) {
+    memoryProjects.set(project.id, project);
+  }
+}
+
+// Initialize seed data on module load (only when no db)
+if (!db) {
+  seedDevProjects();
+}
 
 export const projectsRepository = {
   async listProjects(params: {

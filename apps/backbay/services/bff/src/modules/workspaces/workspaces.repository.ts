@@ -47,6 +47,47 @@ function toIso(date: Date): string {
 const memoryWorkspaces = new Map<string, Workspace>();
 const memoryCollaborators = new Map<string, Collaborator & { workspace_id: string }>();
 
+// Seed data for development (when no database)
+const SEED_USER_ID = "user-dev-001";
+const SEED_WORKSPACE_ID = "ws-dev-001";
+
+function seedDevData() {
+  if (memoryWorkspaces.size > 0) return;
+
+  const now = new Date();
+  const ownerCollab: Collaborator = {
+    id: "collab-dev-001",
+    user_id: SEED_USER_ID,
+    role: "owner",
+    royalty_split_bps: 10000,
+    created_at: toIso(now),
+  };
+
+  const workspace: Workspace = {
+    id: SEED_WORKSPACE_ID,
+    name: "Development Workspace",
+    owner_id: SEED_USER_ID,
+    universe_id: "universe-dev-001",
+    spend_cap_usd: null,
+    spend_current_usd: 0,
+    created_at: toIso(now),
+    updated_at: toIso(now),
+    collaborators: [ownerCollab],
+    project_count: 4,
+  };
+
+  memoryWorkspaces.set(workspace.id, workspace);
+  memoryCollaborators.set(ownerCollab.id, { ...ownerCollab, workspace_id: workspace.id });
+}
+
+// Export for use in projects repository
+export { SEED_WORKSPACE_ID, SEED_USER_ID };
+
+// Initialize seed data on module load (only when no db)
+if (!db) {
+  seedDevData();
+}
+
 export const workspacesRepository = {
   async listWorkspaces(params: {
     owner_id: string;
@@ -413,6 +454,11 @@ export const workspacesRepository = {
     if (!db) {
       const workspace = memoryWorkspaces.get(workspaceId);
       if (!workspace) return false;
+
+      // In dev mode (no DB), grant access to any user for the seed workspace
+      if (workspaceId === SEED_WORKSPACE_ID) {
+        return true;
+      }
 
       const collab = workspace.collaborators.find((c) => c.user_id === userId);
       if (!collab) return false;

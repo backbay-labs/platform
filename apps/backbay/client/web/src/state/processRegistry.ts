@@ -52,6 +52,16 @@ const SigilForge = dynamic(
   { ssr: false }
 );
 
+const BayChat = dynamic(
+  () => import('@/components/apps/BayChat').then((mod) => mod.BayChat),
+  { ssr: false }
+);
+
+const SpeakeasyDirectory = dynamic(
+  () => import('@/components/apps/SpeakeasyDirectory').then((mod) => mod.SpeakeasyDirectory),
+  { ssr: false }
+);
+
 const Play = dynamic(
   () => import('@/components/apps/Play').then((mod) => mod.Play),
   { ssr: false }
@@ -160,11 +170,31 @@ export const processRegistry: Record<string, ProcessDefinition> = {
   },
   sigilforge: {
     Component: SigilForge,
-    title: 'Sigil Forge',
+    title: 'Consecrate',
     icon: 'baia',
-    defaultSize: { width: 600, height: 500 },
-    minSize: { width: 500, height: 400 },
-    windowType: 'node', // Sigil art tool
+    defaultSize: { width: 800, height: 600 },
+    minSize: { width: 600, height: 480 },
+    windowType: 'node', // Generative culture & art consecrator
+  },
+  baychat: {
+    Component: BayChat,
+    title: 'BayChat',
+    icon: 'cathedral',
+    defaultSize: { width: 720, height: 560 },
+    minSize: { width: 560, height: 440 },
+    singleton: true,
+    backgroundColor: 'rgba(8, 8, 12, 0.95)',
+    windowType: 'node',
+  },
+  speakeasydirectory: {
+    Component: SpeakeasyDirectory,
+    title: 'Speakeasies',
+    icon: 'cathedral',
+    defaultSize: { width: 560, height: 640 },
+    minSize: { width: 440, height: 480 },
+    singleton: true,
+    backgroundColor: 'rgba(8, 8, 12, 0.95)',
+    windowType: 'node',
   },
 
   // ═══════════════════════════════════════════════════════════════════════════

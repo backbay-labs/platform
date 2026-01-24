@@ -5,7 +5,8 @@ export const theme = {
     // Base
     bgVoid: '#010100',
     bgBase: '#0a0a0a',
-    bgSurface: '#111111',
+    bgSurface: 'linear-gradient(180deg, rgba(8, 8, 12, 0.92) 0%, rgba(4, 4, 8, 0.95) 100%)',
+    bgChrome: 'linear-gradient(180deg, rgba(6, 6, 9, 0.96) 0%, rgba(3, 3, 6, 0.98) 100%)',
     bgRaised: '#1a1a1a',
     borderSubtle: '#222222',
     borderMid: '#333333',

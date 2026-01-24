@@ -25,6 +25,12 @@ from cyntra.core.providers.base import (
     SandboxProvider,
 )
 from cyntra.core.providers.capabilities import ExecutionCapabilities
+from cyntra.core.gates.results import (
+    build_verification_payload,
+    emit_gates_event,
+    normalize_gate_result,
+    resolve_logs_dir,
+)
 
 if TYPE_CHECKING:
     from cyntra.core.manifests.schema import ToolchainManifest
@@ -221,8 +227,8 @@ class LocalProvider(SandboxProvider):
                     run_id=run_id,
                 )
 
-            # Determine status
-            all_gates_passed = all(g["passed"] for g in gate_results)
+            verification = self._build_gate_verification(gate_results)
+            all_gates_passed = bool(verification.get("all_passed", False))
             if result["exit_code"] != 0:
                 status = "failed"
             elif not all_gates_passed:
@@ -231,7 +237,15 @@ class LocalProvider(SandboxProvider):
                 status = "success"
 
             # Build proof artifact
-            proof = self._build_proof(manifest, result, gate_results, work_dir)
+            proof = self._build_proof(manifest, result, gate_results, verification, work_dir)
+            if gate_results:
+                emit_gates_event(
+                    logs_dir=resolve_logs_dir(work_dir),
+                    workcell_id=run_id,
+                    passed=all_gates_passed,
+                    results=verification.get("gates", {}),
+                    summary=verification.get("gate_summary"),
+                )
             
             # Complete Aegis run and get ledger root
             aegis_ledger_root = None
@@ -471,6 +485,7 @@ class LocalProvider(SandboxProvider):
             gate_env = {**env, **gate.env_vars}
 
             try:
+                started = datetime.utcnow()
                 result = await self._run_command(
                     command=gate.command,
                     args=[],
@@ -479,6 +494,7 @@ class LocalProvider(SandboxProvider):
                     timeout=gate.timeout,
                     run_id=f"{run_id}:gate:{gate.name}",
                 )
+                duration_ms = int((datetime.utcnow() - started).total_seconds() * 1000)
 
                 passed = result["exit_code"] == gate.expected_exit_code
 
@@ -497,6 +513,7 @@ class LocalProvider(SandboxProvider):
                     "name": gate.name,
                     "passed": passed,
                     "exit_code": result["exit_code"],
+                    "duration_ms": duration_ms,
                     "blocking": gate.blocking,
                     "stdout": result["stdout"][:10000],  # Truncate
                     "stderr": result["stderr"][:10000],
@@ -512,6 +529,7 @@ class LocalProvider(SandboxProvider):
                     "passed": False,
                     "exit_code": -1,
                     "blocking": gate.blocking,
+                    "duration_ms": int(gate.timeout.total_seconds() * 1000),
                     "error": f"Gate timed out after {gate.timeout}",
                 })
 
@@ -524,6 +542,7 @@ class LocalProvider(SandboxProvider):
                     "passed": False,
                     "exit_code": -1,
                     "blocking": gate.blocking,
+                    "duration_ms": 0,
                     "error": str(e),
                 })
 
@@ -552,6 +571,7 @@ class LocalProvider(SandboxProvider):
         manifest: ToolchainManifest,
         result: dict[str, Any],
         gate_results: list[dict[str, Any]],
+        verification: dict[str, Any],
         work_dir: Path,
     ) -> dict[str, Any]:
         """Build execution proof."""
@@ -560,10 +580,23 @@ class LocalProvider(SandboxProvider):
             "provider": self.name,
             "exit_code": result["exit_code"],
             "gates": gate_results,
+            "verification": verification,
             "security_policy": manifest.security.to_dict() if manifest.security else None,
             "working_dir": str(work_dir),
             "completed_at": datetime.utcnow().isoformat(),
         }
+
+    def _build_gate_verification(self, gate_results: list[dict[str, Any]]) -> dict[str, Any]:
+        normalized: dict[str, dict[str, Any]] = {}
+        for idx, gate in enumerate(gate_results):
+            name = gate.get("name") if isinstance(gate, dict) else None
+            gate_name = str(name) if name else f"gate-{idx}"
+            normalized[gate_name] = normalize_gate_result(
+                name=gate_name,
+                result=gate,
+                gate_type="code",
+            )
+        return build_verification_payload(normalized)
 
     def _collect_artifacts(
         self,

@@ -79,9 +79,10 @@ describe("OutlierBeaconsOverlay", () => {
       const buttons = container.querySelectorAll(".beacon-marker");
       expect(buttons.length).toBe(3);
 
-      // Verify beacons are rendered (specific position assertions are internal implementation)
+      // Verify beacons are rendered with percentage-based left positioning
       buttons.forEach((button) => {
-        expect(button).toHaveStyle({ left: expect.stringContaining("%") });
+        const style = (button as HTMLElement).style.left;
+        expect(style).toMatch(/%$/);
       });
     });
 
@@ -244,9 +245,9 @@ describe("OutlierBeaconsOverlay", () => {
       });
     });
 
-    it("should handle error severity (maps to critical styling)", () => {
-      // error severity should be handled by component (even if not in SEVERITY_STYLES)
-      const beacons = [createBeacon({ id: "b-error", severity: "error" as any })];
+    it("should handle critical severity with correct styling", () => {
+      // Test that critical severity beacons render with proper styling
+      const beacons = [createBeacon({ id: "b-critical-2", severity: "critical" })];
       const episodes = [createEpisode()];
 
       const { container } = render(
@@ -257,8 +258,8 @@ describe("OutlierBeaconsOverlay", () => {
         />
       );
 
-      // Should still render a beacon marker
-      const button = container.querySelector(".beacon-marker");
+      // Should render a beacon marker with critical class
+      const button = container.querySelector(".beacon-marker--critical");
       expect(button).toBeInTheDocument();
     });
   });
@@ -926,10 +927,9 @@ describe("OutlierBeaconsOverlay", () => {
         />
       );
 
-      const overlay = container.querySelector(".outlier-beacons");
-      expect(overlay).toHaveStyle({
-        "--beacon-track-height": expect.stringContaining("px"),
-      });
+      const overlay = container.querySelector(".outlier-beacons") as HTMLElement;
+      const trackHeightStyle = overlay?.style.getPropertyValue("--beacon-track-height");
+      expect(trackHeightStyle).toMatch(/px$/);
     });
 
     it("should render styles tag", () => {

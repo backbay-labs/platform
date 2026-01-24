@@ -970,7 +970,9 @@ describe("FunnelMapPanel", () => {
         />
       );
 
-      const container = screen.getByText("No funnel groups").parentElement;
+      // The text is inside: <div className="funnel-map custom-class"> / <div className="funnel-map__empty"> / <span>
+      // So we need to go up two levels to reach the container with the custom class
+      const container = screen.getByText("No funnel groups").parentElement?.parentElement;
       expect(container).toHaveClass("custom-class");
     });
 

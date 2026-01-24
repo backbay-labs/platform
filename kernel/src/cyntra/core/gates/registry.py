@@ -57,6 +57,18 @@ BASE_GATE_REGISTRY: list[GateRegistryEntry] = [
         owner="kernel",
     ),
     GateRegistryEntry(
+        name="max-diff-size",
+        gate_type="diff-check",
+        description="Block diffs that exceed size thresholds",
+        owner="kernel",
+    ),
+    GateRegistryEntry(
+        name="secret-detection",
+        gate_type="diff-check",
+        description="Scan changed files for likely secrets",
+        owner="kernel",
+    ),
+    GateRegistryEntry(
         name="fab-realism",
         gate_type="fab",
         description="Run Fab realism critics",
@@ -125,15 +137,15 @@ def _load_fab_gate_entries(repo_root: Path) -> list[GateRegistryEntry]:
         return []
     entries: list[GateRegistryEntry] = []
     for path in sorted(gates_dir.glob("*.yaml")):
-        entries.append(
-            GateRegistryEntry(
-                name=path.stem,
-                gate_type="fab-config",
-                description=f"Fab gate config {path.name}",
-                owner="fab",
-                source=str(path),
+            entries.append(
+                GateRegistryEntry(
+                    name=path.stem,
+                    gate_type="fab-config",
+                    description=f"Fab gate config {path.name}",
+                    owner="fab",
+                    source=str(path.relative_to(repo_root)),
+                )
             )
-        )
     return entries
 
 
@@ -147,4 +159,3 @@ def list_gate_registry(repo_root: Path | None = None) -> list[GateRegistryEntry]
 
 def list_gate_registry_dict(repo_root: Path | None = None) -> list[dict[str, str | bool | None]]:
     return [entry.to_dict() for entry in list_gate_registry(repo_root)]
-

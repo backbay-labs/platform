@@ -198,6 +198,110 @@
   border-color: oklch(40% 0.08 25 / 0.4);
 }
 
+/* Gates panel */
+.workcell-detail-page__gate-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  background: oklch(10% 0.015 250 / 0.7);
+  border: 1px solid oklch(18% 0.02 250 / 0.6);
+  border-radius: 12px;
+}
+
+.workcell-detail-page__gate-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.workcell-detail-page__gate-status {
+  text-transform: uppercase;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-weight: 600;
+}
+
+.workcell-detail-page__gate-status--passed {
+  color: oklch(78% 0.12 145);
+  background: oklch(30% 0.05 145 / 0.4);
+}
+
+.workcell-detail-page__gate-status--failed {
+  color: oklch(78% 0.12 25);
+  background: oklch(30% 0.06 25 / 0.4);
+}
+
+.workcell-detail-page__gate-status--pending {
+  color: oklch(70% 0 0);
+  background: oklch(30% 0 0 / 0.4);
+}
+
+.workcell-detail-page__gate-score {
+  font-size: 12px;
+  color: oklch(70% 0 0);
+}
+
+.workcell-detail-page__gate-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.workcell-detail-page__gate-metrics div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: oklch(12% 0.015 250 / 0.6);
+  border: 1px solid oklch(18% 0.02 250 / 0.5);
+}
+
+.workcell-detail-page__gate-metrics span {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: oklch(60% 0 0);
+}
+
+.workcell-detail-page__gate-metrics strong {
+  font-size: 14px;
+  color: oklch(85% 0 0);
+}
+
+.workcell-detail-page__gate-failures {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.workcell-detail-page__gate-failures div {
+  background: oklch(12% 0.02 250 / 0.6);
+  border: 1px solid oklch(20% 0.03 250 / 0.5);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.workcell-detail-page__gate-failures span {
+  display: block;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: oklch(60% 0 0);
+  margin-bottom: 6px;
+}
+
+.workcell-detail-page__gate-failures p {
+  margin: 0;
+  font-size: 12px;
+  color: oklch(80% 0 0);
+  word-break: break-word;
+}
+
 .workcell-detail-page__action--danger:hover {
   background: oklch(28% 0.06 25 / 0.4);
   border-color: oklch(50% 0.1 25 / 0.5);

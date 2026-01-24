@@ -448,11 +448,15 @@ describe("SwarmRiverTimeline - Component Rendering", () => {
     onPlayheadChange: vi.fn(),
   };
 
+  let originalGetBoundingClientRect: typeof HTMLElement.prototype.getBoundingClientRect;
+
   beforeEach(() => {
     vi.clearAllMocks();
 
     // Mock getBoundingClientRect for canvas sizing
-    Element.prototype.getBoundingClientRect = vi.fn(() => ({
+    // Use HTMLElement.prototype which is more reliably available in jsdom
+    originalGetBoundingClientRect = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = vi.fn(() => ({
       width: 800,
       height: 400,
       top: 0,
@@ -461,13 +465,14 @@ describe("SwarmRiverTimeline - Component Rendering", () => {
       right: 800,
       x: 0,
       y: 0,
-      toJSON: () => {},
+      toJSON: () => ({}),
     }));
 
     // ResizeObserver is mocked globally in test/setup.ts
   });
 
   afterEach(() => {
+    HTMLElement.prototype.getBoundingClientRect = originalGetBoundingClientRect;
     vi.restoreAllMocks();
   });
 
@@ -585,12 +590,15 @@ describe("SwarmRiverTimeline - Component Rendering", () => {
 
 describe("SwarmRiverTimeline - Hit Detection", () => {
   const TIME_AXIS_HEIGHT = 28;
+  let originalGetBoundingClientRect: typeof HTMLElement.prototype.getBoundingClientRect;
 
   beforeEach(() => {
     vi.clearAllMocks();
 
     // Mock getBoundingClientRect
-    Element.prototype.getBoundingClientRect = vi.fn(() => ({
+    // Use HTMLElement.prototype which is more reliably available in jsdom
+    originalGetBoundingClientRect = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = vi.fn(() => ({
       width: 800,
       height: 400,
       top: 0,
@@ -599,13 +607,14 @@ describe("SwarmRiverTimeline - Hit Detection", () => {
       right: 800,
       x: 0,
       y: 0,
-      toJSON: () => {},
+      toJSON: () => ({}),
     }));
 
     // ResizeObserver is mocked globally in test/setup.ts
   });
 
   afterEach(() => {
+    HTMLElement.prototype.getBoundingClientRect = originalGetBoundingClientRect;
     vi.restoreAllMocks();
   });
 
@@ -700,8 +709,13 @@ describe("SwarmRiverTimeline - Hit Detection", () => {
 // ============================================================================
 
 describe("SwarmRiverTimeline - CSS and Structure", () => {
+  let originalGetBoundingClientRect: typeof HTMLElement.prototype.getBoundingClientRect;
+
   beforeEach(() => {
-    Element.prototype.getBoundingClientRect = vi.fn(() => ({
+    // Mock getBoundingClientRect
+    // Use HTMLElement.prototype which is more reliably available in jsdom
+    originalGetBoundingClientRect = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = vi.fn(() => ({
       width: 800,
       height: 400,
       top: 0,
@@ -710,10 +724,14 @@ describe("SwarmRiverTimeline - CSS and Structure", () => {
       right: 800,
       x: 0,
       y: 0,
-      toJSON: () => {},
+      toJSON: () => ({}),
     }));
 
     // ResizeObserver is mocked globally in test/setup.ts
+  });
+
+  afterEach(() => {
+    HTMLElement.prototype.getBoundingClientRect = originalGetBoundingClientRect;
   });
 
   it("applies custom className to container", () => {

@@ -22,6 +22,7 @@ from typing import Any
 import structlog
 
 from cyntra.core.adapters.base import CostEstimate, PatchProof, ToolchainAdapter
+from cyntra.core.gates.results import build_verification_payload, normalize_gate_result
 
 logger = structlog.get_logger()
 
@@ -294,15 +295,12 @@ class FabWorldAdapter(ToolchainAdapter):
         return publish_info
 
     def _build_verification(self, *, status: str, build_result: WorldBuildResult) -> dict[str, Any]:
-        verification: dict[str, Any] = {
-            "gates": {},
-            "all_passed": status == "success",
-            "blocking_failures": [],
-        }
-
         manifest = build_result.manifest or {}
         stages = manifest.get("stages") if isinstance(manifest, dict) else None
         if not isinstance(stages, list):
+            verification = build_verification_payload({})
+            if status != "success":
+                verification["all_passed"] = False
             return verification
 
         validate_stage = None
@@ -314,6 +312,9 @@ class FabWorldAdapter(ToolchainAdapter):
         metadata = validate_stage.get("metadata") if isinstance(validate_stage, dict) else None
         gates = metadata.get("gates") if isinstance(metadata, dict) else None
         if not isinstance(gates, list):
+            verification = build_verification_payload({})
+            if status != "success":
+                verification["all_passed"] = False
             return verification
 
         stage_outputs: list[Path] = []
@@ -335,8 +336,6 @@ class FabWorldAdapter(ToolchainAdapter):
             stage_errors = []
 
         gate_results: dict[str, Any] = {}
-        blocking: list[str] = []
-        all_passed = True
         for idx, gate in enumerate(gates):
             if not isinstance(gate, dict):
                 continue
@@ -344,11 +343,7 @@ class FabWorldAdapter(ToolchainAdapter):
             if not isinstance(name, str) or not name:
                 continue
             passed = gate.get("passed") is True
-            if not passed:
-                all_passed = False
             blocking_gate = bool(gate.get("blocking", True))
-            if not passed and blocking_gate:
-                blocking.append(name)
 
             output_path = None
             if idx < len(stage_outputs):
@@ -358,21 +353,25 @@ class FabWorldAdapter(ToolchainAdapter):
             if not failure_summary and stage_errors:
                 failure_summary = "; ".join(str(err) for err in stage_errors[:3])
 
-            gate_results[name] = {
-                **dict(gate),
-                "gate": name,
-                "passed": passed,
-                "gate_type": "fab",
-                "blocking": blocking_gate,
-                "output_path": output_path,
-                "log_paths": [output_path] if output_path else [],
-                "failure_summary": failure_summary if not passed else None,
-                "duration_ms": int(validate_stage.get("duration_ms") or 0),
-            }
+            gate_results[name] = normalize_gate_result(
+                name=name,
+                result={
+                    **dict(gate),
+                    "gate": name,
+                    "passed": passed,
+                    "gate_type": "fab",
+                    "blocking": blocking_gate,
+                    "output_path": output_path,
+                    "log_paths": [output_path] if output_path else [],
+                    "failure_summary": failure_summary if not passed else None,
+                    "duration_ms": int(validate_stage.get("duration_ms") or 0),
+                },
+                gate_type="fab",
+            )
 
-        verification["gates"] = gate_results
-        verification["blocking_failures"] = blocking
-        verification["all_passed"] = status == "success" and all_passed and not blocking
+        verification = build_verification_payload(gate_results)
+        if status != "success":
+            verification["all_passed"] = False
         return verification
 
     def _run_cmd(

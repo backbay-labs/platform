@@ -6,6 +6,7 @@ import { useUiStore, type ShellTargetType } from '@/state/uiStore';
 import { ContextMenu } from './ContextMenu';
 import { MarqueeSelection } from './MarqueeSelection';
 import { SentinelCard } from './SentinelCard';
+import { WhisperBriefing } from './WhisperBriefing';
 import { desktopIcons } from '@/state/processRegistry';
 
 // Minimum selection size to trigger Sentinel Card
@@ -63,6 +64,9 @@ export function ShellController({ children }: ShellControllerProps) {
   const selectedIconIds = useUiStore((s) => s.selectedIconIds);
   const showSentinelCard = useUiStore((s) => s.showSentinelCard);
   const hideSentinelCard = useUiStore((s) => s.hideSentinelCard);
+  const whisperBriefing = useUiStore((s) => s.whisperBriefing);
+  const showWhisperBriefing = useUiStore((s) => s.showWhisperBriefing);
+  const hideWhisperBriefing = useUiStore((s) => s.hideWhisperBriefing);
 
   const isSelecting = useRef(false);
   const iconRefs = useRef<Map<string, DOMRect>>(new Map());
@@ -79,15 +83,28 @@ export function ShellController({ children }: ShellControllerProps) {
     iconRefs.current = bounds;
   }, []);
 
-  // Handle context menu (right-click)
+  // Handle context menu (right-click / 2-finger click)
+  // Desktop: Opens Whisper Briefing
+  // Ctrl+right-click or other targets: Opens context menu
   const handleContextMenu = useCallback(
     (e: React.MouseEvent) => {
       e.preventDefault();
       e.stopPropagation();
       const { target, id } = getTargetFromEvent(e);
+
+      // If clicking on desktop without modifier, show Whisper Briefing
+      if (target === 'desktop' && !e.ctrlKey && !e.metaKey) {
+        hideWhisperBriefing(); // Close if already open, then reopen at new position
+        setTimeout(() => {
+          showWhisperBriefing({ x: e.clientX, y: e.clientY });
+        }, 50);
+        return;
+      }
+
+      // Otherwise show context menu (other targets, or Ctrl+click on desktop)
       openContextMenu({ x: e.clientX, y: e.clientY, target, id });
     },
-    [openContextMenu]
+    [openContextMenu, showWhisperBriefing, hideWhisperBriefing]
   );
 
   // Handle pointer move for reactive wallpaper
@@ -133,32 +150,35 @@ export function ShellController({ children }: ShellControllerProps) {
   );
 
   // Handle mouse up - finish marquee selection or show Sentinel Card
-  const handleMouseUp = useCallback(() => {
-    if (isSelecting.current) {
-      isSelecting.current = false;
+  const handleMouseUp = useCallback(
+    (e: React.MouseEvent) => {
+      if (isSelecting.current) {
+        isSelecting.current = false;
 
-      // Get final selection rect before clearing
-      const rect = useUiStore.getState().selectionRect;
-      const currentSelectedIds = useUiStore.getState().selectedIconIds;
+        // Get final selection rect before clearing
+        const rect = useUiStore.getState().selectionRect;
+        const currentSelectedIds = useUiStore.getState().selectedIconIds;
 
-      // If no icons selected and rect is large enough, show Sentinel Card
-      if (rect && currentSelectedIds.size === 0) {
-        const width = Math.abs(rect.endX - rect.startX);
-        const height = Math.abs(rect.endY - rect.startY);
+        // If no icons selected and rect is large enough, show Sentinel Card
+        if (rect && currentSelectedIds.size === 0) {
+          const width = Math.abs(rect.endX - rect.startX);
+          const height = Math.abs(rect.endY - rect.startY);
 
-        if (width >= MIN_SENTINEL_WIDTH && height >= MIN_SENTINEL_HEIGHT) {
-          showSentinelCard({
-            x: Math.min(rect.startX, rect.endX),
-            y: Math.min(rect.startY, rect.endY),
-            width,
-            height,
-          });
+          if (width >= MIN_SENTINEL_WIDTH && height >= MIN_SENTINEL_HEIGHT) {
+            showSentinelCard({
+              x: Math.min(rect.startX, rect.endX),
+              y: Math.min(rect.startY, rect.endY),
+              width,
+              height,
+            });
+          }
         }
-      }
 
-      endSelection();
-    }
-  }, [endSelection, showSentinelCard]);
+        endSelection();
+      }
+    },
+    [endSelection, showSentinelCard]
+  );
 
   // Compute which icons intersect the selection rect
   useEffect(() => {
@@ -221,6 +241,11 @@ export function ShellController({ children }: ShellControllerProps) {
     return () => window.removeEventListener('mouseup', handleGlobalMouseUp);
   }, [endSelection, showSentinelCard]);
 
+  // Handle closing whisper briefing
+  const handleCloseWhisper = useCallback(() => {
+    hideWhisperBriefing();
+  }, [hideWhisperBriefing]);
+
   return (
     <ShellRoot
       onContextMenu={handleContextMenu}
@@ -232,6 +257,11 @@ export function ShellController({ children }: ShellControllerProps) {
       <ContextMenu />
       <MarqueeSelection />
       <SentinelCard />
+      <WhisperBriefing
+        isVisible={whisperBriefing !== null}
+        position={whisperBriefing ?? { x: 0, y: 0 }}
+        onClose={handleCloseWhisper}
+      />
     </ShellRoot>
   );
 }

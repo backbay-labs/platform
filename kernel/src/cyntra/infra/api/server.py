@@ -128,7 +128,18 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
     )
 
     # Import and register routes
-    from cyntra.infra.api.routes import audio, dispatch, events, issues, marketplace, render, runs, status
+    from cyntra.infra.api.routes import (
+        audio,
+        dispatch,
+        events,
+        gates,
+        issues,
+        marketplace,
+        render,
+        runs,
+        sentinel,
+        status,
+    )
 
     # Public endpoints (no auth required)
     app.include_router(
@@ -154,6 +165,12 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
         runs.router,
         prefix="/api/runs",
         tags=["runs"],
+        dependencies=[Depends(verify_api_key)],
+    )
+    app.include_router(
+        gates.router,
+        prefix="/api/gates",
+        tags=["gates"],
         dependencies=[Depends(verify_api_key)],
     )
     app.include_router(
@@ -185,6 +202,14 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
         prefix="/api/render",
         tags=["render"],
         dependencies=[Depends(verify_api_key)],
+    )
+
+    # Sentinel endpoints (BayChat sentinel gateway)
+    # Sentinel requests use Ed25519 signatures for auth instead of API keys
+    app.include_router(
+        sentinel.router,
+        prefix="/api/sentinel",
+        tags=["sentinel"],
     )
 
     @app.get("/", include_in_schema=False)

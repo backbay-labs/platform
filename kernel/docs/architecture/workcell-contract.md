@@ -223,13 +223,35 @@ See [schemas/proof.schema.json](../../schemas/proof.schema.json) for the full JS
   ],
   "verification": {
     "gates": {
-      "test": { "passed": true, "exit_code": 0, "duration_ms": 4523 },
-      "lint": { "passed": true, "exit_code": 0, "duration_ms": 1200 },
-      "typecheck": { "passed": true, "exit_code": 0, "duration_ms": 3100 },
-      "build": { "passed": true, "exit_code": 0, "duration_ms": 8900 }
+      "test": { "passed": true, "exit_code": 0, "duration_ms": 4523, "gate_type": "code", "blocking": true },
+      "lint": { "passed": true, "exit_code": 0, "duration_ms": 1200, "gate_type": "code", "blocking": true },
+      "typecheck": { "passed": true, "exit_code": 0, "duration_ms": 3100, "gate_type": "code", "blocking": true },
+      "build": { "passed": true, "exit_code": 0, "duration_ms": 8900, "gate_type": "code", "blocking": true }
     },
     "all_passed": true,
-    "blocking_failures": []
+    "blocking_failures": [],
+    "gate_summary": {
+      "total": 4,
+      "passed": 4,
+      "failed": 0,
+      "skipped": 0,
+      "blocking_failed": 0,
+      "informational_failed": 0,
+      "flaky_detected": 0,
+      "duration_ms": 17723,
+      "by_type": {
+        "code": {
+          "total": 4,
+          "passed": 4,
+          "failed": 0,
+          "skipped": 0,
+          "blocking_failed": 0,
+          "duration_ms": 17723
+        }
+      },
+      "failed_blocking": [],
+      "failed_informational": []
+    }
   },
   "artifacts": {
     "logs": [".workcells/wc-42-xxx/logs/"],

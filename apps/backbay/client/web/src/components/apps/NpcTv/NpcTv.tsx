@@ -1,21 +1,21 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
-import styled from 'styled-components';
+import { useState, useEffect, useCallback, useMemo } from 'react';
+import styled, { keyframes } from 'styled-components';
 import { AudioEngine } from './components/AudioEngine';
 import { StreamView } from './components/StreamView';
 import { ChannelSidebar } from './components/ChannelSidebar';
 import { ChatPanel } from './components/ChatPanel';
 import { Ticker } from './components/Ticker';
 import { ReactionsBar } from './components/ReactionsBar';
+import { useNpcChannels, useChannelStream, useLiveTicker } from './hooks';
 import {
   mockChannels,
   mockTickerItems,
-  getTotalViewers,
   formatViewerCount,
-  generateSingleEvent,
 } from './data/mockAgents';
-import type { Channel } from './types';
+import type { Channel, Agent, Stream } from './types';
+import type { NpcChannel, Toolchain } from './api/types';
 
 const Container = styled.div`
   display: flex;
@@ -168,24 +168,222 @@ const VolumeSlider = styled.input`
   }
 `;
 
+const spin = keyframes`
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+`;
+
+const LoadingContainer = styled.div`
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  gap: 16px;
+  background: ${({ theme }) => theme.colors.bgVoid};
+`;
+
+const LoadingSpinner = styled.div`
+  width: 32px;
+  height: 32px;
+  border: 2px solid ${({ theme }) => theme.colors.borderSubtle};
+  border-top-color: ${({ theme }) => theme.colors.gold};
+  border-radius: 50%;
+  animation: ${spin} 1s linear infinite;
+`;
+
+const LoadingText = styled.div`
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: ${({ theme }) => theme.fontSizes.sm};
+  color: ${({ theme }) => theme.colors.textDim};
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+`;
+
+const ErrorContainer = styled.div`
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  gap: 16px;
+  padding: 24px;
+  background: ${({ theme }) => theme.colors.bgVoid};
+`;
+
+const ErrorIcon = styled.div`
+  font-size: 40px;
+  opacity: 0.5;
+`;
+
+const ErrorMessage = styled.div`
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: ${({ theme }) => theme.fontSizes.sm};
+  color: ${({ theme }) => theme.colors.crimson};
+  text-align: center;
+  max-width: 300px;
+`;
+
+const RetryButton = styled.button`
+  padding: 8px 16px;
+  background: transparent;
+  border: 1px solid ${({ theme }) => theme.colors.gold};
+  border-radius: ${({ theme }) => theme.spacing.borderRadius};
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: ${({ theme }) => theme.fontSizes.xs};
+  color: ${({ theme }) => theme.colors.gold};
+  cursor: pointer;
+  transition: all 0.15s ease;
+
+  &:hover {
+    background: ${({ theme }) => theme.colors.goldGlow};
+  }
+`;
+
+const ConnectionIndicator = styled.div<{ $connected: boolean }>`
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: 10px;
+  color: ${({ $connected, theme }) =>
+    $connected ? theme.colors.textDim : theme.colors.crimson};
+
+  &::before {
+    content: '';
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: ${({ $connected, theme }) =>
+      $connected ? '#4ade80' : theme.colors.crimson};
+  }
+`;
+
+// -----------------------------------------------------------------------------
+// Helper Functions
+// -----------------------------------------------------------------------------
+
+/**
+ * Map toolchain to model type for UI display
+ */
+function toolchainToModel(toolchain: Toolchain): Agent['model'] {
+  switch (toolchain) {
+    case 'codex':
+      return 'codex';
+    case 'claude':
+      return 'opus';
+    case 'opencode':
+      return 'haiku';
+    case 'crush':
+      return 'gemini';
+    default:
+      return 'opus';
+  }
+}
+
+/**
+ * Map NpcChannel API response to Channel component type
+ */
+function npcChannelToChannel(npc: NpcChannel, events: Stream['events'] = []): Channel {
+  const agent: Agent = {
+    id: npc.id,
+    name: npc.agentName || npc.name,
+    model: toolchainToModel(npc.toolchain),
+    status: npc.status === 'running' ? 'live' : npc.status === 'queued' ? 'idle' : 'offline',
+    currentActivity: npc.prompt || `Running ${npc.toolchain}`,
+    viewerCount: npc.viewerCount,
+    category: npc.category,
+  };
+
+  const stream: Stream = {
+    agentId: npc.id,
+    events,
+    progress: undefined, // Progress comes from stream events
+    taskDescription: npc.prompt,
+  };
+
+  return {
+    agent,
+    isLive: npc.status === 'running',
+    stream,
+  };
+}
+
 interface NpcTvProps {
   id: string;
 }
 
 export function NpcTv({ id }: NpcTvProps) {
-  const [channels, setChannels] = useState<Channel[]>(mockChannels);
-  const [selectedAgentId, setSelectedAgentId] = useState<string | null>(
-    mockChannels[0]?.agent.id ?? null
-  );
+  // ---------------------------------------------------------------------------
+  // API Hooks
+  // ---------------------------------------------------------------------------
+  const {
+    channels: apiChannels,
+    isLoading: isLoadingChannels,
+    error: channelsError,
+    refetch: refetchChannels,
+  } = useNpcChannels();
+
+  const { items: tickerItems } = useLiveTicker();
+
+  // ---------------------------------------------------------------------------
+  // Local State
+  // ---------------------------------------------------------------------------
+  const [selectedChannelId, setSelectedChannelId] = useState<string | null>(null);
   const [loveCount, setLoveCount] = useState(247);
   const [fireCount, setFireCount] = useState(89);
   const [isChatOpen, setIsChatOpen] = useState(true);
   const [audioEnabled, setAudioEnabled] = useState(true);
   const [audioVolume, setAudioVolume] = useState(0.3); // Start at 30%
 
-  const selectedChannel = channels.find((c) => c.agent.id === selectedAgentId);
-  const totalViewers = getTotalViewers();
+  // ---------------------------------------------------------------------------
+  // Channel Stream (for selected channel)
+  // ---------------------------------------------------------------------------
+  const {
+    events: streamEvents,
+    isConnected,
+  } = useChannelStream(selectedChannelId);
 
+  // ---------------------------------------------------------------------------
+  // Derived State
+  // ---------------------------------------------------------------------------
+
+  // Convert API channels to component format, with fallback to mock data
+  const channels: Channel[] = useMemo(() => {
+    if (apiChannels.length > 0) {
+      return apiChannels.map((npc) => {
+        // Inject stream events for selected channel
+        const events = npc.id === selectedChannelId ? streamEvents : [];
+        return npcChannelToChannel(npc, events);
+      });
+    }
+    // Fall back to mock data for demo purposes
+    return mockChannels;
+  }, [apiChannels, selectedChannelId, streamEvents]);
+
+  // Use API ticker items with fallback to mock
+  const displayTickerItems = tickerItems.length > 0 ? tickerItems : mockTickerItems;
+
+  // Find selected channel
+  const selectedChannel = channels.find((c) => c.agent.id === selectedChannelId);
+
+  // Total viewers
+  const totalViewers = useMemo(() => {
+    return channels.reduce((sum, ch) => sum + ch.agent.viewerCount, 0);
+  }, [channels]);
+
+  // ---------------------------------------------------------------------------
+  // Auto-select first channel when loaded
+  // ---------------------------------------------------------------------------
+  useEffect(() => {
+    if (channels.length > 0 && !selectedChannelId) {
+      setSelectedChannelId(channels[0].agent.id);
+    }
+  }, [channels, selectedChannelId]);
+
+  // ---------------------------------------------------------------------------
+  // Event Handlers
+  // ---------------------------------------------------------------------------
   const handleReaction = useCallback((type: 'tip' | 'love' | 'fire' | 'clip') => {
     switch (type) {
       case 'love':
@@ -205,34 +403,8 @@ export function NpcTv({ id }: NpcTvProps) {
     }
   }, []);
 
-  // Simulate live activity - add new events periodically
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setChannels((prev) =>
-        prev.map((channel) => {
-          if (channel.isLive && Math.random() > 0.5) {
-            const newEvent = generateSingleEvent(channel.agent.id);
-            return {
-              ...channel,
-              stream: {
-                ...channel.stream,
-                events: [...channel.stream.events.slice(-50), newEvent],
-                progress: channel.stream.progress
-                  ? Math.min(100, channel.stream.progress + Math.random() * 2)
-                  : undefined,
-              },
-            };
-          }
-          return channel;
-        })
-      );
-    }, 2000);
-
-    return () => clearInterval(interval);
-  }, []);
-
   const handleChannelSelect = useCallback((agentId: string) => {
-    setSelectedAgentId(agentId);
+    setSelectedChannelId(agentId);
   }, []);
 
   const handleChatToggle = useCallback(() => {
@@ -243,6 +415,42 @@ export function NpcTv({ id }: NpcTvProps) {
     setAudioEnabled((prev) => !prev);
   }, []);
 
+  // ---------------------------------------------------------------------------
+  // Loading State
+  // ---------------------------------------------------------------------------
+  if (isLoadingChannels && apiChannels.length === 0) {
+    return (
+      <Container>
+        <LoadingContainer>
+          <LoadingSpinner />
+          <LoadingText>Loading channels...</LoadingText>
+        </LoadingContainer>
+      </Container>
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Error State (only if no fallback data)
+  // ---------------------------------------------------------------------------
+  if (channelsError && channels.length === 0) {
+    return (
+      <Container>
+        <ErrorContainer>
+          <ErrorIcon>&#9888;</ErrorIcon>
+          <ErrorMessage>
+            Failed to load channels: {channelsError.message}
+          </ErrorMessage>
+          <RetryButton onClick={() => refetchChannels()}>
+            Retry
+          </RetryButton>
+        </ErrorContainer>
+      </Container>
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Render
+  // ---------------------------------------------------------------------------
   return (
     <Container>
       <AudioEngine
@@ -256,13 +464,16 @@ export function NpcTv({ id }: NpcTvProps) {
             npc<span>.tv</span>
           </Logo>
           <LiveBadge>LIVE</LiveBadge>
+          <ConnectionIndicator $connected={isConnected}>
+            {isConnected ? 'STREAM' : 'OFFLINE'}
+          </ConnectionIndicator>
         </BrandingGroup>
         <OnlineCount>
           <span>{formatViewerCount(totalViewers)}</span> watching
         </OnlineCount>
       </Header>
 
-      <Ticker items={mockTickerItems} />
+      <Ticker items={displayTickerItems} />
 
       <MainContent>
         <ChatPanel
@@ -280,7 +491,7 @@ export function NpcTv({ id }: NpcTvProps) {
 
         <ChannelSidebar
           channels={channels}
-          selectedId={selectedAgentId}
+          selectedId={selectedChannelId}
           onSelect={handleChannelSelect}
         />
       </MainContent>

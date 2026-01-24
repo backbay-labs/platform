@@ -14,6 +14,9 @@ export default defineConfig({
     css: true,
     // Exclude visual tests - they require Storybook running
     exclude: ['**/node_modules/**', '**/*.visual.test.{ts,tsx}'],
+    deps: {
+      inline: ['@tauri-apps/plugin-shell'],
+    },
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'html'],
@@ -31,6 +34,8 @@ export default defineConfig({
       '@': path.resolve(__dirname, './src'),
       // Tauri v2: `invoke` lives in `@tauri-apps/api/core` (keep legacy import path working)
       '@tauri-apps/api/tauri': '@tauri-apps/api/core',
+      // Mock Tauri plugins for testing
+      '@tauri-apps/plugin-shell': path.resolve(__dirname, './src/test/mocks/tauri-plugin-shell.ts'),
       react: path.resolve(__dirname, '../../../../node_modules/react'),
       'react-dom': path.resolve(__dirname, '../../../../node_modules/react-dom'),
       'react-dom/client': path.resolve(__dirname, '../../../../node_modules/react-dom/client.js'),
