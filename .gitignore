@@ -193,3 +193,4 @@ crash.*.log
 
 # Developer worktrees
 .worktrees/
+prompt.md
