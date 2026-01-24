@@ -182,8 +182,9 @@ export function useMouseIntention(
 
         const { intending, dist, hovering } = calculateIntention(mousePos);
 
-        setProximity(dist);
-        setIsHovering(hovering);
+        // Only update state when values actually change to prevent infinite loops
+        setProximity((prev) => (prev === dist ? prev : dist));
+        setIsHovering((prev) => (prev === hovering ? prev : hovering));
 
         if (intending) {
           // Clear any pending hide timeout
