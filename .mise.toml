@@ -30,6 +30,16 @@ run = "cd kernel && python -m cyntra.cli run --once"
 description = "Run cyntra kernel (Python) in watch mode"
 run = "cd kernel && python -m cyntra.cli run --watch"
 
+[tasks.sleeptime]
+description = "Run full sleeptime processing (memory consolidation + dynamics + patterns)"
+run = """
+cd kernel
+python -m cyntra.cli skills run sleeptime:history-ingester --inputs-json '{"max_runs": 50}'
+python -m cyntra.cli skills run sleeptime:pattern-distiller
+python -m cyntra.cli skills run sleeptime:trap-detector
+python -m cyntra.cli skills run sleeptime:memory-block-writer
+"""
+
 [tasks.psn-canary]
 description = "PSN: run backbone canary (ingests InvocationTraces)"
 run = "cd kernel && python -m cyntra.cli skills run sleeptime:psn-skill-canary --inputs-json '{\"min_interval_hours\": 0}'"

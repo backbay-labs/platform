@@ -38,8 +38,21 @@ Full-featured pattern analysis from raw run summaries (output of history-ingeste
 
 ## Usage
 
+Run via the Cyntra CLI skills system:
+
 ```bash
-python scripts/pattern_distiller.py [arguments]
+# Run with default settings
+cd kernel && python -m cyntra.cli skills run sleeptime:pattern-distiller
+
+# Run with custom pattern types
+cd kernel && python -m cyntra.cli skills run sleeptime:pattern-distiller \
+  --inputs-json '{"pattern_types": ["tool_chains", "error_signatures"], "min_frequency": 3}'
+```
+
+Part of the full sleeptime pipeline (orchestrator calls this after history-ingester):
+
+```bash
+mise run psn-issue-factory  # Runs: canary → distiller → trap-detector → block-writer
 ```
 
 ## Examples

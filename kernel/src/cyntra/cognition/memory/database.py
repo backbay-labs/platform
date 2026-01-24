@@ -129,6 +129,14 @@ class MemoryDB:
                 VALUES ('delete', old.rowid, old.content, old.tool_name, old.file_refs, old.concept);
             END;
 
+            -- UPDATE trigger for observations FTS sync
+            CREATE TRIGGER IF NOT EXISTS observations_au AFTER UPDATE ON observations BEGIN
+                INSERT INTO observations_fts(observations_fts, rowid, content, tool_name, file_refs, concept)
+                VALUES ('delete', old.rowid, old.content, old.tool_name, old.file_refs, old.concept);
+                INSERT INTO observations_fts(rowid, content, tool_name, file_refs, concept)
+                VALUES (new.rowid, new.content, new.tool_name, new.file_refs, new.concept);
+            END;
+
             -- FTS5 for summaries
             CREATE VIRTUAL TABLE IF NOT EXISTS summaries_fts USING fts5(
                 content,
@@ -139,6 +147,18 @@ class MemoryDB:
             );
 
             CREATE TRIGGER IF NOT EXISTS summaries_ai AFTER INSERT ON summaries BEGIN
+                INSERT INTO summaries_fts(rowid, content, patterns, key_decisions)
+                VALUES (new.rowid, new.content, new.patterns, new.key_decisions);
+            END;
+
+            CREATE TRIGGER IF NOT EXISTS summaries_ad AFTER DELETE ON summaries BEGIN
+                INSERT INTO summaries_fts(summaries_fts, rowid, content, patterns, key_decisions)
+                VALUES ('delete', old.rowid, old.content, old.patterns, old.key_decisions);
+            END;
+
+            CREATE TRIGGER IF NOT EXISTS summaries_au AFTER UPDATE ON summaries BEGIN
+                INSERT INTO summaries_fts(summaries_fts, rowid, content, patterns, key_decisions)
+                VALUES ('delete', old.rowid, old.content, old.patterns, old.key_decisions);
                 INSERT INTO summaries_fts(rowid, content, patterns, key_decisions)
                 VALUES (new.rowid, new.content, new.patterns, new.key_decisions);
             END;

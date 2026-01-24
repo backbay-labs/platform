@@ -122,7 +122,17 @@ class SleeptimeProcessor:
                 promoted = await self._promote_patterns(patterns)
                 report.patterns_promoted = promoted
 
-            # 4. Score recalculation
+            # 4. Dynamics analysis (trap detection from dynamics layer)
+            try:
+                dynamics_memories = await self.analyze_dynamics(agent_id)
+                report.dynamics_analyzed = 1  # Report ran once
+                report.dynamics_created = len(dynamics_memories)
+            except Exception as e:
+                logger.warning(f"Dynamics analysis skipped due to error: {e}")
+                report.dynamics_analyzed = 0
+                report.dynamics_created = 0
+
+            # 5. Score recalculation
             try:
                 recalculated = await recalculate_all_scores(self.store, agent_id)
             except Exception as e:
@@ -130,7 +140,7 @@ class SleeptimeProcessor:
                 recalculated = 0
             report.scores_recalculated = recalculated
 
-            # 5. Archive stale memories
+            # 6. Archive stale memories
             try:
                 archived = await self.archive_stale_memories(agent_id)
             except Exception as e:
@@ -149,6 +159,7 @@ class SleeptimeProcessor:
             f"Sleeptime completed for {agent_id}: "
             f"consolidated={report.memories_consolidated}, "
             f"patterns={report.patterns_discovered}, "
+            f"dynamics_traps={report.dynamics_created}, "
             f"archived={report.memories_archived}, "
             f"duration={report.duration_seconds:.1f}s"
         )
@@ -251,17 +262,92 @@ class SleeptimeProcessor:
         """
         Analyze behavioral dynamics from run history.
 
-        TODO: Implement dynamics analysis from run patterns.
+        Integrates with the dynamics layer to:
+        - Generate dynamics report (potentials, action metrics)
+        - Detect trap states (low action rate + low delta V)
+        - Create memory entries for trap warnings
 
         Args:
             agent_id: Agent to analyze
 
         Returns:
-            List of new dynamic memories
+            List of new dynamic memories (trap warnings, behavioral patterns)
         """
-        # Placeholder for dynamics analysis
-        # Would analyze run history to find behavioral patterns
-        return []
+        import uuid
+        from pathlib import Path
+
+        from cyntra.cognition.dynamics.report import build_report
+        from cyntra.cognition.dynamics.transition_db import TransitionDB
+
+        dynamics_db_path = Path(".cyntra/dynamics/cyntra.db")
+        if not dynamics_db_path.exists():
+            logger.debug("Dynamics DB not found, skipping analysis")
+            return []
+
+        try:
+            # Build dynamics report
+            report = build_report(dynamics_db_path)
+            action_summary = report.get("action_summary", {})
+            traps = action_summary.get("traps", [])
+
+            created_memories: list[AgentMemory] = []
+            now = datetime.utcnow()
+
+            # Create memory entries for detected traps
+            for trap in traps:
+                state_id = trap.get("state_id", "unknown")
+                reason = trap.get("reason", "")
+                recommendation = trap.get("recommendation", "")
+
+                # Create a DYNAMIC memory for trap detection
+                trap_memory = AgentMemory(
+                    id=uuid.uuid4(),
+                    agent_id=agent_id,
+                    memory_type=MemoryType.DYNAMIC,
+                    text=f"Trap detected at state {state_id}: {reason}. {recommendation}",
+                    importance_score=0.8,
+                    confidence=0.7,
+                    created_at=now,
+                )
+
+                # Persist trap warning to dynamics DB for Ralph integration
+                try:
+                    from datetime import timezone
+                    db = TransitionDB(dynamics_db_path)
+
+                    db.conn.execute(
+                        """
+                        INSERT OR REPLACE INTO trap_warnings
+                            (state_id, trap_type, source, message, detected_at, context_json)
+                        VALUES (?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            state_id,
+                            "low_action_delta_v",
+                            "sleeptime_processor",
+                            f"{reason}. {recommendation}",
+                            datetime.now(timezone.utc).isoformat(),
+                            "{}",
+                        ),
+                    )
+                    db.conn.commit()
+                    db.close()
+                except Exception as e:
+                    logger.warning(f"Failed to persist trap warning: {e}")
+
+                created_memories.append(trap_memory)
+
+            logger.info(
+                f"Dynamics analysis complete for {agent_id}: "
+                f"global_action_rate={action_summary.get('global_action_rate', 0):.3f}, "
+                f"traps_detected={len(traps)}"
+            )
+
+            return created_memories
+
+        except Exception as e:
+            logger.warning(f"Dynamics analysis failed: {e}")
+            return []
 
     async def archive_stale_memories(
         self,
