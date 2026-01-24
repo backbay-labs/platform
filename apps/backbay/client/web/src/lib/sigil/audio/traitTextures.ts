@@ -200,6 +200,9 @@ export function buildTraitModulation(
 
 /**
  * Apply trait modulation to base audio parameters
+ *
+ * Note: Pan is deterministically derived from panSpread (centered distribution).
+ * For stereo variation, use harmonicIndex-based panning in the synthesizer.
  */
 export function applyTraitModulation(
   baseGain: number,
@@ -208,9 +211,14 @@ export function applyTraitModulation(
 ): { gain: number; detune: number; pan: number } {
   const { symmetry, rarity } = modulation;
 
+  // Use deterministic pan: center position (0) for wide spreads,
+  // no panning for narrow spreads. Dynamic stereo is handled at playback
+  // via harmonic index positioning.
+  const pan = 0;
+
   return {
     gain: baseGain * rarity.volumeMultiplier,
     detune: baseDetune + symmetry.detuneAmount,
-    pan: symmetry.panSpread > 0.5 ? (Math.random() - 0.5) * symmetry.panSpread : 0,
+    pan,
   };
 }

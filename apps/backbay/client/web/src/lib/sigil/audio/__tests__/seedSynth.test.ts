@@ -8,10 +8,10 @@ import type { SigilStyle, SymmetryType, SpecialElement } from '../../types';
 
 describe('seedSynth', () => {
   describe('seedToBaseFrequency', () => {
-    it('should return a frequency in the audible range', () => {
+    it('should return a frequency in the spec-compliant 30-200 Hz range', () => {
       const freq = seedToBaseFrequency('test-seed-123');
-      expect(freq).toBeGreaterThanOrEqual(55);  // A1
-      expect(freq).toBeLessThanOrEqual(880);    // A5
+      expect(freq).toBeGreaterThanOrEqual(30);  // Spec minimum
+      expect(freq).toBeLessThanOrEqual(200);    // Spec maximum
     });
 
     it('should produce deterministic output for same seed', () => {
@@ -27,14 +27,47 @@ describe('seedSynth', () => {
       const frequencies = seeds.map(s => seedToBaseFrequency(s));
       const uniqueFreqs = new Set(frequencies);
 
-      // With 8 seeds and 12 possible notes, we should get at least 2 different frequencies
+      // With 8 seeds and continuous frequency range, we should get varied frequencies
       expect(uniqueFreqs.size).toBeGreaterThan(1);
     });
 
-    it('should respect octave offset', () => {
+    it('should ignore octave offset (deprecated) and stay in 30-200 Hz range', () => {
+      // octaveOffset is deprecated but kept for API compatibility
       const baseFreq = seedToBaseFrequency('test', 0);
-      const octaveUp = seedToBaseFrequency('test', 1);
-      expect(octaveUp).toBeCloseTo(baseFreq * 2, 1);
+      const withOffset = seedToBaseFrequency('test', 2);
+      // Both should be identical (octave offset is ignored)
+      expect(withOffset).toBe(baseFreq);
+      // Both should be in spec range
+      expect(baseFreq).toBeGreaterThanOrEqual(30);
+      expect(baseFreq).toBeLessThanOrEqual(200);
+    });
+
+    it('should cover the full 30-200 Hz range across different seeds', () => {
+      // Test with many valid hex seeds to verify range coverage
+      // seedToNumber uses first 8 hex chars, so we vary those
+      const hexChars = '0123456789abcdef';
+      const seeds = Array.from({ length: 50 }, (_, i) => {
+        // Create seeds with varied first 8 characters
+        const h1 = hexChars[i % 16];
+        const h2 = hexChars[(i * 3) % 16];
+        const h3 = hexChars[(i * 7) % 16];
+        const h4 = hexChars[(i * 11) % 16];
+        return `${h1}${h2}${h3}${h4}123456789abcdef`;
+      });
+      const frequencies = seeds.map(s => seedToBaseFrequency(s));
+
+      const minFreq = Math.min(...frequencies);
+      const maxFreq = Math.max(...frequencies);
+
+      // Verify all are in range
+      frequencies.forEach(f => {
+        expect(f).toBeGreaterThanOrEqual(30);
+        expect(f).toBeLessThanOrEqual(200);
+      });
+
+      // Verify we get reasonable spread (not all clustered in one spot)
+      const range = maxFreq - minFreq;
+      expect(range).toBeGreaterThan(20);
     });
   });
 

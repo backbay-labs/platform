@@ -18,6 +18,8 @@ import {
 export interface SigilAudioState {
   /** Whether audio is currently playing */
   isPlaying: boolean;
+  /** Whether audio is paused (can be resumed) */
+  isPaused: boolean;
   /** Whether audio is muted */
   isMuted: boolean;
   /** Base volume (0-1) */
@@ -31,6 +33,8 @@ export interface SigilAudioState {
 export interface SigilAudioActions {
   /** Start playing the sigil's audio */
   play: () => void;
+  /** Pause playback (suspends AudioContext, allows resume via play) */
+  pause: () => void;
   /** Stop playing */
   stop: () => void;
   /** Toggle play/stop */
@@ -57,6 +61,7 @@ export function useSigilAudio(sigil: Sigil | null): {
 } {
   // State
   const [isPlaying, setIsPlaying] = useState(false);
+  const [isPaused, setIsPaused] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const [volume, setVolume] = useState(0.5);
 
@@ -107,7 +112,10 @@ export function useSigilAudio(sigil: Sigil | null): {
   // Initialize audio context lazily
   const getAudioContext = useCallback(() => {
     if (!audioContextRef.current) {
-      const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
+      // webkitAudioContext is a legacy property for Safari compatibility
+      const AudioContextClass =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       audioContextRef.current = new AudioContextClass();
     }
     return audioContextRef.current;
@@ -119,7 +127,15 @@ export function useSigilAudio(sigil: Sigil | null): {
 
     const ctx = getAudioContext();
 
-    // Resume if suspended
+    // Resume if paused (AudioContext was suspended)
+    if (isPaused && ctx.state === 'suspended') {
+      ctx.resume();
+      setIsPlaying(true);
+      setIsPaused(false);
+      return;
+    }
+
+    // Resume if suspended for other reasons (e.g., autoplay policy)
     if (ctx.state === 'suspended') {
       ctx.resume();
     }
@@ -172,7 +188,19 @@ export function useSigilAudio(sigil: Sigil | null): {
     oscillatorsRef.current = oscillators;
 
     setIsPlaying(true);
-  }, [synthConfig, sigil, getAudioContext, isMuted, effectiveVolume]);
+    setIsPaused(false);
+  }, [synthConfig, sigil, getAudioContext, isMuted, effectiveVolume, isPaused]);
+
+  // Pause audio playback (suspends AudioContext, allows resume via play)
+  const pause = useCallback(() => {
+    const ctx = audioContextRef.current;
+
+    if (ctx && isPlaying) {
+      ctx.suspend();
+      setIsPlaying(false);
+      setIsPaused(true);
+    }
+  }, [isPlaying]);
 
   // Stop audio playback
   const stop = useCallback(() => {
@@ -199,6 +227,7 @@ export function useSigilAudio(sigil: Sigil | null): {
     }
 
     setIsPlaying(false);
+    setIsPaused(false);
   }, [synthConfig?.envelope.release]);
 
   // Toggle play/stop
@@ -270,6 +299,7 @@ export function useSigilAudio(sigil: Sigil | null): {
 
   const state: SigilAudioState = {
     isPlaying,
+    isPaused,
     isMuted,
     volume,
     currentFrequency,
@@ -278,6 +308,7 @@ export function useSigilAudio(sigil: Sigil | null): {
 
   const actions: SigilAudioActions = {
     play,
+    pause,
     stop,
     toggle,
     setVolume: handleSetVolume,
@@ -286,5 +317,3 @@ export function useSigilAudio(sigil: Sigil | null): {
 
   return { state, actions };
 }
-
-export type { Sigil };

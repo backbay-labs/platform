@@ -6,7 +6,7 @@
 import { createPRNG } from '../prng';
 import { seedToNumber } from '../hash';
 import type { SigilStyle, SymmetryType, SpecialElement } from '../types';
-import type { SeedAudioParams, OscillatorWaveform } from './types';
+import type { SeedAudioParams, OscillatorWaveform, SynthChainConfig } from './types';
 import {
   SYMMETRY_INTERVALS,
   ELEMENT_TIMBRES,
@@ -17,24 +17,17 @@ import {
 // Constants
 // =============================================================================
 
-/** Base frequency for A1 (lowest octave reference) */
-const A1_FREQ = 55;
+/** Minimum frequency for sigil audio (spec: 30 Hz) */
+const MIN_FREQ = 30;
 
-/** Musical note frequencies within one octave (A to G#) */
-const NOTE_RATIOS = [
-  1.0,      // A
-  1.0595,   // A#
-  1.1225,   // B
-  1.1892,   // C
-  1.2599,   // C#
-  1.3348,   // D
-  1.4142,   // D#
-  1.4983,   // E
-  1.5874,   // F
-  1.6818,   // F#
-  1.7818,   // G
-  1.8877,   // G#
-];
+/** Maximum frequency for sigil audio (spec: 200 Hz) */
+const MAX_FREQ = 200;
+
+/** Frequency range for mapping */
+const FREQ_RANGE = MAX_FREQ - MIN_FREQ;
+
+/** PRNG offset for harmonic sequence generation (avoids correlation with base frequency) */
+const PRNG_HARMONIC_OFFSET = 12345;
 
 // =============================================================================
 // Core Functions
@@ -43,23 +36,19 @@ const NOTE_RATIOS = [
 /**
  * Convert seed string to base frequency
  *
+ * Maps seed deterministically to the 30-200 Hz range (spec compliant).
+ *
  * @param seed - Hex seed string
- * @param octaveOffset - Optional octave offset (0=A1, 1=A2, 2=A3)
- * @returns Frequency in Hz
+ * @param _octaveOffset - Deprecated, kept for API compatibility (ignored)
+ * @returns Frequency in Hz within 30-200 Hz range
  */
-export function seedToBaseFrequency(seed: string, octaveOffset = 1): number {
+export function seedToBaseFrequency(seed: string, _octaveOffset = 1): number {
   const seedNum = seedToNumber(seed);
   const rng = createPRNG(seedNum);
 
-  // Pick a note within the octave (0-11)
-  const noteIndex = Math.floor(rng.next() * 12);
-  const noteRatio = NOTE_RATIOS[noteIndex];
-
-  // Calculate base frequency
-  const baseFreq = A1_FREQ * noteRatio;
-
-  // Apply octave offset (each octave doubles the frequency)
-  return baseFreq * Math.pow(2, octaveOffset);
+  // Map PRNG value directly to 30-200 Hz range
+  const normalizedValue = rng.next(); // 0-1
+  return MIN_FREQ + normalizedValue * FREQ_RANGE;
 }
 
 /**
@@ -78,7 +67,7 @@ export function seedToAudioParams(
   specialElement?: SpecialElement
 ): SeedAudioParams {
   const seedNum = seedToNumber(seed);
-  const rng = createPRNG(seedNum + 12345); // Offset to get different sequence
+  const rng = createPRNG(seedNum + PRNG_HARMONIC_OFFSET);
 
   // Get style profile
   const profile = STYLE_AUDIO_PROFILES[style];
@@ -152,32 +141,8 @@ export function createSynthChain(params: SeedAudioParams): SynthChainConfig {
   };
 }
 
-// =============================================================================
-// Types for Synth Chain
-// =============================================================================
-
-export interface SynthChainConfig {
-  oscillator: {
-    type: OscillatorWaveform;
-    frequency: number;
-    detune: number;
-  };
-  filter: {
-    type: 'lowpass' | 'highpass' | 'bandpass';
-    frequency: number;
-    Q: number;
-  };
-  envelope: {
-    attack: number;
-    decay: number;
-    sustain: number;
-    release: number;
-  };
-  gain: {
-    value: number;
-  };
-  harmonics: number[];
-}
+// Re-export SynthChainConfig from types for backwards compatibility
+export type { SynthChainConfig } from './types';
 
 // =============================================================================
 // Helper Functions

@@ -15,6 +15,7 @@ export type {
   ElementTimbre,
   StyleAudioProfile,
   RarityAudioBoost,
+  SynthChainConfig,
 } from './types';
 
 export {
@@ -32,7 +33,6 @@ export {
   seedToBaseFrequency,
   seedToAudioParams,
   createSynthChain,
-  type SynthChainConfig,
 } from './seedSynth';
 
 // =============================================================================

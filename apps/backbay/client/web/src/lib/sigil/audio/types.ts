@@ -192,3 +192,30 @@ export const RARITY_AUDIO_BOOSTS: Record<string, RarityAudioBoost> = {
     shimmerAmount: 0.6,
   },
 };
+
+// =============================================================================
+// Synth Chain Configuration
+// =============================================================================
+
+export interface SynthChainConfig {
+  oscillator: {
+    type: OscillatorWaveform;
+    frequency: number;
+    detune: number;
+  };
+  filter: {
+    type: 'lowpass' | 'highpass' | 'bandpass';
+    frequency: number;
+    Q: number;
+  };
+  envelope: {
+    attack: number;
+    decay: number;
+    sustain: number;
+    release: number;
+  };
+  gain: {
+    value: number;
+  };
+  harmonics: number[];
+}
