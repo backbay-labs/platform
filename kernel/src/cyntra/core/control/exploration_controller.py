@@ -67,6 +67,29 @@ class ExplorationController:
             return None
         return float(global_rate)
 
+    def _get_trap_state_ids(self) -> set[str]:
+        """Get set of active trap state IDs from report."""
+        if not self._report:
+            return set()
+        return set(self._report.get("trap_state_ids") or [])
+
+    def _get_controller_recommendations(self) -> dict[str, Any]:
+        """Get controller recommendations from report."""
+        if not self._report:
+            return {}
+        return self._report.get("controller_recommendations") or {}
+
+    @property
+    def trap_count(self) -> int:
+        """Number of active trap states."""
+        return len(self._get_trap_state_ids())
+
+    @property
+    def recommended_mode(self) -> str:
+        """Get recommended control mode from dynamics analysis."""
+        recs = self._get_controller_recommendations()
+        return recs.get("mode", "balanced")
+
     def decide(self, issue: Any) -> ControlDecision:
         tags = issue.tags or []
         domain = self._domain_for_issue(tags)
@@ -87,6 +110,36 @@ class ExplorationController:
         high = self.config.control.action_high
         default_parallelism = self.config.speculation.default_parallelism
         temperature = self.config.control.temperature_base
+
+        # Check for active traps - override normal action-rate logic
+        trap_state_ids = self._get_trap_state_ids()
+        recommendations = self._get_controller_recommendations()
+        if trap_state_ids and recommendations.get("mode") == "explore":
+            temp_adj = recommendations.get("temperature_adjustment", 0.1)
+            para_boost = recommendations.get("parallelism_boost", 1)
+            new_temp = min(
+                self.config.control.temperature_max,
+                temperature + temp_adj,
+            )
+            new_parallelism = min(
+                self.config.speculation.max_parallelism,
+                default_parallelism + para_boost,
+            )
+            logger.info(
+                "Exploration controller forcing explore mode due to traps",
+                trap_count=len(trap_state_ids),
+                temperature=new_temp,
+                parallelism=new_parallelism,
+            )
+            return ControlDecision(
+                mode="trap_explore",
+                action_rate=action_rate,
+                temperature=new_temp,
+                top_p=None,
+                speculate_parallelism=new_parallelism,
+                priority_rank=-2,
+                reason=f"active_traps={len(trap_state_ids)}",
+            )
 
         if action_rate < low:
             new_parallelism = min(

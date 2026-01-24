@@ -74,8 +74,32 @@ def build_report(
         )
     potential_rows.sort(key=lambda row: row["V"], reverse=True)
 
+    # Get persisted trap warnings from DB
+    trap_warnings = db.get_all_trap_warnings(include_expired=False)
+    trap_state_ids = db.get_trap_state_ids(include_expired=False)
+
+    # Build controller recommendations based on trap data
+    controller_recommendations: dict[str, Any] = {}
+    if trap_warnings:
+        # If we have active traps, recommend exploration mode
+        controller_recommendations["mode"] = "explore"
+        controller_recommendations["reason"] = f"{len(trap_warnings)} active trap states detected"
+        controller_recommendations["temperature_adjustment"] = 0.1
+        controller_recommendations["parallelism_boost"] = 1
+    else:
+        global_rate = action_summary.get("global_action_rate", 0.0)
+        if global_rate < action_low:
+            controller_recommendations["mode"] = "explore"
+            controller_recommendations["reason"] = f"low global action rate ({global_rate:.3f})"
+        elif global_rate > 0.5:
+            controller_recommendations["mode"] = "exploit"
+            controller_recommendations["reason"] = f"high global action rate ({global_rate:.3f})"
+        else:
+            controller_recommendations["mode"] = "balanced"
+            controller_recommendations["reason"] = "action rate in healthy range"
+
     report = {
-        "schema_version": "cyntra.dynamics_report.v1",
+        "schema_version": "cyntra.dynamics_report.v2",
         "generated_at": _utc_now(),
         "estimation": {
             "window": _time_window(timestamps),
@@ -84,7 +108,9 @@ def build_report(
         },
         "potential": potential_rows,
         "action_summary": action_summary,
-        "controller_recommendations": {},
+        "trap_warnings": trap_warnings,
+        "trap_state_ids": list(trap_state_ids),
+        "controller_recommendations": controller_recommendations,
     }
 
     db.close()
