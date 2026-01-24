@@ -1,8 +1,8 @@
 {
   "schema_version": "cyntra.rollout.v1",
-  "rollout_id": "ro_wc-baia-phase2-20260124T071052Z",
-  "workcell_id": "wc-baia-phase2-20260124T071052Z",
-  "issue_id": "baia-phase2",
+  "rollout_id": "ro_wc-baia-phase4-20260124T071606Z",
+  "workcell_id": "wc-baia-phase4-20260124T071606Z",
+  "issue_id": "baia-phase4",
   "job_type": "code",
   "policy": {
     "toolchain": "claude",
@@ -36,9 +36,9 @@
       {
         "command": "claude",
         "exit_code": 0,
-        "duration_ms": 902631,
-        "stdout_path": "/Users/connor/Medica/glia-fab/.workcells/wc-baia-phase2-20260124T071052Z/logs/claude-stdout.log",
-        "stderr_path": "/Users/connor/Medica/glia-fab/.workcells/wc-baia-phase2-20260124T071052Z/logs/claude-stderr.log"
+        "duration_ms": 976667,
+        "stdout_path": "/Users/connor/Medica/glia-fab/.workcells/wc-baia-phase4-20260124T071606Z/logs/claude-stdout.log",
+        "stderr_path": "/Users/connor/Medica/glia-fab/.workcells/wc-baia-phase4-20260124T071606Z/logs/claude-stderr.log"
       }
     ]
   },
@@ -52,13 +52,13 @@
     "risk": "low",
     "diff_lines": 0,
     "cost_usd": null,
-    "duration_ms": 902631
+    "duration_ms": 976667
   },
-  "generated_at": "2026-01-24T07:26:24.965926Z",
+  "generated_at": "2026-01-24T07:33:18.476444Z",
   "planner": {
     "planner_input": {
       "schema_version": "cyntra.planner_input.v1",
-      "created_at": "2026-01-24T07:11:22.290000Z",
+      "created_at": "2026-01-24T07:17:01.754000Z",
       "universe_id": "unknown",
       "job_type": "code",
       "universe_defaults": {
@@ -66,18 +66,19 @@
         "objective_id": null
       },
       "issue": {
-        "issue_id": "baia-phase2",
+        "issue_id": "baia-phase4",
         "dk_priority": "P2",
         "dk_risk": "medium",
         "dk_size": "M",
         "dk_tool_hint": "claude",
         "dk_attempts": 0,
         "tags": [],
-        "title": "BAIA Phase 2: Resonance",
+        "title": "BAIA Phase 4: Game Integration",
         "keywords": [
           "baia",
-          "phase",
-          "resonance"
+          "game",
+          "integration",
+          "phase"
         ]
       },
       "history": {
@@ -140,7 +141,7 @@
         ]
       },
       "system_state": {
-        "active_workcells_bin": "3_5",
+        "active_workcells_bin": "1_2",
         "queue_depth_bin": null,
         "available_toolchains": [
           "codex",
@@ -157,7 +158,7 @@
     },
     "planner_action": {
       "schema_version": "cyntra.planner_action.v1",
-      "created_at": "2026-01-24T07:11:22.290000Z",
+      "created_at": "2026-01-24T07:17:01.754000Z",
       "swarm_id": "serial_handoff",
       "budgets": {
         "max_candidates_bin": 1,
@@ -170,7 +171,7 @@
       "model": {
         "checkpoint_id": "baseline_heuristic_v0"
       },
-      "input_hash": "206db5ddac784c64c6dad776fc3e2192a47ece1c85877355d88f104d0db5a8a1"
+      "input_hash": "a204f4d35d4c74acd2052f34e9807216a92268df9809ac80d43521ba47328198"
     },
     "executed_plan": {
       "schema_version": "cyntra.executed_plan.v1",
