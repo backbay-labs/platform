@@ -1,0 +1,8 @@
+{
+  "universe_id": "universe-code-review",
+  "universe_name": "Code-Review Universe",
+  "world_id": "world-code-review",
+  "world_name": "Code-Review World",
+  "toolchain": "opencode",
+  "git_sha": "30543fe5a6e743849e63f8101ac616f8fd0ba84a"
+}

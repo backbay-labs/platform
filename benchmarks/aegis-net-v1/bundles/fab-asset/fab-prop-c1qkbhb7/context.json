@@ -1,0 +1,8 @@
+{
+  "universe_id": "universe-fab-asset",
+  "universe_name": "Fab-Asset Universe",
+  "world_id": "world-fab-asset",
+  "world_name": "Fab-Asset World",
+  "toolchain": "fab",
+  "git_sha": "4c35cd515ebe6f77e8cb19d851a496b50d5f4ff1"
+}

@@ -1,0 +1,27 @@
+{
+  "version": "2.0.0",
+  "receipt_id": "code-review-m148p0tv",
+  "universe": {
+    "id": "universe-code-review",
+    "name": "Code-Review Universe"
+  },
+  "world": {
+    "id": "world-code-review",
+    "name": "Code-Review World"
+  },
+  "run": {
+    "id": "code-review-m148p0tv",
+    "timestamp": "2026-01-24T07:15:46.165583+00:00",
+    "git_sha": "5a627290690a270635c6cd4108f5acacf3022a93",
+    "toolchain": "claude"
+  },
+  "artifacts": {
+    "manifest_hash": "0x0112002ddb9c090a334a07a8ea8b27aa0ae76d67a472149f3235e87e81dd2b3b",
+    "proof_hash": "0xb010273576c15a09b5958b340093283cf443b282fd6149b4ee37f0efcc6afbdd",
+    "bundle_hash": "0xa4ec5f5596b3de29ce51ba7471e71f1db71295dd48e0bd29530db9dc99ce8d35"
+  },
+  "verdict": {
+    "passed": false,
+    "gate_id": "max-diff-size"
+  }
+}

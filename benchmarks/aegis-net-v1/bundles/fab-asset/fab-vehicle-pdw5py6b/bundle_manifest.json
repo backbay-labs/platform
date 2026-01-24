@@ -1,0 +1,17 @@
+{
+  "version": "1.0.0",
+  "run_id": "fab-vehicle-pdw5py6b",
+  "created_at": "2026-01-24T07:15:46.171544+00:00",
+  "entries": [
+    {
+      "path": "manifest.json",
+      "sha256": "0x0f3b464720420cefb543804e820b1194831434ece585d3b1132f538d62f68deb",
+      "size_bytes": 138
+    },
+    {
+      "path": "proof.json",
+      "sha256": "0x9b8f66be161d30b736aef0bcd86c469d185de3d00218d60bf6a95e33b576f64f",
+      "size_bytes": 379
+    }
+  ]
+}

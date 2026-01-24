@@ -1,0 +1,23 @@
+{
+  "verdict": {
+    "passed": true,
+    "gate_id": "mypy"
+  },
+  "gates": [
+    {
+      "gate_id": "pytest",
+      "passed": true,
+      "score": 0.7067222838377888
+    },
+    {
+      "gate_id": "mypy",
+      "passed": true,
+      "score": 0.9574749018270943
+    },
+    {
+      "gate_id": "ruff",
+      "passed": true,
+      "score": 0.9108095626402958
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "verdict": {
+    "passed": false,
+    "gate_id": "test-gate"
+  },
+  "gates": []
+}

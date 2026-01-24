@@ -1,0 +1,17 @@
+{
+  "version": "1.0.0",
+  "run_id": "edge-large-bundle",
+  "created_at": "2026-01-24T07:15:46.210300+00:00",
+  "entries": [
+    {
+      "path": "manifest.json",
+      "sha256": "0x010ecf9e558927bb16419e25c9054ca292c8925b1b185f97188e66f07e3fbfcf",
+      "size_bytes": 136
+    },
+    {
+      "path": "proof.json",
+      "sha256": "0xc8c3e39a07b0e5f0c77db555831ad9bdf5aadd219d9ba1b16500b0272e5672c8",
+      "size_bytes": 84
+    }
+  ]
+}

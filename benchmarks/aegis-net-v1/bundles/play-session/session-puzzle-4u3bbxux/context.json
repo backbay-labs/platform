@@ -1,0 +1,8 @@
+{
+  "universe_id": "universe-play-session",
+  "universe_name": "Play-Session Universe",
+  "world_id": "world-play-session",
+  "world_name": "Play-Session World",
+  "toolchain": "godot",
+  "git_sha": "a7a4f7ca41077395bbdf258574314693d2595c78"
+}

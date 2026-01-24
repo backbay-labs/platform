@@ -1,303 +1,339 @@
 #!/usr/bin/env python3
-"""Generate the Aegis Net v1 benchmark corpus.
+"""Generate benchmark corpus for Aegis Net verification testing.
 
-This script generates a set of valid proof bundles for testing the
-verification pipeline. All bundles use fixed timestamps for reproducibility.
-
-Usage:
-    python benchmarks/aegis-net-v1/generate_corpus.py
+Creates synthetic proof bundles for various job families:
+- code-review: Kernel runs with pytest/mypy/ruff gates
+- fab-asset: GLB asset generation with critic scores
+- play-session: Godot telemetry bundles
+- edge-cases: Corrupted/malformed bundles for negative testing
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
-import sys
+import os
+import random
+import string
+from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
-# Add kernel/src to path for imports
-sys.path.insert(0, str(Path(__file__).parent.parent.parent / "kernel" / "src"))
-
-from cyntra.trust.primitives.canonical_json import canonicalize
-
-# Fixed timestamps for reproducibility
-FIXED_TIMESTAMP = "2026-01-24T00:00:00Z"
-FIXED_GIT_SHA = "a" * 40
+# Reproducible corpus generation
+RANDOM_SEED = 42
+random.seed(RANDOM_SEED)
 
 
-def sha256_bytes(data: bytes) -> str:
-    """Return 0x-prefixed SHA256 hex digest."""
+def _sha256_hex(data: bytes | str) -> str:
+    """Compute SHA256 hash, returning 0x-prefixed hex."""
+    if isinstance(data, str):
+        data = data.encode("utf-8")
     return "0x" + hashlib.sha256(data).hexdigest()
 
 
-def sha256_json(obj: dict) -> str:
-    """Return 0x-prefixed SHA256 of CCJ v1 canonical JSON."""
-    canonical = canonicalize(obj)
-    return sha256_bytes(canonical.encode("utf-8"))
+def _canonical_json(obj: Any) -> str:
+    """Canonical JSON with sorted keys and no whitespace."""
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"))
 
 
-def write_json(path: Path, obj: dict) -> None:
-    """Write JSON with 2-space indent."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "w") as f:
-        json.dump(obj, f, indent=2)
+def _random_sha() -> str:
+    """Generate random SHA256-like hash."""
+    return "0x" + "".join(random.choices("0123456789abcdef", k=64))
 
 
-def create_manifest(bundle_dir: Path, files: dict[str, dict]) -> dict:
-    """Create manifest.json with file hashes."""
-    file_entries = []
-    for rel_path, content in files.items():
-        file_path = bundle_dir / rel_path
-        if file_path.exists():
-            data = file_path.read_bytes()
-            file_entries.append({
-                "path": rel_path,
-                "sha256": sha256_bytes(data),
-                "size_bytes": len(data),
-            })
-
-    return {
-        "schema_version": "1.0.0",
-        "run_id": bundle_dir.name,
-        "created_at": FIXED_TIMESTAMP,
-        "toolchain": "benchmark",
-        "git_sha": FIXED_GIT_SHA,
-        "files": sorted(file_entries, key=lambda x: x["path"]),
-    }
+def _random_git_sha() -> str:
+    """Generate random git commit SHA."""
+    return "".join(random.choices("0123456789abcdef", k=40))
 
 
-def generate_receipt(bundle_dir: Path, manifest_hash: str, proof_hash: str | None,
-                     verdict: dict, extra: dict | None = None) -> dict:
-    """Generate a receipt.json for a bundle."""
-    receipt = {
-        "version": "2.0.0",
-        "receipt_id": bundle_dir.name,
-        "universe": {
-            "id": "aegis-benchmark",
-            "name": "Aegis Net Benchmark"
-        },
-        "world": {
-            "id": "v1-corpus",
-            "name": "V1 Benchmark Corpus",
-            "version": "1.0.0"
-        },
-        "run": {
-            "id": bundle_dir.name,
-            "timestamp": FIXED_TIMESTAMP,
-            "git_sha": FIXED_GIT_SHA,
-            "toolchain": "benchmark"
-        },
-        "artifacts": {
-            "manifest_hash": manifest_hash,
-        },
-        "verdict": verdict,
-    }
-
-    if proof_hash:
-        receipt["artifacts"]["proof_hash"] = proof_hash
-
-    if extra:
-        for key, value in extra.items():
-            if key in ("artifacts", "provenance", "play"):
-                if key not in receipt:
-                    receipt[key] = {}
-                receipt[key].update(value)
-            else:
-                receipt[key] = value
-
-    return receipt
+def _random_id(prefix: str) -> str:
+    """Generate random ID with prefix."""
+    suffix = "".join(random.choices(string.ascii_lowercase + string.digits, k=8))
+    return f"{prefix}-{suffix}"
 
 
-def create_bundle(
-    bundles_dir: Path,
-    name: str,
-    verdict: dict,
-    proof_extra: dict | None = None,
-    receipt_extra: dict | None = None,
-    include_ledger: bool = False,
-    include_bundle_manifest: bool = False,
-    include_provenance: bool = False,
-    include_play: bool = False,
-) -> Path:
-    """Create a complete test bundle."""
-    bundle_dir = bundles_dir / name
+@dataclass
+class BundleConfig:
+    """Configuration for generating a proof bundle."""
+
+    run_id: str
+    job_family: str
+    toolchain: str
+    passed: bool
+    gate_id: str
+    gate_scores: dict[str, float] | None = None
+    extra_files: list[str] | None = None
+    timestamp: str | None = None
+    corrupted: bool = False
+    missing_files: list[str] | None = None
+
+
+def generate_bundle(output_dir: Path, config: BundleConfig) -> Path:
+    """Generate a single proof bundle."""
+    bundle_dir = output_dir / config.run_id
     bundle_dir.mkdir(parents=True, exist_ok=True)
 
-    # Create context.json (with fixed timestamps for reproducibility)
-    context = {
-        "universe_id": "aegis-benchmark",
-        "universe_name": "Aegis Net Benchmark",
-        "world_id": "v1-corpus",
-        "world_name": "V1 Benchmark Corpus",
-        "world_version": "1.0.0",
-        "toolchain": "benchmark",
-        "git_sha": FIXED_GIT_SHA,
-        "run_timestamp": FIXED_TIMESTAMP,
-        "bundle_created_at": FIXED_TIMESTAMP,
+    timestamp = config.timestamp or datetime.now(timezone.utc).isoformat()
+    git_sha = _random_git_sha()
+
+    # manifest.json
+    manifest_data = {
+        "toolchain": config.toolchain,
+        "files": config.extra_files or ["output.log"],
+        "job_family": config.job_family,
     }
+    manifest_content = json.dumps(manifest_data, indent=2)
+    (bundle_dir / "manifest.json").write_text(manifest_content, encoding="utf-8")
+    manifest_hash = _sha256_hex(manifest_content)
 
-    if include_provenance:
-        context["kernel_version"] = "0.1.0-benchmark"
-        context["provider"] = "local"
+    # proof.json
+    proof_data: dict[str, Any] = {
+        "verdict": {
+            "passed": config.passed,
+            "gate_id": config.gate_id,
+        },
+        "gates": [],
+    }
+    if config.gate_scores:
+        for gate_name, score in config.gate_scores.items():
+            proof_data["gates"].append({
+                "gate_id": gate_name,
+                "passed": score >= 0.5,
+                "score": score,
+            })
+    proof_content = json.dumps(proof_data, indent=2)
+    (bundle_dir / "proof.json").write_text(proof_content, encoding="utf-8")
+    proof_hash = _sha256_hex(proof_content)
 
-    if include_play:
-        context["play"] = {
-            "title_id": "benchmark-game",
-            "session_id": f"session-{name}",
-            "mode": "full",  # Valid modes: cfo, builder, full
-            "engine": "benchmark-engine",
-            "engine_version": "1.0.0",
-        }
-
-    write_json(bundle_dir / "context.json", context)
-
-    # Create proof.json
-    proof = {
-        "schema_version": "1.0.0",
-        "run_id": name,
-        "created_at": FIXED_TIMESTAMP,
-        "verdict": verdict,
-        "gates": [
-            {
-                "gate_id": verdict.get("gate_id", "benchmark-gate"),
-                "passed": verdict.get("passed", False),
-                "scores": verdict.get("scores", {}),
-            }
+    # bundle_manifest.json
+    bundle_manifest = {
+        "version": "1.0.0",
+        "run_id": config.run_id,
+        "created_at": timestamp,
+        "entries": [
+            {"path": "manifest.json", "sha256": manifest_hash, "size_bytes": len(manifest_content)},
+            {"path": "proof.json", "sha256": proof_hash, "size_bytes": len(proof_content)},
         ],
     }
+    bundle_manifest_content = json.dumps(bundle_manifest, indent=2)
+    (bundle_dir / "bundle_manifest.json").write_text(bundle_manifest_content, encoding="utf-8")
+    bundle_hash = _sha256_hex(_canonical_json(bundle_manifest))
 
-    if proof_extra:
-        proof.update(proof_extra)
-
-    write_json(bundle_dir / "proof.json", proof)
-
-    # Create manifest.json (need to hash context and proof first)
-    manifest_files = {
-        "context.json": {},
-        "proof.json": {},
+    # context.json
+    context_data = {
+        "universe_id": f"universe-{config.job_family}",
+        "universe_name": f"{config.job_family.title()} Universe",
+        "world_id": f"world-{config.job_family}",
+        "world_name": f"{config.job_family.title()} World",
+        "toolchain": config.toolchain,
+        "git_sha": git_sha,
     }
-    manifest = create_manifest(bundle_dir, manifest_files)
-    write_json(bundle_dir / "manifest.json", manifest)
-
-    # Get hashes for receipt
-    manifest_hash = sha256_bytes((bundle_dir / "manifest.json").read_bytes())
-    proof_hash = sha256_bytes((bundle_dir / "proof.json").read_bytes())
-
-    # Optional: ledger.jsonl + ledger_root.json
-    if include_ledger:
-        from cyntra.trust.ledger.events import LedgerEvent, EventType
-        from cyntra.trust.primitives.merkle import EventMerkleTree
-
-        # Use proper LedgerEvent format with fixed event_ids for reproducibility
-        # Include all fields that LedgerEvent expects to prevent default UUID generation
-        gate_type = "gate_passed" if verdict.get("passed", False) else "gate_failed"
-        base_event = {
-            "timestamp": FIXED_TIMESTAMP,
-            "run_id": name,
-            "step_id": None,
-            "provider": None,
-            "source": None,
-            "trace_id": None,
-            "span_id": None,
-            "parent_span_id": None,
-        }
-        ledger_events_raw = [
-            {**base_event, "event_id": f"{name}-event-001", "type": "run_started",
-             "data": {"manifest_id": f"manifest-{name}", "toolchain": "benchmark", "issue_id": f"issue-{name}"}},
-            {**base_event, "event_id": f"{name}-event-002", "type": gate_type,
-             "data": {"gate_id": verdict.get("gate_id", "benchmark-gate")}},
-            {**base_event, "event_id": f"{name}-event-003", "type": "run_completed",
-             "data": {"exit_code": 0 if verdict.get("passed", False) else 1}},
-        ]
-
-        # Parse events to compute root
-        ledger_events_parsed = [LedgerEvent.from_dict(e) for e in ledger_events_raw]
-        tree = EventMerkleTree(ledger_events_parsed)
-        ledger_root = tree.root
-
-        # Write events as full LedgerEvent dicts (includes all fields)
-        ledger_path = bundle_dir / "ledger.jsonl"
-        with open(ledger_path, "w") as f:
-            for event in ledger_events_parsed:
-                f.write(json.dumps(event.to_dict(), sort_keys=True) + "\n")
-
-        write_json(bundle_dir / "ledger_root.json", {"ledger_root": ledger_root})
-
-        if receipt_extra is None:
-            receipt_extra = {}
-        if "artifacts" not in receipt_extra:
-            receipt_extra["artifacts"] = {}
-        receipt_extra["artifacts"]["ledger_root"] = ledger_root
-
-    # Optional: bundle_manifest.json + bundle_pointer.json
-    if include_bundle_manifest:
-        bundle_manifest_entries = []
-        for file_path in sorted(bundle_dir.rglob("*")):
-            if file_path.is_file() and file_path.name not in ("bundle_manifest.json", "bundle_pointer.json", "receipt.json"):
-                rel_path = file_path.relative_to(bundle_dir).as_posix()
-                data = file_path.read_bytes()
-                bundle_manifest_entries.append({
-                    "path": rel_path,
-                    "sha256": sha256_bytes(data),
-                    "size_bytes": len(data),
-                })
-
-        bundle_manifest = {
-            "version": "1.0.0",
-            "run_id": name,
-            "created_at": FIXED_TIMESTAMP,
-            "entries": sorted(bundle_manifest_entries, key=lambda x: x["path"]),
-        }
-        write_json(bundle_dir / "bundle_manifest.json", bundle_manifest)
-
-        bundle_hash = sha256_json(bundle_manifest)
-        bundle_size = sum(e["size_bytes"] for e in bundle_manifest_entries)
-
-        write_json(bundle_dir / "bundle_pointer.json", {
-            "bundle_uri": f"file://{bundle_dir}",
-            "bundle_hash": bundle_hash,
-            "bundle_size_bytes": bundle_size,
-        })
-
-        if receipt_extra is None:
-            receipt_extra = {}
-        if "artifacts" not in receipt_extra:
-            receipt_extra["artifacts"] = {}
-        receipt_extra["artifacts"]["bundle_hash"] = bundle_hash
-        receipt_extra["artifacts"]["bundle_size_bytes"] = bundle_size
-        receipt_extra["artifacts"]["bundle_uri"] = f"file://{bundle_dir}"
-
-    # Optional: provenance
-    if include_provenance:
-        if receipt_extra is None:
-            receipt_extra = {}
-        receipt_extra["provenance"] = {
-            "kernel_version": "0.1.0-benchmark",
-            "provider": "local",
-            "violations": [],
-        }
-
-    # Optional: play session
-    if include_play:
-        if receipt_extra is None:
-            receipt_extra = {}
-        receipt_extra["play"] = context["play"]
-
-    # Generate receipt
-    receipt = generate_receipt(
-        bundle_dir,
-        manifest_hash=manifest_hash,
-        proof_hash=proof_hash,
-        verdict=verdict,
-        extra=receipt_extra,
+    (bundle_dir / "context.json").write_text(
+        json.dumps(context_data, indent=2), encoding="utf-8"
     )
-    write_json(bundle_dir / "receipt.json", receipt)
+
+    # receipt.json
+    receipt_data = {
+        "version": "2.0.0",
+        "receipt_id": config.run_id,
+        "universe": {"id": context_data["universe_id"], "name": context_data["universe_name"]},
+        "world": {"id": context_data["world_id"], "name": context_data["world_name"]},
+        "run": {
+            "id": config.run_id,
+            "timestamp": timestamp,
+            "git_sha": git_sha,
+            "toolchain": config.toolchain,
+        },
+        "artifacts": {
+            "manifest_hash": manifest_hash if not config.corrupted else _random_sha(),
+            "proof_hash": proof_hash,
+            "bundle_hash": bundle_hash,
+        },
+        "verdict": proof_data["verdict"],
+    }
+    (bundle_dir / "receipt.json").write_text(
+        json.dumps(receipt_data, indent=2), encoding="utf-8"
+    )
+
+    # Handle missing files for edge cases
+    if config.missing_files:
+        for missing_file in config.missing_files:
+            missing_path = bundle_dir / missing_file
+            if missing_path.exists():
+                missing_path.unlink()
 
     return bundle_dir
 
 
-def main() -> int:
-    """Generate all benchmark bundles."""
+def generate_code_review_bundles(output_dir: Path, count: int = 15) -> list[Path]:
+    """Generate code-review job family bundles."""
+    bundles: list[Path] = []
+    family_dir = output_dir / "code-review"
+    family_dir.mkdir(parents=True, exist_ok=True)
+
+    toolchains = ["claude", "codex", "opencode"]
+    gates = ["pytest", "mypy", "ruff", "max-diff-size"]
+
+    for i in range(count):
+        passed = random.random() > 0.2  # 80% pass rate
+        config = BundleConfig(
+            run_id=_random_id("code-review"),
+            job_family="code-review",
+            toolchain=random.choice(toolchains),
+            passed=passed,
+            gate_id=random.choice(gates),
+            extra_files=["patch.diff", "telemetry.jsonl", "proof.json"],
+            gate_scores={
+                "pytest": random.uniform(0.6, 1.0) if passed else random.uniform(0.0, 0.5),
+                "mypy": random.uniform(0.8, 1.0) if passed else random.uniform(0.3, 0.7),
+                "ruff": random.uniform(0.9, 1.0) if passed else random.uniform(0.5, 0.9),
+            },
+        )
+        bundle_path = generate_bundle(family_dir, config)
+        bundles.append(bundle_path)
+
+    return bundles
+
+
+def generate_fab_asset_bundles(output_dir: Path, count: int = 15) -> list[Path]:
+    """Generate fab-asset job family bundles."""
+    bundles: list[Path] = []
+    family_dir = output_dir / "fab-asset"
+    family_dir.mkdir(parents=True, exist_ok=True)
+
+    asset_types = ["vehicle", "prop", "character", "environment"]
+    critics = ["realism", "geometry", "category"]
+
+    for i in range(count):
+        passed = random.random() > 0.3  # 70% pass rate (fab is stricter)
+        asset_type = random.choice(asset_types)
+        config = BundleConfig(
+            run_id=_random_id(f"fab-{asset_type}"),
+            job_family="fab-asset",
+            toolchain="fab",
+            passed=passed,
+            gate_id="fab-gate",
+            extra_files=[f"{asset_type}.glb", "renders/front.png", "renders/side.png"],
+            gate_scores={
+                "realism": random.uniform(0.7, 0.95) if passed else random.uniform(0.2, 0.6),
+                "geometry": random.uniform(0.8, 1.0) if passed else random.uniform(0.3, 0.7),
+                "category": random.uniform(0.85, 1.0) if passed else random.uniform(0.4, 0.8),
+            },
+        )
+        bundle_path = generate_bundle(family_dir, config)
+        bundles.append(bundle_path)
+
+    return bundles
+
+
+def generate_play_session_bundles(output_dir: Path, count: int = 10) -> list[Path]:
+    """Generate play-session job family bundles."""
+    bundles: list[Path] = []
+    family_dir = output_dir / "play-session"
+    family_dir.mkdir(parents=True, exist_ok=True)
+
+    session_types = ["exploration", "combat", "puzzle", "dialogue"]
+
+    for i in range(count):
+        passed = random.random() > 0.1  # 90% pass rate (sessions rarely fail)
+        session_type = random.choice(session_types)
+        config = BundleConfig(
+            run_id=_random_id(f"session-{session_type}"),
+            job_family="play-session",
+            toolchain="godot",
+            passed=passed,
+            gate_id="session-gate",
+            extra_files=["telemetry.jsonl", "screenshots/", "replay.bin"],
+            gate_scores={
+                "completion": random.uniform(0.8, 1.0) if passed else random.uniform(0.0, 0.3),
+                "performance": random.uniform(0.7, 1.0),
+                "no_crashes": 1.0 if passed else 0.0,
+            },
+        )
+        bundle_path = generate_bundle(family_dir, config)
+        bundles.append(bundle_path)
+
+    return bundles
+
+
+def generate_edge_case_bundles(output_dir: Path) -> list[Path]:
+    """Generate edge case bundles for negative testing."""
+    bundles: list[Path] = []
+    family_dir = output_dir / "edge-cases"
+    family_dir.mkdir(parents=True, exist_ok=True)
+
+    # Corrupted hash bundle
+    config = BundleConfig(
+        run_id="edge-corrupted-hash",
+        job_family="edge-case",
+        toolchain="test",
+        passed=True,
+        gate_id="test-gate",
+        corrupted=True,
+    )
+    bundles.append(generate_bundle(family_dir, config))
+
+    # Missing manifest bundle
+    config = BundleConfig(
+        run_id="edge-missing-manifest",
+        job_family="edge-case",
+        toolchain="test",
+        passed=True,
+        gate_id="test-gate",
+        missing_files=["manifest.json"],
+    )
+    bundles.append(generate_bundle(family_dir, config))
+
+    # Missing proof bundle
+    config = BundleConfig(
+        run_id="edge-missing-proof",
+        job_family="edge-case",
+        toolchain="test",
+        passed=True,
+        gate_id="test-gate",
+        missing_files=["proof.json"],
+    )
+    bundles.append(generate_bundle(family_dir, config))
+
+    # Unicode path bundle
+    config = BundleConfig(
+        run_id="edge-unicode-\u4e2d\u6587-test",
+        job_family="edge-case",
+        toolchain="test",
+        passed=True,
+        gate_id="test-gate",
+        extra_files=["\u6587\u4ef6.txt", "data_\u00e9\u00e8.json"],
+    )
+    bundles.append(generate_bundle(family_dir, config))
+
+    # Large file simulation (just metadata, not actual large content)
+    config = BundleConfig(
+        run_id="edge-large-bundle",
+        job_family="edge-case",
+        toolchain="test",
+        passed=True,
+        gate_id="test-gate",
+        extra_files=["large_model.onnx", "weights.bin", "embeddings.npy"],
+    )
+    bundles.append(generate_bundle(family_dir, config))
+
+    # Empty verdict bundle
+    config = BundleConfig(
+        run_id="edge-empty-scores",
+        job_family="edge-case",
+        toolchain="test",
+        passed=False,
+        gate_id="test-gate",
+        gate_scores={},
+    )
+    bundles.append(generate_bundle(family_dir, config))
+
+    return bundles
+
+
+def main() -> None:
+    """Generate the complete benchmark corpus."""
     script_dir = Path(__file__).parent
     bundles_dir = script_dir / "bundles"
 
@@ -309,162 +345,39 @@ def main() -> int:
 
     print("Generating Aegis Net v1 benchmark corpus...")
 
-    # 1. Minimal passing gate
-    create_bundle(
-        bundles_dir,
-        "minimal-gate-pass",
-        verdict={"passed": True, "gate_id": "minimal-gate", "scores": {"overall": 1.0}},
-    )
-    print("  Created: minimal-gate-pass")
+    # Generate each job family
+    code_review = generate_code_review_bundles(bundles_dir, count=15)
+    print(f"  - code-review: {len(code_review)} bundles")
 
-    # 2. Minimal failing gate
-    create_bundle(
-        bundles_dir,
-        "minimal-gate-fail",
-        verdict={"passed": False, "gate_id": "minimal-gate", "scores": {"overall": 0.3}, "threshold": 0.5},
-    )
-    print("  Created: minimal-gate-fail")
+    fab_asset = generate_fab_asset_bundles(bundles_dir, count=15)
+    print(f"  - fab-asset: {len(fab_asset)} bundles")
 
-    # 3. Code review pass
-    create_bundle(
-        bundles_dir,
-        "code-review-pass",
-        verdict={
-            "passed": True,
-            "gate_id": "code-review-v1",
-            "scores": {"style": 0.95, "correctness": 0.98, "overall": 0.96},
-            "risk_classification": "low",
+    play_session = generate_play_session_bundles(bundles_dir, count=10)
+    print(f"  - play-session: {len(play_session)} bundles")
+
+    edge_cases = generate_edge_case_bundles(bundles_dir)
+    print(f"  - edge-cases: {len(edge_cases)} bundles")
+
+    total = len(code_review) + len(fab_asset) + len(play_session) + len(edge_cases)
+    print(f"\nTotal: {total} bundles generated in {bundles_dir}")
+
+    # Generate corpus manifest
+    corpus_manifest = {
+        "version": "1.0.0",
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "seed": RANDOM_SEED,
+        "job_families": {
+            "code-review": {"count": len(code_review), "path": "bundles/code-review"},
+            "fab-asset": {"count": len(fab_asset), "path": "bundles/fab-asset"},
+            "play-session": {"count": len(play_session), "path": "bundles/play-session"},
+            "edge-cases": {"count": len(edge_cases), "path": "bundles/edge-cases"},
         },
-        proof_extra={
-            "review_type": "automated",
-            "files_reviewed": 5,
-        },
-    )
-    print("  Created: code-review-pass")
-
-    # 4. Code review fail
-    create_bundle(
-        bundles_dir,
-        "code-review-fail",
-        verdict={
-            "passed": False,
-            "gate_id": "code-review-v1",
-            "scores": {"style": 0.6, "correctness": 0.4, "overall": 0.5},
-            "threshold": 0.7,
-            "risk_classification": "medium",
-        },
-        proof_extra={
-            "review_type": "automated",
-            "files_reviewed": 3,
-            "issues_found": 12,
-        },
-    )
-    print("  Created: code-review-fail")
-
-    # 5. Fab asset pass
-    create_bundle(
-        bundles_dir,
-        "fab-asset-pass",
-        verdict={
-            "passed": True,
-            "gate_id": "fab-realism-v1",
-            "scores": {"geometry": 0.92, "texture": 0.88, "overall": 0.90},
-            "risk_classification": "low",
-        },
-        receipt_extra={
-            "artifacts": {
-                "primary_asset_hash": "0x" + "b" * 64,
-            }
-        },
-    )
-    print("  Created: fab-asset-pass")
-
-    # 6. Fab asset fail
-    create_bundle(
-        bundles_dir,
-        "fab-asset-fail",
-        verdict={
-            "passed": False,
-            "gate_id": "fab-realism-v1",
-            "scores": {"geometry": 0.45, "texture": 0.30, "overall": 0.38},
-            "threshold": 0.7,
-            "risk_classification": "high",
-        },
-        receipt_extra={
-            "artifacts": {
-                "primary_asset_hash": "0x" + "c" * 64,
-            }
-        },
-    )
-    print("  Created: fab-asset-fail")
-
-    # 7. Bundle with ledger
-    create_bundle(
-        bundles_dir,
-        "with-ledger",
-        verdict={"passed": True, "gate_id": "ledger-test", "scores": {"overall": 1.0}},
-        include_ledger=True,
-    )
-    print("  Created: with-ledger")
-
-    # 8. Bundle with bundle manifest
-    create_bundle(
-        bundles_dir,
-        "with-bundle-manifest",
-        verdict={"passed": True, "gate_id": "export-test", "scores": {"overall": 1.0}},
-        include_bundle_manifest=True,
-    )
-    print("  Created: with-bundle-manifest")
-
-    # 9. Bundle with provenance
-    create_bundle(
-        bundles_dir,
-        "with-provenance",
-        verdict={"passed": True, "gate_id": "provenance-test", "scores": {"overall": 1.0}},
-        include_provenance=True,
-    )
-    print("  Created: with-provenance")
-
-    # 10. Play session bundle
-    create_bundle(
-        bundles_dir,
-        "play-session",
-        verdict={
-            "passed": True,
-            "gate_id": "play-validation",
-            "scores": {"gameplay": 0.85, "overall": 0.85},
-        },
-        include_play=True,
-    )
-    print("  Created: play-session")
-
-    # 11. Full-featured bundle (all optional fields)
-    create_bundle(
-        bundles_dir,
-        "full-featured",
-        verdict={
-            "passed": True,
-            "gate_id": "comprehensive-gate",
-            "scores": {"quality": 0.95, "compliance": 0.98, "overall": 0.96},
-            "risk_classification": "low",
-        },
-        include_ledger=True,
-        include_bundle_manifest=True,
-        include_provenance=True,
-    )
-    print("  Created: full-featured")
-
-    # 12. Edge case: empty scores
-    create_bundle(
-        bundles_dir,
-        "empty-scores",
-        verdict={"passed": True, "gate_id": "empty-scores-gate", "scores": {}},
-    )
-    print("  Created: empty-scores")
-
-    print(f"\nGenerated {len(list(bundles_dir.iterdir()))} bundles in {bundles_dir}")
-    return 0
+        "total_bundles": total,
+    }
+    manifest_path = script_dir / "corpus_manifest.json"
+    manifest_path.write_text(json.dumps(corpus_manifest, indent=2), encoding="utf-8")
+    print(f"Corpus manifest: {manifest_path}")
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()

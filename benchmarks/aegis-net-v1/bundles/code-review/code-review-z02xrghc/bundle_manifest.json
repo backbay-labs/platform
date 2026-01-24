@@ -1,0 +1,17 @@
+{
+  "version": "1.0.0",
+  "run_id": "code-review-z02xrghc",
+  "created_at": "2026-01-24T07:15:46.159677+00:00",
+  "entries": [
+    {
+      "path": "manifest.json",
+      "sha256": "0x812c26c6dcce66586d041ca932312f451b7ae6733f122b37cdd6fcc2dae95bcd",
+      "size_bytes": 136
+    },
+    {
+      "path": "proof.json",
+      "sha256": "0x1e8fec89a383ef3041d47fb7ff70df0fc74d4e749704228b08d3a1525bd27980",
+      "size_bytes": 367
+    }
+  ]
+}

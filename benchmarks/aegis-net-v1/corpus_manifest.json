@@ -1,0 +1,24 @@
+{
+  "version": "1.0.0",
+  "created_at": "2026-01-24T07:15:46.212346+00:00",
+  "seed": 42,
+  "job_families": {
+    "code-review": {
+      "count": 15,
+      "path": "bundles/code-review"
+    },
+    "fab-asset": {
+      "count": 15,
+      "path": "bundles/fab-asset"
+    },
+    "play-session": {
+      "count": 10,
+      "path": "bundles/play-session"
+    },
+    "edge-cases": {
+      "count": 6,
+      "path": "bundles/edge-cases"
+    }
+  },
+  "total_bundles": 46
+}

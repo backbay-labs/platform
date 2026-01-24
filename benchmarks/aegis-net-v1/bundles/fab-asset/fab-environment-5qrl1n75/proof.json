@@ -1,0 +1,23 @@
+{
+  "verdict": {
+    "passed": true,
+    "gate_id": "fab-gate"
+  },
+  "gates": [
+    {
+      "gate_id": "realism",
+      "passed": true,
+      "score": 0.9451936578331486
+    },
+    {
+      "gate_id": "geometry",
+      "passed": true,
+      "score": 0.84776110883325
+    },
+    {
+      "gate_id": "category",
+      "passed": true,
+      "score": 0.9074456273394403
+    }
+  ]
+}

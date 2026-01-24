@@ -1,0 +1,8 @@
+{
+  "universe_id": "universe-edge-case",
+  "universe_name": "Edge-Case Universe",
+  "world_id": "world-edge-case",
+  "world_name": "Edge-Case World",
+  "toolchain": "test",
+  "git_sha": "2574d8a9995d9db4912142b86262abaf87257050"
+}

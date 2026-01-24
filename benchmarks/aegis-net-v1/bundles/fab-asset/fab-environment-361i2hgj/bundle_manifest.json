@@ -1,0 +1,17 @@
+{
+  "version": "1.0.0",
+  "run_id": "fab-environment-361i2hgj",
+  "created_at": "2026-01-24T07:15:46.172911+00:00",
+  "entries": [
+    {
+      "path": "manifest.json",
+      "sha256": "0x8770eb19569efed428377945602369432ae5d49917eba1e410f0620a38c8463d",
+      "size_bytes": 142
+    },
+    {
+      "path": "proof.json",
+      "sha256": "0x06a21ac6fa4a18207c7bb891fc81e4e31fb909fb08397c5c24b4124bb7dd3226",
+      "size_bytes": 379
+    }
+  ]
+}

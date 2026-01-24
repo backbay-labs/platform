@@ -1,0 +1,17 @@
+{
+  "version": "1.0.0",
+  "run_id": "session-combat-r7anqjlu",
+  "created_at": "2026-01-24T07:15:46.193274+00:00",
+  "entries": [
+    {
+      "path": "manifest.json",
+      "sha256": "0xabaffaa0586a3cedecc008c6bf24a7867eb087688e20f020cae4a5796a6155c8",
+      "size_bytes": 136
+    },
+    {
+      "path": "proof.json",
+      "sha256": "0x1abf4433570b84ce7fde6964211fc9451039259cd284f3bbecc63f00d30d0662",
+      "size_bytes": 378
+    }
+  ]
+}

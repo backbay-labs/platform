@@ -209,14 +209,11 @@ def trust() -> None:
 @click.option("--bundle-store", type=Path, default=None, help="Optional bundle store directory")
 def trust_finalize(run_dir: Path, bundle_store: Path | None) -> None:
     """Finalize trust artifacts for a run directory."""
+    from cyntra.trust.availability import LocalBundleStore
     from cyntra.trust.primitives.pipeline import finalize_run_artifacts
 
-    # Note: bundle_store integration is disabled pending API stabilization
-    # The LocalBundleStore in primitives/availability.py uses async upload()
-    # while finalize_run_artifacts expects sync register_bundle()
-    if bundle_store:
-        console.print("[yellow]Warning: --bundle-store is not yet supported[/yellow]")
-    receipt = finalize_run_artifacts(run_dir, bundle_store=None)
+    store = LocalBundleStore(bundle_store) if bundle_store else None
+    receipt = finalize_run_artifacts(run_dir, bundle_store=store)
     console.print(
         json.dumps(
             {"run_id": receipt.run.id, "receipt_hash": receipt.hash()},
@@ -298,168 +295,316 @@ def trust_verify_bundle(run_dir: Path, strict: bool, as_json: bool) -> None:
 @trust.command(name="verify-corpus")
 @click.argument("corpus_dir", type=Path)
 @click.option("--strict", is_flag=True, help="Treat warnings as errors")
-@click.option("--json", "as_json", is_flag=True, help="JSON output only")
-def trust_verify_corpus(corpus_dir: Path, strict: bool, as_json: bool) -> None:
+@click.option("--json", "as_json", is_flag=True, help="JSON output")
+@click.option("--summary-only", is_flag=True, help="Only show summary, not individual results")
+def trust_verify_corpus(corpus_dir: Path, strict: bool, as_json: bool, summary_only: bool) -> None:
     """Verify all bundles in a corpus directory.
 
-    Runs verify-bundle on each subdirectory containing a receipt.json,
-    aggregates results, and outputs a measurement report with:
-    - Per-bundle pass/fail, timing, and hash info
-    - Aggregate statistics (pass rate, timing distributions, sizes)
+    Scans for bundle directories (containing receipt.json) and verifies each.
+    Reports aggregate statistics including pass rates and verification times.
     """
-    import time
-    from cyntra.trust.primitives.verifier import verify_bundle
+    from cyntra.trust.primitives.verifier import verify_corpus, VerificationSeverity
 
-    corpus_dir = Path(corpus_dir)
-    if not corpus_dir.exists():
-        raise click.ClickException(f"Corpus directory does not exist: {corpus_dir}")
-
-    # Find all bundle directories (contain receipt.json)
-    bundle_dirs = sorted(
-        d for d in corpus_dir.iterdir()
-        if d.is_dir() and (d / "receipt.json").exists()
-    )
-
-    if not bundle_dirs:
-        raise click.ClickException(f"No bundles found in {corpus_dir}")
-
-    results = []
-    total_errors = 0
-    total_warnings = 0
-    total_size = 0
-    timing_ms = []
-
-    for bundle_dir in bundle_dirs:
-        start = time.perf_counter()
-        result = verify_bundle(bundle_dir, strict=strict)
-        elapsed_ms = (time.perf_counter() - start) * 1000
-
-        # Calculate bundle size
-        bundle_size = sum(
-            f.stat().st_size
-            for f in bundle_dir.rglob("*")
-            if f.is_file()
-        )
-
-        # Get receipt hash if receipt loaded
-        receipt_hash = None
-        receipt_path = bundle_dir / "receipt.json"
-        if receipt_path.exists():
-            try:
-                from cyntra.trust.membrane.receipt import RunReceipt
-                receipt = RunReceipt.load(receipt_path)
-                receipt_hash = receipt.hash()
-            except Exception:
-                pass
-
-        error_count = sum(1 for i in result.issues if i.severity.value == "error")
-        warning_count = sum(1 for i in result.issues if i.severity.value == "warning")
-
-        results.append({
-            "name": bundle_dir.name,
-            "valid": result.valid,
-            "error_count": error_count,
-            "warning_count": warning_count,
-            "verification_time_ms": round(elapsed_ms, 2),
-            "size_bytes": bundle_size,
-            "receipt_hash": receipt_hash,
-            "computed_hashes": result.computed_hashes,
-            "issues": [i.to_dict() for i in result.issues] if result.issues else [],
-        })
-
-        total_errors += error_count
-        total_warnings += warning_count
-        total_size += bundle_size
-        timing_ms.append(elapsed_ms)
-
-    # Calculate timing distribution
-    timing_ms_sorted = sorted(timing_ms)
-    n = len(timing_ms_sorted)
-
-    def percentile(data, p):
-        k = (len(data) - 1) * p / 100
-        f = int(k)
-        c = f + 1
-        if c >= len(data):
-            return data[-1]
-        return data[f] + (data[c] - data[f]) * (k - f)
-
-    passed = sum(1 for r in results if r["valid"])
-    failed = n - passed
-
-    report = {
-        "corpus_dir": str(corpus_dir),
-        "timestamp": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
-        "summary": {
-            "total_bundles": n,
-            "passed": passed,
-            "failed": failed,
-            "pass_rate": round(passed / n, 3) if n > 0 else 0,
-            "total_errors": total_errors,
-            "total_warnings": total_warnings,
-            "total_size_bytes": total_size,
-            "total_verification_time_ms": round(sum(timing_ms), 2),
-        },
-        "time_distribution": {
-            "min_ms": round(min(timing_ms), 2) if timing_ms else 0,
-            "max_ms": round(max(timing_ms), 2) if timing_ms else 0,
-            "mean_ms": round(sum(timing_ms) / n, 2) if n > 0 else 0,
-            "p50_ms": round(percentile(timing_ms_sorted, 50), 2) if timing_ms else 0,
-            "p95_ms": round(percentile(timing_ms_sorted, 95), 2) if timing_ms else 0,
-        },
-        "bundles": results,
-    }
+    result = verify_corpus(corpus_dir, strict=strict)
 
     if as_json:
-        console.print(json.dumps(report, indent=2))
+        output = result.to_dict()
+        if summary_only:
+            # Remove individual bundle results for summary
+            output.pop("bundle_results", None)
+        console.print(json.dumps(output, indent=2))
     else:
-        # Rich table output
-        console.print(f"\n[bold]Corpus Verification Report[/bold]")
-        console.print(f"Directory: {corpus_dir}")
-        console.print(f"Bundles: {n} total, [green]{passed} passed[/green], [red]{failed} failed[/red]")
-        console.print(f"Pass rate: {report['summary']['pass_rate'] * 100:.1f}%")
-        console.print(f"Total size: {total_size:,} bytes")
-        console.print(f"Total time: {report['summary']['total_verification_time_ms']:.1f}ms")
-        console.print(f"Time distribution: min={report['time_distribution']['min_ms']:.1f}ms, "
-                     f"p50={report['time_distribution']['p50_ms']:.1f}ms, "
-                     f"p95={report['time_distribution']['p95_ms']:.1f}ms, "
-                     f"max={report['time_distribution']['max_ms']:.1f}ms")
+        # Header
+        if result.pass_rate == 1.0:
+            console.print(f"[green]✓[/green] Corpus verified: {corpus_dir}")
+        else:
+            console.print(f"[yellow]![/yellow] Corpus verification: {corpus_dir}")
 
-        console.print("\n[bold]Bundle Results:[/bold]")
-        table = Table()
-        table.add_column("Bundle", style="cyan")
-        table.add_column("Status")
-        table.add_column("Errors", justify="right")
-        table.add_column("Warnings", justify="right")
-        table.add_column("Time (ms)", justify="right")
-        table.add_column("Size", justify="right")
+        # Summary stats
+        console.print(f"\n[bold]Summary:[/bold]")
+        console.print(f"  Total bundles: {result.total_bundles}")
+        console.print(f"  Passed: [green]{result.passed_bundles}[/green]")
+        console.print(f"  Failed: [red]{result.failed_bundles}[/red]")
+        console.print(f"  Pass rate: {result.pass_rate:.1%}")
 
-        for r in results:
-            status = "[green]PASS[/green]" if r["valid"] else "[red]FAIL[/red]"
-            table.add_row(
-                r["name"],
-                status,
-                str(r["error_count"]),
-                str(r["warning_count"]),
-                f"{r['verification_time_ms']:.1f}",
-                f"{r['size_bytes']:,}",
-            )
+        # Time stats
+        time_stats = result._compute_time_stats()
+        if time_stats:
+            console.print(f"\n[bold]Verification time:[/bold]")
+            console.print(f"  Mean: {time_stats['mean_ms']:.2f} ms")
+            console.print(f"  Median: {time_stats['median_ms']:.2f} ms")
+            console.print(f"  P95: {time_stats['p95_ms']:.2f} ms")
 
-        console.print(table)
+        # Size stats
+        size_stats = result._compute_size_stats()
+        if size_stats:
+            console.print(f"\n[bold]Bundle sizes:[/bold]")
+            console.print(f"  Mean: {size_stats['mean_bytes']:,} bytes")
+            console.print(f"  Total: {size_stats['total_bytes']:,} bytes")
 
-        # Show issues for failed bundles
-        failed_bundles = [r for r in results if not r["valid"]]
-        if failed_bundles:
-            console.print("\n[bold red]Issues in failed bundles:[/bold red]")
-            for r in failed_bundles:
-                console.print(f"\n[cyan]{r['name']}[/cyan]:")
-                for issue in r["issues"]:
-                    severity_color = {"error": "red", "warning": "yellow", "info": "blue"}.get(issue["severity"], "white")
-                    console.print(f"  [{severity_color}]{issue['severity'].upper()}[/{severity_color}] "
-                                f"[{issue['category']}] {issue['message']}")
+        # Job family breakdown
+        if result.job_family_stats:
+            console.print(f"\n[bold]By job family:[/bold]")
+            for family, stats in sorted(result.job_family_stats.items()):
+                rate = stats["passed"] / stats["total"] if stats["total"] > 0 else 0
+                console.print(f"  {family}: {stats['passed']}/{stats['total']} ({rate:.0%})")
 
-    if failed > 0:
+        # Individual failures (unless summary-only)
+        if not summary_only and result.failed_bundles > 0:
+            console.print(f"\n[bold]Failed bundles:[/bold]")
+            for br in result.bundle_results:
+                if not br.valid:
+                    console.print(f"\n  [red]✗[/red] {br.run_dir}")
+                    for issue in br.issues:
+                        if issue.severity == VerificationSeverity.ERROR:
+                            console.print(f"    [{issue.category}] {issue.message}")
+
+    if result.failed_bundles > 0:
         raise SystemExit(1)
+
+
+@trust.command(name="replay-gate")
+@click.argument("bundle_dir", type=Path)
+@click.option("--gate", "gate_id", type=str, help="Specific gate to replay (default: all)")
+@click.option("--json", "as_json", is_flag=True, help="JSON output")
+def trust_replay_gate(bundle_dir: Path, gate_id: str | None, as_json: bool) -> None:
+    """Replay gates from a proof bundle to verify verdicts.
+
+    Re-executes the quality gates that were run during the original work
+    and compares the verdicts to verify deterministic reproducibility.
+    """
+    from cyntra.trust.primitives.replay import GateReplayer
+
+    replayer = GateReplayer()
+
+    if gate_id:
+        result = replayer.replay_gate(bundle_dir, gate_id)
+        if as_json:
+            console.print(json.dumps(result.to_dict(), indent=2))
+        else:
+            status = "[green]MATCH[/green]" if result.verdict_matches else "[red]MISMATCH[/red]"
+            console.print(f"Gate: {result.gate_id} ({result.gate_type.value})")
+            console.print(f"  Original: {'PASS' if result.original_passed else 'FAIL'}")
+            console.print(f"  Replay:   {'PASS' if result.replay_passed else 'FAIL'}")
+            console.print(f"  Status:   {status}")
+            if result.replay_cost_ratio:
+                console.print(f"  Cost ratio: {result.replay_cost_ratio:.2f}x")
+            if result.error:
+                console.print(f"  Error: {result.error}")
+
+        if not result.verdict_matches:
+            raise SystemExit(1)
+    else:
+        result = replayer.replay_bundle(bundle_dir)
+        if as_json:
+            console.print(json.dumps(result.to_dict(), indent=2))
+        else:
+            status = "[green]ALL MATCH[/green]" if result.all_match else "[red]MISMATCHES[/red]"
+            console.print(f"Bundle: {bundle_dir}")
+            console.print(f"  Gates: {result.total_gates}")
+            console.print(f"  Matching: {result.matching_verdicts}")
+            console.print(f"  Mismatched: {result.mismatched_verdicts}")
+            console.print(f"  Status: {status}")
+            if result.overall_cost_ratio:
+                console.print(f"  Overall cost ratio: {result.overall_cost_ratio:.2f}x")
+
+            if result.mismatched_verdicts > 0:
+                console.print("\n[bold]Mismatched gates:[/bold]")
+                for gr in result.gate_results:
+                    if not gr.verdict_matches:
+                        console.print(f"  - {gr.gate_id}: original={gr.original_passed}, replay={gr.replay_passed}")
+
+        if not result.all_match:
+            raise SystemExit(1)
+
+
+@trust.command(name="check-availability")
+@click.argument("uri", type=str)
+@click.option("--hash", "content_hash", type=str, help="Expected content hash (0x-prefixed)")
+@click.option("--json", "as_json", is_flag=True, help="JSON output")
+def trust_check_availability(uri: str, content_hash: str | None, as_json: bool) -> None:
+    """Check bundle availability across storage backends.
+
+    Verifies that a proof bundle is accessible from configured storage
+    backends (local, IPFS, S3). Reports availability status and latency.
+    """
+    import asyncio
+    from cyntra.trust.primitives.availability import check_availability
+
+    async def run_check():
+        return await check_availability(uri if not content_hash else None)
+
+    # Handle pointer file or direct URI
+    if uri.endswith(".json"):
+        # Load pointer from file
+        import json as json_module
+        pointer_path = Path(uri)
+        if pointer_path.exists():
+            from cyntra.trust.primitives.availability import BundlePointer
+            pointer_data = json_module.loads(pointer_path.read_text())
+            pointer = BundlePointer.from_dict(pointer_data)
+
+            async def run_check():
+                return await check_availability(pointer)
+
+    result = asyncio.run(run_check())
+
+    if as_json:
+        console.print(json.dumps(result.to_dict(), indent=2))
+    else:
+        status = "[green]AVAILABLE[/green]" if result.is_available else "[red]UNAVAILABLE[/red]"
+        console.print(f"URI: {result.uri}")
+        console.print(f"Status: {status}")
+        console.print(f"Availability: {result.available_stores}/{result.total_stores} stores")
+
+        if result.store_results:
+            console.print("\n[bold]Store status:[/bold]")
+            for store, available in result.store_results.items():
+                icon = "[green]✓[/green]" if available else "[red]✗[/red]"
+                latency = result.latency_ms.get(store, 0)
+                console.print(f"  {icon} {store}: {latency:.1f} ms")
+
+        if result.verified_hash:
+            console.print("\n[green]Hash verified[/green]")
+        elif result.content_hash:
+            console.print(f"\nContent hash: {result.content_hash}")
+
+        if result.error:
+            console.print(f"\n[red]Error: {result.error}[/red]")
+
+    if not result.is_available:
+        raise SystemExit(1)
+
+
+@trust.command(name="report")
+@click.argument("corpus_dir", type=Path)
+@click.option("--format", "output_format", type=click.Choice(["json", "markdown", "html"]),
+              default="markdown", help="Output format")
+@click.option("--output", "-o", type=Path, help="Output file path")
+def trust_report(corpus_dir: Path, output_format: str, output: Path | None) -> None:
+    """Generate a verification report for a corpus.
+
+    Creates publishable reports with verification metrics and distributions.
+    """
+    from cyntra.trust.primitives.verifier import verify_corpus
+
+    result = verify_corpus(corpus_dir)
+
+    if output_format == "json":
+        report_content = json.dumps(result.to_dict(), indent=2)
+    elif output_format == "markdown":
+        report_content = _generate_markdown_report(result)
+    else:  # html
+        report_content = _generate_html_report(result)
+
+    if output:
+        output.write_text(report_content, encoding="utf-8")
+        console.print(f"Report written to: {output}")
+    else:
+        console.print(report_content)
+
+
+def _generate_markdown_report(result) -> str:
+    """Generate markdown verification report."""
+    from datetime import datetime
+    time_stats = result._compute_time_stats()
+    size_stats = result._compute_size_stats()
+
+    lines = [
+        "# Aegis Net Verification Report",
+        "",
+        f"**Generated:** {datetime.utcnow().isoformat()}Z",
+        f"**Corpus:** `{result.corpus_dir}`",
+        "",
+        "## Summary",
+        "",
+        f"| Metric | Value |",
+        f"|--------|-------|",
+        f"| Total bundles | {result.total_bundles} |",
+        f"| Passed | {result.passed_bundles} |",
+        f"| Failed | {result.failed_bundles} |",
+        f"| Pass rate | {result.pass_rate:.1%} |",
+        "",
+    ]
+
+    if time_stats:
+        lines.extend([
+            "## Verification Time Distribution",
+            "",
+            f"| Percentile | Time (ms) |",
+            f"|------------|-----------|",
+            f"| Min | {time_stats['min_ms']:.2f} |",
+            f"| Median | {time_stats['median_ms']:.2f} |",
+            f"| Mean | {time_stats['mean_ms']:.2f} |",
+            f"| P95 | {time_stats['p95_ms']:.2f} |",
+            f"| Max | {time_stats['max_ms']:.2f} |",
+            "",
+        ])
+
+    if size_stats:
+        lines.extend([
+            "## Bundle Size Distribution",
+            "",
+            f"| Metric | Bytes |",
+            f"|--------|-------|",
+            f"| Min | {size_stats['min_bytes']:,} |",
+            f"| Median | {size_stats['median_bytes']:,} |",
+            f"| Mean | {size_stats['mean_bytes']:,} |",
+            f"| Max | {size_stats['max_bytes']:,} |",
+            f"| Total | {size_stats['total_bytes']:,} |",
+            "",
+        ])
+
+    if result.job_family_stats:
+        lines.extend([
+            "## Pass Rates by Job Family",
+            "",
+            f"| Family | Passed | Total | Rate |",
+            f"|--------|--------|-------|------|",
+        ])
+        for family, stats in sorted(result.job_family_stats.items()):
+            rate = stats["passed"] / stats["total"] if stats["total"] > 0 else 0
+            lines.append(f"| {family} | {stats['passed']} | {stats['total']} | {rate:.0%} |")
+        lines.append("")
+
+    if result.failed_bundles > 0:
+        lines.extend([
+            "## Failed Bundles",
+            "",
+        ])
+        for br in result.bundle_results:
+            if not br.valid:
+                lines.append(f"### `{br.run_dir}`")
+                lines.append("")
+                for issue in br.issues:
+                    lines.append(f"- **{issue.category}**: {issue.message}")
+                lines.append("")
+
+    return "\n".join(lines)
+
+
+def _generate_html_report(result) -> str:
+    """Generate HTML verification report."""
+    md_content = _generate_markdown_report(result)
+    # Simple HTML wrapper - could use a markdown library for full conversion
+    return f"""<!DOCTYPE html>
+<html>
+<head>
+    <title>Aegis Net Verification Report</title>
+    <style>
+        body {{ font-family: -apple-system, system-ui, sans-serif; max-width: 900px; margin: 40px auto; padding: 20px; }}
+        table {{ border-collapse: collapse; width: 100%; }}
+        th, td {{ border: 1px solid #ddd; padding: 8px; text-align: left; }}
+        th {{ background: #f5f5f5; }}
+        pre {{ background: #f5f5f5; padding: 15px; overflow-x: auto; }}
+        h1 {{ color: #333; }}
+        h2 {{ color: #555; border-bottom: 1px solid #eee; padding-bottom: 5px; }}
+    </style>
+</head>
+<body>
+<pre>{md_content}</pre>
+</body>
+</html>"""
 
 
 @main.group()

@@ -1,0 +1,236 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "wc-aegis-phase1-20260124T071028Z",
+  "run_dir": "/Users/connor/Medica/glia-fab/.cyntra/runs/wc-aegis-phase1-20260124T071028Z",
+  "workcell_id": "wc-aegis-phase1-20260124T071028Z",
+  "branch_name": "wc/aegis-phase1/wc-aegis-phase1-20260124T071028Z",
+  "apply_patch": true,
+  "issue": {
+    "id": "aegis-phase1",
+    "title": "Aegis Phase 1: Evidence Substrate",
+    "description": null,
+    "acceptance_criteria": [],
+    "context_files": [],
+    "forbidden_paths": [],
+    "dk_estimated_tokens": 50000,
+    "tags": []
+  },
+  "job_type": "code",
+  "toolchain": "claude",
+  "toolchain_config": {
+    "model": "claude-opus-4-5-20251101"
+  },
+  "quality_gates": {
+    "test": "cd kernel && pytest -q",
+    "typecheck": "cd kernel && mypy src/cyntra",
+    "lint": "cd kernel && ruff check .",
+    "max-diff-size": {
+      "type": "diff-check",
+      "max_lines": 2000,
+      "max_files": 100
+    },
+    "secret-detection": {
+      "type": "diff-check",
+      "scan_diff": true,
+      "max_bytes": 200000
+    }
+  },
+  "security_policy": {
+    "egress_mode": "open",
+    "allowed_domains": [],
+    "allowed_ip_cidrs": [],
+    "deny_domains": [],
+    "allowed_write_roots": [
+      "./"
+    ],
+    "forbidden_paths": [],
+    "deny_exec_patterns": [],
+    "allow_tools": [],
+    "secret_scopes": {},
+    "redact_in_logs": true,
+    "on_violation": "escalate"
+  },
+  "speculate_mode": false,
+  "speculate_tag": null,
+  "metadata": {
+    "lease_hash": null
+  },
+  "control": {
+    "mode": "disabled",
+    "reason": "no_dynamics_report",
+    "action_rate": null,
+    "speculate_parallelism": null,
+    "sampling": null
+  },
+  "memory_context": {
+    "memory_available": true,
+    "patterns": [
+      "Gate 'max-diff-size' passed",
+      "Gate 'secret-detection' passed",
+      "Gate 'test' passed",
+      "Gate 'tests_pass' passed",
+      "Gate 'has_shape_class' passed",
+      "Gate 'has_abstractmethod' passed",
+      "Gate 'tests_pass' passed",
+      "Gate 'has_subject_class' passed",
+      "Gate 'has_subscribe' passed",
+      "Gate 'tests_pass' passed",
+      "Gate 'tests_pass' passed"
+    ],
+    "warnings": [],
+    "recent_learnings": [],
+    "observation_index": [],
+    "token_budget": {
+      "summaries": 0,
+      "remaining": 2000
+    },
+    "membox": {
+      "query": "Aegis Phase 1: Evidence Substrate\n\nJob type: code\n\nToolchain: claude\n\nQuality gates: test typecheck lint max-diff-size secret-detection",
+      "selected": [],
+      "stats": {
+        "query_tokens": 19,
+        "candidates": {
+          "traces": 2,
+          "memboxes": 19
+        },
+        "token_budget": {
+          "max_tokens": 200,
+          "used_tokens": 0
+        },
+        "db_totals": {
+          "memboxes": 19,
+          "traces": 2
+        }
+      }
+    }
+  },
+  "planner": {
+    "planner_input": {
+      "schema_version": "cyntra.planner_input.v1",
+      "created_at": "2026-01-24T07:10:52.966000Z",
+      "universe_id": "unknown",
+      "job_type": "code",
+      "universe_defaults": {
+        "swarm_id": null,
+        "objective_id": null
+      },
+      "issue": {
+        "issue_id": "aegis-phase1",
+        "dk_priority": "P2",
+        "dk_risk": "medium",
+        "dk_size": "M",
+        "dk_tool_hint": "claude",
+        "dk_attempts": 0,
+        "tags": [],
+        "title": "Aegis Phase 1: Evidence Substrate",
+        "keywords": [
+          "aegis",
+          "evidence",
+          "phase",
+          "substrate"
+        ]
+      },
+      "history": {
+        "last_n_similar_runs": []
+      },
+      "action_space": {
+        "swarm_ids": [
+          "serial_handoff",
+          "speculate_vote"
+        ],
+        "max_minutes_bins": [
+          15,
+          30,
+          45,
+          60,
+          120,
+          "NA"
+        ],
+        "max_candidates_bins": [
+          1,
+          2,
+          3,
+          "NA"
+        ],
+        "max_iterations_bins": [
+          1,
+          2,
+          3,
+          5,
+          "NA"
+        ],
+        "validity_rules": [
+          {
+            "description": "If swarm_id=serial_handoff, then max_candidates_bin=1.",
+            "if": {
+              "swarm_id": "serial_handoff"
+            },
+            "then": {
+              "max_candidates_bin": 1
+            }
+          },
+          {
+            "description": "If job_type=\"code\", then max_iterations_bin=\"NA\".",
+            "if": {
+              "job_type": "code"
+            },
+            "then": {
+              "max_iterations_bin": "NA"
+            }
+          },
+          {
+            "description": "If job_type=\"fab-world\", then max_candidates_bin!=\"NA\".",
+            "if": {
+              "job_type": "fab-world"
+            },
+            "then": {
+              "max_candidates_bin_not": "NA"
+            }
+          }
+        ]
+      },
+      "system_state": {
+        "active_workcells_bin": "1_2",
+        "queue_depth_bin": null,
+        "available_toolchains": [
+          "codex",
+          "claude",
+          "opencode",
+          "crush",
+          "fab-world",
+          "generative-art"
+        ],
+        "toolchain_health": null,
+        "hour_bucket": "07",
+        "budget_remaining_bin": null
+      }
+    },
+    "planner_action": {
+      "schema_version": "cyntra.planner_action.v1",
+      "created_at": "2026-01-24T07:10:52.966000Z",
+      "swarm_id": "serial_handoff",
+      "budgets": {
+        "max_candidates_bin": 1,
+        "max_minutes_bin": 60,
+        "max_iterations_bin": "NA"
+      },
+      "confidence": 1.0,
+      "abstain_to_default": false,
+      "reason": null,
+      "model": {
+        "checkpoint_id": "baseline_heuristic_v0"
+      },
+      "input_hash": "95cd833ee55f11ea7cce0b730af62b3eb64b6ab97c17e478a6d5f83942c5343a"
+    },
+    "executed_plan": {
+      "schema_version": "cyntra.executed_plan.v1",
+      "swarm_id_executed": "serial_handoff",
+      "max_candidates_executed": 1,
+      "timeout_seconds_executed": 3600,
+      "max_iterations_executed": null,
+      "fallback_applied": false,
+      "fallback_reason": null
+    },
+    "timeout_seconds_override": null
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "toolchain": "test",
+  "files": [
+    "output.log"
+  ],
+  "job_family": "edge-case"
+}

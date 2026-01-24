@@ -1,0 +1,27 @@
+{
+  "version": "2.0.0",
+  "receipt_id": "code-review-z02xrghc",
+  "universe": {
+    "id": "universe-code-review",
+    "name": "Code-Review Universe"
+  },
+  "world": {
+    "id": "world-code-review",
+    "name": "Code-Review World"
+  },
+  "run": {
+    "id": "code-review-z02xrghc",
+    "timestamp": "2026-01-24T07:15:46.159677+00:00",
+    "git_sha": "8d2f129a31e399698e3b36a45c17ff134eee52db",
+    "toolchain": "opencode"
+  },
+  "artifacts": {
+    "manifest_hash": "0x812c26c6dcce66586d041ca932312f451b7ae6733f122b37cdd6fcc2dae95bcd",
+    "proof_hash": "0x1e8fec89a383ef3041d47fb7ff70df0fc74d4e749704228b08d3a1525bd27980",
+    "bundle_hash": "0xaf8a3071d98d06800b6464b1e1e92b6f48fd70c894a51fe2e10dff77482e9f3d"
+  },
+  "verdict": {
+    "passed": true,
+    "gate_id": "pytest"
+  }
+}
