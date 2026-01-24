@@ -337,6 +337,15 @@ class SleeptimeProcessor:
 
                 created_memories.append(trap_memory)
 
+            # Regenerate dynamics_report.json for exploration controller
+            try:
+                from cyntra.cognition.dynamics.report import write_report
+                report_path = dynamics_db_path.parent / "dynamics_report.json"
+                write_report(dynamics_db_path, report_path)
+                logger.debug("Dynamics report regenerated", path=str(report_path))
+            except Exception as e:
+                logger.warning(f"Failed to regenerate dynamics report: {e}")
+
             logger.info(
                 f"Dynamics analysis complete for {agent_id}: "
                 f"global_action_rate={action_summary.get('global_action_rate', 0):.3f}, "
