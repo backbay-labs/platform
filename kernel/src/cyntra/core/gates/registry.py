@@ -166,11 +166,26 @@ BASE_GATE_REGISTRY: list[GateRegistryEntry] = [
         owner="kernel",
         blocking_default=False,
     ),
+    # === Pre-Flight Validation ===
+    GateRegistryEntry(
+        name="preflight",
+        gate_type="validation",
+        description="Validate spec has outcomes, integrations, acceptance criteria",
+        owner="kernel",
+        blocking_default=True,
+    ),
+    GateRegistryEntry(
+        name="escape-hatch-detection",
+        gate_type="validation",
+        description="Detect agent rationalization for skipping work",
+        owner="kernel",
+        blocking_default=True,
+    ),
     # === Canary/Smoke Tests ===
     GateRegistryEntry(
         name="canary",
         gate_type="e2e",
-        description="Run canary smoke tests",
+        description="Run canary smoke tests with agent-browser",
         owner="kernel",
         blocking_default=True,
     ),

@@ -3,12 +3,17 @@ Canary Test Runner - Execute smoke tests that verify features work end-to-end.
 
 Canary tests are the final gate before completion. They actually run the app
 and verify the feature is accessible and functional from a user perspective.
+
+Uses agent-browser (https://github.com/vercel-labs/agent-browser) for headless
+browser automation with AI-friendly snapshot+ref workflow.
 """
 
 from __future__ import annotations
 
 import asyncio
 import json
+import os
+import shutil
 import subprocess
 import time
 from dataclasses import dataclass, field
@@ -22,6 +27,56 @@ if TYPE_CHECKING:
     pass
 
 logger = structlog.get_logger()
+
+
+def _check_agent_browser_installed() -> bool:
+    """Check if agent-browser CLI is installed."""
+    return shutil.which("agent-browser") is not None
+
+
+def _run_agent_browser(
+    *args: str,
+    json_output: bool = True,
+    timeout: int = 30,
+) -> dict[str, Any] | str:
+    """
+    Run an agent-browser command and return the result.
+
+    Args:
+        *args: Command arguments (e.g., "open", "https://example.com")
+        json_output: If True, parse output as JSON
+        timeout: Command timeout in seconds
+
+    Returns:
+        Parsed JSON dict if json_output=True, else raw stdout string
+    """
+    cmd = ["agent-browser"]
+    if json_output:
+        cmd.append("--json")
+    cmd.extend(args)
+
+    logger.debug("Running agent-browser", command=" ".join(cmd))
+
+    result = subprocess.run(
+        cmd,
+        capture_output=True,
+        timeout=timeout,
+        text=True,
+    )
+
+    if result.returncode != 0:
+        raise RuntimeError(
+            f"agent-browser failed: {result.stderr or result.stdout}"
+        )
+
+    if json_output:
+        try:
+            return json.loads(result.stdout)
+        except json.JSONDecodeError:
+            # Some commands don't return JSON even with --json flag
+            return {"success": True, "raw_output": result.stdout}
+
+    return result.stdout
 
 
 @dataclass
@@ -100,22 +155,35 @@ class CanaryRunner:
     """
     Runs canary smoke tests to verify features work end-to-end.
 
-    Canary tests:
-    1. Start the application
-    2. Navigate to the feature
-    3. Perform actions and verify results
-    4. Capture screenshots as evidence
-    5. Report pass/fail with details
+    Uses agent-browser for browser automation with the following workflow:
+    1. Start the application (app setup)
+    2. Open browser with agent-browser
+    3. Take snapshots to get accessibility tree with refs
+    4. Perform actions using refs (@e1, @e2, etc.)
+    5. Capture screenshots as evidence
+    6. Report pass/fail with details
+
+    See: https://github.com/vercel-labs/agent-browser
     """
 
     def __init__(
         self,
         canaries_dir: Path,
         output_dir: Path | None = None,
+        use_agent_browser: bool = True,
     ) -> None:
         self.canaries_dir = canaries_dir
         self.output_dir = output_dir or Path(".cyntra/canary-results")
         self.output_dir.mkdir(parents=True, exist_ok=True)
+        self.use_agent_browser = use_agent_browser and _check_agent_browser_installed()
+        self._browser_open = False
+        self._current_snapshot: dict[str, Any] | None = None
+
+        if use_agent_browser and not self.use_agent_browser:
+            logger.warning(
+                "agent-browser not installed, falling back to basic checks. "
+                "Install with: npm install -g agent-browser && agent-browser install"
+            )
 
     def list_canaries(self) -> list[str]:
         """List all available canary tests."""
@@ -286,7 +354,7 @@ class CanaryRunner:
         step: dict[str, Any],
         canary: CanaryConfig,
     ) -> CanaryStepResult:
-        """Run a single canary step."""
+        """Run a single canary step using agent-browser if available."""
         started_at = time.time()
         action = step["action"]
         name = step.get("name", action)
@@ -294,47 +362,12 @@ class CanaryRunner:
         logger.debug("Running canary step", name=name, action=action)
 
         try:
-            # For now, use simple HTTP checks and subprocess commands
-            # A full implementation would use Playwright or similar
             screenshot_path = None
 
-            if action == "navigate":
-                # Just verify URL is accessible
-                import urllib.request
-
-                url = step["url"]
-                urllib.request.urlopen(url, timeout=step.get("timeout_ms", 5000) / 1000)
-
-            elif action == "assert_visible":
-                # Would use Playwright in full implementation
-                # For now, just pass (placeholder)
-                logger.warning("assert_visible requires Playwright - skipping actual check")
-
-            elif action == "assert_no_console_errors":
-                # Would check browser console in full implementation
-                logger.warning("assert_no_console_errors requires Playwright - skipping actual check")
-
-            elif action == "run_command":
-                cmd = step["command"]
-                result = subprocess.run(cmd, shell=True, capture_output=True)
-                if result.returncode != 0:
-                    raise RuntimeError(f"Command failed: {result.stderr.decode()}")
-
-            elif action == "wait":
-                await asyncio.sleep(step.get("timeout_ms", 1000) / 1000)
-
-            elif action == "screenshot":
-                # Would capture screenshot in full implementation
-                screenshot_name = step.get("screenshot_name", f"screenshot-{time.time()}")
-                screenshot_path = str(self.output_dir / f"{screenshot_name}.png")
-                logger.warning("screenshot requires Playwright - skipping actual capture")
-
-            elif action in ("click", "type", "assert_text"):
-                # Would use Playwright in full implementation
-                logger.warning(f"{action} requires Playwright - skipping actual check")
-
+            if self.use_agent_browser:
+                screenshot_path = await self._run_step_agent_browser(step, canary)
             else:
-                logger.warning(f"Unknown canary action: {action}")
+                await self._run_step_fallback(step, canary)
 
             duration_ms = int((time.time() - started_at) * 1000)
 
@@ -356,6 +389,148 @@ class CanaryRunner:
                 error=str(e),
             )
 
+    async def _run_step_agent_browser(
+        self,
+        step: dict[str, Any],
+        canary: CanaryConfig,
+    ) -> str | None:
+        """Run a step using agent-browser CLI."""
+        action = step["action"]
+        screenshot_path = None
+
+        if action == "navigate":
+            url = step["url"]
+            if not self._browser_open:
+                _run_agent_browser("open", url)
+                self._browser_open = True
+            else:
+                _run_agent_browser("open", url)
+            # Take initial snapshot after navigation
+            self._current_snapshot = _run_agent_browser("snapshot", "-i", "-c")
+
+        elif action == "snapshot":
+            # Get accessibility tree with refs
+            self._current_snapshot = _run_agent_browser(
+                "snapshot",
+                "-i",  # Interactive elements only
+                "-c",  # Compact output
+            )
+
+        elif action == "assert_visible":
+            # Use snapshot to check if element exists
+            selector = step.get("selector")
+            if selector:
+                # Take a fresh snapshot and check for element
+                snapshot = _run_agent_browser("snapshot", "-i", "-c", "-s", selector)
+                if not snapshot.get("success"):
+                    raise AssertionError(f"Element not found: {selector}")
+            else:
+                # Just take snapshot and verify we have elements
+                snapshot = _run_agent_browser("snapshot", "-i", "-c")
+                if not snapshot.get("data", {}).get("snapshot"):
+                    raise AssertionError("No elements found in snapshot")
+
+        elif action == "assert_no_console_errors":
+            # Check browser console for errors
+            result = _run_agent_browser("errors")
+            errors = result.get("data", {}).get("errors", [])
+            if errors:
+                raise AssertionError(f"Console errors found: {errors}")
+
+        elif action == "click":
+            selector = step.get("selector")
+            ref = step.get("ref")
+            if ref:
+                _run_agent_browser("click", ref)
+            elif selector:
+                _run_agent_browser("click", selector)
+            else:
+                raise ValueError("click requires 'selector' or 'ref'")
+
+        elif action == "fill" or action == "type":
+            selector = step.get("selector")
+            ref = step.get("ref")
+            text = step.get("text", step.get("value", ""))
+            if ref:
+                _run_agent_browser("fill", ref, text)
+            elif selector:
+                _run_agent_browser("fill", selector, text)
+            else:
+                raise ValueError("fill requires 'selector' or 'ref'")
+
+        elif action == "wait":
+            wait_ms = step.get("timeout_ms", step.get("ms", 1000))
+            _run_agent_browser("wait", str(wait_ms), json_output=False)
+
+        elif action == "wait_for_selector":
+            selector = step.get("selector")
+            if selector:
+                _run_agent_browser("wait", selector)
+            else:
+                raise ValueError("wait_for_selector requires 'selector'")
+
+        elif action == "screenshot":
+            screenshot_name = step.get("name", f"canary-{int(time.time())}")
+            screenshot_path = str(self.output_dir / f"{screenshot_name}.png")
+            _run_agent_browser("screenshot", screenshot_path, json_output=False)
+
+        elif action == "assert_text":
+            selector = step.get("selector")
+            expected = step.get("text", step.get("expected", ""))
+            if selector:
+                result = _run_agent_browser("get", "text", selector)
+                actual = result.get("data", {}).get("text", "")
+                if expected not in actual:
+                    raise AssertionError(
+                        f"Text mismatch: expected '{expected}' in '{actual}'"
+                    )
+            else:
+                raise ValueError("assert_text requires 'selector'")
+
+        elif action == "run_command":
+            cmd = step["command"]
+            result = subprocess.run(cmd, shell=True, capture_output=True)
+            if result.returncode != 0:
+                raise RuntimeError(f"Command failed: {result.stderr.decode()}")
+
+        else:
+            logger.warning(f"Unknown canary action: {action}")
+
+        return screenshot_path
+
+    async def _run_step_fallback(
+        self,
+        step: dict[str, Any],
+        canary: CanaryConfig,
+    ) -> None:
+        """Run a step without agent-browser (basic HTTP checks only)."""
+        action = step["action"]
+
+        if action == "navigate":
+            import urllib.request
+
+            url = step["url"]
+            urllib.request.urlopen(url, timeout=step.get("timeout_ms", 5000) / 1000)
+
+        elif action == "run_command":
+            cmd = step["command"]
+            result = subprocess.run(cmd, shell=True, capture_output=True)
+            if result.returncode != 0:
+                raise RuntimeError(f"Command failed: {result.stderr.decode()}")
+
+        elif action == "wait":
+            await asyncio.sleep(step.get("timeout_ms", 1000) / 1000)
+
+        elif action in ("assert_visible", "assert_no_console_errors", "click",
+                        "fill", "type", "screenshot", "assert_text"):
+            logger.warning(
+                f"{action} requires agent-browser - skipping. "
+                "Install with: npm install -g agent-browser"
+            )
+
+        else:
+            logger.warning(f"Unknown canary action: {action}")
+
     async def _cleanup(
         self,
         canary: CanaryConfig,
@@ -363,6 +538,15 @@ class CanaryRunner:
     ) -> None:
         """Run cleanup steps."""
         cleanup = canary.cleanup
+
+        # Close agent-browser session
+        if self.use_agent_browser and self._browser_open:
+            try:
+                _run_agent_browser("close", json_output=False, timeout=10)
+            except Exception as e:
+                logger.warning("Failed to close agent-browser", error=str(e))
+            self._browser_open = False
+            self._current_snapshot = None
 
         # Stop app process
         if app_process:
