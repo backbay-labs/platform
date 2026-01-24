@@ -1,0 +1,42 @@
+{
+  "version": "2.0.0",
+  "receipt_id": "full-featured",
+  "universe": {
+    "id": "aegis-benchmark",
+    "name": "Aegis Net Benchmark"
+  },
+  "world": {
+    "id": "v1-corpus",
+    "name": "V1 Benchmark Corpus",
+    "version": "1.0.0"
+  },
+  "run": {
+    "id": "full-featured",
+    "timestamp": "2026-01-24T00:00:00Z",
+    "git_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "toolchain": "benchmark"
+  },
+  "artifacts": {
+    "manifest_hash": "0x25f8243a5da5ff3599fbded86af2f61297dd78433527151d0190a9b511729882",
+    "proof_hash": "0x7d1245374d69ea44407069a846a703a6710b00680de44ef235e165a017302531",
+    "ledger_root": "0xc9d76f989074c9a270fc4d5bcc2b08da580aa68a01fbd96f03d25191b6d6c2f0",
+    "bundle_hash": "0xae11ff1654f6cf1de1e28c60110772e28aa3c34b3225fdf600664d474572250a",
+    "bundle_size_bytes": 2413,
+    "bundle_uri": "file:///Users/connor/Medica/glia-fab/benchmarks/aegis-net-v1/bundles/full-featured"
+  },
+  "verdict": {
+    "passed": true,
+    "gate_id": "comprehensive-gate",
+    "scores": {
+      "quality": 0.95,
+      "compliance": 0.98,
+      "overall": 0.96
+    },
+    "risk_classification": "low"
+  },
+  "provenance": {
+    "kernel_version": "0.1.0-benchmark",
+    "provider": "local",
+    "violations": []
+  }
+}

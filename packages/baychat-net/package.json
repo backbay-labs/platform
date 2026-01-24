@@ -17,7 +17,7 @@
     "clean": "rm -rf dist"
   },
   "dependencies": {
-    "@glia/baychat-core": "workspace:*",
+    "@backbay/baychat-core": "workspace:*",
     "@chainsafe/libp2p-gossipsub": "^14.1.0",
     "@chainsafe/libp2p-noise": "^16.0.0",
     "@libp2p/bootstrap": "^11.0.0",
@@ -33,6 +33,6 @@
     "typescript": "^5.3.0"
   },
   "peerDependencies": {
-    "@glia/baychat-core": "workspace:*"
+    "@backbay/baychat-core": "workspace:*"
   }
 }

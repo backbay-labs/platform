@@ -1,0 +1,18 @@
+{
+  "universe_id": "aegis-benchmark",
+  "universe_name": "Aegis Net Benchmark",
+  "world_id": "v1-corpus",
+  "world_name": "V1 Benchmark Corpus",
+  "world_version": "1.0.0",
+  "toolchain": "benchmark",
+  "git_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "run_timestamp": "2026-01-24T00:00:00Z",
+  "bundle_created_at": "2026-01-24T00:00:00Z",
+  "play": {
+    "title_id": "benchmark-game",
+    "session_id": "session-play-session",
+    "mode": "full",
+    "engine": "benchmark-engine",
+    "engine_version": "1.0.0"
+  }
+}

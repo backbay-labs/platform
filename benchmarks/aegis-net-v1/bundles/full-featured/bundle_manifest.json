@@ -1,0 +1,32 @@
+{
+  "version": "1.0.0",
+  "run_id": "full-featured",
+  "created_at": "2026-01-24T00:00:00Z",
+  "entries": [
+    {
+      "path": "context.json",
+      "sha256": "0x865763f01176b77bbcbf4f1ab209d2757bbbdcbccab0cfa3d8ce08d65e0bea8b",
+      "size_bytes": 411
+    },
+    {
+      "path": "ledger.jsonl",
+      "sha256": "0xba55c8f6d051ad9273c50fdc7d45dd955c1b8b84974ba4a847c83fe26dca5927",
+      "size_bytes": 909
+    },
+    {
+      "path": "ledger_root.json",
+      "sha256": "0xd85d36f27c54ae270360b7ac601b61b224ffbbba5d1fa56df584f75561b4b170",
+      "size_bytes": 89
+    },
+    {
+      "path": "manifest.json",
+      "sha256": "0x25f8243a5da5ff3599fbded86af2f61297dd78433527151d0190a9b511729882",
+      "size_bytes": 506
+    },
+    {
+      "path": "proof.json",
+      "sha256": "0x7d1245374d69ea44407069a846a703a6710b00680de44ef235e165a017302531",
+      "size_bytes": 498
+    }
+  ]
+}

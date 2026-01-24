@@ -1,0 +1,35 @@
+{
+  "version": "2.0.0",
+  "receipt_id": "with-provenance",
+  "universe": {
+    "id": "aegis-benchmark",
+    "name": "Aegis Net Benchmark"
+  },
+  "world": {
+    "id": "v1-corpus",
+    "name": "V1 Benchmark Corpus",
+    "version": "1.0.0"
+  },
+  "run": {
+    "id": "with-provenance",
+    "timestamp": "2026-01-24T00:00:00Z",
+    "git_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "toolchain": "benchmark"
+  },
+  "artifacts": {
+    "manifest_hash": "0xa2b06ad155beea9e417ca7542b2164571ce29ff35f8f70701599a52568235760",
+    "proof_hash": "0x9ded06fca9b4cdca607b642fa13d12bfb521f81660706768a050dc59e32113fe"
+  },
+  "verdict": {
+    "passed": true,
+    "gate_id": "provenance-test",
+    "scores": {
+      "overall": 1.0
+    }
+  },
+  "provenance": {
+    "kernel_version": "0.1.0-benchmark",
+    "provider": "local",
+    "violations": []
+  }
+}

@@ -143,6 +143,11 @@ quality_gates:
   lint_command: "ruff check ." # Your lint command
   typecheck_command: "mypy ." # Your typecheck command
   build_command: "" # optional
+  max_diff_lines: 2000
+  max_diff_files: 100
+  secret_detection: true
+  secret_detection_scan_diff: true
+  secret_detection_max_bytes: 200000
 ```
 
 To add extra gates for a specific run, set `manifest.json["quality_gates"]`

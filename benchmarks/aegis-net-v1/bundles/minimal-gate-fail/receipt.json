@@ -1,0 +1,31 @@
+{
+  "version": "2.0.0",
+  "receipt_id": "minimal-gate-fail",
+  "universe": {
+    "id": "aegis-benchmark",
+    "name": "Aegis Net Benchmark"
+  },
+  "world": {
+    "id": "v1-corpus",
+    "name": "V1 Benchmark Corpus",
+    "version": "1.0.0"
+  },
+  "run": {
+    "id": "minimal-gate-fail",
+    "timestamp": "2026-01-24T00:00:00Z",
+    "git_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "toolchain": "benchmark"
+  },
+  "artifacts": {
+    "manifest_hash": "0x6eb35a5bd9612b191237e3d7b5235daddc7b07e90718f8c4b9c7f28b043fd04f",
+    "proof_hash": "0x9cae2ff3519abf8c866146b392c4a2d4ab94957da77918660767e203101a1486"
+  },
+  "verdict": {
+    "passed": false,
+    "gate_id": "minimal-gate",
+    "scores": {
+      "overall": 0.3
+    },
+    "threshold": 0.5
+  }
+}

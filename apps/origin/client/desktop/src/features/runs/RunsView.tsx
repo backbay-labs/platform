@@ -10,7 +10,8 @@ import { Panel } from "@/components/layout/Panel";
 import { PanelHeader } from "@/components/layout/PanelHeader";
 import { Button } from "@/components/ui";
 import { useProject } from "@/context/ProjectContext";
-import { startJob } from "@/services";
+import { getRunDetails, startJob } from "@/services";
+import type { RunDetails } from "@/types";
 
 import {
   RunSidebar,
@@ -36,6 +37,7 @@ export function RunsView() {
 
   // Run selection
   const [activeRunId, setActiveRunId] = useState<string | null>(null);
+  const [runDetails, setRunDetails] = useState<RunDetails | null>(null);
 
   // Job events (output, exit codes)
   const { exitCodes, getOutput, initJob } = useJobEvents();
@@ -78,6 +80,32 @@ export function RunsView() {
 
   const activeRunOutput = activeRunId ? getOutput(activeRunId) : "";
 
+  const gateHealth = useMemo(() => {
+    if (!runDetails) return null;
+    const passed = runDetails.gatesPassed ?? 0;
+    const failed = runDetails.gatesFailed ?? 0;
+    const total = passed + failed;
+    if (failed > 0) {
+      return {
+        tone: "warn" as const,
+        label: "Blocking failures",
+        detail: `${failed} failed · ${passed} passed`,
+      };
+    }
+    if (total > 0) {
+      return {
+        tone: "ok" as const,
+        label: "Healthy",
+        detail: `${passed} passed`,
+      };
+    }
+    return {
+      tone: "pending" as const,
+      label: "Pending",
+      detail: "No gate results yet",
+    };
+  }, [runDetails]);
+
   // Select run and load artifacts
   const handleSelectRun = useCallback(
     async (runId: string) => {
@@ -101,6 +129,30 @@ export function RunsView() {
       setShowTrustPanel(true);
     }
   }, [queryTrust]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!activeProject || !activeRunId) {
+      setRunDetails(null);
+      return;
+    }
+
+    getRunDetails({ projectRoot: activeProject.root, runId: activeRunId })
+      .then((details) => {
+        if (!cancelled) {
+          setRunDetails(details);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setRunDetails(null);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeProject, activeRunId]);
 
   useEffect(() => {
     if (!queryRunId || !activeProject) return;
@@ -255,6 +307,7 @@ export function RunsView() {
                   artifactCount={artifacts.length}
                   exitCode={exitCodes[activeRun.id]}
                   serverInfo={serverInfo}
+                  gateHealth={gateHealth}
                 />
 
                 {/* Trust verification toggle */}

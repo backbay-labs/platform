@@ -146,6 +146,21 @@
   color: var(--text-secondary);
 }
 
+.realm-hq-pill--ok {
+  background: oklch(30% 0.12 150 / 0.35);
+  color: oklch(88% 0.1 150);
+}
+
+.realm-hq-pill--warn {
+  background: oklch(35% 0.15 30 / 0.4);
+  color: oklch(92% 0.15 40);
+}
+
+.realm-hq-pill--pending {
+  background: oklch(24% 0 0 / 0.6);
+  color: var(--text-tertiary);
+}
+
 .realm-hq-job-gate {
   margin-top: var(--space-1);
   font-size: var(--text-xs);

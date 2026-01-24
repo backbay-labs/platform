@@ -1,0 +1,22 @@
+{
+  "version": "1.0.0",
+  "run_id": "with-bundle-manifest",
+  "created_at": "2026-01-24T00:00:00Z",
+  "entries": [
+    {
+      "path": "context.json",
+      "sha256": "0x41030d495540cb96ead359d5d0961f9f90ebd45dfc77a1552d231fb4653de7d8",
+      "size_bytes": 349
+    },
+    {
+      "path": "manifest.json",
+      "sha256": "0x3b5d3e378f0ba6ba307e98b6d7024953af888d23fc0d6a739f0c09b4193cbd68",
+      "size_bytes": 513
+    },
+    {
+      "path": "proof.json",
+      "sha256": "0x6dfc0dd577da6ea9efe36f6dc6b936283c6ea400897b60d9e604d808c8b89303",
+      "size_bytes": 353
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "version": "2.0.0",
+  "receipt_id": "play-session",
+  "universe": {
+    "id": "aegis-benchmark",
+    "name": "Aegis Net Benchmark"
+  },
+  "world": {
+    "id": "v1-corpus",
+    "name": "V1 Benchmark Corpus",
+    "version": "1.0.0"
+  },
+  "run": {
+    "id": "play-session",
+    "timestamp": "2026-01-24T00:00:00Z",
+    "git_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "toolchain": "benchmark"
+  },
+  "artifacts": {
+    "manifest_hash": "0x922cd831a64f64f4c4864bb3163f50c883cef9b958f97902303dfcf56cb34812",
+    "proof_hash": "0x1000a4e77d6052b4717b98fcbeddfbdd1c4274ab147ad9e01708d89f9ef97bb1"
+  },
+  "verdict": {
+    "passed": true,
+    "gate_id": "play-validation",
+    "scores": {
+      "gameplay": 0.85,
+      "overall": 0.85
+    }
+  },
+  "play": {
+    "title_id": "benchmark-game",
+    "session_id": "session-play-session",
+    "mode": "full",
+    "engine": "benchmark-engine",
+    "engine_version": "1.0.0"
+  }
+}

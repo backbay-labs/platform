@@ -31,6 +31,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from cyntra.core.gates.results import (
+    build_verification_payload,
+    emit_gates_event,
+    normalize_gate_result,
+    resolve_logs_dir,
+)
+
 logger = logging.getLogger(__name__)
 
 
@@ -77,6 +84,7 @@ class BlenderTaskResult:
     duration_seconds: float = 0.0
     error: str | None = None
     gate_result: dict[str, Any] | None = None
+    verification: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -88,6 +96,7 @@ class BlenderTaskResult:
             "duration_seconds": self.duration_seconds,
             "error": self.error,
             "gate_result": self.gate_result,
+            "verification": self.verification,
         }
 
 
@@ -216,6 +225,48 @@ class BlenderAgentAdapter:
                 manifest.gate_config_id,
                 output_dir / "gate",
             )
+            verification = None
+            if gate_result:
+                gate_name = manifest.gate_config_id or "fab-gate"
+                verdict = str(gate_result.get("verdict") or gate_result.get("status") or "").lower()
+                is_dry_run = bool(gate_result.get("_dry_run"))
+                passed = bool(gate_result.get("passed", verdict in {"pass", "passed", "success"}))
+                skipped = is_dry_run or verdict == "pending"
+                failure_summary = gate_result.get("verdict_reason") or gate_result.get("verdict")
+                if skipped:
+                    passed = True
+                    failure_summary = None
+
+                log_paths: list[str] = []
+                verdict_path = output_dir / "gate" / "verdict" / "gate_verdict.json"
+                report_path = output_dir / "gate" / "critics" / "report.json"
+                if verdict_path.exists():
+                    log_paths.append(str(verdict_path))
+                if report_path.exists():
+                    log_paths.append(str(report_path))
+
+                normalized = normalize_gate_result(
+                    name=str(gate_name),
+                    result={
+                        **dict(gate_result),
+                        "passed": passed,
+                        "skipped": skipped,
+                        "failure_summary": failure_summary,
+                        "log_paths": log_paths,
+                        "gate_type": "fab",
+                        "blocking": True,
+                    },
+                    gate_type="fab",
+                )
+                verification = build_verification_payload({str(gate_name): normalized})
+
+                emit_gates_event(
+                    logs_dir=resolve_logs_dir(workcell_dir),
+                    workcell_id=manifest.task_id,
+                    passed=bool(verification.get("all_passed", False)),
+                    results=verification.get("gates", {}),
+                    summary=verification.get("gate_summary"),
+                )
 
             duration = (datetime.now(UTC) - start_time).total_seconds()
 
@@ -228,6 +279,7 @@ class BlenderAgentAdapter:
                 blender_log=blender_log,
                 duration_seconds=duration,
                 gate_result=gate_result,
+                verification=verification,
             )
 
         except subprocess.TimeoutExpired:

@@ -25,6 +25,11 @@ quality_gates:
   timeout_seconds: 300
   retry_flaky: 2
   parallel: true
+  max_diff_lines: 2000
+  max_diff_files: 100
+  secret_detection: true
+  secret_detection_scan_diff: true
+  secret_detection_max_bytes: 200000
 ```
 
 ### Workcell manifest (`manifest.json`)
@@ -41,6 +46,15 @@ command or a structured config:
       "timeout": 60,
       "retries": 1,
       "blocking": true
+    },
+    "max-diff-size": {
+      "type": "diff-check",
+      "max_lines": 2000,
+      "max_files": 100
+    },
+    "secret-detection": {
+      "type": "diff-check",
+      "scan_diff": true
     },
     "coverage": {
       "command": "pytest --cov=src --cov-fail-under=80",

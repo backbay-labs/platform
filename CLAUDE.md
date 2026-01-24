@@ -217,6 +217,38 @@ export CYNTRA_API_KEY=<your-key>
 # Dispatch via skill commands (see .claude/skills/cyntra-kernel/)
 ```
 
+### BAIA Living Sigil Network Skills
+
+Execute BAIA implementation phases in parallel workstreams:
+
+| Command | Description |
+|---------|-------------|
+| `/baia-parallel-executor` | Launch all phases in parallel |
+| `/baia-phase1` | Phase 1: Epoch Engine, UI theming, atmosphere |
+| `/baia-phase2` | Phase 2: Resonance - Registry, sync, rituals |
+| `/baia-phase3` | Phase 3: Manifestation - 3D, sound, crystallization |
+| `/baia-phase4` | Phase 4: Game Integration - abilities, familiars |
+
+Each phase runs in an isolated git worktree and uses subagent-driven development for rapid parallel execution. See `.claude/skills/baia-*/skill.md` for detailed task breakdowns.
+
+### Aegis Net Verification Market Skills
+
+Execute Aegis Net implementation phases in parallel workstreams:
+
+| Command | Description |
+|---------|-------------|
+| `/aegis-parallel-executor` | Launch all phases in parallel |
+| `/aegis-phase1` | Phase 1: Evidence Substrate - Benchmark corpus, verifier harness (70% done) |
+| `/aegis-phase2` | Phase 2: Verification Market - DA layer, task protocol, challengers |
+| `/aegis-phase3` | Phase 3: Capitalization - Loss curves, underwriting, governance |
+
+Each phase runs in an isolated git worktree. See `.claude/skills/aegis-*/skill.md` for detailed task breakdowns.
+
+**Phase Dependencies:**
+- Phase 1 must complete (external party can reproduce verification) before Phase 2
+- Phase 2 must complete (challenger participation, rubber-stamp detection) before Phase 3
+- Phase 3 exit: allocator can underwrite with measured metrics
+
 ### ChatGPT Integration
 
 Import `kernel/src/cyntra/api/openapi/chatgpt_actions.json` as Custom GPT Actions.

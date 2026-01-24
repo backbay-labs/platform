@@ -66,6 +66,11 @@ class GatesConfig:
     total_budget_ms: int | None = None
     max_cpu_seconds: int | None = None
     max_memory_mb: int | None = None
+    max_diff_lines: int | None = 2000
+    max_diff_files: int | None = 100
+    secret_detection: bool = True
+    secret_detection_scan_diff: bool = True
+    secret_detection_max_bytes: int = 200_000
 
 
 @dataclass
@@ -576,6 +581,11 @@ class KernelConfig:
                 "total_budget_ms",
                 "max_cpu_seconds",
                 "max_memory_mb",
+                "max_diff_lines",
+                "max_diff_files",
+                "secret_detection",
+                "secret_detection_scan_diff",
+                "secret_detection_max_bytes",
             },
         )
         speculation_kwargs = _filter_keys(
@@ -984,6 +994,11 @@ class KernelConfig:
                 "lint_command": self.gates.lint_command,
                 "build_command": self.gates.build_command,
                 "timeout_seconds": self.gates.timeout_seconds,
+                "max_diff_lines": self.gates.max_diff_lines,
+                "max_diff_files": self.gates.max_diff_files,
+                "secret_detection": self.gates.secret_detection,
+                "secret_detection_scan_diff": self.gates.secret_detection_scan_diff,
+                "secret_detection_max_bytes": self.gates.secret_detection_max_bytes,
             },
             "speculation": {
                 "enabled": self.speculation.enabled,

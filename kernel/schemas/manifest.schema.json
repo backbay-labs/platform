@@ -35,6 +35,7 @@
         "max_diff_files": { "type": "integer", "minimum": 1 },
         "max_bytes": { "type": "integer", "minimum": 1 },
         "max_kb": { "type": "integer", "minimum": 1 },
+        "scan_diff": { "type": "boolean" },
         "patterns": {
           "anyOf": [
             { "type": "string" },

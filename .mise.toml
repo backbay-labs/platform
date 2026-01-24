@@ -218,6 +218,10 @@ run = "mise run -j 10 dev-backbay-web ::: dev-backbay-bff ::: dev-membrane ::: d
 description = "Backbay BFF service"
 run = "cd apps/backbay/services/bff && bun run dev"
 
+[tasks.dev-backbay-docs]
+description = "Backbay unified API docs (port 8090)"
+run = "cd apps/backbay/services/docs && bun run src/index.ts"
+
 [tasks.dev-backbay-play-session-gateway]
 description = "Backbay play session gateway"
 run = "cd apps/backbay/services/play-session-gateway && bun run dev"

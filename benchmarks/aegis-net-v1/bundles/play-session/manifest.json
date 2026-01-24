@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "play-session",
+  "created_at": "2026-01-24T00:00:00Z",
+  "toolchain": "benchmark",
+  "git_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "files": [
+    {
+      "path": "context.json",
+      "sha256": "0x7f488d4ac0a973d1da448cb77ecb5393ca5862cc62a12e0a84484cdabeb60c20",
+      "size_bytes": 526
+    },
+    {
+      "path": "proof.json",
+      "sha256": "0x1000a4e77d6052b4717b98fcbeddfbdd1c4274ab147ad9e01708d89f9ef97bb1",
+      "size_bytes": 405
+    }
+  ]
+}

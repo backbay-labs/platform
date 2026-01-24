@@ -375,6 +375,24 @@
     margin-top: var(--space-1);
   }
 
+  .run-metric-sub {
+    font-size: var(--text-xs);
+    color: var(--text-tertiary);
+    margin-top: var(--space-1);
+  }
+
+  .run-gate-health--ok {
+    color: oklch(82% 0.12 150);
+  }
+
+  .run-gate-health--warn {
+    color: oklch(84% 0.16 35);
+  }
+
+  .run-gate-health--pending {
+    color: var(--text-tertiary);
+  }
+
   .run-grid {
     display: grid;
     grid-template-columns: minmax(240px, 320px) 1fr;

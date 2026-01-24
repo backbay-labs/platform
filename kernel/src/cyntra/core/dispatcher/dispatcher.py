@@ -772,6 +772,23 @@ class Dispatcher:
         if isinstance(build_command, str) and build_command.strip():
             gates["build"] = build_command
 
+        max_diff_lines = self.config.gates.max_diff_lines
+        max_diff_files = self.config.gates.max_diff_files
+        if max_diff_lines is not None or max_diff_files is not None:
+            diff_gate: dict[str, Any] = {"type": "diff-check"}
+            if max_diff_lines is not None:
+                diff_gate["max_lines"] = max_diff_lines
+            if max_diff_files is not None:
+                diff_gate["max_files"] = max_diff_files
+            gates["max-diff-size"] = diff_gate
+
+        if bool(self.config.gates.secret_detection):
+            secret_gate: dict[str, Any] = {"type": "diff-check"}
+            secret_gate["scan_diff"] = bool(self.config.gates.secret_detection_scan_diff)
+            if self.config.gates.secret_detection_max_bytes:
+                secret_gate["max_bytes"] = int(self.config.gates.secret_detection_max_bytes)
+            gates["secret-detection"] = secret_gate
+
         # Check for asset tags that require fab-realism gate
         asset_tags = [t for t in tags if t.startswith("asset:")]
         gate_tags = [t for t in tags if t.startswith("gate:")]

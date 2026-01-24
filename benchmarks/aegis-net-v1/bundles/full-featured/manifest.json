@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "full-featured",
+  "created_at": "2026-01-24T00:00:00Z",
+  "toolchain": "benchmark",
+  "git_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "files": [
+    {
+      "path": "context.json",
+      "sha256": "0x865763f01176b77bbcbf4f1ab209d2757bbbdcbccab0cfa3d8ce08d65e0bea8b",
+      "size_bytes": 411
+    },
+    {
+      "path": "proof.json",
+      "sha256": "0x7d1245374d69ea44407069a846a703a6710b00680de44ef235e165a017302531",
+      "size_bytes": 498
+    }
+  ]
+}

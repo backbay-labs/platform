@@ -4,8 +4,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useProject } from "@/context/ProjectContext";
-import { getLedgerStats, listActiveJobs } from "@/services";
-import type { LedgerStats } from "@/types";
+import { getRunDetails, listActiveJobs } from "@/services";
 import { useRealm } from "./RealmContext";
 
 interface JobCard {
@@ -16,10 +15,8 @@ interface JobCard {
   gate: string;
   gatesPassed: number;
   gatesFailed: number;
-}
-
-function countLedger(stat: LedgerStats, type: string): number {
-  return stat.byType?.[type] ?? 0;
+  gateHealth: string;
+  gateState: "ok" | "warn" | "pending";
 }
 
 export function RealmHQOverlay() {
@@ -40,19 +37,22 @@ export function RealmHQOverlay() {
         const active = await listActiveJobs();
         if (cancelled) return;
         const scoped = active.filter((job) => job.runDir.includes(activeProject.root));
-        const statsList = await Promise.all(
+        const detailsList = await Promise.all(
           scoped.map((job) =>
-            getLedgerStats({ projectRoot: activeProject.root, runId: job.runId }).catch(() => null)
+            getRunDetails({ projectRoot: activeProject.root, runId: job.runId }).catch(() => null)
           )
         );
         if (cancelled) return;
 
         const cards = scoped.map((job, index) => {
-          const stat = statsList[index] as LedgerStats | null;
-          const gatesPassed = stat ? countLedger(stat, "gate_passed") : 0;
-          const gatesFailed = stat ? countLedger(stat, "gate_failed") : 0;
+          const details = detailsList[index];
+          const gatesPassed = details?.gatesPassed ?? 0;
+          const gatesFailed = details?.gatesFailed ?? 0;
           const gatesTotal = gatesPassed + gatesFailed;
           const passRate = gatesTotal > 0 ? `${Math.round((gatesPassed / gatesTotal) * 100)}%` : "—";
+          const gateState = gatesFailed > 0 ? "warn" : gatesPassed > 0 ? "ok" : "pending";
+          const gateHealth =
+            gateState === "warn" ? "Blocking failures" : gateState === "ok" ? "Healthy" : "Pending";
           const title =
             job.command.split(" ").filter(Boolean)[0] ||
             `Run ${index + 1}`;
@@ -66,6 +66,8 @@ export function RealmHQOverlay() {
             gate,
             gatesPassed,
             gatesFailed,
+            gateHealth,
+            gateState,
           };
         });
         setJobs(cards);
@@ -133,6 +135,9 @@ export function RealmHQOverlay() {
                 <div className="realm-hq-job-meta">
                   <span className="realm-hq-pill">{job.status}</span>
                   <span className="realm-hq-pill">pass {job.passRate}</span>
+                  <span className={`realm-hq-pill realm-hq-pill--${job.gateState}`}>
+                    {job.gateHealth}
+                  </span>
                 </div>
                 <div className="realm-hq-job-gate">{job.gate}</div>
               </div>

@@ -943,14 +943,18 @@ class Verifier:
                 return None
 
         max_lines = _coerce_int(cfg.get("max_lines") or cfg.get("max_diff_lines"))
+        if max_lines is None:
+            max_lines = _coerce_int(self.config.gates.max_diff_lines)
         max_files = _coerce_int(cfg.get("max_files") or cfg.get("max_diff_files"))
+        if max_files is None:
+            max_files = _coerce_int(self.config.gates.max_diff_files)
 
         if max_lines is None and max_files is None:
             duration_ms = int((time.perf_counter() - started) * 1000)
             return {
-                "passed": False,
-                "reason": "config_error",
-                "error": "max-diff-size requires max_lines or max_files",
+                "passed": True,
+                "skipped": True,
+                "reason": "no_thresholds_configured",
                 "duration_ms": duration_ms,
             }
 
@@ -992,6 +996,62 @@ class Verifier:
             "total_lines": total_lines,
         }
 
+    def _read_diff_text(self, workcell_path: Path, changed_files: list[str]) -> str | None:
+        cmd = ["git", "diff", "--unified=0", "--no-color"]
+        if changed_files:
+            cmd.append("--")
+            cmd.extend(changed_files)
+        try:
+            result = subprocess.run(
+                cmd,
+                cwd=workcell_path,
+                capture_output=True,
+                text=True,
+                timeout=2,
+            )
+        except Exception:
+            return None
+        if result.returncode != 0:
+            return None
+        return result.stdout
+
+    def _scan_diff_text(
+        self,
+        diff_text: str,
+        patterns: list[re.Pattern[str]],
+        *,
+        max_lines: int | None = None,
+    ) -> tuple[list[dict[str, Any]], int]:
+        matches: list[dict[str, Any]] = []
+        scanned = 0
+        current_file: str | None = None
+        for line in diff_text.splitlines():
+            if line.startswith("+++ "):
+                if line.startswith("+++ b/"):
+                    current_file = line[6:]
+                else:
+                    current_file = None
+                continue
+            if line.startswith("--- ") or line.startswith("@@"):
+                continue
+            if not line.startswith("+") or line.startswith("+++"):
+                continue
+            scanned += 1
+            if max_lines is not None and scanned > max_lines:
+                break
+            content = line[1:]
+            for pattern in patterns:
+                if pattern.search(content):
+                    matches.append(
+                        {
+                            "path": current_file or "<diff>",
+                            "pattern": pattern.pattern,
+                            "source": "diff",
+                        }
+                    )
+                    break
+        return matches, scanned
+
     def _run_secret_detection_gate(
         self,
         gate_config: Any,
@@ -1012,6 +1072,12 @@ class Verifier:
                 "duration_ms": duration_ms,
             }
 
+        scan_diff = cfg.get("scan_diff")
+        if scan_diff is None:
+            scan_diff = bool(self.config.gates.secret_detection_scan_diff)
+        else:
+            scan_diff = bool(scan_diff)
+
         patterns = cfg.get("patterns")
         if isinstance(patterns, str):
             patterns = [patterns]
@@ -1026,6 +1092,8 @@ class Verifier:
         compiled = [re.compile(p) for p in patterns if isinstance(p, str) and p.strip()]
 
         max_bytes = cfg.get("max_bytes") or cfg.get("max_kb")
+        if max_bytes is None:
+            max_bytes = self.config.gates.secret_detection_max_bytes
         try:
             max_bytes = int(max_bytes)
         except (TypeError, ValueError):
@@ -1033,10 +1101,40 @@ class Verifier:
         if max_bytes < 1_000:
             max_bytes = max_bytes * 1024
 
+        diff_lines_limit = cfg.get("max_diff_lines") or cfg.get("max_lines")
+        try:
+            diff_lines_limit = int(diff_lines_limit) if diff_lines_limit is not None else None
+        except (TypeError, ValueError):
+            diff_lines_limit = None
+        if diff_lines_limit is None:
+            diff_lines_limit = 5000
+
         matches: list[dict[str, Any]] = []
         skipped_files = 0
         scanned_files = 0
+        diff_lines_scanned = 0
         root = workcell_path.resolve()
+
+        if scan_diff:
+            diff_text = self._read_diff_text(workcell_path, scan_files)
+            if diff_text:
+                diff_matches, diff_lines_scanned = self._scan_diff_text(
+                    diff_text,
+                    compiled,
+                    max_lines=diff_lines_limit,
+                )
+                if diff_matches:
+                    duration_ms = int((time.perf_counter() - started) * 1000)
+                    return {
+                        "passed": False,
+                        "reason": "secrets_detected",
+                        "duration_ms": duration_ms,
+                        "matches": diff_matches[:20],
+                        "match_count": len(diff_matches),
+                        "diff_lines_scanned": diff_lines_scanned,
+                        "files_scanned": scanned_files,
+                        "files_skipped": skipped_files,
+                    }
 
         for rel_path in scan_files:
             candidate = Path(rel_path)
@@ -1079,6 +1177,7 @@ class Verifier:
                 "duration_ms": duration_ms,
                 "matches": matches[:20],
                 "match_count": len(matches),
+                "diff_lines_scanned": diff_lines_scanned,
                 "files_scanned": scanned_files,
                 "files_skipped": skipped_files,
             }
@@ -1087,6 +1186,7 @@ class Verifier:
             "passed": True,
             "reason": "no_secrets_found",
             "duration_ms": duration_ms,
+            "diff_lines_scanned": diff_lines_scanned,
             "files_scanned": scanned_files,
             "files_skipped": skipped_files,
         }

@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "full-featured",
+  "created_at": "2026-01-24T00:00:00Z",
+  "verdict": {
+    "passed": true,
+    "gate_id": "comprehensive-gate",
+    "scores": {
+      "quality": 0.95,
+      "compliance": 0.98,
+      "overall": 0.96
+    },
+    "risk_classification": "low"
+  },
+  "gates": [
+    {
+      "gate_id": "comprehensive-gate",
+      "passed": true,
+      "scores": {
+        "quality": 0.95,
+        "compliance": 0.98,
+        "overall": 0.96
+      }
+    }
+  ]
+}

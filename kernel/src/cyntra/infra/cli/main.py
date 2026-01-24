@@ -209,11 +209,14 @@ def trust() -> None:
 @click.option("--bundle-store", type=Path, default=None, help="Optional bundle store directory")
 def trust_finalize(run_dir: Path, bundle_store: Path | None) -> None:
     """Finalize trust artifacts for a run directory."""
-    from cyntra.trust.availability import LocalBundleStore
     from cyntra.trust.primitives.pipeline import finalize_run_artifacts
 
-    store = LocalBundleStore(bundle_store) if bundle_store else None
-    receipt = finalize_run_artifacts(run_dir, bundle_store=store)
+    # Note: bundle_store integration is disabled pending API stabilization
+    # The LocalBundleStore in primitives/availability.py uses async upload()
+    # while finalize_run_artifacts expects sync register_bundle()
+    if bundle_store:
+        console.print("[yellow]Warning: --bundle-store is not yet supported[/yellow]")
+    receipt = finalize_run_artifacts(run_dir, bundle_store=None)
     console.print(
         json.dumps(
             {"run_id": receipt.run.id, "receipt_hash": receipt.hash()},
@@ -289,6 +292,173 @@ def trust_verify_bundle(run_dir: Path, strict: bool, as_json: bool) -> None:
                 console.print(f"  {key}: {value}")
 
     if not result.valid:
+        raise SystemExit(1)
+
+
+@trust.command(name="verify-corpus")
+@click.argument("corpus_dir", type=Path)
+@click.option("--strict", is_flag=True, help="Treat warnings as errors")
+@click.option("--json", "as_json", is_flag=True, help="JSON output only")
+def trust_verify_corpus(corpus_dir: Path, strict: bool, as_json: bool) -> None:
+    """Verify all bundles in a corpus directory.
+
+    Runs verify-bundle on each subdirectory containing a receipt.json,
+    aggregates results, and outputs a measurement report with:
+    - Per-bundle pass/fail, timing, and hash info
+    - Aggregate statistics (pass rate, timing distributions, sizes)
+    """
+    import time
+    from cyntra.trust.primitives.verifier import verify_bundle
+
+    corpus_dir = Path(corpus_dir)
+    if not corpus_dir.exists():
+        raise click.ClickException(f"Corpus directory does not exist: {corpus_dir}")
+
+    # Find all bundle directories (contain receipt.json)
+    bundle_dirs = sorted(
+        d for d in corpus_dir.iterdir()
+        if d.is_dir() and (d / "receipt.json").exists()
+    )
+
+    if not bundle_dirs:
+        raise click.ClickException(f"No bundles found in {corpus_dir}")
+
+    results = []
+    total_errors = 0
+    total_warnings = 0
+    total_size = 0
+    timing_ms = []
+
+    for bundle_dir in bundle_dirs:
+        start = time.perf_counter()
+        result = verify_bundle(bundle_dir, strict=strict)
+        elapsed_ms = (time.perf_counter() - start) * 1000
+
+        # Calculate bundle size
+        bundle_size = sum(
+            f.stat().st_size
+            for f in bundle_dir.rglob("*")
+            if f.is_file()
+        )
+
+        # Get receipt hash if receipt loaded
+        receipt_hash = None
+        receipt_path = bundle_dir / "receipt.json"
+        if receipt_path.exists():
+            try:
+                from cyntra.trust.membrane.receipt import RunReceipt
+                receipt = RunReceipt.load(receipt_path)
+                receipt_hash = receipt.hash()
+            except Exception:
+                pass
+
+        error_count = sum(1 for i in result.issues if i.severity.value == "error")
+        warning_count = sum(1 for i in result.issues if i.severity.value == "warning")
+
+        results.append({
+            "name": bundle_dir.name,
+            "valid": result.valid,
+            "error_count": error_count,
+            "warning_count": warning_count,
+            "verification_time_ms": round(elapsed_ms, 2),
+            "size_bytes": bundle_size,
+            "receipt_hash": receipt_hash,
+            "computed_hashes": result.computed_hashes,
+            "issues": [i.to_dict() for i in result.issues] if result.issues else [],
+        })
+
+        total_errors += error_count
+        total_warnings += warning_count
+        total_size += bundle_size
+        timing_ms.append(elapsed_ms)
+
+    # Calculate timing distribution
+    timing_ms_sorted = sorted(timing_ms)
+    n = len(timing_ms_sorted)
+
+    def percentile(data, p):
+        k = (len(data) - 1) * p / 100
+        f = int(k)
+        c = f + 1
+        if c >= len(data):
+            return data[-1]
+        return data[f] + (data[c] - data[f]) * (k - f)
+
+    passed = sum(1 for r in results if r["valid"])
+    failed = n - passed
+
+    report = {
+        "corpus_dir": str(corpus_dir),
+        "timestamp": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+        "summary": {
+            "total_bundles": n,
+            "passed": passed,
+            "failed": failed,
+            "pass_rate": round(passed / n, 3) if n > 0 else 0,
+            "total_errors": total_errors,
+            "total_warnings": total_warnings,
+            "total_size_bytes": total_size,
+            "total_verification_time_ms": round(sum(timing_ms), 2),
+        },
+        "time_distribution": {
+            "min_ms": round(min(timing_ms), 2) if timing_ms else 0,
+            "max_ms": round(max(timing_ms), 2) if timing_ms else 0,
+            "mean_ms": round(sum(timing_ms) / n, 2) if n > 0 else 0,
+            "p50_ms": round(percentile(timing_ms_sorted, 50), 2) if timing_ms else 0,
+            "p95_ms": round(percentile(timing_ms_sorted, 95), 2) if timing_ms else 0,
+        },
+        "bundles": results,
+    }
+
+    if as_json:
+        console.print(json.dumps(report, indent=2))
+    else:
+        # Rich table output
+        console.print(f"\n[bold]Corpus Verification Report[/bold]")
+        console.print(f"Directory: {corpus_dir}")
+        console.print(f"Bundles: {n} total, [green]{passed} passed[/green], [red]{failed} failed[/red]")
+        console.print(f"Pass rate: {report['summary']['pass_rate'] * 100:.1f}%")
+        console.print(f"Total size: {total_size:,} bytes")
+        console.print(f"Total time: {report['summary']['total_verification_time_ms']:.1f}ms")
+        console.print(f"Time distribution: min={report['time_distribution']['min_ms']:.1f}ms, "
+                     f"p50={report['time_distribution']['p50_ms']:.1f}ms, "
+                     f"p95={report['time_distribution']['p95_ms']:.1f}ms, "
+                     f"max={report['time_distribution']['max_ms']:.1f}ms")
+
+        console.print("\n[bold]Bundle Results:[/bold]")
+        table = Table()
+        table.add_column("Bundle", style="cyan")
+        table.add_column("Status")
+        table.add_column("Errors", justify="right")
+        table.add_column("Warnings", justify="right")
+        table.add_column("Time (ms)", justify="right")
+        table.add_column("Size", justify="right")
+
+        for r in results:
+            status = "[green]PASS[/green]" if r["valid"] else "[red]FAIL[/red]"
+            table.add_row(
+                r["name"],
+                status,
+                str(r["error_count"]),
+                str(r["warning_count"]),
+                f"{r['verification_time_ms']:.1f}",
+                f"{r['size_bytes']:,}",
+            )
+
+        console.print(table)
+
+        # Show issues for failed bundles
+        failed_bundles = [r for r in results if not r["valid"]]
+        if failed_bundles:
+            console.print("\n[bold red]Issues in failed bundles:[/bold red]")
+            for r in failed_bundles:
+                console.print(f"\n[cyan]{r['name']}[/cyan]:")
+                for issue in r["issues"]:
+                    severity_color = {"error": "red", "warning": "yellow", "info": "blue"}.get(issue["severity"], "white")
+                    console.print(f"  [{severity_color}]{issue['severity'].upper()}[/{severity_color}] "
+                                f"[{issue['category']}] {issue['message']}")
+
+    if failed > 0:
         raise SystemExit(1)
 
 

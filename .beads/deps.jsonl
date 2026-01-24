@@ -99,3 +99,6 @@
 {"from": "87", "to": "78", "type": "blocks"}
 {"from": "88", "to": "78", "type": "blocks"}
 {"from": "93", "to": "10", "type": "blocks", "created": "2026-01-12T06:51:23.588166Z"}
+{"from": "1", "to": "baia-orchestrator", "type": "blocks", "created": "2026-01-24T07:07:33.027146Z"}
+{"from": "1", "to": "baia-phase1", "type": "blocks", "created": "2026-01-24T07:12:30.571483Z"}
+{"from": "1", "to": "aegis-phase1", "type": "blocks", "created": "2026-01-24T07:23:04.609202Z"}

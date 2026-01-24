@@ -1,0 +1,33 @@
+{
+  "version": "2.0.0",
+  "receipt_id": "with-bundle-manifest",
+  "universe": {
+    "id": "aegis-benchmark",
+    "name": "Aegis Net Benchmark"
+  },
+  "world": {
+    "id": "v1-corpus",
+    "name": "V1 Benchmark Corpus",
+    "version": "1.0.0"
+  },
+  "run": {
+    "id": "with-bundle-manifest",
+    "timestamp": "2026-01-24T00:00:00Z",
+    "git_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "toolchain": "benchmark"
+  },
+  "artifacts": {
+    "manifest_hash": "0x3b5d3e378f0ba6ba307e98b6d7024953af888d23fc0d6a739f0c09b4193cbd68",
+    "proof_hash": "0x6dfc0dd577da6ea9efe36f6dc6b936283c6ea400897b60d9e604d808c8b89303",
+    "bundle_hash": "0x854ff9b50957750f9c76e21c36c088a509bdc62c56614263b97cd31868c42110",
+    "bundle_size_bytes": 1215,
+    "bundle_uri": "file:///Users/connor/Medica/glia-fab/benchmarks/aegis-net-v1/bundles/with-bundle-manifest"
+  },
+  "verdict": {
+    "passed": true,
+    "gate_id": "export-test",
+    "scores": {
+      "overall": 1.0
+    }
+  }
+}

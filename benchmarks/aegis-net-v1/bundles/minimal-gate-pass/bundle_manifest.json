@@ -1,0 +1,17 @@
+{
+  "version": "1.0.0",
+  "run_id": "minimal-gate-pass",
+  "created_at": "2026-01-24T00:00:00Z",
+  "entries": [
+    {
+      "path": "manifest.json",
+      "sha256": "0xdadcba4a5c4a481f3cc1ff29a700f79a8eba5f72de0e4b3c40658c9090eb2f86",
+      "size_bytes": 510
+    },
+    {
+      "path": "proof.json",
+      "sha256": "0xd97b13da1176039f38788853d27817f762bcbaec3d236c4cf56a86189941a6fc",
+      "size_bytes": 352
+    }
+  ]
+}

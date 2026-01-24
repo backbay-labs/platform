@@ -133,6 +133,11 @@ quality_gates:
   timeout_seconds: 300
   retry_flaky: 2
   parallel: true
+  max_diff_lines: 2000
+  max_diff_files: 100
+  secret_detection: true
+  secret_detection_scan_diff: true
+  secret_detection_max_bytes: 200000
 
 Per‑task gates can be added in `manifest.json` using the `quality_gates` map
 (string command or structured config with `blocking`, `timeout`, `retries`, etc.).

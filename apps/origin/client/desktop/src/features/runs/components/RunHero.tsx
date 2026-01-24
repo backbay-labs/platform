@@ -6,16 +6,28 @@ import { Badge } from "@/components/ui";
 import type { RunInfo, ServerInfo } from "@/types";
 import { getRunStatus, formatTimestamp, type RunStatusInfo } from "./RunSidebar";
 
+interface GateHealth {
+  tone: "ok" | "warn" | "pending";
+  label: string;
+  detail?: string;
+}
+
 interface RunHeroProps {
   run: RunInfo;
   artifactCount: number;
   exitCode: number | null | undefined;
   serverInfo: ServerInfo | null;
+  gateHealth?: GateHealth | null;
 }
 
-export function RunHero({ run, artifactCount, exitCode, serverInfo }: RunHeroProps) {
+export function RunHero({ run, artifactCount, exitCode, serverInfo, gateHealth }: RunHeroProps) {
   const status: RunStatusInfo = getRunStatus(exitCode);
   const lastUpdated = formatTimestamp(run.modifiedMs);
+  const gate = gateHealth ?? {
+    tone: "pending" as const,
+    label: "—",
+    detail: undefined,
+  };
 
   return (
     <div className="run-hero">
@@ -52,6 +64,13 @@ export function RunHero({ run, artifactCount, exitCode, serverInfo }: RunHeroPro
         <div className="run-metric">
           <div className="run-metric-label">Exit status</div>
           <div className="run-metric-value">{status.label}</div>
+        </div>
+        <div className="run-metric">
+          <div className="run-metric-label">Gate health</div>
+          <div className={`run-metric-value run-gate-health run-gate-health--${gate.tone}`}>
+            {gate.label}
+          </div>
+          {gate.detail && <div className="run-metric-sub">{gate.detail}</div>}
         </div>
       </div>
     </div>

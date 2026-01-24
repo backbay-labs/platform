@@ -465,6 +465,11 @@ def generate_receipt(run_dir: Path) -> RunReceipt:
             violations=violations,
         )
 
+    # Use context timestamp for reproducibility if provided, otherwise current time
+    run_timestamp = context.get("run_timestamp")
+    if not run_timestamp:
+        run_timestamp = datetime.now(UTC).isoformat().replace("+00:00", "Z")
+
     return RunReceipt(
         version="2.0.0",
         receipt_id=receipt_id,
@@ -479,7 +484,7 @@ def generate_receipt(run_dir: Path) -> RunReceipt:
         ),
         run=Run(
             id=run_dir.name,
-            timestamp=datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+            timestamp=run_timestamp,
             git_sha=git_sha,
             toolchain=toolchain,
         ),

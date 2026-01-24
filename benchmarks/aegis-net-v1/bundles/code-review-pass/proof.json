@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "code-review-pass",
+  "created_at": "2026-01-24T00:00:00Z",
+  "verdict": {
+    "passed": true,
+    "gate_id": "code-review-v1",
+    "scores": {
+      "style": 0.95,
+      "correctness": 0.98,
+      "overall": 0.96
+    },
+    "risk_classification": "low"
+  },
+  "gates": [
+    {
+      "gate_id": "code-review-v1",
+      "passed": true,
+      "scores": {
+        "style": 0.95,
+        "correctness": 0.98,
+        "overall": 0.96
+      }
+    }
+  ],
+  "review_type": "automated",
+  "files_reviewed": 5
+}

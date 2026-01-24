@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "with-bundle-manifest",
+  "created_at": "2026-01-24T00:00:00Z",
+  "verdict": {
+    "passed": true,
+    "gate_id": "export-test",
+    "scores": {
+      "overall": 1.0
+    }
+  },
+  "gates": [
+    {
+      "gate_id": "export-test",
+      "passed": true,
+      "scores": {
+        "overall": 1.0
+      }
+    }
+  ]
+}

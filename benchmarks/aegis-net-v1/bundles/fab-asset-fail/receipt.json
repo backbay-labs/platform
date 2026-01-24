@@ -1,0 +1,35 @@
+{
+  "version": "2.0.0",
+  "receipt_id": "fab-asset-fail",
+  "universe": {
+    "id": "aegis-benchmark",
+    "name": "Aegis Net Benchmark"
+  },
+  "world": {
+    "id": "v1-corpus",
+    "name": "V1 Benchmark Corpus",
+    "version": "1.0.0"
+  },
+  "run": {
+    "id": "fab-asset-fail",
+    "timestamp": "2026-01-24T00:00:00Z",
+    "git_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "toolchain": "benchmark"
+  },
+  "artifacts": {
+    "manifest_hash": "0x82dc61432eec87ae1b8441e618eee0d3ec753c8f9a129f6c8255295247f38135",
+    "proof_hash": "0x1aa918d3ca1a11e564a3051721a09356f40a84bd977a12880f9defb98efb36cf",
+    "primary_asset_hash": "0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+  },
+  "verdict": {
+    "passed": false,
+    "gate_id": "fab-realism-v1",
+    "scores": {
+      "geometry": 0.45,
+      "texture": 0.3,
+      "overall": 0.38
+    },
+    "threshold": 0.7,
+    "risk_classification": "high"
+  }
+}

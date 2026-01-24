@@ -1,0 +1,34 @@
+{
+  "version": "2.0.0",
+  "receipt_id": "fab-asset-pass",
+  "universe": {
+    "id": "aegis-benchmark",
+    "name": "Aegis Net Benchmark"
+  },
+  "world": {
+    "id": "v1-corpus",
+    "name": "V1 Benchmark Corpus",
+    "version": "1.0.0"
+  },
+  "run": {
+    "id": "fab-asset-pass",
+    "timestamp": "2026-01-24T00:00:00Z",
+    "git_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "toolchain": "benchmark"
+  },
+  "artifacts": {
+    "manifest_hash": "0x7bbdb1305833cc9ca989951765897592c401410f6754cf8e523dbd07f6cb44a1",
+    "proof_hash": "0xccb15b242853b65fcf8623c3055ef9720b09f783333bc12a7a4f62ca3a693daa",
+    "primary_asset_hash": "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "verdict": {
+    "passed": true,
+    "gate_id": "fab-realism-v1",
+    "scores": {
+      "geometry": 0.92,
+      "texture": 0.88,
+      "overall": 0.9
+    },
+    "risk_classification": "low"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "minimal-gate-pass",
+  "created_at": "2026-01-24T00:00:00Z",
+  "toolchain": "benchmark",
+  "git_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "files": [
+    {
+      "path": "context.json",
+      "sha256": "0x41030d495540cb96ead359d5d0961f9f90ebd45dfc77a1552d231fb4653de7d8",
+      "size_bytes": 349
+    },
+    {
+      "path": "proof.json",
+      "sha256": "0xd97b13da1176039f38788853d27817f762bcbaec3d236c4cf56a86189941a6fc",
+      "size_bytes": 352
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "code-review-fail",
+  "created_at": "2026-01-24T00:00:00Z",
+  "toolchain": "benchmark",
+  "git_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "files": [
+    {
+      "path": "context.json",
+      "sha256": "0x41030d495540cb96ead359d5d0961f9f90ebd45dfc77a1552d231fb4653de7d8",
+      "size_bytes": 349
+    },
+    {
+      "path": "proof.json",
+      "sha256": "0xa1edabc402ba3e87f32e4627acae452c9c59e8d64460a4d32c6a5bdc6c37fe02",
+      "size_bytes": 587
+    }
+  ]
+}

@@ -9,6 +9,8 @@ from hashlib import sha256
 from pathlib import Path
 from typing import Iterable
 
+from cyntra.trust.primitives.canonical_json import canonicalize
+
 
 @dataclass
 class ProofBundleEntry:
@@ -37,9 +39,8 @@ class ProofBundleManifest:
         }
 
     def to_canonical(self) -> str:
-        return json.dumps(
-            self.to_dict(), sort_keys=True, separators=(",", ":"), ensure_ascii=True
-        )
+        """Return CCJ v1 (RFC 8785) canonical JSON representation."""
+        return canonicalize(self.to_dict())
 
     def hash(self) -> str:
         payload = self.to_canonical().encode("utf-8")
@@ -56,11 +57,34 @@ def build_bundle_manifest(
     *,
     include_paths: Iterable[str] | None = None,
     include_artifacts: bool = True,
+    created_at: str | None = None,
 ) -> ProofBundleManifest:
-    """Build a proof bundle manifest for a run directory."""
+    """Build a proof bundle manifest for a run directory.
+
+    Args:
+        run_dir: Path to the run directory
+        include_paths: Specific paths to include in the manifest
+        include_artifacts: Whether to include files from artifacts/ subdirectory
+        created_at: Optional fixed timestamp for reproducibility. If not provided,
+            will check for 'bundle_created_at' in context.json, otherwise uses now().
+    """
     run_dir = Path(run_dir)
     run_id = run_dir.name
-    created_at = datetime.now(UTC).isoformat().replace("+00:00", "Z")
+
+    # Use provided timestamp, or check context.json, or use current time
+    if not created_at:
+        context_path = run_dir / "context.json"
+        if context_path.exists():
+            try:
+                import json as json_module
+                with context_path.open() as f:
+                    context = json_module.load(f)
+                created_at = context.get("bundle_created_at")
+            except (json.JSONDecodeError, OSError):
+                pass
+
+    if not created_at:
+        created_at = datetime.now(UTC).isoformat().replace("+00:00", "Z")
 
     if include_paths is None:
         include_paths = (

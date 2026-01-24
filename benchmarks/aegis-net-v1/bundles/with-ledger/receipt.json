@@ -1,0 +1,31 @@
+{
+  "version": "2.0.0",
+  "receipt_id": "with-ledger",
+  "universe": {
+    "id": "aegis-benchmark",
+    "name": "Aegis Net Benchmark"
+  },
+  "world": {
+    "id": "v1-corpus",
+    "name": "V1 Benchmark Corpus",
+    "version": "1.0.0"
+  },
+  "run": {
+    "id": "with-ledger",
+    "timestamp": "2026-01-24T00:00:00Z",
+    "git_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "toolchain": "benchmark"
+  },
+  "artifacts": {
+    "manifest_hash": "0x81a1d2c406122b3048593d5d4dd4853f7ada52bd6f463137fe7e8ddad8b76f70",
+    "proof_hash": "0x8cf468b344d7ccb312fed43a67dec9cbb00fb025c08fd2ea1db5a2d9f98923d9",
+    "ledger_root": "0x72665f3867925aca72de4fa42b11c51c4d0628d3c3bdbcd93c9a1ed76a7a10f3"
+  },
+  "verdict": {
+    "passed": true,
+    "gate_id": "ledger-test",
+    "scores": {
+      "overall": 1.0
+    }
+  }
+}

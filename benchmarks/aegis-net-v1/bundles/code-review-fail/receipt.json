@@ -1,0 +1,34 @@
+{
+  "version": "2.0.0",
+  "receipt_id": "code-review-fail",
+  "universe": {
+    "id": "aegis-benchmark",
+    "name": "Aegis Net Benchmark"
+  },
+  "world": {
+    "id": "v1-corpus",
+    "name": "V1 Benchmark Corpus",
+    "version": "1.0.0"
+  },
+  "run": {
+    "id": "code-review-fail",
+    "timestamp": "2026-01-24T00:00:00Z",
+    "git_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "toolchain": "benchmark"
+  },
+  "artifacts": {
+    "manifest_hash": "0xbb867289326976e0c5e79f85ca8415fd6ee200093da15d61d90b2b10c3644dab",
+    "proof_hash": "0xa1edabc402ba3e87f32e4627acae452c9c59e8d64460a4d32c6a5bdc6c37fe02"
+  },
+  "verdict": {
+    "passed": false,
+    "gate_id": "code-review-v1",
+    "scores": {
+      "style": 0.6,
+      "correctness": 0.4,
+      "overall": 0.5
+    },
+    "threshold": 0.7,
+    "risk_classification": "medium"
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "play-session",
+  "created_at": "2026-01-24T00:00:00Z",
+  "verdict": {
+    "passed": true,
+    "gate_id": "play-validation",
+    "scores": {
+      "gameplay": 0.85,
+      "overall": 0.85
+    }
+  },
+  "gates": [
+    {
+      "gate_id": "play-validation",
+      "passed": true,
+      "scores": {
+        "gameplay": 0.85,
+        "overall": 0.85
+      }
+    }
+  ]
+}

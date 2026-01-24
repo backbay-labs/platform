@@ -22,7 +22,12 @@ from typing import Any
 import structlog
 
 from cyntra.core.adapters.base import CostEstimate, PatchProof, ToolchainAdapter
-from cyntra.core.gates.results import build_verification_payload, normalize_gate_result
+from cyntra.core.gates.results import (
+    build_verification_payload,
+    emit_gates_event,
+    normalize_gate_result,
+    resolve_logs_dir,
+)
 
 logger = structlog.get_logger()
 
@@ -155,6 +160,15 @@ class FabWorldAdapter(ToolchainAdapter):
 
         status = "success" if result.returncode == 0 else "failed"
         verification = self._build_verification(status=status, build_result=build_result)
+
+        if isinstance(verification, dict) and verification.get("gates"):
+            emit_gates_event(
+                logs_dir=resolve_logs_dir(workcell_path),
+                workcell_id=workcell_id,
+                passed=bool(verification.get("all_passed", False)),
+                results=verification.get("gates", {}),
+                summary=verification.get("gate_summary"),
+            )
 
         patch: dict[str, Any] = {
             "files_modified": [],

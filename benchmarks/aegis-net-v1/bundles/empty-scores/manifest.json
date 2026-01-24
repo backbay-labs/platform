@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "empty-scores",
+  "created_at": "2026-01-24T00:00:00Z",
+  "toolchain": "benchmark",
+  "git_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "files": [
+    {
+      "path": "context.json",
+      "sha256": "0x41030d495540cb96ead359d5d0961f9f90ebd45dfc77a1552d231fb4653de7d8",
+      "size_bytes": 349
+    },
+    {
+      "path": "proof.json",
+      "sha256": "0x32d5ff7c11d188cf248f0670b8c6ea6ce76aa16a5d82677bd5112876340baf68",
+      "size_bytes": 301
+    }
+  ]
+}
