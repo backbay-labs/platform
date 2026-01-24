@@ -250,35 +250,23 @@ interface HistoricalData {
 
 async function fetchHistoricalOHLCV(
   symbol: string,
-  interval: string,
-  limit: number
+  timeRange: string,
+  _limit: number
 ): Promise<HistoricalData[]> {
-  try {
-    // Try to fetch from BFF atlas endpoint
-    const response = await fetch(
-      `/api/v1/atlas/ohlcv/${symbol}?interval=${interval}&limit=${limit}`
-    );
-    if (response.ok) {
-      const data = await response.json();
-      return data.data?.data ?? [];
-    }
-  } catch (error) {
-    console.warn('[ChartPanel] Failed to fetch from atlas endpoint:', error);
-  }
+  // Map TimeRange to market API parameters
+  // interval: candle size, period: how far back to fetch
+  const configMap: Record<string, { interval: string; period: string }> = {
+    '1D': { interval: '5m', period: '1d' },
+    '1W': { interval: '1h', period: '5d' },
+    '1M': { interval: '1d', period: '1mo' },
+    '3M': { interval: '1d', period: '3mo' },
+    '1Y': { interval: '1d', period: '1y' },
+  };
+  const config = configMap[timeRange] || { interval: '1h', period: '5d' };
 
-  // Fallback to market endpoint
   try {
-    const periodMap: Record<TimeRange, string> = {
-      '1D': '1d',
-      '1W': '5d',
-      '1M': '1mo',
-      '3M': '3mo',
-      '1Y': '1y',
-    };
-    const period = periodMap[interval as TimeRange] || '5d';
-
     const response = await fetch(
-      `/api/v1/market/chart?symbol=${symbol}&interval=${interval}&period=${period}`
+      `/api/v1/market/chart?symbol=${symbol}&interval=${config.interval}&period=${config.period}`
     );
     if (response.ok) {
       const data = await response.json();
