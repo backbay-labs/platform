@@ -1,0 +1,8 @@
+{
+  "name": "baia-phase2-resonance",
+  "description": "Phase 2: Resonance - Registry, synchronicity, forking, rituals",
+  "version": "1.0.0",
+  "triggers": ["/baia-phase2", "/baia-resonance"],
+  "category": "baia",
+  "workstream": true
+}

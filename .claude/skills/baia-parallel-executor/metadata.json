@@ -1,0 +1,7 @@
+{
+  "name": "baia-parallel-executor",
+  "description": "Launch BAIA implementation phases in parallel workstreams",
+  "version": "1.0.0",
+  "triggers": ["/baia", "/baia-parallel", "/baia-execute"],
+  "category": "baia"
+}

@@ -309,6 +309,51 @@ sentinels:
             verify_tls: true
             timeout_seconds: 10
 
+  # BAIA Health Sentinel - Monitor parallel phase execution
+  baia_health:
+    enabled: true
+    schedule:
+      interval_seconds: 1800   # Every 30 minutes
+      run_on_startup: false
+      only_during_idle: false  # Run even when busy
+      jitter_seconds: 30
+    config:
+      max_runtime_seconds: 300
+    checks:
+      - name: "workcell_health"
+        description: "Check if phase workcells are still running"
+        action: "list_workcells"
+        match_pattern: "baia-phase-*"
+        on_missing: "emit_recovery_bead"
+      - name: "test_pass_rate"
+        description: "Check test pass rates in each phase"
+        action: "run_tests"
+        threshold_pass_rate: 0.9
+        on_failure: "emit_fix_bead"
+      - name: "stall_detection"
+        description: "Detect beads with no progress"
+        action: "check_bead_progress"
+        stall_threshold_minutes: 60
+        on_stall: "emit_redirect_bead"
+      - name: "disk_space"
+        description: "Check available disk space"
+        action: "check_disk"
+        min_available_gb: 10
+        on_low: "alert"
+    emit_beads:
+      recovery_template:
+        title: "Recovery: {phase} workcell missing"
+        labels: ["baia", "recovery", "auto-generated"]
+        dk_tool_hint: "claude"
+      fix_template:
+        title: "Fix: {phase} test failures"
+        labels: ["baia", "fix", "auto-generated"]
+        dk_tool_hint: "claude"
+      redirect_template:
+        title: "Redirect: {phase} stalled"
+        labels: ["baia", "redirect", "auto-generated"]
+        dk_tool_hint: "claude"
+
 # ============================================
 # RALPH - Autonomous Loop Features
 # ============================================

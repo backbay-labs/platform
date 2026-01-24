@@ -1,0 +1,26 @@
+# Sparse checkout patterns for BAIA worktrees
+# Only checkout what's needed for each phase
+
+# Always needed
+/.mise.toml
+/CLAUDE.md
+/package.json
+/bun.lockb
+/tsconfig*.json
+
+# Phase 1-3: BackBay client + BFF
+/apps/backbay/client/web/
+/apps/backbay/services/bff/
+/packages/
+
+# Phase 4: Game integration
+/apps/backbay/game/scripts/  # Only scripts, not assets
+/fab/sigils/
+/kernel/src/cyntra/core/adapters/
+
+# Exclude heavy directories
+!apps/baia/game/
+!apps/origin/
+!crates/
+!fab/outora-library/
+!infra/
