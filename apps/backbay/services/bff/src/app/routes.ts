@@ -34,6 +34,9 @@ import { marketRoutes } from "../modules/market/market.routes";
 // Industry management (Terminal)
 import { industryRoutes } from "../modules/industry/industry.routes";
 
+// BAIA Epoch Engine
+import { epochRoutes } from "../modules/epoch/epoch.routes";
+
 export const moduleRoutes = new Elysia({
   name: "module-routes",
   prefix: "/api/v1",
@@ -68,4 +71,6 @@ export const moduleRoutes = new Elysia({
   .use(marketRoutes)
   // Industry management (Terminal)
   .use(industryRoutes)
-  .use(vaultRoutes);
+  .use(vaultRoutes)
+  // BAIA Epoch Engine
+  .use(epochRoutes);

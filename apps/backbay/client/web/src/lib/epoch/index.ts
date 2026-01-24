@@ -40,3 +40,26 @@ export {
 } from './css';
 
 export type { EpochCssVariables } from './css';
+
+// Extended theme system
+export {
+  deriveTypography,
+  deriveMotion,
+  deriveEffects,
+  generateEpochTheme,
+  epochThemeToCssVariables,
+  applyEpochExtendedTheme,
+  clearEpochExtendedTheme,
+} from './theme';
+
+export type { EpochTypography, EpochMotion, EpochEffects, EpochTheme } from './theme';
+
+// Theme provider
+export {
+  EpochThemeProvider,
+  useEpochContext,
+  useEpochTheme,
+  useEpochTransition,
+} from './EpochThemeProvider';
+
+export type { EpochContextValue, EpochThemeProviderProps } from './EpochThemeProvider';
