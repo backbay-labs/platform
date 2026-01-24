@@ -90,11 +90,12 @@ export const plugins = new Elysia({ name: "global-plugins" })
   .use(
     swagger({
       path: "/docs",
+      provider: "scalar",
       documentation: {
         info: {
-          title: "Backbay BFF",
+          title: "Backbay Industries",
           version: "0.1.0",
-          description: "Backend-for-frontend API for the Backbay OS web app",
+          description: "Backend-for-frontend API for Backbay OS",
         },
         tags: [
           { name: "system", description: "Health and system endpoints" },
@@ -106,9 +107,15 @@ export const plugins = new Elysia({ name: "global-plugins" })
           { name: "marketplace", description: "Offers, tasks, incidents" },
         ],
       },
-      swaggerOptions: {
-        persistAuthorization: true,
-        displayRequestDuration: true,
+      scalarConfig: {
+        layout: "modern",
+        darkMode: true,
+        hideModels: false,
+        searchHotKey: "k",
+        metaData: {
+          title: "Backbay Industries API",
+        },
+        customCss: ":root { --scalar-background-1: #0a0a0a; --scalar-background-2: #111111; --scalar-background-3: #1a1a1a; --scalar-background-accent: #d4a84b15; --scalar-color-1: #ffffff; --scalar-color-2: #cccccc; --scalar-color-3: #888888; --scalar-color-accent: #d4a84b; --scalar-color-green: #4a6fa5; --scalar-color-red: #dc143c; --scalar-color-yellow: #d4a84b; --scalar-color-blue: #4a6fa5; --scalar-color-orange: #a67c35; --scalar-color-purple: #6b8cbe; --scalar-border-color: #222222; --scalar-scrollbar-color: #333333; --scalar-sidebar-background-1: #0a0a0a; --scalar-sidebar-color-1: #cccccc; --scalar-sidebar-color-2: #888888; --scalar-sidebar-color-active: #d4a84b; --scalar-button-1: #d4a84b; --scalar-button-1-hover: #a67c35; --scalar-button-1-color: #0a0a0a; }",
       },
     })
   );
