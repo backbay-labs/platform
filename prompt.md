@@ -1,11 +1,11 @@
 ultrathink
 
-# Task: Aegis Code Review Fixes
+# Task: BAIA Code Review Fixes
 
 ## Context
-- Issue: aegis-fixes
-- Workcell: wc-aegis-fixes-20260124T085241Z
-- Branch: wc/aegis-fixes/wc-aegis-fixes-20260124T085241Z
+- Issue: baia-fixes
+- Workcell: wc-baia-fixes-20260124T085303Z
+- Branch: wc/baia-fixes/wc-baia-fixes-20260124T085303Z
 - Toolchain: claude
 - Model: claude-opus-4-5-20251101
 

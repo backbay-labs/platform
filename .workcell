@@ -1,9 +1,9 @@
 {
-  "id": "wc-aegis-fixes-20260124T085241Z",
-  "issue_id": "aegis-fixes",
-  "created": "20260124T085241Z",
+  "id": "wc-baia-fixes-20260124T085303Z",
+  "issue_id": "baia-fixes",
+  "created": "20260124T085303Z",
   "parent_commit": "c7db6b0f45ed56d9410385e82ad4c85db505c698",
   "speculate_tag": null,
-  "branch_name": "wc/aegis-fixes/20260124T085241Z",
+  "branch_name": "wc/baia-fixes/20260124T085303Z",
   "template": null
 }

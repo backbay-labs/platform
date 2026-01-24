@@ -11,7 +11,7 @@ triggers:
   - "analyze and plan"
   - "formalize a plan"
 generated_from: research-to-plan
-generated_at: 2026-01-24T08:53:03.717309+00:00
+generated_at: 2026-01-24T08:53:26.159740+00:00
 ---
 
 # research-to-plan
