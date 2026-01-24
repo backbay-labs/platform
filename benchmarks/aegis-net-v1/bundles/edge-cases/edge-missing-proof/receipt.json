@@ -1,0 +1,27 @@
+{
+  "version": "2.0.0",
+  "receipt_id": "edge-missing-proof",
+  "universe": {
+    "id": "universe-edge-case",
+    "name": "Edge-Case Universe"
+  },
+  "world": {
+    "id": "world-edge-case",
+    "name": "Edge-Case World"
+  },
+  "run": {
+    "id": "edge-missing-proof",
+    "timestamp": "2026-01-24T07:15:46.208215+00:00",
+    "git_sha": "df25f35ff4b7936d61998a8f7b74bdc67a3abc1f",
+    "toolchain": "test"
+  },
+  "artifacts": {
+    "manifest_hash": "0x55bda29d1a4ef558e52a3d164b9e03804cc6e0c91f41c20e80f3ce232b2e81a1",
+    "proof_hash": "0xc8c3e39a07b0e5f0c77db555831ad9bdf5aadd219d9ba1b16500b0272e5672c8",
+    "bundle_hash": "0x7948fb6e39c75e1e29f3ba17e7e2055f299ebce99dc6748e0ec9388cebf88337"
+  },
+  "verdict": {
+    "passed": true,
+    "gate_id": "test-gate"
+  }
+}

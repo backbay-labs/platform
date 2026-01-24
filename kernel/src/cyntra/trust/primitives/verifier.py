@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import re
 from dataclasses import dataclass, field
 from enum import Enum
@@ -511,9 +510,171 @@ def verify_bundle(
     )
 
 
+@dataclass
+class CorpusVerificationResult:
+    """Result of verifying an entire corpus of bundles."""
+
+    corpus_dir: str
+    total_bundles: int
+    passed_bundles: int
+    failed_bundles: int
+    bundle_results: list[VerificationResult] = field(default_factory=list)
+    verification_times_ms: list[float] = field(default_factory=list)
+    bundle_sizes_bytes: list[int] = field(default_factory=list)
+    job_family_stats: dict[str, dict[str, int]] = field(default_factory=dict)
+
+    @property
+    def pass_rate(self) -> float:
+        """Overall pass rate as a fraction."""
+        if self.total_bundles == 0:
+            return 0.0
+        return self.passed_bundles / self.total_bundles
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "corpus_dir": self.corpus_dir,
+            "total_bundles": self.total_bundles,
+            "passed_bundles": self.passed_bundles,
+            "failed_bundles": self.failed_bundles,
+            "pass_rate": self.pass_rate,
+            "bundle_results": [r.to_dict() for r in self.bundle_results],
+            "verification_times_ms": self.verification_times_ms,
+            "bundle_sizes_bytes": self.bundle_sizes_bytes,
+            "job_family_stats": self.job_family_stats,
+            "time_stats": self._compute_time_stats(),
+            "size_stats": self._compute_size_stats(),
+        }
+
+    def _compute_time_stats(self) -> dict[str, float]:
+        """Compute time-to-verify statistics."""
+        if not self.verification_times_ms:
+            return {}
+        times = sorted(self.verification_times_ms)
+        n = len(times)
+        return {
+            "min_ms": times[0],
+            "max_ms": times[-1],
+            "mean_ms": sum(times) / n,
+            "median_ms": times[n // 2],
+            "p95_ms": times[int(n * 0.95)] if n >= 20 else times[-1],
+            "p99_ms": times[int(n * 0.99)] if n >= 100 else times[-1],
+        }
+
+    def _compute_size_stats(self) -> dict[str, int]:
+        """Compute bundle size statistics."""
+        if not self.bundle_sizes_bytes:
+            return {}
+        sizes = sorted(self.bundle_sizes_bytes)
+        n = len(sizes)
+        return {
+            "min_bytes": sizes[0],
+            "max_bytes": sizes[-1],
+            "mean_bytes": sum(sizes) // n,
+            "median_bytes": sizes[n // 2],
+            "total_bytes": sum(sizes),
+        }
+
+
+def _get_bundle_size(bundle_dir: Path) -> int:
+    """Compute total size of all files in a bundle directory."""
+    total = 0
+    for file_path in bundle_dir.rglob("*"):
+        if file_path.is_file():
+            total += file_path.stat().st_size
+    return total
+
+
+def _get_job_family(bundle_dir: Path) -> str:
+    """Extract job family from bundle path."""
+    # Look for job family in parent directories
+    for parent in bundle_dir.parents:
+        if parent.name in ("code-review", "fab-asset", "play-session", "edge-cases"):
+            return parent.name
+    # Try to extract from context.json
+    context_path = bundle_dir / "context.json"
+    if context_path.exists():
+        try:
+            with open(context_path, encoding="utf-8") as f:
+                data = json.load(f)
+                return data.get("job_family", "unknown")
+        except (json.JSONDecodeError, KeyError):
+            pass
+    return "unknown"
+
+
+def verify_corpus(
+    corpus_dir: Path,
+    *,
+    strict: bool = False,
+) -> CorpusVerificationResult:
+    """
+    Verify all bundles in a corpus directory.
+
+    Scans for bundle directories (containing receipt.json) and verifies each.
+
+    Args:
+        corpus_dir: Path to the corpus directory containing bundle subdirectories
+        strict: If True, treat warnings as errors
+
+    Returns:
+        CorpusVerificationResult with aggregate statistics
+    """
+    import time
+
+    corpus_dir = Path(corpus_dir)
+    bundle_results: list[VerificationResult] = []
+    verification_times: list[float] = []
+    bundle_sizes: list[int] = []
+    job_family_stats: dict[str, dict[str, int]] = {}
+
+    # Find all bundle directories (those containing receipt.json)
+    bundle_dirs: list[Path] = []
+    for receipt_path in corpus_dir.rglob("receipt.json"):
+        bundle_dirs.append(receipt_path.parent)
+
+    # Sort for deterministic ordering
+    bundle_dirs.sort()
+
+    for bundle_dir in bundle_dirs:
+        # Measure verification time
+        start_time = time.perf_counter()
+        result = verify_bundle(bundle_dir, strict=strict)
+        elapsed_ms = (time.perf_counter() - start_time) * 1000
+
+        bundle_results.append(result)
+        verification_times.append(elapsed_ms)
+        bundle_sizes.append(_get_bundle_size(bundle_dir))
+
+        # Track job family stats
+        job_family = _get_job_family(bundle_dir)
+        if job_family not in job_family_stats:
+            job_family_stats[job_family] = {"total": 0, "passed": 0, "failed": 0}
+        job_family_stats[job_family]["total"] += 1
+        if result.valid:
+            job_family_stats[job_family]["passed"] += 1
+        else:
+            job_family_stats[job_family]["failed"] += 1
+
+    passed = sum(1 for r in bundle_results if r.valid)
+    failed = len(bundle_results) - passed
+
+    return CorpusVerificationResult(
+        corpus_dir=str(corpus_dir),
+        total_bundles=len(bundle_results),
+        passed_bundles=passed,
+        failed_bundles=failed,
+        bundle_results=bundle_results,
+        verification_times_ms=verification_times,
+        bundle_sizes_bytes=bundle_sizes,
+        job_family_stats=job_family_stats,
+    )
+
+
 __all__ = [
     "VerificationSeverity",
     "VerificationIssue",
     "VerificationResult",
+    "CorpusVerificationResult",
     "verify_bundle",
+    "verify_corpus",
 ]

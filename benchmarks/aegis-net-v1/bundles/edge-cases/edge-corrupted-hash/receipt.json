@@ -1,0 +1,27 @@
+{
+  "version": "2.0.0",
+  "receipt_id": "edge-corrupted-hash",
+  "universe": {
+    "id": "universe-edge-case",
+    "name": "Edge-Case Universe"
+  },
+  "world": {
+    "id": "world-edge-case",
+    "name": "Edge-Case World"
+  },
+  "run": {
+    "id": "edge-corrupted-hash",
+    "timestamp": "2026-01-24T07:15:46.203505+00:00",
+    "git_sha": "84f0dace11238d46569f3adadc16800276c9d180",
+    "toolchain": "test"
+  },
+  "artifacts": {
+    "manifest_hash": "0x3de701ee90e5f9cb6123d6e5c2fb8f06d5cf6c04f75f6aa19cb12bab51045422",
+    "proof_hash": "0xc8c3e39a07b0e5f0c77db555831ad9bdf5aadd219d9ba1b16500b0272e5672c8",
+    "bundle_hash": "0xdd243f35f41cf80a01d1736dda2e76cb7f900399d1db281a8e40134e6952f92f"
+  },
+  "verdict": {
+    "passed": true,
+    "gate_id": "test-gate"
+  }
+}

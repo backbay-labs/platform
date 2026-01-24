@@ -1,0 +1,17 @@
+{
+  "version": "1.0.0",
+  "run_id": "edge-missing-proof",
+  "created_at": "2026-01-24T07:15:46.208215+00:00",
+  "entries": [
+    {
+      "path": "manifest.json",
+      "sha256": "0x55bda29d1a4ef558e52a3d164b9e03804cc6e0c91f41c20e80f3ce232b2e81a1",
+      "size_bytes": 89
+    },
+    {
+      "path": "proof.json",
+      "sha256": "0xc8c3e39a07b0e5f0c77db555831ad9bdf5aadd219d9ba1b16500b0272e5672c8",
+      "size_bytes": 84
+    }
+  ]
+}

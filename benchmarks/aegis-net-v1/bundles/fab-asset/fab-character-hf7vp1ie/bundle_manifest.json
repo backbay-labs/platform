@@ -1,0 +1,17 @@
+{
+  "version": "1.0.0",
+  "run_id": "fab-character-hf7vp1ie",
+  "created_at": "2026-01-24T07:15:46.182048+00:00",
+  "entries": [
+    {
+      "path": "manifest.json",
+      "sha256": "0x5454c99c276880b5f295b5707f0624a72151ff16caca55e1edc9ae6e808f419c",
+      "size_bytes": 140
+    },
+    {
+      "path": "proof.json",
+      "sha256": "0xc67f24e415486dcedd254aa90b2816bf81d1e0311830597ddb7a5708219dea43",
+      "size_bytes": 380
+    }
+  ]
+}

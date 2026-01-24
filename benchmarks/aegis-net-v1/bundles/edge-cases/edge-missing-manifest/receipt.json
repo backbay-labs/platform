@@ -1,0 +1,27 @@
+{
+  "version": "2.0.0",
+  "receipt_id": "edge-missing-manifest",
+  "universe": {
+    "id": "universe-edge-case",
+    "name": "Edge-Case Universe"
+  },
+  "world": {
+    "id": "world-edge-case",
+    "name": "Edge-Case World"
+  },
+  "run": {
+    "id": "edge-missing-manifest",
+    "timestamp": "2026-01-24T07:15:46.205463+00:00",
+    "git_sha": "786051956461eef9262471667143a9314f59c55d",
+    "toolchain": "test"
+  },
+  "artifacts": {
+    "manifest_hash": "0x55bda29d1a4ef558e52a3d164b9e03804cc6e0c91f41c20e80f3ce232b2e81a1",
+    "proof_hash": "0xc8c3e39a07b0e5f0c77db555831ad9bdf5aadd219d9ba1b16500b0272e5672c8",
+    "bundle_hash": "0x64eb30613d86aabb4e8850eea77b1a97527c6d8fd76235051624307c74a22d67"
+  },
+  "verdict": {
+    "passed": true,
+    "gate_id": "test-gate"
+  }
+}

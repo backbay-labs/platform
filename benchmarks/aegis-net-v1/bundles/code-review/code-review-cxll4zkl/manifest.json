@@ -1,0 +1,9 @@
+{
+  "toolchain": "codex",
+  "files": [
+    "patch.diff",
+    "telemetry.jsonl",
+    "proof.json"
+  ],
+  "job_family": "code-review"
+}

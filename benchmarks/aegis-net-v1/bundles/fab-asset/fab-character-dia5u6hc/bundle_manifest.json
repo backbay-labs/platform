@@ -1,0 +1,17 @@
+{
+  "version": "1.0.0",
+  "run_id": "fab-character-dia5u6hc",
+  "created_at": "2026-01-24T07:15:46.174076+00:00",
+  "entries": [
+    {
+      "path": "manifest.json",
+      "sha256": "0x5454c99c276880b5f295b5707f0624a72151ff16caca55e1edc9ae6e808f419c",
+      "size_bytes": 140
+    },
+    {
+      "path": "proof.json",
+      "sha256": "0x5880d257152103d1a7b2e61fa112cb22b7827c97fc9b6b198116769b7ad9827c",
+      "size_bytes": 378
+    }
+  ]
+}

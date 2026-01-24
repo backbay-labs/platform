@@ -1,0 +1,9 @@
+{
+  "toolchain": "fab",
+  "files": [
+    "environment.glb",
+    "renders/front.png",
+    "renders/side.png"
+  ],
+  "job_family": "fab-asset"
+}

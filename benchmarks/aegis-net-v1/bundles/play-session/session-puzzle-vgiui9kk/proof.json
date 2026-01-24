@@ -1,0 +1,23 @@
+{
+  "verdict": {
+    "passed": true,
+    "gate_id": "session-gate"
+  },
+  "gates": [
+    {
+      "gate_id": "completion",
+      "passed": true,
+      "score": 0.841455558970928
+    },
+    {
+      "gate_id": "performance",
+      "passed": true,
+      "score": 0.911496477922059
+    },
+    {
+      "gate_id": "no_crashes",
+      "passed": true,
+      "score": 1.0
+    }
+  ]
+}

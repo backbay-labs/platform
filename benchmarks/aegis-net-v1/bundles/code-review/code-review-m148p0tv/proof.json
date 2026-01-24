@@ -1,0 +1,23 @@
+{
+  "verdict": {
+    "passed": false,
+    "gate_id": "max-diff-size"
+  },
+  "gates": [
+    {
+      "gate_id": "pytest",
+      "passed": false,
+      "score": 0.10971081731071808
+    },
+    {
+      "gate_id": "mypy",
+      "passed": false,
+      "score": 0.4743343904186546
+    },
+    {
+      "gate_id": "ruff",
+      "passed": true,
+      "score": 0.5116099279786861
+    }
+  ]
+}

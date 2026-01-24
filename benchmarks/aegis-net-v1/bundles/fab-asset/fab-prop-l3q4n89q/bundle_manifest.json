@@ -1,0 +1,17 @@
+{
+  "version": "1.0.0",
+  "run_id": "fab-prop-l3q4n89q",
+  "created_at": "2026-01-24T07:15:46.180677+00:00",
+  "entries": [
+    {
+      "path": "manifest.json",
+      "sha256": "0xce0967c4e6d773c19f99280d6c428b2ab46ddc87da1eb709264c81e3dd64e6b0",
+      "size_bytes": 135
+    },
+    {
+      "path": "proof.json",
+      "sha256": "0x5b755f0ac8c80c274c8c1541f00c1d00182bb550468152f613983c968c0a18bb",
+      "size_bytes": 378
+    }
+  ]
+}

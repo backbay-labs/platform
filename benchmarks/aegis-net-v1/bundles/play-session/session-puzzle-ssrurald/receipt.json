@@ -1,0 +1,27 @@
+{
+  "version": "2.0.0",
+  "receipt_id": "session-puzzle-ssrurald",
+  "universe": {
+    "id": "universe-play-session",
+    "name": "Play-Session Universe"
+  },
+  "world": {
+    "id": "world-play-session",
+    "name": "Play-Session World"
+  },
+  "run": {
+    "id": "session-puzzle-ssrurald",
+    "timestamp": "2026-01-24T07:15:46.188841+00:00",
+    "git_sha": "eda94af93078bc6d39b37663897dbb88f76f788a",
+    "toolchain": "godot"
+  },
+  "artifacts": {
+    "manifest_hash": "0xabaffaa0586a3cedecc008c6bf24a7867eb087688e20f020cae4a5796a6155c8",
+    "proof_hash": "0xc7e171274b1c8c9e49f839e6e90e64ea2026d55bda41f4e08c8e10df8eb99592",
+    "bundle_hash": "0x8795ab25c950ddd3c61d41b14179934f4f632d90226400560274fa5baaf33cea"
+  },
+  "verdict": {
+    "passed": true,
+    "gate_id": "session-gate"
+  }
+}

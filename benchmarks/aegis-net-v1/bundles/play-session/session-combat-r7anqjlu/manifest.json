@@ -1,0 +1,9 @@
+{
+  "toolchain": "godot",
+  "files": [
+    "telemetry.jsonl",
+    "screenshots/",
+    "replay.bin"
+  ],
+  "job_family": "play-session"
+}

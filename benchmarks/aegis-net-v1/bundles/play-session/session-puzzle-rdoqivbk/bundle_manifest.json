@@ -1,0 +1,17 @@
+{
+  "version": "1.0.0",
+  "run_id": "session-puzzle-rdoqivbk",
+  "created_at": "2026-01-24T07:15:46.187507+00:00",
+  "entries": [
+    {
+      "path": "manifest.json",
+      "sha256": "0xabaffaa0586a3cedecc008c6bf24a7867eb087688e20f020cae4a5796a6155c8",
+      "size_bytes": 136
+    },
+    {
+      "path": "proof.json",
+      "sha256": "0x37e0f090cdf66dc7c5464845fc57fa5aa13c874c80439529dc9096bbb7ee570b",
+      "size_bytes": 375
+    }
+  ]
+}

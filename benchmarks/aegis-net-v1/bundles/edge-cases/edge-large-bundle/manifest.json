@@ -1,0 +1,9 @@
+{
+  "toolchain": "test",
+  "files": [
+    "large_model.onnx",
+    "weights.bin",
+    "embeddings.npy"
+  ],
+  "job_family": "edge-case"
+}

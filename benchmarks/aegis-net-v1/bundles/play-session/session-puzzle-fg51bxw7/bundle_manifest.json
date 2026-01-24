@@ -1,0 +1,17 @@
+{
+  "version": "1.0.0",
+  "run_id": "session-puzzle-fg51bxw7",
+  "created_at": "2026-01-24T07:15:46.195370+00:00",
+  "entries": [
+    {
+      "path": "manifest.json",
+      "sha256": "0xabaffaa0586a3cedecc008c6bf24a7867eb087688e20f020cae4a5796a6155c8",
+      "size_bytes": 136
+    },
+    {
+      "path": "proof.json",
+      "sha256": "0xceffe72cda40867b2f8eb58dbcebd8c7cd4ad383e7f7ef7df3d2f4c988a50eea",
+      "size_bytes": 375
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "version": "2.0.0",
+  "receipt_id": "session-combat-r7anqjlu",
+  "universe": {
+    "id": "universe-play-session",
+    "name": "Play-Session Universe"
+  },
+  "world": {
+    "id": "world-play-session",
+    "name": "Play-Session World"
+  },
+  "run": {
+    "id": "session-combat-r7anqjlu",
+    "timestamp": "2026-01-24T07:15:46.193274+00:00",
+    "git_sha": "53a72aeecbaf53f77f5beccdca9c885e1de382d7",
+    "toolchain": "godot"
+  },
+  "artifacts": {
+    "manifest_hash": "0xabaffaa0586a3cedecc008c6bf24a7867eb087688e20f020cae4a5796a6155c8",
+    "proof_hash": "0x1abf4433570b84ce7fde6964211fc9451039259cd284f3bbecc63f00d30d0662",
+    "bundle_hash": "0x2f6d5a06d28868c870cab8f7b03333c57c420c297b0805c41a266dc00bbef4ce"
+  },
+  "verdict": {
+    "passed": false,
+    "gate_id": "session-gate"
+  }
+}

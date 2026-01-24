@@ -1,0 +1,17 @@
+{
+  "version": "1.0.0",
+  "run_id": "fab-vehicle-vxybj17m",
+  "created_at": "2026-01-24T07:15:46.177088+00:00",
+  "entries": [
+    {
+      "path": "manifest.json",
+      "sha256": "0x0f3b464720420cefb543804e820b1194831434ece585d3b1132f538d62f68deb",
+      "size_bytes": 138
+    },
+    {
+      "path": "proof.json",
+      "sha256": "0x48751bc8a572e74cb4929a8a006652d9431a7d603120bbc2f89cb40f9aa6ac74",
+      "size_bytes": 378
+    }
+  ]
+}

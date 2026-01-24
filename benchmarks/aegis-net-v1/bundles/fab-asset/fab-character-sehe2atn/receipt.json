@@ -1,0 +1,27 @@
+{
+  "version": "2.0.0",
+  "receipt_id": "fab-character-sehe2atn",
+  "universe": {
+    "id": "universe-fab-asset",
+    "name": "Fab-Asset Universe"
+  },
+  "world": {
+    "id": "world-fab-asset",
+    "name": "Fab-Asset World"
+  },
+  "run": {
+    "id": "fab-character-sehe2atn",
+    "timestamp": "2026-01-24T07:15:46.185531+00:00",
+    "git_sha": "14fb8cd1fa7a5eca2f6e01225b5fed4a824882f2",
+    "toolchain": "fab"
+  },
+  "artifacts": {
+    "manifest_hash": "0x5454c99c276880b5f295b5707f0624a72151ff16caca55e1edc9ae6e808f419c",
+    "proof_hash": "0xd9c230aaa5409684c3a23a2603c657f96ffbea85297dbe9827527918c043b2a1",
+    "bundle_hash": "0x4b92e39df7560f913d223310bb3ab3ea7f450dff3e830234bcf439316aada12d"
+  },
+  "verdict": {
+    "passed": false,
+    "gate_id": "fab-gate"
+  }
+}
