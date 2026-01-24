@@ -22,6 +22,9 @@ import { EpochIndicator } from './EpochIndicator';
 import { AtmosphereControls } from './AtmosphereControls';
 import { useSigilAudio } from './hooks/useSigilAudio';
 
+// Atmosphere components (Phase A: Ambient Foundation)
+import { EpochParticles } from './atmosphere';
+
 interface BaiaProps {
   id: string;
 }
@@ -31,10 +34,28 @@ const shimmer = keyframes`
   100% { background-position: 200% 0; }
 `;
 
+/**
+ * Container breathing animation - subtle scale pulse synced to epoch tempo
+ * Uses CSS custom property --epoch-beat-duration for timing
+ */
+const breathe = keyframes`
+  0%, 100% {
+    transform: scale(0.998);
+    box-shadow: inset 0 0 80px rgba(var(--epoch-primary-rgb, 123, 44, 191), 0.02);
+  }
+  50% {
+    transform: scale(1.002);
+    box-shadow: inset 0 0 120px rgba(var(--epoch-primary-rgb, 123, 44, 191), 0.04);
+  }
+`;
+
 const Container = styled.div`
   display: flex;
   height: 100%;
   background: ${({ theme }) => theme.colors.bgBase};
+  position: relative;
+  overflow: hidden;
+  animation: ${breathe} var(--epoch-beat-duration, 1000ms) ease-in-out infinite;
 `;
 
 const CanvasArea = styled.div`
@@ -45,6 +66,7 @@ const CanvasArea = styled.div`
   border-right: 1px solid ${({ theme }) => theme.colors.borderSubtle};
   position: relative;
   overflow: hidden;
+  z-index: 1;
 `;
 
 const ModeBar = styled.div`
@@ -139,6 +161,13 @@ const RarityBadge = styled.span<{ $color: string }>`
   text-shadow: 0 0 8px ${props => props.$color}66;
 `;
 
+/**
+ * Glass morphism sidebar with epoch-themed styling
+ * - Frosted glass effect with backdrop-filter
+ * - Semi-transparent background
+ * - Subtle glow border
+ * - Custom epoch-themed scrollbar
+ */
 const Sidebar = styled.div`
   width: 200px;
   padding: 16px;
@@ -146,9 +175,67 @@ const Sidebar = styled.div`
   flex-direction: column;
   gap: 16px;
   overflow-y: auto;
+  z-index: 1;
+
+  /* Glass morphism effect */
+  background: ${({ theme }) => theme.colors.bgBase}dd;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+
+  /* Glow border on left edge */
+  border-left: 1px solid var(--epoch-primary, ${({ theme }) => theme.colors.gold})22;
+  box-shadow:
+    -20px 0 60px rgba(0, 0, 0, 0.3),
+    inset 1px 0 0 rgba(255, 255, 255, 0.03);
+
+  /* Custom scrollbar - epoch-themed */
+  &::-webkit-scrollbar {
+    width: 4px;
+  }
+
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background: var(--epoch-primary, ${({ theme }) => theme.colors.gold});
+    border-radius: 2px;
+    box-shadow: 0 0 4px var(--epoch-glow, ${({ theme }) => theme.colors.gold}66);
+  }
+
+  &::-webkit-scrollbar-thumb:hover {
+    background: var(--epoch-secondary, ${({ theme }) => theme.colors.textBase});
+  }
+
+  /* Firefox scrollbar */
+  scrollbar-width: thin;
+  scrollbar-color: var(--epoch-primary, ${({ theme }) => theme.colors.gold}) transparent;
 `;
 
-const Section = styled.div``;
+/**
+ * Section with gradient dividers for glass panel
+ */
+const Section = styled.div`
+  &:not(:first-child) {
+    position: relative;
+    padding-top: 16px;
+
+    &::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 1px;
+      background: linear-gradient(
+        90deg,
+        transparent,
+        var(--epoch-primary, ${({ theme }) => theme.colors.gold})44,
+        transparent
+      );
+    }
+  }
+`;
 
 const SectionTitle = styled.div`
   font-family: ${({ theme }) => theme.fonts.display};
@@ -562,6 +649,9 @@ function BaiaContent({ id }: BaiaProps) {
 
   return (
     <Container>
+      {/* Ambient particle layer - behind all UI */}
+      <EpochParticles />
+
       <CanvasArea>
         <ModeBar>
           {MODES.map(({ value, label }) => (
