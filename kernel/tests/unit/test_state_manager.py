@@ -147,10 +147,13 @@ class TestUpdateIssue:
         # Force file mode
         state_manager._bd_available = False
 
-        success = state_manager.update_issue("2", status="running")
+        # Use "running" with workcell_id (ephemeral state)
+        success = state_manager.update_issue(
+            "2", status="running", workcell_id="wc-test-123"
+        )
         assert success is True
 
-        # Reload and verify
+        # Reload and verify - ephemeral state merges to show running
         graph = state_manager.load_graph()
         issue = graph.get_issue("2")
 
@@ -309,8 +312,8 @@ class TestOptimisticLocking:
         issue = graph.get_issue("2")
         initial_version = issue.version if issue else 0
 
-        # Update the issue
-        success = state_manager.update_issue("2", status="running")
+        # Update the issue with a terminal status (writes to file)
+        success = state_manager.update_issue("2", status="done")
         assert success is True
 
         # Check version was incremented
@@ -330,10 +333,10 @@ class TestOptimisticLocking:
         issue = graph.get_issue("2")
         current_version = issue.version if issue else 0
 
-        # Update with correct expected version
+        # Update with correct expected version (use terminal status)
         success = state_manager.update_issue(
             "2",
-            status="running",
+            status="done",
             expected_version=current_version,
         )
         assert success is True
@@ -344,11 +347,11 @@ class TestOptimisticLocking:
         """Should raise VersionConflictError when versions don't match."""
         state_manager._bd_available = False
 
-        # Try to update with wrong expected version
+        # Try to update with wrong expected version (use terminal status)
         with pytest.raises(VersionConflictError) as exc_info:
             state_manager.update_issue(
                 "2",
-                status="running",
+                status="done",
                 expected_version=999,  # Wrong version
             )
 
@@ -369,11 +372,11 @@ class TestOptimisticLocking:
         # Simulate another process updating the issue
         state_manager.update_issue("2", status="paused")
 
-        # Now try to update with the stale version
+        # Now try to update with the stale version (use terminal status)
         with pytest.raises(VersionConflictError):
             state_manager.update_issue(
                 "2",
-                status="running",
+                status="done",
                 expected_version=version_at_read,
             )
 
@@ -405,7 +408,8 @@ class TestFileLockingIntegration:
         locks_dir = state_manager.repo_root / ".cyntra" / "locks"
         assert not locks_dir.exists()
 
-        state_manager.update_issue("2", status="running")
+        # Use terminal status to trigger file write
+        state_manager.update_issue("2", status="done")
 
         # Lock directory should be created
         assert locks_dir.exists()
@@ -480,8 +484,8 @@ class TestGraphCaching:
         # Load and cache
         graph1 = state_manager.load_graph()
 
-        # Update issue (should invalidate cache)
-        state_manager.update_issue("2", status="running")
+        # Update issue with running status (ephemeral state also invalidates cache)
+        state_manager.update_issue("2", status="running", workcell_id="wc-test-123")
 
         # Next load should be fresh
         graph2 = state_manager.load_graph()

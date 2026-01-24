@@ -34,6 +34,7 @@ from typing import TYPE_CHECKING, Any, Generator
 import structlog
 import yaml
 
+from cyntra.core.state.ephemeral import EphemeralState
 from cyntra.core.state.models import BeadsGraph, Dep, Issue, VersionConflictError
 
 
@@ -269,12 +270,43 @@ class StateManager:
         self._cache_timestamp: float = 0.0
         self._cache_mtime: float = 0.0
 
+        # Ephemeral state for running issues (gitignored, prevents dirty repo)
+        cyntra_dir = self.repo_root / ".cyntra"
+        self._ephemeral = EphemeralState.create(cyntra_dir)
+
     @property
     def bd_available(self) -> bool:
         """Check if bd CLI is available."""
         if self._bd_available is None:
             self._bd_available = shutil.which("bd") is not None
         return self._bd_available
+
+    @property
+    def ephemeral(self) -> EphemeralState:
+        """Access ephemeral state for running issues."""
+        return self._ephemeral
+
+    def get_running_count(self) -> int:
+        """Get count of currently running issues from ephemeral state."""
+        return self._ephemeral.get_running_count()
+
+    def is_issue_running(self, issue_id: str) -> bool:
+        """Check if an issue is currently running via ephemeral state."""
+        return self._ephemeral.is_running(issue_id)
+
+    def cleanup_stale_running(self, active_workcell_ids: set[str]) -> list[str]:
+        """
+        Clean up running entries for workcells that no longer exist.
+
+        Call this during kernel startup to recover from crashes.
+
+        Args:
+            active_workcell_ids: Set of currently active workcell IDs
+
+        Returns:
+            List of issue IDs that were cleaned up
+        """
+        return self._ephemeral.cleanup_stale(active_workcell_ids)
 
     def _get_beads_mtime(self) -> float:
         """Get the maximum mtime of beads data files for cache invalidation."""
@@ -400,12 +432,16 @@ class StateManager:
         status: str | None = None,
         tags: list[str] | None = None,
         expected_version: int | None = None,
+        workcell_id: str | None = None,
+        toolchain: str | None = None,
+        speculate_tag: str | None = None,
         **fields: str,
     ) -> bool:
         """
         Update an issue atomically with optional optimistic locking.
 
-        Uses bd CLI if available, otherwise updates file directly.
+        Uses ephemeral state for "running" status to avoid dirtying the repo.
+        Only terminal states (done, failed, open) modify .beads/issues.jsonl.
 
         Args:
             issue_id: The issue ID to update
@@ -414,6 +450,9 @@ class StateManager:
             expected_version: If provided, the update will fail with
                 VersionConflictError if the current version doesn't match.
                 The version is automatically incremented on successful update.
+            workcell_id: Workcell ID (required for status="running")
+            toolchain: Toolchain being used (optional, for running status)
+            speculate_tag: Speculation tag (optional, for running status)
             **fields: Additional fields to update
 
         Returns:
@@ -423,6 +462,29 @@ class StateManager:
             VersionConflictError: If expected_version is provided and doesn't
                 match the current version in the file.
         """
+        # Handle "running" status via ephemeral state (doesn't dirty repo)
+        if status == "running":
+            if not workcell_id:
+                logger.error(
+                    "workcell_id required for running status",
+                    issue_id=issue_id,
+                )
+                return False
+
+            self._ephemeral.mark_running(
+                issue_id=issue_id,
+                workcell_id=workcell_id,
+                toolchain=toolchain,
+                speculate_tag=speculate_tag,
+            )
+            # Invalidate cache so get_issue reflects running status
+            self.invalidate_cache()
+            return True
+
+        # Terminal states: clear ephemeral and update canonical file
+        if status in ("done", "failed", "open"):
+            self._ephemeral.mark_complete(issue_id)
+
         if self.bd_available:
             return self._update_issue_via_cli(issue_id, status, tags, **fields)
 
@@ -499,7 +561,7 @@ class StateManager:
             return []
 
     def _load_issues_from_files(self) -> list[Issue]:
-        """Load issues directly from .beads files."""
+        """Load issues directly from .beads files, merging ephemeral running state."""
         issues: list[Issue] = []
 
         # Try issues.jsonl (JSON Lines format)
@@ -507,6 +569,8 @@ class StateManager:
         if jsonl_file.exists():
             issues.extend(self._parse_jsonl_file(jsonl_file, Issue.from_dict))
             if issues:
+                # Merge ephemeral running state
+                issues = self._merge_ephemeral_state(issues)
                 return issues
 
         # Try issues.yaml / issues.yml
@@ -527,6 +591,36 @@ class StateManager:
                         issues.append(issue)
 
         return issues
+
+    def _merge_ephemeral_state(self, issues: list[Issue]) -> list[Issue]:
+        """
+        Merge ephemeral running state into loaded issues.
+
+        Issues marked as running in ephemeral state will have their
+        status overridden to "running" regardless of what's in the
+        canonical .beads/issues.jsonl file.
+
+        This allows the kernel to track running status without dirtying
+        the git working tree.
+        """
+        running_map = self._ephemeral.get_all_running()
+
+        if not running_map:
+            return issues
+
+        merged = []
+        for issue in issues:
+            if issue.id in running_map:
+                # Override status to "running" from ephemeral state
+                issue.status = "running"
+                logger.debug(
+                    "Merged ephemeral running status",
+                    issue_id=issue.id,
+                    workcell_id=running_map[issue.id].workcell_id,
+                )
+            merged.append(issue)
+
+        return merged
 
     def _parse_jsonl_file(self, path: Path, factory: callable) -> list:
         """Parse a JSON Lines file."""
@@ -961,9 +1055,25 @@ class StateManager:
         """Alias for load_graph - used by runner."""
         return self.load_graph()
 
-    def update_issue_status(self, issue_id: str, status: str) -> bool:
-        """Update just the status of an issue."""
-        return self.update_issue(issue_id, status=status)
+    def update_issue_status(
+        self,
+        issue_id: str,
+        status: str,
+        workcell_id: str | None = None,
+        toolchain: str | None = None,
+    ) -> bool:
+        """
+        Update just the status of an issue.
+
+        For status="running", pass workcell_id to use ephemeral state
+        (avoids dirtying the git working tree).
+        """
+        return self.update_issue(
+            issue_id,
+            status=status,
+            workcell_id=workcell_id,
+            toolchain=toolchain,
+        )
 
     def increment_attempts(self, issue_id: str) -> int:
         """

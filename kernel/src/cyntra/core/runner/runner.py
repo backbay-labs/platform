@@ -601,7 +601,9 @@ class KernelRunner:
 
         self._running_tasks.add(issue.id)
         try:
-            self.state_manager.update_issue_status(issue.id, "running")
+            self.state_manager.update_issue_status(
+                issue.id, "running", workcell_id=topology_workcell_id
+            )
             self.state_manager.add_event(
                 issue.id,
                 "issue.started",
@@ -765,19 +767,21 @@ class KernelRunner:
         # Only mark as running AFTER workcell creation succeeds
         self._running_tasks.add(issue.id)
 
+        # Determine toolchain for this dispatch
+        toolchain = self.dispatcher._route_toolchain(issue)
+
         try:
 
-            # Update issue status
-            self.state_manager.update_issue_status(issue.id, "running")
+            # Update issue status (uses ephemeral state to avoid dirtying repo)
+            self.state_manager.update_issue_status(
+                issue.id, "running", workcell_id=workcell_id, toolchain=toolchain
+            )
 
             self.state_manager.add_event(
                 issue.id,
                 "issue.started",
                 {"speculate": False},
             )
-
-            # Determine toolchain for this dispatch
-            toolchain = self.dispatcher._route_toolchain(issue)
 
             planner_universe_id, planner_universe_defaults, planner_action_space = (
                 self._planner_universe_context()
@@ -1176,10 +1180,19 @@ class KernelRunner:
         # Only mark as running AFTER at least one workcell creation succeeds
         self._running_tasks.add(issue.id)
 
+        # Use first workcell for ephemeral tracking (speculation has multiple)
+        primary_workcell_id = workcells[0][2].name if workcells else None
+        primary_toolchain = workcells[0][0] if workcells else None
+
         try:
 
-            # Update issue status
-            self.state_manager.update_issue_status(issue.id, "running")
+            # Update issue status (uses ephemeral state to avoid dirtying repo)
+            self.state_manager.update_issue_status(
+                issue.id,
+                "running",
+                workcell_id=primary_workcell_id,
+                toolchain=primary_toolchain,
+            )
             self.state_manager.add_event(
                 issue.id,
                 "issue.started",
