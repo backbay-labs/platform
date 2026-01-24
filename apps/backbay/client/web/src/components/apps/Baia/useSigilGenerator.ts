@@ -2,9 +2,12 @@
 
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { generateSigil, regenerateSigil } from '@/lib/sigil';
-import type { Sigil, SigilStyle, SigilPalette, SigilGenerationParams } from '@/lib/sigil/types';
+import type { Sigil, SigilStyle, SigilPalette, SigilGenerationParams, SigilProvenance } from '@/lib/sigil/types';
 import type { UserSketchGeometry } from '@/lib/sigil/drawing/types';
 import type { ProcessedFile, FileAnalysis } from '@/lib/sigil/upload/types';
+import { signSigilWithIdentity } from '@/hooks/useProvenanceIdentity';
+import { getCurrentEpoch } from '@/lib/epoch';
+import type { BayChatIdentity } from '@/components/apps/BayChat/hooks/useIdentity';
 
 export type BaiaMode = 'generate' | 'draw' | 'hybrid' | 'upload';
 export type HybridMode = 'pure' | 'enhance' | 'blend';
@@ -21,6 +24,10 @@ export interface SigilGeneratorState {
   hybridMode: HybridMode;
   userSketch: UserSketchGeometry | null;
   activeFile: ProcessedFile | null;
+  /** Whether provenance signing is enabled */
+  signEnabled: boolean;
+  /** Whether last sigil was successfully signed */
+  isSigned: boolean;
 }
 
 export interface SigilGeneratorActions {
@@ -38,6 +45,10 @@ export interface SigilGeneratorActions {
   regenerate: () => void;
   clear: () => void;
   onAnimationComplete: () => void;
+  /** Enable/disable provenance signing */
+  setSignEnabled: (enabled: boolean) => void;
+  /** Set identity for signing (from useIdentity hook) */
+  setSigningIdentity: (identity: BayChatIdentity | null) => void;
 }
 
 export function useSigilGenerator(): [SigilGeneratorState, SigilGeneratorActions] {
@@ -58,9 +69,33 @@ export function useSigilGenerator(): [SigilGeneratorState, SigilGeneratorActions
   const [isGenerating, setIsGenerating] = useState(false);
   const [showAnimation, setShowAnimation] = useState(false);
 
+  // Provenance signing state
+  const [signEnabled, setSignEnabled] = useState(false);
+  const [signingIdentity, setSigningIdentity] = useState<BayChatIdentity | null>(null);
+  const [isSigned, setIsSigned] = useState(false);
+
   // Debounce timer for live regeneration
   const regenerateTimer = useRef<NodeJS.Timeout | null>(null);
   const lastParams = useRef<{ style: SigilStyle; complexity: number; palette: SigilPalette } | null>(null);
+
+  // Helper to optionally sign a sigil
+  const maybeSignSigil = useCallback(async (newSigil: Sigil): Promise<Sigil> => {
+    if (!signEnabled || !signingIdentity || !signingIdentity.secretKey) {
+      setIsSigned(false);
+      return newSigil;
+    }
+
+    try {
+      const epoch = getCurrentEpoch();
+      const provenance = await signSigilWithIdentity(newSigil, signingIdentity, epoch);
+      setIsSigned(true);
+      return { ...newSigil, provenance };
+    } catch (error) {
+      console.warn('[Baia] Failed to sign sigil:', error);
+      setIsSigned(false);
+      return newSigil;
+    }
+  }, [signEnabled, signingIdentity]);
 
   // Generate new sigil from intention (pure algorithmic)
   const generate = useCallback(() => {
@@ -70,7 +105,7 @@ export function useSigilGenerator(): [SigilGeneratorState, SigilGeneratorActions
     setShowAnimation(true);
 
     // Small delay for visual feedback
-    setTimeout(() => {
+    setTimeout(async () => {
       const newSigil = generateSigil({
         intention,
         style,
@@ -80,11 +115,12 @@ export function useSigilGenerator(): [SigilGeneratorState, SigilGeneratorActions
         hybridMode: mode === 'hybrid' ? hybridMode : 'pure',
       });
 
-      setSigil(newSigil);
+      const signedSigil = await maybeSignSigil(newSigil);
+      setSigil(signedSigil);
       setIsGenerating(false);
       lastParams.current = { style, complexity, palette };
     }, 100);
-  }, [intention, style, complexity, palette, userSketch, mode, hybridMode]);
+  }, [intention, style, complexity, palette, userSketch, mode, hybridMode, maybeSignSigil]);
 
   // Generate from user sketch (hybrid mode)
   const generateFromSketch = useCallback((sketch: UserSketchGeometry) => {
@@ -104,7 +140,7 @@ export function useSigilGenerator(): [SigilGeneratorState, SigilGeneratorActions
         .join(' and ');
     }
 
-    setTimeout(() => {
+    setTimeout(async () => {
       const newSigil = generateSigil({
         intention: useIntention || 'intuitive creation',
         style: useStyle,
@@ -114,12 +150,13 @@ export function useSigilGenerator(): [SigilGeneratorState, SigilGeneratorActions
         hybridMode: hybridMode,
       });
 
-      setSigil(newSigil);
+      const signedSigil = await maybeSignSigil(newSigil);
+      setSigil(signedSigil);
       setIsGenerating(false);
       setMode('hybrid'); // Switch to hybrid view
       lastParams.current = { style: useStyle, complexity, palette };
     }, 150);
-  }, [intention, style, complexity, palette, hybridMode]);
+  }, [intention, style, complexity, palette, hybridMode, maybeSignSigil]);
 
   // Generate from uploaded file analysis
   const generateFromFile = useCallback((file: ProcessedFile) => {
@@ -171,7 +208,7 @@ export function useSigilGenerator(): [SigilGeneratorState, SigilGeneratorActions
     if (usePalette !== palette) setPalette(usePalette);
     if (useIntention && useIntention !== intention) setIntention(useIntention);
 
-    setTimeout(() => {
+    setTimeout(async () => {
       const newSigil = generateSigil({
         intention: useIntention || file.file.name.replace(/\.[^/.]+$/, ''),
         style: useStyle,
@@ -180,12 +217,13 @@ export function useSigilGenerator(): [SigilGeneratorState, SigilGeneratorActions
         hybridMode: 'pure',
       });
 
-      setSigil(newSigil);
+      const signedSigil = await maybeSignSigil(newSigil);
+      setSigil(signedSigil);
       setIsGenerating(false);
       setMode('upload');
       lastParams.current = { style: useStyle, complexity, palette: usePalette };
     }, 150);
-  }, [intention, style, complexity, palette]);
+  }, [intention, style, complexity, palette, maybeSignSigil]);
 
   // Regenerate with current params (when style/complexity changes)
   const regenerate = useCallback(() => {
@@ -194,7 +232,7 @@ export function useSigilGenerator(): [SigilGeneratorState, SigilGeneratorActions
     setIsGenerating(true);
     setShowAnimation(true);
 
-    setTimeout(() => {
+    setTimeout(async () => {
       const newSigil = generateSigil({
         intention: sigil.intention,
         style,
@@ -204,11 +242,12 @@ export function useSigilGenerator(): [SigilGeneratorState, SigilGeneratorActions
         userSketch: userSketch ?? undefined,
         hybridMode: mode === 'hybrid' || userSketch ? hybridMode : 'pure',
       });
-      setSigil(newSigil);
+      const signedSigil = await maybeSignSigil(newSigil);
+      setSigil(signedSigil);
       setIsGenerating(false);
       lastParams.current = { style, complexity, palette };
     }, 100);
-  }, [sigil, style, complexity, palette, userSketch, mode, hybridMode]);
+  }, [sigil, style, complexity, palette, userSketch, mode, hybridMode, maybeSignSigil]);
 
   // Auto-regenerate when params change (debounced)
   useEffect(() => {
@@ -243,6 +282,7 @@ export function useSigilGenerator(): [SigilGeneratorState, SigilGeneratorActions
     setShowAnimation(false);
     setUserSketch(null);
     setActiveFile(null);
+    setIsSigned(false);
     lastParams.current = null;
   }, []);
 
@@ -263,6 +303,8 @@ export function useSigilGenerator(): [SigilGeneratorState, SigilGeneratorActions
     hybridMode,
     userSketch,
     activeFile,
+    signEnabled,
+    isSigned,
   };
 
   const actions: SigilGeneratorActions = {
@@ -280,6 +322,8 @@ export function useSigilGenerator(): [SigilGeneratorState, SigilGeneratorActions
     regenerate,
     clear,
     onAnimationComplete,
+    setSignEnabled,
+    setSigningIdentity,
   };
 
   return [state, actions];
