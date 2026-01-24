@@ -1,36 +1,9 @@
 {
-<<<<<<< HEAD
-<<<<<<< HEAD
-<<<<<<< HEAD
-  "id": "wc-aegis-phase1-20260124T071028Z",
-  "issue_id": "aegis-phase1",
-  "created": "20260124T071028Z",
-  "parent_commit": "e5dd2b14305c9c7b448d2b8bc3ae23650dba8c1c",
+  "id": "wc-baia-fixes-20260124T085303Z",
+  "issue_id": "baia-fixes",
+  "created": "20260124T085303Z",
+  "parent_commit": "c7db6b0f45ed56d9410385e82ad4c85db505c698",
   "speculate_tag": null,
-  "branch_name": "wc/aegis-phase1/20260124T071028Z",
-=======
-  "id": "wc-baia-phase1-20260124T071343Z",
-  "issue_id": "baia-phase1",
-  "created": "20260124T071343Z",
-  "parent_commit": "e5dd2b14305c9c7b448d2b8bc3ae23650dba8c1c",
-  "speculate_tag": null,
-  "branch_name": "wc/baia-phase1/20260124T071343Z",
->>>>>>> wc/baia-phase1/20260124T071343Z
-=======
-  "id": "wc-baia-phase2-20260124T071052Z",
-  "issue_id": "baia-phase2",
-  "created": "20260124T071052Z",
-  "parent_commit": "e5dd2b14305c9c7b448d2b8bc3ae23650dba8c1c",
-  "speculate_tag": null,
-  "branch_name": "wc/baia-phase2/20260124T071052Z",
->>>>>>> wc/baia-phase2/20260124T071052Z
-=======
-  "id": "wc-baia-phase4-20260124T071606Z",
-  "issue_id": "baia-phase4",
-  "created": "20260124T071606Z",
-  "parent_commit": "e5dd2b14305c9c7b448d2b8bc3ae23650dba8c1c",
-  "speculate_tag": null,
-  "branch_name": "wc/baia-phase4/20260124T071606Z",
->>>>>>> wc/baia-phase4/20260124T071606Z
+  "branch_name": "wc/baia-fixes/20260124T085303Z",
   "template": null
 }

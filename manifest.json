@@ -1,13 +1,13 @@
 {
   "schema_version": "1.0.0",
-  "run_id": "wc-baia-phase4-20260124T071606Z",
-  "run_dir": "/Users/connor/Medica/glia-fab/.cyntra/runs/wc-baia-phase4-20260124T071606Z",
-  "workcell_id": "wc-baia-phase4-20260124T071606Z",
-  "branch_name": "wc/baia-phase4/wc-baia-phase4-20260124T071606Z",
+  "run_id": "wc-baia-fixes-20260124T085303Z",
+  "run_dir": "/Users/connor/Medica/glia-fab/.cyntra/runs/wc-baia-fixes-20260124T085303Z",
+  "workcell_id": "wc-baia-fixes-20260124T085303Z",
+  "branch_name": "wc/baia-fixes/wc-baia-fixes-20260124T085303Z",
   "apply_patch": true,
   "issue": {
-    "id": "baia-phase4",
-    "title": "BAIA Phase 4: Game Integration",
+    "id": "baia-fixes",
+    "title": "BAIA Code Review Fixes",
     "description": null,
     "acceptance_criteria": [],
     "context_files": [],
@@ -21,9 +21,9 @@
     "model": "claude-opus-4-5-20251101"
   },
   "quality_gates": {
-    "test": "cd kernel && pytest -q",
-    "typecheck": "cd kernel && mypy src/cyntra",
-    "lint": "cd kernel && ruff check .",
+    "test": "pytest",
+    "typecheck": "mypy .",
+    "lint": "ruff check .",
     "max-diff-size": {
       "type": "diff-check",
       "max_lines": 2000,
@@ -71,13 +71,12 @@
       "Gate 'max-diff-size' passed",
       "Gate 'secret-detection' passed",
       "Gate 'test' passed",
+      "Gate 'max-diff-size' passed",
+      "Gate 'secret-detection' passed",
+      "Gate 'test' passed",
       "Gate 'tests_pass' passed",
       "Gate 'has_shape_class' passed",
-      "Gate 'has_abstractmethod' passed",
-      "Gate 'tests_pass' passed",
-      "Gate 'has_subject_class' passed",
-      "Gate 'has_subscribe' passed",
-      "Gate 'tests_pass' passed"
+      "Gate 'has_abstractmethod' passed"
     ],
     "warnings": [],
     "recent_learnings": [],
@@ -87,10 +86,10 @@
       "remaining": 2000
     },
     "membox": {
-      "query": "BAIA Phase 4: Game Integration\n\nJob type: code\n\nToolchain: claude\n\nQuality gates: test typecheck lint max-diff-size secret-detection",
+      "query": "BAIA Code Review Fixes\n\nJob type: code\n\nToolchain: claude\n\nQuality gates: test typecheck lint max-diff-size secret-detection",
       "selected": [],
       "stats": {
-        "query_tokens": 19,
+        "query_tokens": 18,
         "candidates": {
           "traces": 2,
           "memboxes": 19
@@ -109,7 +108,7 @@
   "planner": {
     "planner_input": {
       "schema_version": "cyntra.planner_input.v1",
-      "created_at": "2026-01-24T07:17:01.754000Z",
+      "created_at": "2026-01-24T08:53:26.148000Z",
       "universe_id": "unknown",
       "job_type": "code",
       "universe_defaults": {
@@ -117,19 +116,19 @@
         "objective_id": null
       },
       "issue": {
-        "issue_id": "baia-phase4",
+        "issue_id": "baia-fixes",
         "dk_priority": "P2",
         "dk_risk": "medium",
         "dk_size": "M",
         "dk_tool_hint": "claude",
         "dk_attempts": 0,
         "tags": [],
-        "title": "BAIA Phase 4: Game Integration",
+        "title": "BAIA Code Review Fixes",
         "keywords": [
           "baia",
-          "game",
-          "integration",
-          "phase"
+          "code",
+          "fixes",
+          "review"
         ]
       },
       "history": {
@@ -197,23 +196,20 @@
         "available_toolchains": [
           "codex",
           "claude",
-          "opencode",
-          "crush",
-          "fab-world",
-          "generative-art"
+          "crush"
         ],
         "toolchain_health": null,
-        "hour_bucket": "07",
+        "hour_bucket": "08",
         "budget_remaining_bin": null
       }
     },
     "planner_action": {
       "schema_version": "cyntra.planner_action.v1",
-      "created_at": "2026-01-24T07:17:01.754000Z",
+      "created_at": "2026-01-24T08:53:26.148000Z",
       "swarm_id": "serial_handoff",
       "budgets": {
         "max_candidates_bin": 1,
-        "max_minutes_bin": 60,
+        "max_minutes_bin": 30,
         "max_iterations_bin": "NA"
       },
       "confidence": 1.0,
@@ -222,13 +218,13 @@
       "model": {
         "checkpoint_id": "baseline_heuristic_v0"
       },
-      "input_hash": "a204f4d35d4c74acd2052f34e9807216a92268df9809ac80d43521ba47328198"
+      "input_hash": "56ce3642fe8b6ceecc4e52e84b2a4bfbee6b5f112ef9bcb5ea7298d1a00d8d51"
     },
     "executed_plan": {
       "schema_version": "cyntra.executed_plan.v1",
       "swarm_id_executed": "serial_handoff",
       "max_candidates_executed": 1,
-      "timeout_seconds_executed": 3600,
+      "timeout_seconds_executed": 1800,
       "max_iterations_executed": null,
       "fallback_applied": false,
       "fallback_reason": null

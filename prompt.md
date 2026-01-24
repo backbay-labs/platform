@@ -1,11 +1,11 @@
 ultrathink
 
-# Task: BAIA Phase 4: Game Integration
+# Task: BAIA Code Review Fixes
 
 ## Context
-- Issue: baia-phase4
-- Workcell: wc-baia-phase4-20260124T071606Z
-- Branch: wc/baia-phase4/wc-baia-phase4-20260124T071606Z
+- Issue: baia-fixes
+- Workcell: wc-baia-fixes-20260124T085303Z
+- Branch: wc/baia-fixes/wc-baia-fixes-20260124T085303Z
 - Toolchain: claude
 - Model: claude-opus-4-5-20251101
 
@@ -37,9 +37,9 @@ ultrathink
 No description provided.
 
 ## Quality Gates (must all pass)
-- test: `cd kernel && pytest -q`
-- typecheck: `cd kernel && mypy src/cyntra`
-- lint: `cd kernel && ruff check .`
+- test: `pytest`
+- typecheck: `mypy .`
+- lint: `ruff check .`
 - max-diff-size: type=diff-check
 - secret-detection: type=diff-check
 
