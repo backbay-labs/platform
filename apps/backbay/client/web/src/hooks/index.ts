@@ -9,3 +9,11 @@
 // Epoch Engine
 export { useEpoch } from './useEpoch';
 export type { UseEpochOptions, UseEpochReturn } from './useEpoch';
+
+// Sigil Provenance
+export {
+  useProvenanceIdentity,
+  signSigilWithIdentity,
+  verifySigilProvenance,
+} from './useProvenanceIdentity';
+export type { UseProvenanceIdentityReturn } from './useProvenanceIdentity';
