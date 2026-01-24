@@ -13,19 +13,7 @@ triggers:
   - "build hsm"
   - "hierarchical state"
 generated_from: build-hsm-orchestrator
-<<<<<<< HEAD
-<<<<<<< HEAD
-<<<<<<< HEAD
-generated_at: 2026-01-24T07:10:52.974286+00:00
-=======
-generated_at: 2026-01-24T07:14:39.965805+00:00
->>>>>>> wc/baia-phase1/20260124T071343Z
-=======
-generated_at: 2026-01-24T07:11:22.297383+00:00
->>>>>>> wc/baia-phase2/20260124T071052Z
-=======
-generated_at: 2026-01-24T07:17:01.770850+00:00
->>>>>>> wc/baia-phase4/20260124T071606Z
+generated_at: 2026-01-24T08:53:03.717634+00:00
 ---
 
 # build-hsm-orchestrator
