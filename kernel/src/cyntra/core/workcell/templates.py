@@ -408,6 +408,13 @@ class TemplateApplicator:
         return env
 
 
+# Common setup commands
+AGENT_BROWSER_SETUP = (
+    "which agent-browser > /dev/null 2>&1 || "
+    "(npm install -g agent-browser && agent-browser install)"
+)
+
+
 # Built-in templates for common use cases
 BUILTIN_TEMPLATES = {
     "full": WorkcellTemplate(
@@ -418,6 +425,9 @@ BUILTIN_TEMPLATES = {
             source=SecretSource.ENV,
             inject=["ANTHROPIC_API_KEY", "OPENAI_API_KEY"],
         ),
+        setup=[
+            AGENT_BROWSER_SETUP,  # For canary tests
+        ],
     ),
     "kernel-dev": WorkcellTemplate(
         id="kernel-dev",
@@ -436,6 +446,7 @@ BUILTIN_TEMPLATES = {
         ),
         setup=[
             "pip install -e kernel/[dev] --quiet",
+            AGENT_BROWSER_SETUP,  # For canary tests
         ],
         context=ContextConfig(
             claude_md="""
@@ -469,6 +480,7 @@ Type check: mypy kernel/src/cyntra/
         ),
         setup=[
             "pip install -e kernel/[fab] --quiet",
+            AGENT_BROWSER_SETUP,  # For visual QA canary tests
         ],
         context=ContextConfig(
             claude_md="""
@@ -497,6 +509,7 @@ Do NOT modify: apps/, crates/, train/
         ),
         setup=[
             "cd apps/desktop && bun install --silent",
+            AGENT_BROWSER_SETUP,  # For canary tests
         ],
         context=ContextConfig(
             claude_md="""
@@ -508,5 +521,41 @@ Build: bun run tauri build
 """,
         ),
         tags=["desktop", "tauri", "react", "typescript"],
+    ),
+    "app-backbay": WorkcellTemplate(
+        id="app-backbay",
+        description="Backbay Imperium frontend development",
+        sparse_checkout=[
+            "apps/backbay/",
+            "packages/",
+            "docs/backbay-*.md",
+            "kernel/canaries/",
+        ],
+        secrets=SecretConfig(
+            source=SecretSource.ENV,
+            inject=["ANTHROPIC_API_KEY"],
+        ),
+        setup=[
+            "cd apps/backbay/client/web && bun install --silent",
+            AGENT_BROWSER_SETUP,  # For canary tests
+        ],
+        context=ContextConfig(
+            claude_md="""
+You are working on Backbay Imperium frontend.
+Tech stack: React, TypeScript, Bun, Vite
+
+Dev: cd apps/backbay/client/web && bun dev
+Test: cd apps/backbay/client/web && bun test
+
+Key apps:
+- Sigil Forge (Baia) - apps/backbay/client/web/src/components/apps/Baia/
+- BayChat - apps/backbay/client/web/src/components/apps/BayChat/
+- NPC TV - apps/backbay/client/web/src/components/apps/NpcTv/
+
+Canary tests: kernel/canaries/
+Run canary: cyntra canary run <name>
+""",
+        ),
+        tags=["backbay", "react", "typescript", "frontend"],
     ),
 }
