@@ -265,12 +265,31 @@ def generate_all(dry_run: bool = False):
         codex_parent = CODEX_SKILLS_OUT.parent
         codex_parent.mkdir(parents=True, exist_ok=True)
 
-        if CODEX_SKILLS_OUT.exists() or CODEX_SKILLS_OUT.is_symlink():
-            CODEX_SKILLS_OUT.unlink()
-
         rel_path = os.path.relpath(CLAUDE_SKILLS_OUT, codex_parent)
-        CODEX_SKILLS_OUT.symlink_to(rel_path)
-        print(f"\nCreated symlink: {CODEX_SKILLS_OUT} -> {rel_path}")
+
+        already_correct = False
+        if CODEX_SKILLS_OUT.is_symlink():
+            try:
+                already_correct = os.readlink(CODEX_SKILLS_OUT) == rel_path
+            except OSError:
+                already_correct = False
+
+        # If already correct, do nothing (avoids unnecessary unlink failures on some systems).
+        if already_correct:
+            print(f"\nSymlink already exists: {CODEX_SKILLS_OUT} -> {rel_path}")
+        else:
+            # Remove existing path if needed
+            try:
+                if CODEX_SKILLS_OUT.is_symlink() or CODEX_SKILLS_OUT.is_file():
+                    CODEX_SKILLS_OUT.unlink()
+                elif CODEX_SKILLS_OUT.exists():
+                    shutil.rmtree(CODEX_SKILLS_OUT)
+            except PermissionError as exc:
+                print(f"\nWARNING: Failed to remove existing {CODEX_SKILLS_OUT}: {exc}")
+                print("Skipping .codex/skills symlink update.")
+            else:
+                CODEX_SKILLS_OUT.symlink_to(rel_path)
+                print(f"\nCreated symlink: {CODEX_SKILLS_OUT} -> {rel_path}")
 
     # Create .gitignore if needed
     if not dry_run:
