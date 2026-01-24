@@ -34,6 +34,12 @@ import { marketRoutes } from "../modules/market/market.routes";
 // Industry management (Terminal)
 import { industryRoutes } from "../modules/industry/industry.routes";
 
+// BAIA Living Sigil Network
+import { sigilsRoutes } from "../modules/sigils/sigils.routes";
+import { synchronicityRoutes } from "../modules/synchronicity/synchronicity.routes";
+import { ritualsRoutes } from "../modules/rituals/rituals.routes";
+import { interpretationRoutes } from "../modules/interpretation/interpretation.routes";
+
 export const moduleRoutes = new Elysia({
   name: "module-routes",
   prefix: "/api/v1",
@@ -68,4 +74,9 @@ export const moduleRoutes = new Elysia({
   .use(marketRoutes)
   // Industry management (Terminal)
   .use(industryRoutes)
-  .use(vaultRoutes);
+  .use(vaultRoutes)
+  // BAIA Living Sigil Network
+  .use(sigilsRoutes)
+  .use(synchronicityRoutes)
+  .use(ritualsRoutes)
+  .use(interpretationRoutes);

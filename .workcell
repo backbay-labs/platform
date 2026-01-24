@@ -1,0 +1,9 @@
+{
+  "id": "wc-baia-phase2-20260124T071052Z",
+  "issue_id": "baia-phase2",
+  "created": "20260124T071052Z",
+  "parent_commit": "e5dd2b14305c9c7b448d2b8bc3ae23650dba8c1c",
+  "speculate_tag": null,
+  "branch_name": "wc/baia-phase2/20260124T071052Z",
+  "template": null
+}
