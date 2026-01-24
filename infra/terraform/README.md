@@ -58,6 +58,22 @@ infra/terraform/envs/<env>/<region>/<cluster>/
 
 Then set the GitOps root path (`gitops_path`) to the matching folder in `infra/gitops/clusters/...`.
 
+## Teardown (destroy cluster)
+
+Destroy in **reverse order** (gitops -> cluster). Keep registry unless you want to lose images.
+
+```bash
+# 1. Destroy ArgoCD (cleans up managed workloads)
+cd infra/terraform/envs/dev/us-east-1/glia-dev/gitops
+terraform destroy -var="git_repo_url=$(git remote get-url origin)" -var="git_target_revision=main"
+
+# 2. Destroy EKS cluster
+cd ../cluster
+terraform destroy
+```
+
+See `infra/terraform/envs/dev/us-east-1/glia-dev/README.md` for cost breakdown.
+
 ## Quota + alerts
 
 - Quick quota check: `infra/scripts/check_aws_quotas.sh us-east-1`
