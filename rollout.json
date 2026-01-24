@@ -1,8 +1,8 @@
 {
   "schema_version": "cyntra.rollout.v1",
-  "rollout_id": "ro_wc-aegis-phase1-20260124T071028Z",
-  "workcell_id": "wc-aegis-phase1-20260124T071028Z",
-  "issue_id": "aegis-phase1",
+  "rollout_id": "ro_wc-baia-phase1-20260124T071343Z",
+  "workcell_id": "wc-baia-phase1-20260124T071343Z",
+  "issue_id": "baia-phase1",
   "job_type": "code",
   "policy": {
     "toolchain": "claude",
@@ -36,9 +36,9 @@
       {
         "command": "claude",
         "exit_code": 0,
-        "duration_ms": 731319,
-        "stdout_path": "/Users/connor/Medica/glia-fab/.workcells/wc-aegis-phase1-20260124T071028Z/logs/claude-stdout.log",
-        "stderr_path": "/Users/connor/Medica/glia-fab/.workcells/wc-aegis-phase1-20260124T071028Z/logs/claude-stderr.log"
+        "duration_ms": 832264,
+        "stdout_path": "/Users/connor/Medica/glia-fab/.workcells/wc-baia-phase1-20260124T071343Z/logs/claude-stdout.log",
+        "stderr_path": "/Users/connor/Medica/glia-fab/.workcells/wc-baia-phase1-20260124T071343Z/logs/claude-stderr.log"
       }
     ]
   },
@@ -52,13 +52,13 @@
     "risk": "low",
     "diff_lines": 0,
     "cost_usd": null,
-    "duration_ms": 731319
+    "duration_ms": 832264
   },
-  "generated_at": "2026-01-24T07:23:04.345391Z",
+  "generated_at": "2026-01-24T07:28:32.252252Z",
   "planner": {
     "planner_input": {
       "schema_version": "cyntra.planner_input.v1",
-      "created_at": "2026-01-24T07:10:52.966000Z",
+      "created_at": "2026-01-24T07:14:39.910000Z",
       "universe_id": "unknown",
       "job_type": "code",
       "universe_defaults": {
@@ -66,19 +66,19 @@
         "objective_id": null
       },
       "issue": {
-        "issue_id": "aegis-phase1",
+        "issue_id": "baia-phase1",
         "dk_priority": "P2",
         "dk_risk": "medium",
         "dk_size": "M",
         "dk_tool_hint": "claude",
         "dk_attempts": 0,
         "tags": [],
-        "title": "Aegis Phase 1: Evidence Substrate",
+        "title": "BAIA Phase 1: Living World",
         "keywords": [
-          "aegis",
-          "evidence",
+          "baia",
+          "living",
           "phase",
-          "substrate"
+          "world"
         ]
       },
       "history": {
@@ -158,7 +158,7 @@
     },
     "planner_action": {
       "schema_version": "cyntra.planner_action.v1",
-      "created_at": "2026-01-24T07:10:52.966000Z",
+      "created_at": "2026-01-24T07:14:39.910000Z",
       "swarm_id": "serial_handoff",
       "budgets": {
         "max_candidates_bin": 1,
@@ -171,7 +171,7 @@
       "model": {
         "checkpoint_id": "baseline_heuristic_v0"
       },
-      "input_hash": "95cd833ee55f11ea7cce0b730af62b3eb64b6ab97c17e478a6d5f83942c5343a"
+      "input_hash": "32c0cffdebbe7a6634df243dadf4f6b516e26d3550c67344e799bc46a1a81724"
     },
     "executed_plan": {
       "schema_version": "cyntra.executed_plan.v1",

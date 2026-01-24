@@ -102,3 +102,4 @@
 {"from": "1", "to": "baia-orchestrator", "type": "blocks", "created": "2026-01-24T07:07:33.027146Z"}
 {"from": "1", "to": "baia-phase1", "type": "blocks", "created": "2026-01-24T07:12:30.571483Z"}
 {"from": "1", "to": "aegis-phase1", "type": "blocks", "created": "2026-01-24T07:23:04.609202Z"}
+{"from": "2", "to": "baia-phase4", "type": "blocks", "created": "2026-01-24T07:33:18.670660Z"}

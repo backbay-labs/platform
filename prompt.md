@@ -1,11 +1,11 @@
 ultrathink
 
-# Task: Aegis Phase 1: Evidence Substrate
+# Task: BAIA Phase 1: Living World
 
 ## Context
-- Issue: aegis-phase1
-- Workcell: wc-aegis-phase1-20260124T071028Z
-- Branch: wc/aegis-phase1/wc-aegis-phase1-20260124T071028Z
+- Issue: baia-phase1
+- Workcell: wc-baia-phase1-20260124T071343Z
+- Branch: wc/baia-phase1/wc-baia-phase1-20260124T071343Z
 - Toolchain: claude
 - Model: claude-opus-4-5-20251101
 
@@ -30,8 +30,8 @@ ultrathink
 - Gate 'max-diff-size' passed
 - Gate 'secret-detection' passed
 - Gate 'test' passed
-- Gate 'tests_pass' passed
-- Gate 'has_shape_class' passed
+- Gate 'max-diff-size' passed
+- Gate 'secret-detection' passed
 
 ## Description
 No description provided.
