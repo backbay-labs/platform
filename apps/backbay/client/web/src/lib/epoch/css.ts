@@ -9,7 +9,7 @@ import { interpolateEpochProgress } from './state';
 /**
  * Prefix for all epoch CSS variables
  */
-export const CSS_VAR_PREFIX = '--baia-epoch';
+export const CSS_VAR_PREFIX = '--epoch';
 
 /**
  * CSS variable mapping type
@@ -18,7 +18,7 @@ export type EpochCssVariables = Record<string, string>;
 
 /**
  * Convert epoch state to CSS custom property object
- * All variables are prefixed with --baia-epoch-*
+ * All variables are prefixed with --epoch-*
  */
 export function epochToCssVariables(epoch: EpochState): EpochCssVariables {
   const { palette, mood, geometry_bias, signals } = epoch;

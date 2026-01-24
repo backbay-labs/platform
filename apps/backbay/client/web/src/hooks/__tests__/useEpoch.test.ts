@@ -22,9 +22,25 @@ describe('useEpoch module', () => {
     expect(useEpoch).toBeDefined();
   });
 
-  it('should export UseEpochReturn type (compiles)', async () => {
-    const { useEpoch } = await import('../useEpoch');
-    expect(useEpoch).toBeDefined();
+  it('should export UseEpochReturn type with all required fields (compiles)', async () => {
+    // Verify the interface includes all required fields via TypeScript
+    const module = await import('../useEpoch');
+    expect(module.useEpoch).toBeDefined();
+
+    // Type check: UseEpochReturn should include these fields
+    type ExpectedReturn = {
+      epoch: unknown;
+      progress: number;
+      epochHash: string;
+      isLoading: boolean;
+      error: Error | null;
+      refresh: () => void;
+      cssVariables: unknown;
+    };
+
+    // If this compiles, the interface is correct
+    const _typeCheck: ExpectedReturn = {} as import('../useEpoch').UseEpochReturn;
+    expect(_typeCheck).toBeDefined();
   });
 
   it('should export default as useEpoch', async () => {
@@ -50,9 +66,22 @@ describe('epoch module integration', () => {
     const epoch = getCurrentEpoch();
     const cssVars = epochToCssVariables(epoch);
 
-    expect(cssVars['--baia-epoch-primary']).toBeDefined();
-    expect(cssVars['--baia-epoch-primary']).toMatch(/^#[0-9a-f]{6}$/i);
-    expect(cssVars['--baia-epoch-tempo']).toBeDefined();
+    expect(cssVars['--epoch-primary']).toBeDefined();
+    expect(cssVars['--epoch-primary']).toMatch(/^#[0-9a-f]{6}$/i);
+    expect(cssVars['--epoch-tempo']).toBeDefined();
+  });
+
+  it('should integrate with hashEpochState', async () => {
+    const { getCurrentEpoch, hashEpochState } = await import('../../lib/epoch');
+    const epoch = getCurrentEpoch();
+    const hash = hashEpochState(epoch);
+
+    expect(typeof hash).toBe('string');
+    expect(hash.length).toBeGreaterThan(0);
+
+    // Same epoch should produce same hash
+    const hash2 = hashEpochState(epoch);
+    expect(hash).toBe(hash2);
   });
 
   it('should integrate with interpolateEpochProgress', async () => {

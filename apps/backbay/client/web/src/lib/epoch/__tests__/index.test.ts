@@ -28,7 +28,7 @@ describe('Epoch Module Exports', () => {
     expect(epochModule.epochToCssVariables).toBeDefined();
     expect(epochModule.applyEpochTheme).toBeDefined();
     expect(epochModule.generateEpochGradient).toBeDefined();
-    expect(epochModule.CSS_VAR_PREFIX).toBe('--baia-epoch');
+    expect(epochModule.CSS_VAR_PREFIX).toBe('--epoch');
   });
 
   it('should work with named imports', async () => {
@@ -56,7 +56,7 @@ describe('Epoch Module Exports', () => {
     const cssVars = epochToCssVariables(epoch);
     const hash = hashEpochState(epoch);
 
-    expect(cssVars['--baia-epoch-primary']).toBeDefined();
+    expect(cssVars['--epoch-primary']).toBeDefined();
     expect(hash).toMatch(/^0x/);
   });
 });

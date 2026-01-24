@@ -10,6 +10,7 @@ import {
   refreshEpoch,
   interpolateEpochProgress,
   epochToCssVariables,
+  hashEpochState,
 } from '../lib/epoch';
 
 /**
@@ -32,8 +33,12 @@ export interface UseEpochReturn {
   epoch: EpochState;
   /** Epoch progress 0-1 */
   progress: number;
+  /** Deterministic hash of the current epoch state */
+  epochHash: string;
   /** Whether epoch is being fetched/refreshed */
   isLoading: boolean;
+  /** Error if epoch fetch/refresh failed */
+  error: Error | null;
   /** Manually refresh epoch state */
   refresh: () => void;
   /** CSS custom properties for theming */
@@ -63,13 +68,17 @@ export function useEpoch(options: UseEpochOptions = {}): UseEpochReturn {
   // State
   const [epoch, setEpoch] = useState<EpochState>(() => getCurrentEpoch());
   const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
 
   // Refresh function
   const refresh = useCallback(() => {
     setIsLoading(true);
+    setError(null);
     try {
       const newEpoch = refreshEpoch();
       setEpoch(newEpoch);
+    } catch (err) {
+      setError(err instanceof Error ? err : new Error(String(err)));
     } finally {
       setIsLoading(false);
     }
@@ -77,6 +86,9 @@ export function useEpoch(options: UseEpochOptions = {}): UseEpochReturn {
 
   // Calculate progress
   const progress = useMemo(() => interpolateEpochProgress(epoch), [epoch]);
+
+  // Calculate epoch hash for change detection
+  const epochHash = useMemo(() => hashEpochState(epoch), [epoch]);
 
   // Generate CSS variables
   const cssVariables = useMemo(() => epochToCssVariables(epoch), [epoch]);
@@ -86,8 +98,13 @@ export function useEpoch(options: UseEpochOptions = {}): UseEpochReturn {
     if (autoRefreshMs <= 0) return;
 
     const intervalId = setInterval(() => {
-      const newEpoch = getCurrentEpoch();
-      setEpoch(newEpoch);
+      try {
+        const newEpoch = getCurrentEpoch();
+        setEpoch(newEpoch);
+        setError(null);
+      } catch (err) {
+        setError(err instanceof Error ? err : new Error(String(err)));
+      }
     }, autoRefreshMs);
 
     return () => clearInterval(intervalId);
@@ -96,7 +113,9 @@ export function useEpoch(options: UseEpochOptions = {}): UseEpochReturn {
   return {
     epoch,
     progress,
+    epochHash,
     isLoading,
+    error,
     refresh,
     cssVariables,
   };
