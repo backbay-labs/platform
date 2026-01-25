@@ -77,7 +77,7 @@ impl<'a> Parser<'a> {
         }
 
         if terms.is_empty() {
-            return Err(LarkError::Parse("expected expression".into()));
+            return Err(LarkError::parse("expected expression"));
         }
 
         // Combine right-to-left
@@ -87,7 +87,7 @@ impl<'a> Parser<'a> {
     /// Combine terms right-to-left into an AST.
     fn combine_terms(&self, mut terms: Vec<Term>) -> Result<Expr> {
         if terms.is_empty() {
-            return Err(LarkError::Parse("no terms to combine".into()));
+            return Err(LarkError::parse("no terms to combine"));
         }
 
         // Start from the rightmost term
@@ -107,17 +107,72 @@ impl<'a> Parser<'a> {
                 }
                 Term::Expr(left) => {
                     // Two expressions next to each other:
+                    // - If result is a dyadic adverb application, provide left argument
                     // - If result is a monadic verb application, this is dyadic
                     // - Otherwise, it's function application or list building
                     match &result {
+                        // x f/: y or x f\: y - dyadic adverb
+                        Expr::Apply(func, args) if args.len() == 1 => {
+                            if let Expr::Adverb(a, inner) = func.as_ref() {
+                                if matches!(a, Adverb::EachRight | Adverb::EachLeft) {
+                                    if let Expr::Monad(v, _) = inner.as_ref() {
+                                        Expr::DyadicAdverb(*a, *v, Box::new(left), Box::new(args[0].clone()))
+                                    } else {
+                                        Expr::Apply(Box::new(left), vec![result])
+                                    }
+                                } else {
+                                    Expr::Apply(Box::new(left), vec![result])
+                                }
+                            } else {
+                                Expr::Apply(Box::new(left), vec![result])
+                            }
+                        }
+                        // Build up list for left side of dyadic adverb: 1 2 3 +\: 10
+                        Expr::DyadicAdverb(a, v, inner_left, right) => {
+                            if matches!(left, Expr::Int(_) | Expr::Float(_) | Expr::Symbol(_))
+                                && matches!(inner_left.as_ref(), Expr::Int(_) | Expr::Float(_) | Expr::Symbol(_) | Expr::List(_))
+                            {
+                                // Extend the left operand as a list
+                                let new_left = match inner_left.as_ref() {
+                                    Expr::List(items) => {
+                                        let mut new_items = vec![left];
+                                        new_items.extend(items.clone());
+                                        Expr::List(new_items)
+                                    }
+                                    _ => Expr::List(vec![left, inner_left.as_ref().clone()]),
+                                };
+                                Expr::DyadicAdverb(*a, *v, Box::new(new_left), right.clone())
+                            } else {
+                                Expr::Apply(Box::new(left), vec![result])
+                            }
+                        }
                         Expr::Monad(v, right) => {
                             Expr::Dyad(*v, Box::new(left), right.clone())
                         }
+                        // Build up list for left side of dyad: 1 2 3 4 5?3
+                        Expr::Dyad(v, inner_left, right) => {
+                            if matches!(left, Expr::Int(_) | Expr::Float(_) | Expr::Symbol(_))
+                                && matches!(inner_left.as_ref(), Expr::Int(_) | Expr::Float(_) | Expr::Symbol(_) | Expr::List(_))
+                            {
+                                // Extend the left operand as a list
+                                let new_left = match inner_left.as_ref() {
+                                    Expr::List(items) => {
+                                        let mut new_items = vec![left];
+                                        new_items.extend(items.clone());
+                                        Expr::List(new_items)
+                                    }
+                                    _ => Expr::List(vec![left, inner_left.as_ref().clone()]),
+                                };
+                                Expr::Dyad(*v, Box::new(new_left), right.clone())
+                            } else {
+                                Expr::Apply(Box::new(left), vec![result])
+                            }
+                        }
                         _ => {
                             // Juxtaposition: could be application or list
-                            // For now, assume list building for literals
-                            if matches!(left, Expr::Int(_) | Expr::Float(_))
-                                && matches!(result, Expr::Int(_) | Expr::Float(_) | Expr::List(_))
+                            // For now, assume list building for literals (ints, floats, symbols)
+                            if matches!(left, Expr::Int(_) | Expr::Float(_) | Expr::Symbol(_))
+                                && matches!(result, Expr::Int(_) | Expr::Float(_) | Expr::Symbol(_) | Expr::List(_))
                             {
                                 match result {
                                     Expr::List(mut items) => {
@@ -152,7 +207,7 @@ impl<'a> Parser<'a> {
         // Check for standalone adverb (applied to previous)
         if let Some(adverb) = self.try_parse_adverb() {
             // This shouldn't happen in well-formed K, but handle it
-            return Err(LarkError::Parse(format!(
+            return Err(LarkError::parse(format!(
                 "adverb {} without verb",
                 adverb.as_str()
             )));
@@ -237,10 +292,20 @@ impl<'a> Parser<'a> {
             }
 
             Some(Token::LParen) => {
+                // Check for table: ([] ...)
+                if matches!(self.peek(), Some(Token::LBracket)) {
+                    self.advance(); // consume [
+                    if matches!(self.peek(), Some(Token::RBracket)) {
+                        self.advance(); // consume ]
+                        return self.parse_table();
+                    }
+                    // Not a table, backtrack isn't possible so error
+                    return Err(LarkError::parse("expected ] for table or valid expression"));
+                }
                 let expr = self.parse_sequence()?;
                 match self.advance() {
                     Some(Token::RParen) => expr,
-                    _ => return Err(LarkError::Parse("expected )".into())),
+                    _ => return Err(LarkError::parse("expected )")),
                 }
             }
 
@@ -250,8 +315,8 @@ impl<'a> Parser<'a> {
 
             Some(Token::Dollar) => self.parse_cond()?,
 
-            Some(tok) => return Err(LarkError::Parse(format!("unexpected token: {:?}", tok))),
-            None => return Err(LarkError::Parse("unexpected end of input".into())),
+            Some(tok) => return Err(LarkError::parse(format!("unexpected token: {:?}", tok))),
+            None => return Err(LarkError::parse("unexpected end of input")),
         };
 
         // Check for function application: base[args]
@@ -284,7 +349,7 @@ impl<'a> Parser<'a> {
                 match self.advance() {
                     Some(Token::Ident(name)) => args.push(name.clone()),
                     Some(Token::Semi) => continue,
-                    _ => return Err(LarkError::Parse("expected argument name".into())),
+                    _ => return Err(LarkError::parse("expected argument name")),
                 }
             }
             self.advance(); // consume ]
@@ -300,7 +365,7 @@ impl<'a> Parser<'a> {
 
         match self.advance() {
             Some(Token::RBrace) => Ok(Expr::Lambda(args, Box::new(body))),
-            _ => Err(LarkError::Parse("expected }".into())),
+            _ => Err(LarkError::parse("expected }")),
         }
     }
 
@@ -319,13 +384,41 @@ impl<'a> Parser<'a> {
         Ok(Expr::List(items))
     }
 
+    /// Parse a table literal: ([] col:vals; col:vals; ...)
+    fn parse_table(&mut self) -> Result<Expr> {
+        let mut columns = Vec::new();
+
+        while !matches!(self.peek(), Some(Token::RParen)) {
+            // Expect: name : values
+            let name = match self.advance() {
+                Some(Token::Ident(n)) => n.clone(),
+                Some(Token::RParen) => break, // Empty table is ok
+                _ => return Err(LarkError::parse("expected column name")),
+            };
+
+            if !matches!(self.advance(), Some(Token::Colon)) {
+                return Err(LarkError::parse("expected : after column name"));
+            }
+
+            let values = self.parse_right_to_left()?;
+            columns.push((name, Box::new(values)));
+
+            if matches!(self.peek(), Some(Token::Semi)) {
+                self.advance();
+            }
+        }
+
+        self.advance(); // consume )
+        Ok(Expr::Table(columns))
+    }
+
     /// Parse a conditional: $[cond;then;else]
     /// K conditionals are: $[c1;t1;c2;t2;...;else]
     /// where each condition is tested in order, and else is returned if none match.
     fn parse_cond(&mut self) -> Result<Expr> {
         // Expect [
         if !matches!(self.advance(), Some(Token::LBracket)) {
-            return Err(LarkError::Parse("expected [ after $".into()));
+            return Err(LarkError::parse("expected [ after $"));
         }
 
         // Collect all semicolon-separated expressions
@@ -348,7 +441,7 @@ impl<'a> Parser<'a> {
                     break;
                 }
                 _ => {
-                    return Err(LarkError::Parse("expected ; or ] in conditional".into()));
+                    return Err(LarkError::parse("expected ; or ] in conditional"));
                 }
             }
         }

@@ -70,6 +70,38 @@ impl Lark {
                 Ok(Value::List(values?))
             }
 
+            Expr::Table(cols) => {
+                let mut names = Vec::new();
+                let mut data = Vec::new();
+                let mut row_count: Option<usize> = None;
+
+                for (name, expr) in cols {
+                    names.push(name.clone());
+                    let val = self.interpret(expr)?;
+                    let col = match val {
+                        Value::List(items) => items,
+                        atom => vec![atom], // single value → 1-row column
+                    };
+
+                    // Validate equal lengths
+                    match row_count {
+                        None => row_count = Some(col.len()),
+                        Some(n) if n != col.len() => {
+                            return Err(LarkError::Length(format!(
+                                "column {} has {} rows, expected {}",
+                                name,
+                                col.len(),
+                                n
+                            )));
+                        }
+                        _ => {}
+                    }
+                    data.push(col);
+                }
+
+                Ok(Value::Table { columns: names, data })
+            }
+
             // === Monadic verbs ===
             Expr::Monad(verb, x) => {
                 let x = self.interpret(x)?;
@@ -93,6 +125,13 @@ impl Lark {
                     }
                     _ => Err(LarkError::NotImplemented(format!("adverb on {:?}", inner))),
                 }
+            }
+
+            // === Dyadic Adverbs ===
+            Expr::DyadicAdverb(adverb, verb, left, right) => {
+                let left = self.interpret(left)?;
+                let right = self.interpret(right)?;
+                self.apply_dyadic_adverb(*adverb, *verb, left, right)
             }
 
             // === Function application ===
@@ -128,7 +167,7 @@ impl Lark {
                                 // Call the function
                                 self.call_function(&func_data, arg_vals)
                             }
-                            _ => Err(LarkError::Type(format!("cannot call {:?}", func_val))),
+                            _ => Err(LarkError::type_error(format!("cannot call {:?}", func_val))),
                         }
                     }
                     _ => Err(LarkError::NotImplemented(format!("apply {:?}", func))),
@@ -255,6 +294,8 @@ impl Lark {
 
         match verb {
             // !n - range/enumerate: 0 1 2 ... n-1
+            // !dict - get keys of dict
+            // !table - get column names
             Verb::Bang => {
                 match x {
                     Value::Int(n) if n >= 0 => {
@@ -263,7 +304,17 @@ impl Lark {
                     Value::Int(n) => {
                         Err(LarkError::Domain(format!("!{}: negative range", n)))
                     }
-                    _ => Err(LarkError::Type("! requires integer".into())),
+                    Value::Dict(keys, _) => {
+                        // Return keys of dictionary
+                        Ok(Value::List(keys))
+                    }
+                    Value::Table { columns, .. } => {
+                        // Return column names as symbols
+                        Ok(Value::List(
+                            columns.into_iter().map(Value::Symbol).collect(),
+                        ))
+                    }
+                    _ => Err(LarkError::type_error("! requires integer, dict, or table")),
                 }
             }
 
@@ -287,9 +338,14 @@ impl Lark {
                 }
             }
 
-            // #x - count/length
+            // #x - count/length (for tables: row count)
             Verb::Hash => {
-                Ok(Value::Int(x.count() as i64))
+                match &x {
+                    Value::Table { data, .. } => {
+                        Ok(Value::Int(data.first().map_or(0, |c| c.len()) as i64))
+                    }
+                    _ => Ok(Value::Int(x.count() as i64)),
+                }
             }
 
             // -x - negate
@@ -303,7 +359,7 @@ impl Lark {
                             .collect();
                         Ok(Value::List(negated?))
                     }
-                    _ => Err(LarkError::Type("- requires number".into())),
+                    _ => Err(LarkError::type_error("- requires number")),
                 }
             }
 
@@ -317,7 +373,7 @@ impl Lark {
                         });
                         Ok(Value::List(indices.into_iter().map(Value::Int).collect()))
                     }
-                    _ => Err(LarkError::Type("< requires list".into())),
+                    _ => Err(LarkError::type_error("< requires list")),
                 }
             }
 
@@ -331,7 +387,7 @@ impl Lark {
                         });
                         Ok(Value::List(indices.into_iter().map(Value::Int).collect()))
                     }
-                    _ => Err(LarkError::Type("> requires list".into())),
+                    _ => Err(LarkError::type_error("> requires list")),
                 }
             }
 
@@ -352,8 +408,80 @@ impl Lark {
                     Value::Int(n) if n >= 0 => {
                         Ok(Value::List((0..n).map(|_| Value::Int(0)).collect()))
                     }
-                    _ => Err(LarkError::Type("& requires list of ints".into())),
+                    _ => Err(LarkError::type_error("& requires list of ints")),
                 }
+            }
+
+            // _x - floor
+            Verb::Underscore => {
+                match x {
+                    Value::Int(n) => Ok(Value::Int(n)),
+                    Value::Float(f) => Ok(Value::Int(f.floor() as i64)),
+                    Value::List(items) => {
+                        let floored: Result<Vec<_>> = items.into_iter()
+                            .map(|v| self.apply_monad(Verb::Underscore, v))
+                            .collect();
+                        Ok(Value::List(floored?))
+                    }
+                    _ => Err(LarkError::type_error("_ requires number")),
+                }
+            }
+
+            // ^x - sort ascending
+            Verb::Caret => {
+                match x {
+                    Value::List(mut items) => {
+                        items.sort_by(Self::compare_values);
+                        Ok(Value::List(items))
+                    }
+                    atom => Ok(atom), // sort of atom is itself
+                }
+            }
+
+            // ?x - unique (distinct)
+            Verb::Question => {
+                match x {
+                    Value::List(items) => {
+                        let mut seen = Vec::new();
+                        for item in items {
+                            if !seen.contains(&item) {
+                                seen.push(item);
+                            }
+                        }
+                        Ok(Value::List(seen))
+                    }
+                    atom => Ok(atom), // unique of atom is itself
+                }
+            }
+
+            // @x - type code
+            Verb::At => {
+                let type_code = match x {
+                    Value::Int(_) => -7,
+                    Value::Float(_) => -9,
+                    Value::Char(_) => -10,
+                    Value::Symbol(_) => -11,
+                    Value::List(ref items) => {
+                        if items.is_empty() {
+                            0
+                        } else if items.iter().all(|v| matches!(v, Value::Int(_))) {
+                            7
+                        } else if items.iter().all(|v| matches!(v, Value::Float(_))) {
+                            9
+                        } else if items.iter().all(|v| matches!(v, Value::Char(_))) {
+                            10
+                        } else if items.iter().all(|v| matches!(v, Value::Symbol(_))) {
+                            11
+                        } else {
+                            0 // general list
+                        }
+                    }
+                    Value::Dict(_, _) => 99,
+                    Value::Table { .. } => 98, // table type code
+                    Value::Function(_) => 100,
+                    Value::Null => 101,
+                };
+                Ok(Value::Int(type_code))
             }
 
             _ => Err(LarkError::NotImplemented(format!("monad {:?}", verb))),
@@ -364,7 +492,270 @@ impl Lark {
     fn apply_dyad(&self, verb: ast::Verb, x: Value, y: Value) -> Result<Value> {
         use ast::Verb;
 
-        // Handle scalar extension
+        // Handle verbs that work on entire lists (no scalar extension)
+        match verb {
+            Verb::Bang => {
+                // x!y - create dict (if both lists) or mod (if both ints)
+                return match (x, y) {
+                    (Value::List(keys), Value::List(values)) if keys.len() == values.len() => {
+                        Ok(Value::Dict(keys, values))
+                    }
+                    (Value::List(keys), Value::List(values)) => {
+                        Err(LarkError::Length(format!(
+                            "dict keys ({}) and values ({}) must have same length",
+                            keys.len(),
+                            values.len()
+                        )))
+                    }
+                    (Value::Int(a), Value::Int(b)) if b != 0 => Ok(Value::Int(a % b)),
+                    (Value::Int(_), Value::Int(_)) => Err(LarkError::Domain("mod by zero".into())),
+                    _ => Err(LarkError::type_error("! requires (list;list) or (int;int)")),
+                };
+            }
+            Verb::Underscore => {
+                // x_y - drop
+                return match (x, y) {
+                    (Value::Int(n), Value::List(items)) if n >= 0 => {
+                        let n = n as usize;
+                        if n >= items.len() {
+                            Ok(Value::List(vec![]))
+                        } else {
+                            Ok(Value::List(items[n..].to_vec()))
+                        }
+                    }
+                    // Negative drop: drop from end
+                    (Value::Int(n), Value::List(items)) => {
+                        let n = (-n) as usize;
+                        if n >= items.len() {
+                            Ok(Value::List(vec![]))
+                        } else {
+                            Ok(Value::List(items[..items.len() - n].to_vec()))
+                        }
+                    }
+                    // Drop rows from table
+                    (Value::Int(n), Value::Table { columns, data }) => {
+                        let row_count = data.first().map_or(0, |c| c.len());
+                        let (start, end) = if n >= 0 {
+                            let n = n as usize;
+                            (n.min(row_count), row_count)
+                        } else {
+                            let n = (-n) as usize;
+                            (0, row_count.saturating_sub(n))
+                        };
+                        let new_data = data
+                            .iter()
+                            .map(|col| col[start..end].to_vec())
+                            .collect();
+                        Ok(Value::Table {
+                            columns,
+                            data: new_data,
+                        })
+                    }
+                    _ => Err(LarkError::type_error("_ requires int and list or table")),
+                };
+            }
+            Verb::Question => {
+                // x?y - find (index of y in x)
+                return match (x, y) {
+                    (Value::List(items), needle) => {
+                        for (i, item) in items.iter().enumerate() {
+                            if item == &needle {
+                                return Ok(Value::Int(i as i64));
+                            }
+                        }
+                        // Not found - return length (K convention)
+                        Ok(Value::Int(items.len() as i64))
+                    }
+                    _ => Err(LarkError::type_error("? requires list on left")),
+                };
+            }
+            Verb::At => {
+                // x@y - index/apply
+                return match (x, y) {
+                    (Value::List(items), Value::Int(i)) => {
+                        let i = i as usize;
+                        if i < items.len() {
+                            Ok(items[i].clone())
+                        } else {
+                            Ok(Value::Null) // Out of bounds returns null
+                        }
+                    }
+                    (Value::List(items), Value::List(indices)) => {
+                        let results: Vec<_> = indices.into_iter()
+                            .map(|idx| {
+                                if let Value::Int(i) = idx {
+                                    let i = i as usize;
+                                    if i < items.len() {
+                                        items[i].clone()
+                                    } else {
+                                        Value::Null
+                                    }
+                                } else {
+                                    Value::Null
+                                }
+                            })
+                            .collect();
+                        Ok(Value::List(results))
+                    }
+                    (Value::Dict(keys, values), key) => {
+                        // Dictionary lookup
+                        for (i, k) in keys.iter().enumerate() {
+                            if k == &key {
+                                return Ok(values[i].clone());
+                            }
+                        }
+                        Ok(Value::Null)
+                    }
+                    // table@int → row as dict
+                    (Value::Table { columns, data }, Value::Int(i)) => {
+                        let i = i as usize;
+                        if data.is_empty() || i >= data[0].len() {
+                            return Ok(Value::Null);
+                        }
+                        let keys: Vec<Value> =
+                            columns.iter().map(|s| Value::Symbol(s.clone())).collect();
+                        let vals: Vec<Value> = data.iter().map(|col| col[i].clone()).collect();
+                        Ok(Value::Dict(keys, vals))
+                    }
+                    // table@symbol → column as list
+                    (Value::Table { columns, data }, Value::Symbol(name)) => {
+                        for (i, col) in columns.iter().enumerate() {
+                            if col == &name {
+                                return Ok(Value::List(data[i].clone()));
+                            }
+                        }
+                        Ok(Value::Null)
+                    }
+                    // table@list of ints → sub-table with selected rows
+                    (Value::Table { columns, data }, Value::List(indices)) => {
+                        let row_count = data.first().map_or(0, |c| c.len());
+                        let new_data: Vec<Vec<Value>> = data
+                            .iter()
+                            .map(|col| {
+                                indices
+                                    .iter()
+                                    .map(|idx| {
+                                        if let Value::Int(i) = idx {
+                                            let i = *i as usize;
+                                            if i < row_count {
+                                                col[i].clone()
+                                            } else {
+                                                Value::Null
+                                            }
+                                        } else {
+                                            Value::Null
+                                        }
+                                    })
+                                    .collect()
+                            })
+                            .collect();
+                        Ok(Value::Table {
+                            columns,
+                            data: new_data,
+                        })
+                    }
+                    _ => Err(LarkError::type_error("@ requires list, dict, or table")),
+                };
+            }
+            Verb::Hash => {
+                // x#y - take (also no scalar extension)
+                return match (x, y) {
+                    (Value::Int(n), Value::List(items)) => {
+                        let n = n as usize;
+                        if n <= items.len() {
+                            Ok(Value::List(items[..n].to_vec()))
+                        } else {
+                            // Extend with repetition
+                            let mut result = Vec::with_capacity(n);
+                            for i in 0..n {
+                                result.push(items[i % items.len()].clone());
+                            }
+                            Ok(Value::List(result))
+                        }
+                    }
+                    // Take rows from table
+                    (Value::Int(n), Value::Table { columns, data }) => {
+                        let row_count = data.first().map_or(0, |c| c.len());
+                        let (start, take_count) = if n >= 0 {
+                            (0, (n as usize).min(row_count))
+                        } else {
+                            let abs_n = (-n) as usize;
+                            (row_count.saturating_sub(abs_n), abs_n.min(row_count))
+                        };
+                        let new_data = data
+                            .iter()
+                            .map(|col| col[start..start + take_count].to_vec())
+                            .collect();
+                        Ok(Value::Table {
+                            columns,
+                            data: new_data,
+                        })
+                    }
+                    _ => Err(LarkError::type_error("# requires int and list or table")),
+                };
+            }
+            Verb::Caret => {
+                // x^y - fill (replace nulls with x) or except (no scalar extension)
+                return match (x.clone(), y.clone()) {
+                    (fill, Value::List(items)) => {
+                        let filled: Vec<_> = items.into_iter()
+                            .map(|v| if v == Value::Null { fill.clone() } else { v })
+                            .collect();
+                        Ok(Value::List(filled))
+                    }
+                    (fill, Value::Null) => Ok(fill),
+                    (_, other) => Ok(other),
+                };
+            }
+            Verb::Comma => {
+                // x,y - concatenate (no scalar extension)
+                return match (x, y) {
+                    (Value::List(mut a), Value::List(b)) => {
+                        a.extend(b);
+                        Ok(Value::List(a))
+                    }
+                    (Value::List(mut a), b) => {
+                        a.push(b);
+                        Ok(Value::List(a))
+                    }
+                    (a, Value::List(mut b)) => {
+                        b.insert(0, a);
+                        Ok(Value::List(b))
+                    }
+                    // Concatenate rows of two tables with same schema
+                    (
+                        Value::Table {
+                            columns: c1,
+                            data: d1,
+                        },
+                        Value::Table {
+                            columns: c2,
+                            data: d2,
+                        },
+                    ) => {
+                        if c1 != c2 {
+                            return Err(LarkError::type_error("table schemas must match"));
+                        }
+                        let new_data: Vec<Vec<Value>> = d1
+                            .into_iter()
+                            .zip(d2.into_iter())
+                            .map(|(mut a, b)| {
+                                a.extend(b);
+                                a
+                            })
+                            .collect();
+                        Ok(Value::Table {
+                            columns: c1,
+                            data: new_data,
+                        })
+                    }
+                    (a, b) => Ok(Value::List(vec![a, b])),
+                };
+            }
+            _ => {}
+        }
+
+        // Handle scalar extension for arithmetic and comparison verbs
         match (&x, &y) {
             (Value::List(xs), Value::List(ys)) if xs.len() == ys.len() => {
                 let results: Result<Vec<_>> = xs.iter().zip(ys.iter())
@@ -403,7 +794,7 @@ impl Lark {
                 match (x, y) {
                     (Value::Int(a), Value::Int(b)) => Ok(Value::Int(a.max(b))),
                     (Value::Float(a), Value::Float(b)) => Ok(Value::Float(a.max(b))),
-                    _ => Err(LarkError::Type("| requires numbers".into())),
+                    _ => Err(LarkError::type_error("| requires numbers")),
                 }
             }
 
@@ -412,7 +803,7 @@ impl Lark {
                 match (x, y) {
                     (Value::Int(a), Value::Int(b)) => Ok(Value::Int(a.min(b))),
                     (Value::Float(a), Value::Float(b)) => Ok(Value::Float(a.min(b))),
-                    _ => Err(LarkError::Type("& requires numbers".into())),
+                    _ => Err(LarkError::type_error("& requires numbers")),
                 }
             }
 
@@ -421,46 +812,7 @@ impl Lark {
                 match (x, y) {
                     (Value::Int(a), Value::Int(b)) if b != 0 => Ok(Value::Int(a % b)),
                     (Value::Int(_), Value::Int(_)) => Err(LarkError::Domain("mod by zero".into())),
-                    _ => Err(LarkError::Type("! requires integers".into())),
-                }
-            }
-
-            Verb::Comma => {
-                // x,y - concatenate
-                match (x, y) {
-                    (Value::List(mut a), Value::List(b)) => {
-                        a.extend(b);
-                        Ok(Value::List(a))
-                    }
-                    (Value::List(mut a), b) => {
-                        a.push(b);
-                        Ok(Value::List(a))
-                    }
-                    (a, Value::List(mut b)) => {
-                        b.insert(0, a);
-                        Ok(Value::List(b))
-                    }
-                    (a, b) => Ok(Value::List(vec![a, b])),
-                }
-            }
-
-            Verb::Hash => {
-                // x#y - take
-                match (x, y) {
-                    (Value::Int(n), Value::List(items)) => {
-                        let n = n as usize;
-                        if n <= items.len() {
-                            Ok(Value::List(items[..n].to_vec()))
-                        } else {
-                            // Extend with repetition
-                            let mut result = Vec::with_capacity(n);
-                            for i in 0..n {
-                                result.push(items[i % items.len()].clone());
-                            }
-                            Ok(Value::List(result))
-                        }
-                    }
-                    _ => Err(LarkError::Type("# requires int and list".into())),
+                    _ => Err(LarkError::type_error("! requires integers")),
                 }
             }
 
@@ -521,7 +873,62 @@ impl Lark {
                 }
             }
 
-            _ => Err(LarkError::NotImplemented(format!("adverb {:?}", adverb))),
+            // f': - each-prior (pairwise application)
+            // f':x applies f[x[i]; x[i-1]] for i from 1 to n-1
+            Adverb::EachPrior => {
+                match arg {
+                    Value::List(items) if items.len() < 2 => Ok(Value::List(vec![])),
+                    Value::List(items) => {
+                        let mut results = Vec::with_capacity(items.len() - 1);
+                        for i in 1..items.len() {
+                            // Apply f to (current, previous) pair
+                            results.push(self.apply_dyad(verb, items[i].clone(), items[i - 1].clone())?);
+                        }
+                        Ok(Value::List(results))
+                    }
+                    atom => Ok(atom), // each-prior of atom is itself
+                }
+            }
+
+            // EachRight and EachLeft require dyadic context - handled in apply_dyadic_adverb
+            Adverb::EachRight | Adverb::EachLeft => {
+                Err(LarkError::type_error(format!("{} requires two arguments", adverb.as_str())))
+            }
+        }
+    }
+
+    /// Apply a dyadic adverb to a verb with two arguments.
+    fn apply_dyadic_adverb(&self, adverb: ast::Adverb, verb: ast::Verb, left: Value, right: Value) -> Result<Value> {
+        use ast::Adverb;
+
+        match adverb {
+            // x f/: y - each-right: apply f[x;] to each element of y
+            Adverb::EachRight => {
+                match right {
+                    Value::List(items) => {
+                        let results: Result<Vec<_>> = items.into_iter()
+                            .map(|y| self.apply_dyad(verb, left.clone(), y))
+                            .collect();
+                        Ok(Value::List(results?))
+                    }
+                    atom => self.apply_dyad(verb, left, atom),
+                }
+            }
+
+            // x f\: y - each-left: apply f[;y] to each element of x
+            Adverb::EachLeft => {
+                match left {
+                    Value::List(items) => {
+                        let results: Result<Vec<_>> = items.into_iter()
+                            .map(|x| self.apply_dyad(verb, x, right.clone()))
+                            .collect();
+                        Ok(Value::List(results?))
+                    }
+                    atom => self.apply_dyad(verb, atom, right),
+                }
+            }
+
+            _ => Err(LarkError::NotImplemented(format!("dyadic adverb {:?}", adverb))),
         }
     }
 
@@ -559,7 +966,7 @@ impl Lark {
             (Value::Float(a), Value::Float(b)) => Ok(Value::Float(a + b)),
             (Value::Int(a), Value::Float(b)) => Ok(Value::Float(a as f64 + b)),
             (Value::Float(a), Value::Int(b)) => Ok(Value::Float(a + b as f64)),
-            _ => Err(LarkError::Type("+ requires numbers".into())),
+            _ => Err(LarkError::type_error("+ requires numbers")),
         }
     }
 
@@ -569,7 +976,7 @@ impl Lark {
             (Value::Float(a), Value::Float(b)) => Ok(Value::Float(a - b)),
             (Value::Int(a), Value::Float(b)) => Ok(Value::Float(a as f64 - b)),
             (Value::Float(a), Value::Int(b)) => Ok(Value::Float(a - b as f64)),
-            _ => Err(LarkError::Type("- requires numbers".into())),
+            _ => Err(LarkError::type_error("- requires numbers")),
         }
     }
 
@@ -579,7 +986,7 @@ impl Lark {
             (Value::Float(a), Value::Float(b)) => Ok(Value::Float(a * b)),
             (Value::Int(a), Value::Float(b)) => Ok(Value::Float(a as f64 * b)),
             (Value::Float(a), Value::Int(b)) => Ok(Value::Float(a * b as f64)),
-            _ => Err(LarkError::Type("* requires numbers".into())),
+            _ => Err(LarkError::type_error("* requires numbers")),
         }
     }
 
@@ -831,5 +1238,308 @@ mod tests {
         lark.eval("fac:{$[x<2;1;x*fac[x-1]]}").unwrap();
         let result = lark.eval("fac[5]").unwrap();
         assert_eq!(result, Value::Int(120));
+    }
+
+    // === Adverb tests ===
+
+    #[test]
+    fn test_each_prior_deltas() {
+        // -':1 2 4 7 11 = deltas = 1 2 3 4
+        let mut lark = Lark::new();
+        let result = lark.eval("-':1 2 4 7 11").unwrap();
+        assert_eq!(result, Value::List(vec![
+            Value::Int(1),
+            Value::Int(2),
+            Value::Int(3),
+            Value::Int(4),
+        ]));
+    }
+
+    #[test]
+    fn test_each_prior_empty() {
+        let mut lark = Lark::new();
+        let result = lark.eval("-':!1").unwrap();
+        assert_eq!(result, Value::List(vec![]));
+    }
+
+    #[test]
+    fn test_each_right() {
+        // 10 +/: 1 2 3 = 11 12 13
+        let mut lark = Lark::new();
+        let result = lark.eval("10+/:1 2 3").unwrap();
+        assert_eq!(result, Value::List(vec![
+            Value::Int(11),
+            Value::Int(12),
+            Value::Int(13),
+        ]));
+    }
+
+    #[test]
+    fn test_each_left() {
+        // 1 2 3 +\: 10 = 11 12 13
+        let mut lark = Lark::new();
+        let result = lark.eval("1 2 3+\\:10").unwrap();
+        assert_eq!(result, Value::List(vec![
+            Value::Int(11),
+            Value::Int(12),
+            Value::Int(13),
+        ]));
+    }
+
+    // === Verb tests ===
+
+    #[test]
+    fn test_floor() {
+        let mut lark = Lark::new();
+        assert_eq!(lark.eval("_3.7").unwrap(), Value::Int(3));
+        assert_eq!(lark.eval("_3.2").unwrap(), Value::Int(3));
+        assert_eq!(lark.eval("_5").unwrap(), Value::Int(5));
+    }
+
+    #[test]
+    fn test_drop() {
+        let mut lark = Lark::new();
+        let result = lark.eval("2_1 2 3 4 5").unwrap();
+        assert_eq!(result, Value::List(vec![
+            Value::Int(3),
+            Value::Int(4),
+            Value::Int(5),
+        ]));
+    }
+
+    #[test]
+    fn test_sort() {
+        let mut lark = Lark::new();
+        let result = lark.eval("^3 1 4 1 5").unwrap();
+        assert_eq!(result, Value::List(vec![
+            Value::Int(1),
+            Value::Int(1),
+            Value::Int(3),
+            Value::Int(4),
+            Value::Int(5),
+        ]));
+    }
+
+    #[test]
+    fn test_unique() {
+        let mut lark = Lark::new();
+        let result = lark.eval("?1 2 2 3 1").unwrap();
+        assert_eq!(result, Value::List(vec![
+            Value::Int(1),
+            Value::Int(2),
+            Value::Int(3),
+        ]));
+    }
+
+    #[test]
+    fn test_find() {
+        let mut lark = Lark::new();
+        let result = lark.eval("1 2 3 4 5?3").unwrap();
+        assert_eq!(result, Value::Int(2));
+    }
+
+    #[test]
+    fn test_find_not_found() {
+        let mut lark = Lark::new();
+        let result = lark.eval("1 2 3?9").unwrap();
+        assert_eq!(result, Value::Int(3)); // returns length when not found
+    }
+
+    #[test]
+    fn test_index_at() {
+        let mut lark = Lark::new();
+        let result = lark.eval("1 2 3 4 5@2").unwrap();
+        assert_eq!(result, Value::Int(3));
+    }
+
+    #[test]
+    fn test_type_code() {
+        let mut lark = Lark::new();
+        assert_eq!(lark.eval("@42").unwrap(), Value::Int(-7)); // int
+        assert_eq!(lark.eval("@3.14").unwrap(), Value::Int(-9)); // float
+    }
+
+    // === Dictionary tests ===
+
+    #[test]
+    fn test_dict_create() {
+        let mut lark = Lark::new();
+        let result = lark.eval("`a`b`c!1 2 3").unwrap();
+        assert_eq!(result, Value::Dict(
+            vec![Value::Symbol("a".into()), Value::Symbol("b".into()), Value::Symbol("c".into())],
+            vec![Value::Int(1), Value::Int(2), Value::Int(3)],
+        ));
+    }
+
+    #[test]
+    fn test_dict_keys() {
+        let mut lark = Lark::new();
+        lark.eval("d:`a`b`c!1 2 3").unwrap();
+        let result = lark.eval("!d").unwrap();
+        assert_eq!(result, Value::List(vec![
+            Value::Symbol("a".into()),
+            Value::Symbol("b".into()),
+            Value::Symbol("c".into()),
+        ]));
+    }
+
+    #[test]
+    fn test_dict_lookup() {
+        let mut lark = Lark::new();
+        lark.eval("d:`a`b`c!10 20 30").unwrap();
+        let result = lark.eval("d@`b").unwrap();
+        assert_eq!(result, Value::Int(20));
+    }
+
+    #[test]
+    fn test_dict_lookup_missing() {
+        let mut lark = Lark::new();
+        lark.eval("d:`a`b`c!10 20 30").unwrap();
+        let result = lark.eval("d@`z").unwrap();
+        assert_eq!(result, Value::Null);
+    }
+
+    // === Table tests ===
+
+    #[test]
+    fn test_table_create() {
+        let mut lark = Lark::new();
+        let result = lark.eval("([] a:1 2 3; b:4 5 6)").unwrap();
+        assert!(matches!(result, Value::Table { .. }));
+        if let Value::Table { columns, data } = result {
+            assert_eq!(columns, vec!["a", "b"]);
+            assert_eq!(data.len(), 2);
+            assert_eq!(data[0], vec![Value::Int(1), Value::Int(2), Value::Int(3)]);
+            assert_eq!(data[1], vec![Value::Int(4), Value::Int(5), Value::Int(6)]);
+        }
+    }
+
+    #[test]
+    fn test_table_row_count() {
+        let mut lark = Lark::new();
+        lark.eval("t:([] a:1 2 3; b:4 5 6)").unwrap();
+        assert_eq!(lark.eval("#t").unwrap(), Value::Int(3));
+    }
+
+    #[test]
+    fn test_table_column_names() {
+        let mut lark = Lark::new();
+        lark.eval("t:([] id:1 2; name:`alice`bob)").unwrap();
+        let result = lark.eval("!t").unwrap();
+        assert_eq!(
+            result,
+            Value::List(vec![Value::Symbol("id".into()), Value::Symbol("name".into())])
+        );
+    }
+
+    #[test]
+    fn test_table_column_access() {
+        let mut lark = Lark::new();
+        lark.eval("t:([] a:1 2 3; b:4 5 6)").unwrap();
+        assert_eq!(
+            lark.eval("t@`a").unwrap(),
+            Value::List(vec![Value::Int(1), Value::Int(2), Value::Int(3)])
+        );
+    }
+
+    #[test]
+    fn test_table_row_access() {
+        let mut lark = Lark::new();
+        lark.eval("t:([] a:1 2 3; b:4 5 6)").unwrap();
+        let row = lark.eval("t@0").unwrap();
+        assert_eq!(
+            row,
+            Value::Dict(
+                vec![Value::Symbol("a".into()), Value::Symbol("b".into())],
+                vec![Value::Int(1), Value::Int(4)]
+            )
+        );
+    }
+
+    #[test]
+    fn test_table_take() {
+        let mut lark = Lark::new();
+        lark.eval("t:([] a:1 2 3 4 5)").unwrap();
+        let result = lark.eval("2#t").unwrap();
+        if let Value::Table { data, .. } = result {
+            assert_eq!(data[0], vec![Value::Int(1), Value::Int(2)]);
+        } else {
+            panic!("expected table");
+        }
+    }
+
+    #[test]
+    fn test_table_take_negative() {
+        let mut lark = Lark::new();
+        lark.eval("t:([] a:1 2 3 4 5; b:10 20 30 40 50)").unwrap();
+        let result = lark.eval("(-2)#t").unwrap();
+        if let Value::Table { data, .. } = result {
+            assert_eq!(data[0], vec![Value::Int(4), Value::Int(5)]);
+            assert_eq!(data[1], vec![Value::Int(40), Value::Int(50)]);
+        } else {
+            panic!("expected table");
+        }
+    }
+
+    #[test]
+    fn test_table_row_selection() {
+        let mut lark = Lark::new();
+        lark.eval("t:([] a:10 20 30 40; b:1 2 3 4)").unwrap();
+        let result = lark.eval("t@0 2").unwrap(); // rows 0 and 2
+        if let Value::Table { data, .. } = result {
+            assert_eq!(data[0], vec![Value::Int(10), Value::Int(30)]);
+            assert_eq!(data[1], vec![Value::Int(1), Value::Int(3)]);
+        } else {
+            panic!("expected table");
+        }
+    }
+
+    #[test]
+    fn test_table_drop() {
+        let mut lark = Lark::new();
+        lark.eval("t:([] a:1 2 3 4 5)").unwrap();
+        let result = lark.eval("2_t").unwrap();
+        if let Value::Table { data, .. } = result {
+            assert_eq!(
+                data[0],
+                vec![Value::Int(3), Value::Int(4), Value::Int(5)]
+            );
+        } else {
+            panic!("expected table");
+        }
+    }
+
+    #[test]
+    fn test_table_concat() {
+        let mut lark = Lark::new();
+        lark.eval("t1:([] a:1 2)").unwrap();
+        lark.eval("t2:([] a:3 4)").unwrap();
+        let result = lark.eval("t1,t2").unwrap();
+        if let Value::Table { data, .. } = result {
+            assert_eq!(
+                data[0],
+                vec![Value::Int(1), Value::Int(2), Value::Int(3), Value::Int(4)]
+            );
+        } else {
+            panic!("expected table");
+        }
+    }
+
+    #[test]
+    fn test_table_empty() {
+        let mut lark = Lark::new();
+        let result = lark.eval("([] )").unwrap();
+        assert!(matches!(result, Value::Table { .. }));
+        if let Value::Table { columns, data } = result {
+            assert!(columns.is_empty());
+            assert!(data.is_empty());
+        }
+    }
+
+    #[test]
+    fn test_table_type() {
+        let mut lark = Lark::new();
+        lark.eval("t:([] a:1 2 3)").unwrap();
+        assert_eq!(lark.eval("@t").unwrap(), Value::Int(98));
     }
 }

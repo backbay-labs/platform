@@ -18,6 +18,11 @@ pub enum Value {
     List(Vec<Value>),
     /// Dictionary (keys → values).
     Dict(Vec<Value>, Vec<Value>),
+    /// Table: named columns of equal-length lists.
+    Table {
+        columns: Vec<String>,
+        data: Vec<Vec<Value>>,
+    },
     /// Function (lambda). Args names + body AST + captured environment.
     Function(Arc<FunctionData>),
     /// Null value.
@@ -45,7 +50,7 @@ impl PartialEq for FunctionData {
 impl Value {
     /// Check if this is an atom (non-list).
     pub fn is_atom(&self) -> bool {
-        !matches!(self, Value::List(_) | Value::Dict(_, _))
+        !matches!(self, Value::List(_) | Value::Dict(_, _) | Value::Table { .. })
     }
 
     /// Get the count/length of a value.
@@ -53,6 +58,7 @@ impl Value {
         match self {
             Value::List(items) => items.len(),
             Value::Dict(keys, _) => keys.len(),
+            Value::Table { data, .. } => data.first().map_or(0, |c| c.len()),
             _ => 1, // Atoms have count 1
         }
     }
@@ -62,6 +68,42 @@ impl Value {
         match self {
             Value::List(_) => self,
             _ => Value::List(vec![self]),
+        }
+    }
+
+    /// Get the row count of a table.
+    pub fn row_count(&self) -> usize {
+        match self {
+            Value::Table { data, .. } => data.first().map_or(0, |c| c.len()),
+            _ => 0,
+        }
+    }
+
+    /// Get a column from a table by name.
+    pub fn column(&self, name: &str) -> Option<&Vec<Value>> {
+        match self {
+            Value::Table { columns, data } => {
+                columns.iter().position(|n| n == name).map(|i| &data[i])
+            }
+            _ => None,
+        }
+    }
+
+    /// Get a row from a table as a dict.
+    pub fn row(&self, idx: usize) -> Option<Value> {
+        match self {
+            Value::Table { columns, data } => {
+                if data.is_empty() || idx >= data.first()?.len() {
+                    return None;
+                }
+                let keys: Vec<Value> = columns.iter().map(|s| Value::Symbol(s.clone())).collect();
+                let vals: Vec<Value> = data.iter().filter_map(|col| col.get(idx).cloned()).collect();
+                if vals.len() != columns.len() {
+                    return None; // Column length mismatch - malformed table
+                }
+                Some(Value::Dict(keys, vals))
+            }
+            _ => None,
         }
     }
 }
@@ -103,6 +145,62 @@ impl fmt::Display for Value {
                     .map(|(k, v)| format!("{}:{}", k, v))
                     .collect();
                 write!(f, "[{}]", pairs.join(";"))
+            }
+            Value::Table { columns, data } => {
+                if columns.is_empty() {
+                    return write!(f, "([] )");
+                }
+
+                let row_count = data.first().map_or(0, |c| c.len());
+
+                // Calculate column widths
+                let widths: Vec<usize> = columns
+                    .iter()
+                    .enumerate()
+                    .map(|(i, name)| {
+                        let max_data = data[i]
+                            .iter()
+                            .map(|v| v.to_string().len())
+                            .max()
+                            .unwrap_or(0);
+                        name.len().max(max_data)
+                    })
+                    .collect();
+
+                // Header
+                for (i, col) in columns.iter().enumerate() {
+                    if i > 0 {
+                        write!(f, " ")?;
+                    }
+                    write!(f, "{:width$}", col, width = widths[i])?;
+                }
+                writeln!(f)?;
+
+                // Separator
+                for (i, w) in widths.iter().enumerate() {
+                    if i > 0 {
+                        write!(f, " ")?;
+                    }
+                    write!(f, "{}", "-".repeat(*w))?;
+                }
+                if row_count > 0 {
+                    writeln!(f)?;
+                }
+
+                // Rows
+                for row in 0..row_count {
+                    for (i, col) in data.iter().enumerate() {
+                        if i > 0 {
+                            write!(f, " ")?;
+                        }
+                        write!(f, "{:width$}", col[row], width = widths[i])?;
+                    }
+                    if row < row_count - 1 {
+                        writeln!(f)?;
+                    }
+                }
+
+                Ok(())
             }
             Value::Null => write!(f, "0N"),
             Value::Function(data) => {

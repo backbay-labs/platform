@@ -19,6 +19,8 @@ pub enum Expr {
     Symbol(String),
     /// List literal: 1 2 3 or (1;2;3)
     List(Vec<Expr>),
+    /// Table literal: ([] col:vals; col:vals; ...)
+    Table(Vec<(String, Box<Expr>)>),
     /// Null: 0N
     Null,
 
@@ -38,8 +40,10 @@ pub enum Expr {
 
     // === Adverbs ===
 
-    /// Adverb-modified verb: +/, *\, f'
+    /// Adverb-modified verb (monadic): +/, *\, f'
     Adverb(Adverb, Box<Expr>),
+    /// Dyadic adverb application: x f/: y, x f\: y
+    DyadicAdverb(Adverb, Verb, Box<Expr>, Box<Expr>),
 
     // === Functions ===
 
@@ -165,12 +169,20 @@ impl std::fmt::Display for Expr {
                 let parts: Vec<_> = items.iter().map(|e| e.to_string()).collect();
                 write!(f, "{}", parts.join(" "))
             }
+            Expr::Table(cols) => {
+                let parts: Vec<_> = cols
+                    .iter()
+                    .map(|(name, expr)| format!("{}:{}", name, expr))
+                    .collect();
+                write!(f, "([] {})", parts.join("; "))
+            }
             Expr::Null => write!(f, "0N"),
             Expr::Var(name) => write!(f, "{}", name),
             Expr::Assign(name, val) => write!(f, "{}:{}", name, val),
             Expr::Monad(v, x) => write!(f, "{}{}", v.as_char(), x),
             Expr::Dyad(v, x, y) => write!(f, "{}{}{}", x, v.as_char(), y),
             Expr::Adverb(a, e) => write!(f, "{}{}", e, a.as_str()),
+            Expr::DyadicAdverb(a, v, x, y) => write!(f, "{}{}{}{}", x, v.as_char(), a.as_str(), y),
             Expr::Lambda(args, body) => {
                 if args.is_empty() {
                     write!(f, "{{{}}}", body)
