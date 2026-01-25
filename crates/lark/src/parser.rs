@@ -163,6 +163,11 @@ impl<'a> Parser<'a> {
         Ok(Term::Expr(expr))
     }
 
+    /// Peek at a token at offset from current position.
+    fn peek_at(&self, offset: usize) -> Option<&Token> {
+        self.tokens.get(self.pos + offset).map(|s| &s.token)
+    }
+
     /// Try to parse a verb token.
     fn try_parse_verb(&mut self) -> Option<Verb> {
         let verb = match self.peek()? {
@@ -184,7 +189,13 @@ impl<'a> Parser<'a> {
             Token::At => Verb::At,
             Token::Dot => Verb::Dot,
             Token::Question => Verb::Question,
-            Token::Dollar => Verb::Dollar,
+            // $ is only a verb if not followed by [ (conditional)
+            Token::Dollar => {
+                if matches!(self.peek_at(1), Some(Token::LBracket)) {
+                    return None; // It's a conditional, not a verb
+                }
+                Verb::Dollar
+            }
             _ => return None,
         };
         self.advance();
@@ -208,27 +219,57 @@ impl<'a> Parser<'a> {
 
     /// Parse an atom (literal, variable, or grouped expression).
     fn parse_atom(&mut self) -> Result<Expr> {
-        match self.advance() {
-            Some(Token::Int(n)) => Ok(Expr::Int(*n)),
-            Some(Token::Float(f)) => Ok(Expr::Float(*f)),
-            Some(Token::String(s)) => Ok(Expr::String(s.clone())),
-            Some(Token::Symbol(s)) => Ok(Expr::Symbol(s.clone())),
-            Some(Token::Ident(name)) => Ok(Expr::Var(name.clone())),
+        let base = match self.advance() {
+            Some(Token::Int(n)) => Expr::Int(*n),
+            Some(Token::Float(f)) => Expr::Float(*f),
+            Some(Token::String(s)) => Expr::String(s.clone()),
+            Some(Token::Symbol(s)) => Expr::Symbol(s.clone()),
+            Some(Token::Ident(name)) => {
+                let name = name.clone();
+                // Check for assignment: name:value
+                if matches!(self.peek(), Some(Token::Colon)) {
+                    self.advance(); // consume :
+                    let value = self.parse_right_to_left()?;
+                    return Ok(Expr::Assign(name, Box::new(value)));
+                } else {
+                    Expr::Var(name)
+                }
+            }
 
             Some(Token::LParen) => {
                 let expr = self.parse_sequence()?;
                 match self.advance() {
-                    Some(Token::RParen) => Ok(expr),
-                    _ => Err(LarkError::Parse("expected )".into())),
+                    Some(Token::RParen) => expr,
+                    _ => return Err(LarkError::Parse("expected )".into())),
                 }
             }
 
-            Some(Token::LBrace) => self.parse_lambda(),
+            Some(Token::LBrace) => self.parse_lambda()?,
 
-            Some(Token::LBracket) => self.parse_list_or_dict(),
+            Some(Token::LBracket) => self.parse_list_or_dict()?,
 
-            Some(tok) => Err(LarkError::Parse(format!("unexpected token: {:?}", tok))),
-            None => Err(LarkError::Parse("unexpected end of input".into())),
+            Some(Token::Dollar) => self.parse_cond()?,
+
+            Some(tok) => return Err(LarkError::Parse(format!("unexpected token: {:?}", tok))),
+            None => return Err(LarkError::Parse("unexpected end of input".into())),
+        };
+
+        // Check for function application: base[args]
+        if matches!(self.peek(), Some(Token::LBracket)) {
+            self.advance(); // consume [
+            let mut args = Vec::new();
+
+            while !matches!(self.peek(), Some(Token::RBracket)) {
+                args.push(self.parse_right_to_left()?);
+                if matches!(self.peek(), Some(Token::Semi)) {
+                    self.advance();
+                }
+            }
+
+            self.advance(); // consume ]
+            Ok(Expr::Apply(Box::new(base), args))
+        } else {
+            Ok(base)
         }
     }
 
@@ -276,6 +317,69 @@ impl<'a> Parser<'a> {
 
         self.advance(); // consume ]
         Ok(Expr::List(items))
+    }
+
+    /// Parse a conditional: $[cond;then;else]
+    /// K conditionals are: $[c1;t1;c2;t2;...;else]
+    /// where each condition is tested in order, and else is returned if none match.
+    fn parse_cond(&mut self) -> Result<Expr> {
+        // Expect [
+        if !matches!(self.advance(), Some(Token::LBracket)) {
+            return Err(LarkError::Parse("expected [ after $".into()));
+        }
+
+        // Collect all semicolon-separated expressions
+        let mut exprs: Vec<Expr> = Vec::new();
+
+        loop {
+            if matches!(self.peek(), Some(Token::RBracket)) {
+                self.advance();
+                break;
+            }
+
+            exprs.push(self.parse_right_to_left()?);
+
+            match self.peek() {
+                Some(Token::Semi) => {
+                    self.advance();
+                }
+                Some(Token::RBracket) => {
+                    self.advance();
+                    break;
+                }
+                _ => {
+                    return Err(LarkError::Parse("expected ; or ] in conditional".into()));
+                }
+            }
+        }
+
+        // Parse the expressions into cond/then pairs + optional else
+        // If odd number of expressions, last one is else
+        // $[c;t;e] -> [(c,t)], Some(e)
+        // $[c1;t1;c2;t2;e] -> [(c1,t1), (c2,t2)], Some(e)
+        // $[c;t] -> [(c,t)], None
+
+        let mut branches: Vec<(Expr, Expr)> = Vec::new();
+        let else_branch: Option<Box<Expr>>;
+
+        let mut iter = exprs.into_iter();
+        loop {
+            match (iter.next(), iter.next()) {
+                (Some(cond), Some(then_expr)) => {
+                    branches.push((cond, then_expr));
+                }
+                (Some(else_expr), None) => {
+                    // Odd one out is the else branch
+                    else_branch = Some(Box::new(else_expr));
+                    return Ok(Expr::Cond(branches, else_branch));
+                }
+                (None, _) => {
+                    // Even number - no else branch
+                    else_branch = None;
+                    return Ok(Expr::Cond(branches, else_branch));
+                }
+            }
+        }
     }
 }
 

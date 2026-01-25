@@ -11,12 +11,12 @@ use crate::error::{LarkError, Result};
 pub enum Token {
     // === Literals ===
 
-    /// Integer: 42, -7, 0
-    #[regex(r"-?[0-9]+", |lex| lex.slice().parse::<i64>().ok())]
+    /// Integer: 42, 7, 0 (minus is parsed separately as a verb)
+    #[regex(r"[0-9]+", |lex| lex.slice().parse::<i64>().ok())]
     Int(i64),
 
-    /// Float: 3.14, -2.5, 1e10
-    #[regex(r"-?[0-9]+\.[0-9]+([eE][+-]?[0-9]+)?", |lex| lex.slice().parse::<f64>().ok())]
+    /// Float: 3.14, 2.5, 1e10 (minus is parsed separately as a verb)
+    #[regex(r"[0-9]+\.[0-9]+([eE][+-]?[0-9]+)?", |lex| lex.slice().parse::<f64>().ok())]
     Float(f64),
 
     /// String: "hello"

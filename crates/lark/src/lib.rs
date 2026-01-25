@@ -97,8 +97,9 @@ impl Lark {
 
             // === Function application ===
             Expr::Apply(func, args) => {
-                // Handle adverb application: (+/)[1 2 3 4]
+                // Check for special cases BEFORE evaluating the function
                 match func.as_ref() {
+                    // Handle adverb application: (+/)[1 2 3 4]
                     Expr::Adverb(adverb, inner) => {
                         match inner.as_ref() {
                             Expr::Monad(verb, _) => {
@@ -111,6 +112,23 @@ impl Lark {
                                 }
                             }
                             _ => Err(LarkError::NotImplemented(format!("apply adverb {:?}", inner))),
+                        }
+                    }
+                    // Handle lambda/function application
+                    Expr::Lambda(_, _) | Expr::Var(_) => {
+                        let func_val = self.interpret(func)?;
+                        match func_val {
+                            Value::Function(func_data) => {
+                                // Evaluate arguments
+                                let arg_vals: Result<Vec<_>> = args.iter()
+                                    .map(|a| self.interpret(a))
+                                    .collect();
+                                let arg_vals = arg_vals?;
+
+                                // Call the function
+                                self.call_function(&func_data, arg_vals)
+                            }
+                            _ => Err(LarkError::Type(format!("cannot call {:?}", func_val))),
                         }
                     }
                     _ => Err(LarkError::NotImplemented(format!("apply {:?}", func))),
@@ -130,8 +148,105 @@ impl Lark {
                 Ok(value)
             }
 
+            // === Sequences ===
+            Expr::Seq(exprs) => {
+                let mut result = Value::Null;
+                for expr in exprs {
+                    result = self.interpret(expr)?;
+                }
+                Ok(result)
+            }
+
+            // === Lambdas ===
+            Expr::Lambda(args, body) => {
+                // Capture the body as a string for now
+                // In a real implementation, we'd store the AST
+                let body_str = format!("{}", body);
+                let func = value::FunctionData {
+                    args: args.clone(),
+                    body: body_str,
+                    env: self.env.clone(),
+                };
+                Ok(Value::Function(std::sync::Arc::new(func)))
+            }
+
+            // === Conditionals ===
+            Expr::Cond(branches, else_branch) => {
+                for (cond, then_expr) in branches {
+                    let cond_val = self.interpret(cond)?;
+                    if self.is_truthy(&cond_val) {
+                        return self.interpret(then_expr);
+                    }
+                }
+                // No condition matched, evaluate else branch if present
+                if let Some(else_expr) = else_branch {
+                    self.interpret(else_expr)
+                } else {
+                    Ok(Value::Null)
+                }
+            }
+
             _ => Err(LarkError::NotImplemented(format!("{:?}", ast))),
         }
+    }
+
+    /// Check if a value is truthy (non-zero, non-empty).
+    fn is_truthy(&self, val: &Value) -> bool {
+        match val {
+            Value::Int(n) => *n != 0,
+            Value::Float(f) => *f != 0.0,
+            Value::List(items) => !items.is_empty(),
+            Value::Null => false,
+            _ => true,
+        }
+    }
+
+    /// Call a function with the given arguments.
+    fn call_function(&mut self, func: &value::FunctionData, args: Vec<Value>) -> Result<Value> {
+        // Save current environment
+        let saved_env = self.env.clone();
+
+        // Set up function environment:
+        // 1. Start with captured env (closure)
+        // 2. Overlay with current global env (for recursion and new bindings)
+        // 3. Add parameters (highest priority)
+        let mut call_env = func.env.clone();
+        for (k, v) in &saved_env {
+            call_env.insert(k.clone(), v.clone());
+        }
+
+        // Bind arguments to parameter names
+        for (i, name) in func.args.iter().enumerate() {
+            if i < args.len() {
+                call_env.insert(name.clone(), args[i].clone());
+            } else {
+                // Missing argument - use null
+                call_env.insert(name.clone(), Value::Null);
+            }
+        }
+
+        // If it's an implicit lambda {x+1}, bind x, y, z
+        if func.args.len() == 1 && func.args[0] == "x" {
+            if !args.is_empty() {
+                call_env.insert("x".to_string(), args[0].clone());
+            }
+            if args.len() > 1 {
+                call_env.insert("y".to_string(), args[1].clone());
+            }
+            if args.len() > 2 {
+                call_env.insert("z".to_string(), args[2].clone());
+            }
+        }
+
+        self.env = call_env;
+
+        // Parse and evaluate the body
+        let result = self.eval(&func.body);
+
+        // Restore environment
+        self.env = saved_env;
+
+        result
     }
 
     /// Apply a monadic verb.
@@ -646,5 +761,75 @@ mod tests {
             Value::List(vec![Value::Int(0), Value::Int(1)]),
             Value::List(vec![Value::Int(0), Value::Int(1), Value::Int(2)]),
         ]));
+    }
+
+    // === New feature tests ===
+
+    #[test]
+    fn test_assignment() {
+        let mut lark = Lark::new();
+        lark.eval("x:5").unwrap();
+        let result = lark.eval("x").unwrap();
+        assert_eq!(result, Value::Int(5));
+    }
+
+    #[test]
+    fn test_assignment_expr() {
+        let mut lark = Lark::new();
+        let result = lark.eval("x:2+3").unwrap();
+        assert_eq!(result, Value::Int(5));
+    }
+
+    #[test]
+    fn test_lambda_simple() {
+        let mut lark = Lark::new();
+        lark.eval("f:{x+1}").unwrap();
+        let result = lark.eval("f[5]").unwrap();
+        assert_eq!(result, Value::Int(6));
+    }
+
+    #[test]
+    fn test_lambda_two_args() {
+        let mut lark = Lark::new();
+        lark.eval("f:{[a;b]a+b}").unwrap();
+        let result = lark.eval("f[3;4]").unwrap();
+        assert_eq!(result, Value::Int(7));
+    }
+
+    #[test]
+    fn test_lambda_inline() {
+        let mut lark = Lark::new();
+        let result = lark.eval("{x*2}[5]").unwrap();
+        assert_eq!(result, Value::Int(10));
+    }
+
+    #[test]
+    fn test_sequence() {
+        let mut lark = Lark::new();
+        let result = lark.eval("a:1;b:2;a+b").unwrap();
+        assert_eq!(result, Value::Int(3));
+    }
+
+    #[test]
+    fn test_conditional_true() {
+        let mut lark = Lark::new();
+        let result = lark.eval("$[1;10;20]").unwrap();
+        assert_eq!(result, Value::Int(10));
+    }
+
+    #[test]
+    fn test_conditional_false() {
+        let mut lark = Lark::new();
+        let result = lark.eval("$[0;10;20]").unwrap();
+        assert_eq!(result, Value::Int(20));
+    }
+
+    #[test]
+    fn test_factorial() {
+        // Recursive factorial
+        let mut lark = Lark::new();
+        lark.eval("fac:{$[x<2;1;x*fac[x-1]]}").unwrap();
+        let result = lark.eval("fac[5]").unwrap();
+        assert_eq!(result, Value::Int(120));
     }
 }

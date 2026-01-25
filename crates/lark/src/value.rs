@@ -1,6 +1,7 @@
 //! K values - atoms, lists, dicts, functions.
 
 use std::fmt;
+use std::sync::Arc;
 
 /// A K value.
 #[derive(Debug, Clone, PartialEq)]
@@ -17,8 +18,28 @@ pub enum Value {
     List(Vec<Value>),
     /// Dictionary (keys → values).
     Dict(Vec<Value>, Vec<Value>),
+    /// Function (lambda). Args names + body AST + captured environment.
+    Function(Arc<FunctionData>),
     /// Null value.
     Null,
+}
+
+/// Data for a function value (stored in Arc for cheap cloning).
+#[derive(Debug, Clone)]
+pub struct FunctionData {
+    /// Parameter names.
+    pub args: Vec<String>,
+    /// Function body (stored as string for now, reparsed on call).
+    pub body: String,
+    /// Captured environment at definition time.
+    pub env: std::collections::HashMap<String, Value>,
+}
+
+impl PartialEq for FunctionData {
+    fn eq(&self, other: &Self) -> bool {
+        // Functions are equal if they have the same args and body
+        self.args == other.args && self.body == other.body
+    }
 }
 
 impl Value {
@@ -84,6 +105,13 @@ impl fmt::Display for Value {
                 write!(f, "[{}]", pairs.join(";"))
             }
             Value::Null => write!(f, "0N"),
+            Value::Function(data) => {
+                if data.args.is_empty() || (data.args.len() == 1 && data.args[0] == "x") {
+                    write!(f, "{{{}}}", data.body)
+                } else {
+                    write!(f, "{{[{}]{}}}", data.args.join(";"), data.body)
+                }
+            }
         }
     }
 }
