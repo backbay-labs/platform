@@ -24,8 +24,8 @@ logos = "0.14"           # Fast lexer generator
 ariadne = "0.4"          # Beautiful error reporting
 rustyline = "14"         # REPL with history and line editing
 
-# Optional: Uiua integration (when ready)
-# uiua = { version = "0.14", optional = true }
+# Uiua backend
+uiua = { version = "0.18", optional = true }
 
 [dev-dependencies]
 pretty_assertions = "1"
@@ -33,7 +33,7 @@ insta = "1"              # Snapshot testing
 
 [features]
 default = []
-# uiua-backend = ["uiua"]
+uiua-backend = ["uiua"]
 
 [workspace]
 # Standalone workspace to avoid parent conflict
