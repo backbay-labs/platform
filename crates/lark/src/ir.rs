@@ -161,7 +161,7 @@ pub enum Instr {
     LoadVar(String),
     /// Store top of stack to variable
     StoreVar(String),
-    /// Call a compiled function
+    /// Call a compiled function with N arguments from stack
     Call(Vec<Instr>),
     /// Conditional: (condition_instrs, then_instrs, else_instrs)
     Cond(Vec<Instr>, Vec<Instr>, Vec<Instr>),
@@ -171,6 +171,19 @@ pub enum Instr {
     Swap,
     /// Pop and discard top of stack
     Pop,
+
+    // === Functions ===
+
+    /// Create a closure: (param_names, body_instrs)
+    /// Captures current environment
+    MakeClosure(Vec<String>, Vec<Instr>),
+    /// Apply function on stack to N arguments
+    Apply(usize),
+    /// Create a projection (partial application): (param_count, filled_positions)
+    /// filled_positions[i] = Some(instr) if arg i is filled, None if hole
+    MakeProjection(usize, Vec<Option<Vec<Instr>>>),
+    /// Bind implicit params (x, y, z) from stack
+    BindImplicit(usize),
 }
 
 /// IR Compiler state.
@@ -282,10 +295,19 @@ impl Compiler {
             Expr::Lambda(params, body) => {
                 // Compile body to separate instruction stream
                 let mut body_compiler = Compiler::new();
-                // TODO: Handle parameter binding
                 let body_code = body_compiler.compile(body)?;
-                self.code.push(Instr::Call(body_code));
-                let _ = params; // TODO: use params
+
+                // Determine parameter names
+                let param_names = if params.is_empty() {
+                    // Implicit params: check body for x, y, z usage
+                    // For now, assume x is always used for single-arg lambdas
+                    vec!["x".to_string()]
+                } else {
+                    params.clone()
+                };
+
+                // Create a closure that captures the environment
+                self.code.push(Instr::MakeClosure(param_names, body_code));
             }
 
             Expr::Apply(func, args) => {
@@ -305,19 +327,39 @@ impl Compiler {
                     }
                     _ => {
                         // Regular function application
-                        // Push args in reverse order
-                        for arg in args.iter().rev() {
+                        // Push args first (they'll be on stack when function runs)
+                        for arg in args.iter() {
                             self.emit_expr(arg)?;
                         }
-                        // Then the function
+                        // Then emit the function (which pushes a closure)
                         self.emit_expr(func)?;
-                        // TODO: Proper function call mechanism
+                        // Apply the function to N arguments
+                        self.code.push(Instr::Apply(args.len()));
                     }
                 }
             }
 
-            Expr::Project(_func, _args) => {
-                return Err(LarkError::Compile("Projections not yet supported in IR".into()));
+            Expr::Project(func, args) => {
+                // Compile each filled argument position
+                let mut filled: Vec<Option<Vec<Instr>>> = Vec::new();
+                for arg_opt in args.iter() {
+                    match arg_opt {
+                        Some(arg) => {
+                            let mut arg_compiler = Compiler::new();
+                            let arg_code = arg_compiler.compile(arg)?;
+                            filled.push(Some(arg_code));
+                        }
+                        None => {
+                            filled.push(None); // Hole for later
+                        }
+                    }
+                }
+
+                // Emit the function
+                self.emit_expr(func)?;
+
+                // Create the projection
+                self.code.push(Instr::MakeProjection(args.len(), filled));
             }
 
             // === Control ===
@@ -620,6 +662,15 @@ fn format_instr(instr: &Instr) -> String {
         Instr::Dup => "DUP".into(),
         Instr::Swap => "SWAP".into(),
         Instr::Pop => "POP".into(),
+        Instr::MakeClosure(params, body) => {
+            format!("MAKE_CLOSURE({:?}, [{}])", params, body.len())
+        }
+        Instr::Apply(n) => format!("APPLY {}", n),
+        Instr::MakeProjection(n, filled) => {
+            let holes: Vec<_> = filled.iter().map(|f| if f.is_some() { "filled" } else { "hole" }).collect();
+            format!("MAKE_PROJECTION({}, {:?})", n, holes)
+        }
+        Instr::BindImplicit(n) => format!("BIND_IMPLICIT {}", n),
     }
 }
 

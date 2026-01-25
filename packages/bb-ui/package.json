@@ -30,6 +30,10 @@
       "types": "./dist/hooks/index.d.ts",
       "import": "./dist/hooks/index.js"
     },
+    "./speakeasy": {
+      "types": "./dist/speakeasy/index.d.ts",
+      "import": "./dist/speakeasy/index.js"
+    },
     "./components": {
       "types": "./dist/components/index.d.ts",
       "import": "./dist/components/index.js"

@@ -55,7 +55,7 @@ def _load_skill_module(skill_id: str) -> Any:
         sys.modules[module.__name__] = module
         spec.loader.exec_module(module)
         return module
-    except Exception:
+    except (ImportError, AttributeError, OSError, SyntaxError):
         return None
 
 

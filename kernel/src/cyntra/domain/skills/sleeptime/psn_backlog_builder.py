@@ -22,7 +22,7 @@ def _load_watermark(watermark_path: Path) -> dict:
     if watermark_path.exists():
         try:
             return json.loads(watermark_path.read_text())
-        except Exception:
+        except (json.JSONDecodeError, OSError):
             pass
     return {"last_processed_id": 0, "last_run": None}
 

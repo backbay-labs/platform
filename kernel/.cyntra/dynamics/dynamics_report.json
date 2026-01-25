@@ -1,0 +1,27 @@
+{
+  "schema_version": "cyntra.dynamics_report.v2",
+  "generated_at": "2026-01-25T03:14:05.040119Z",
+  "estimation": {
+    "window": {
+      "since": null,
+      "until": null
+    },
+    "smoothing_alpha": 1.0,
+    "fit": {
+      "rmse_logratio": null,
+      "edges_used": 0
+    }
+  },
+  "potential": [],
+  "action_summary": {
+    "global_action_rate": 0.0,
+    "by_domain": {},
+    "traps": []
+  },
+  "trap_warnings": [],
+  "trap_state_ids": [],
+  "controller_recommendations": {
+    "mode": "explore",
+    "reason": "low global action rate (0.000)"
+  }
+}

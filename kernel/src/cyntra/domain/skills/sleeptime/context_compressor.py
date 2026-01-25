@@ -44,7 +44,7 @@ def _compress_run_logs(paths: list[Path], target_tokens: int, preserve: list[str
                         tool_chains.append(data["tool_calls"][:5])
                     for fc in data.get("file_changes", []):
                         file_changes[fc] += 1
-                except Exception:
+                except (json.JSONDecodeError, OSError):
                     pass
 
     # Build summary

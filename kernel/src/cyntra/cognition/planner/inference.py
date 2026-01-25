@@ -7,7 +7,10 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-import onnxruntime as ort
+try:
+    import onnxruntime as ort
+except Exception:  # pragma: no cover - optional dependency
+    ort = None
 
 from cyntra.cognition.planner.action_space import NA, ActionSpace, ActionTuple, BudgetBin, valid_actions
 from cyntra.cognition.planner.constants import SCHEMA_PLANNER_ACTION_V1
@@ -68,6 +71,8 @@ class BundleConfig:
 
 class OnnxPlanner:
     def __init__(self, bundle_dir: Path) -> None:
+        if ort is None:
+            raise ImportError("onnxruntime is required to use OnnxPlanner")
         bundle_dir = bundle_dir.resolve()
         vocab_data = _read_json(bundle_dir / "vocab.json")
         tokens = vocab_data.get("tokens")

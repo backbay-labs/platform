@@ -2,6 +2,7 @@
 
 from .external_signals import ExternalSignalTools
 from .graph_tools import GraphTools
+from .kernel import KernelTools
 from .memory import MemoryTools
 from .mission import MissionTools
 from .timeline import TimelineTools
@@ -24,6 +25,7 @@ __all__ = [
     # Tool classes
     "ExternalSignalTools",
     "GraphTools",
+    "KernelTools",
     "MemoryTools",
     "MissionTools",
     "TimelineTools",

@@ -13,17 +13,18 @@ Can run in-process or spawn a background agent.
 from __future__ import annotations
 
 import json
-import logging
 import time
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+
+import structlog
 
 if TYPE_CHECKING:
     from cyntra.cognition.sleeptime.config import SleeptimeConfig
 
-logger = logging.getLogger(__name__)
+logger = structlog.get_logger(__name__)
 
 
 @dataclass
@@ -36,6 +37,12 @@ class SleeptimeState:
     total_consolidations: int = 0
     last_patterns_count: int = 0
     last_traps_count: int = 0
+    kernelgen_last_catalog_check: str = ""
+    kernelgen_last_metrics_check: str = ""
+    kernelgen_last_etag: str = ""
+    kernelgen_last_modified: str = ""
+    kernelgen_pending_catalog_update: bool = False
+    kernelgen_pending_metrics_check: bool = False
 
     @classmethod
     def load(cls, path: Path) -> SleeptimeState:
@@ -45,7 +52,8 @@ class SleeptimeState:
         try:
             data = json.loads(path.read_text())
             return cls(**{k: v for k, v in data.items() if k in cls.__dataclass_fields__})
-        except Exception:
+        except (json.JSONDecodeError, KeyError, TypeError, OSError) as e:
+            logger.debug("Failed to load sleeptime state", path=str(path), error=str(e))
             return cls()
 
     def save(self, path: Path) -> None:
@@ -60,10 +68,42 @@ class SleeptimeState:
                     "total_consolidations": self.total_consolidations,
                     "last_patterns_count": self.last_patterns_count,
                     "last_traps_count": self.last_traps_count,
+                    "kernelgen_last_catalog_check": self.kernelgen_last_catalog_check,
+                    "kernelgen_last_metrics_check": self.kernelgen_last_metrics_check,
+                    "kernelgen_last_etag": self.kernelgen_last_etag,
+                    "kernelgen_last_modified": self.kernelgen_last_modified,
+                    "kernelgen_pending_catalog_update": self.kernelgen_pending_catalog_update,
+                    "kernelgen_pending_metrics_check": self.kernelgen_pending_metrics_check,
                 },
                 indent=2,
             )
         )
+
+
+@dataclass
+class ConsolidationMetrics:
+    """Timing and success metrics for consolidation stages."""
+
+    ingest_duration_ms: int = 0
+    distill_duration_ms: int = 0
+    trap_detect_duration_ms: int = 0
+    write_blocks_duration_ms: int = 0
+    kernelgen_duration_ms: int = 0
+    total_duration_ms: int = 0
+    skill_calls: int = 0
+    skill_failures: int = 0
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "ingest_duration_ms": self.ingest_duration_ms,
+            "distill_duration_ms": self.distill_duration_ms,
+            "trap_detect_duration_ms": self.trap_detect_duration_ms,
+            "write_blocks_duration_ms": self.write_blocks_duration_ms,
+            "kernelgen_duration_ms": self.kernelgen_duration_ms,
+            "total_duration_ms": self.total_duration_ms,
+            "skill_calls": self.skill_calls,
+            "skill_failures": self.skill_failures,
+        }
 
 
 @dataclass
@@ -78,6 +118,7 @@ class ConsolidationResult:
     blocks_updated: list[str] = field(default_factory=list)
     duration_ms: int = 0
     error: str | None = None
+    metrics: ConsolidationMetrics | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -89,6 +130,7 @@ class ConsolidationResult:
             "blocks_updated": self.blocks_updated,
             "duration_ms": self.duration_ms,
             "error": self.error,
+            "metrics": self.metrics.to_dict() if self.metrics else None,
         }
 
 
@@ -172,7 +214,57 @@ class SleeptimeOrchestrator:
             logger.debug(f"Sleeptime trigger: {idle_seconds:.0f}s idle")
             return True
 
+        # KernelGen triggers (between-run, trigger-based)
+        if getattr(self.config, "kernelgen", None) and self.config.kernelgen.enabled:
+            kernelgen_cfg = self.config.kernelgen
+
+            if kernelgen_cfg.on_catalog_update and self.state.kernelgen_pending_catalog_update:
+                logger.debug("Sleeptime trigger: pending KernelGen catalog update")
+                return True
+
+            if kernelgen_cfg.on_metric_regression and self.state.kernelgen_pending_metrics_check:
+                logger.debug("Sleeptime trigger: pending KernelGen metrics check")
+                return True
+
+            if kernelgen_cfg.on_catalog_update and self._kernelgen_check_due(
+                self.state.kernelgen_last_catalog_check,
+                kernelgen_cfg.catalog_check_interval_seconds,
+            ):
+                # Defer actual sync to consolidation; just mark pending.
+                self.state.kernelgen_pending_catalog_update = True
+                self.state.kernelgen_last_catalog_check = datetime.now(UTC).isoformat()
+                self.state.save(self.state_path)
+                logger.debug("Sleeptime trigger: KernelGen catalog check due")
+                return True
+
+            if kernelgen_cfg.on_metric_regression and self._kernelgen_check_due(
+                self.state.kernelgen_last_metrics_check,
+                kernelgen_cfg.metrics_check_interval_seconds,
+            ):
+                self.state.kernelgen_pending_metrics_check = True
+                self.state.kernelgen_last_metrics_check = datetime.now(UTC).isoformat()
+                self.state.save(self.state_path)
+                logger.debug("Sleeptime trigger: KernelGen metrics check due")
+                return True
+
         return False
+
+    def _kernelgen_check_due(self, last_check: str, interval_seconds: int) -> bool:
+        """Return True if KernelGen checks are due based on interval."""
+        if interval_seconds <= 0:
+            return False
+        if not last_check or not last_check.strip():
+            return True
+        try:
+            # Handle multiple ISO formats
+            normalized = last_check.strip().replace("Z", "+00:00")
+            last_dt = datetime.fromisoformat(normalized)
+            if last_dt.tzinfo is None:
+                last_dt = last_dt.replace(tzinfo=UTC)
+        except ValueError as e:
+            logger.warning("Invalid timestamp format", timestamp=last_check, error=str(e))
+            return True
+        return (datetime.now(UTC) - last_dt) >= timedelta(seconds=interval_seconds)
 
     def consolidate(self) -> ConsolidationResult:
         """
@@ -216,9 +308,9 @@ class SleeptimeOrchestrator:
                     logger.info(
                         f"PSN canary ran: failures={failures_total} traces_ingested={traces_ingested}"
                     )
-            except Exception:
+            except Exception as e:
                 # Never fail sleeptime consolidation on canary runs.
-                pass
+                logger.debug("PSN canary failed (non-fatal)", error=str(e))
 
             # 1. Ingest history
             ingest_run = runner.run(
@@ -248,9 +340,9 @@ class SleeptimeOrchestrator:
                 created = psn_result.get("issues_created") if isinstance(psn_result, dict) else None
                 if isinstance(created, list) and created:
                     logger.info(f"PSN backlog created {len(created)} issue(s)")
-            except Exception:
+            except Exception as e:
                 # Never fail sleeptime consolidation on PSN backlog creation.
-                pass
+                logger.debug("PSN backlog builder failed (non-fatal)", error=str(e))
 
             if runs_processed < self.config.min_runs_for_patterns:
                 logger.info(f"Only {runs_processed} runs, skipping pattern extraction")
@@ -348,6 +440,14 @@ class SleeptimeOrchestrator:
                 )
                 blocks_updated.append("trap_signatures")
 
+            # KernelGen intelligence loop (optional, trigger-based)
+            kernelgen_blocks = self._run_kernelgen_pipeline(
+                runner=runner,
+                trace_recorder=trace_recorder,
+            )
+            if kernelgen_blocks:
+                blocks_updated.extend(kernelgen_blocks)
+
             # Update state
             self._update_state_after_consolidation(
                 runs_processed,
@@ -423,7 +523,9 @@ class SleeptimeOrchestrator:
 
         Appends relevant learned context sections.
         """
-        context = self.get_learned_context(["failure_modes", "successful_patterns"])
+        context = self.get_learned_context(
+            ["failure_modes", "successful_patterns", "kernelgen_catalog"]
+        )
 
         if not context:
             return base_prompt
@@ -449,7 +551,146 @@ class SleeptimeOrchestrator:
                     if len(additions) > 25:
                         break
 
+        if "kernelgen_catalog" in context:
+            additions.append("\n### KernelGen Catalog Highlights\n")
+            lines = context["kernelgen_catalog"].split("\n")
+            for line in lines:
+                if line.startswith("- **"):
+                    additions.append(line + "\n")
+                    if len(additions) > 35:
+                        break
+
         return base_prompt + "".join(additions)
+
+    def _run_kernelgen_pipeline(
+        self,
+        *,
+        runner: "SkillRunner",
+        trace_recorder: "TraceRecorder",
+    ) -> list[str]:
+        """Run KernelGen sync/distill/benchmark/policy steps when triggered."""
+        kernelgen_cfg = getattr(self.config, "kernelgen", None)
+        if not kernelgen_cfg or not kernelgen_cfg.enabled:
+            return []
+
+        pending_catalog = self.state.kernelgen_pending_catalog_update
+        pending_metrics = self.state.kernelgen_pending_metrics_check
+        if not pending_catalog and not pending_metrics:
+            return []
+
+        blocks_updated: list[str] = []
+        updated = False
+        metrics: dict[str, Any] | None = None
+        regression = False
+
+        if pending_catalog:
+            try:
+                sync_run = runner.run(
+                    "sleeptime:kernelgen-catalog-sync",
+                    inputs={
+                        "source_url": kernelgen_cfg.source_url,
+                        "readme_url": kernelgen_cfg.readme_url,
+                        "output_dir": str(kernelgen_cfg.output_dir),
+                        "max_entries": kernelgen_cfg.catalog_max_entries,
+                    },
+                    recorder=trace_recorder,
+                    workcell_id="sleeptime",
+                    raise_on_error=False,
+                )
+                sync_output = sync_run.output if isinstance(sync_run.output, dict) else {}
+                updated = bool(sync_output.get("updated"))
+                if updated:
+                    distill_run = runner.run(
+                        "sleeptime:kernelgen-catalog-distill",
+                        inputs={
+                            "catalog_path": sync_output.get(
+                                "catalog_path",
+                                str(kernelgen_cfg.output_dir / "catalog.json"),
+                            ),
+                            "max_entries": kernelgen_cfg.distill_max_entries,
+                            "max_sections": kernelgen_cfg.distill_max_sections,
+                        },
+                        recorder=trace_recorder,
+                        workcell_id="sleeptime",
+                        raise_on_error=False,
+                    )
+                    distill_output = distill_run.output if isinstance(distill_run.output, dict) else {}
+                    entries = distill_output.get("entries", [])
+                    if entries:
+                        runner.run(
+                            "sleeptime:memory-block-writer",
+                            inputs={
+                                "block_name": "kernelgen_catalog",
+                                "new_content": {
+                                    "section": "Catalog Highlights",
+                                    "entries": entries,
+                                },
+                                "merge_strategy": "dedupe_append",
+                                "max_block_size": self.config.blocks.max_size,
+                            },
+                            recorder=trace_recorder,
+                            workcell_id="sleeptime",
+                            raise_on_error=False,
+                        )
+                        blocks_updated.append("kernelgen_catalog")
+            except Exception as exc:
+                logger.warning("KernelGen catalog sync failed", error=str(exc))
+
+        if pending_metrics or updated:
+            try:
+                bench_run = runner.run(
+                    "sleeptime:kernelgen-benchmark",
+                    inputs={
+                        "archives_dir": str(self.repo_root / ".cyntra/archives"),
+                        "baseline_path": str(kernelgen_cfg.state_dir / "kernelgen_metrics.json"),
+                    },
+                    recorder=trace_recorder,
+                    workcell_id="sleeptime",
+                    raise_on_error=False,
+                )
+                bench_output = bench_run.output if isinstance(bench_run.output, dict) else {}
+                metrics = bench_output.get("metrics", {}) if isinstance(bench_output, dict) else {}
+                regression = bool(bench_output.get("regression", False))
+            except Exception as exc:
+                logger.warning("KernelGen benchmark failed", error=str(exc))
+
+        apply_policy = False
+        if updated and kernelgen_cfg.on_catalog_update:
+            apply_policy = True
+        if regression and kernelgen_cfg.on_metric_regression:
+            apply_policy = True
+
+        if apply_policy and metrics:
+            try:
+                runner.run(
+                    "sleeptime:kernelgen-policy-update",
+                    inputs={
+                        "metrics": metrics,
+                        "routing_overrides_path": str(
+                            kernelgen_cfg.state_dir / "routing_overrides.json"
+                        ),
+                        "priority_weights_path": str(
+                            self.learned_context_dir / "priority_weights.json"
+                        ),
+                        "quality_floor": kernelgen_cfg.quality_floor,
+                        "speed_target_ms": kernelgen_cfg.speed_target_ms,
+                        "cost_target_usd": kernelgen_cfg.cost_target_usd,
+                        "bias_scale": kernelgen_cfg.bias_scale,
+                        "priority_tag": kernelgen_cfg.priority_tag,
+                    },
+                    recorder=trace_recorder,
+                    workcell_id="sleeptime",
+                    raise_on_error=False,
+                )
+            except Exception as exc:
+                logger.warning("KernelGen policy update failed", error=str(exc))
+
+        # Reset pending flags after attempting pipeline
+        self.state.kernelgen_pending_catalog_update = False
+        self.state.kernelgen_pending_metrics_check = False
+        self.state.save(self.state_path)
+
+        return blocks_updated
 
     def update_dynamics_report(self, result: ConsolidationResult) -> None:
         """

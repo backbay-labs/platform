@@ -84,6 +84,17 @@ Recommended prompt improvements from pattern analysis.
 ---
 *Last updated: {timestamp}*
 """,
+    "kernelgen_catalog": """# KernelGen Catalog
+
+Curated resources and entries from the KernelGen intelligence loop.
+
+## Catalog Highlights
+
+## Priority References
+
+---
+*Last updated: {timestamp}*
+""",
 }
 
 

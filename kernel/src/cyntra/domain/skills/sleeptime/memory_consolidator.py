@@ -29,7 +29,7 @@ def _load_existing_blocks(memory_path: Path) -> dict[str, dict]:
             try:
                 data = json.loads(f.read_text())
                 blocks[f.stem] = data
-            except Exception:
+            except (json.JSONDecodeError, OSError):
                 pass
     return blocks
 

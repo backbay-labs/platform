@@ -1,0 +1,12 @@
+{
+  "model": "MODEL_ID",
+  "messages": [
+    {
+      "role": "user",
+      "content": "You are designing a global, multi-tenant inference platform that must support dual-stack runtimes and eventual consistency. Provide a concise architecture overview, then list the top five operational risks and a mitigation for each."
+    }
+  ],
+  "max_tokens": 512,
+  "temperature": 0.2,
+  "stream": false
+}

@@ -14,6 +14,11 @@ import sys
 import types
 from pathlib import Path
 
+if "pytest" in sys.modules:
+    import pytest
+
+    pytest.skip("Live RunPod test (run as script only).", allow_module_level=True)
+
 # Load .env file if present
 _repo_root = Path(__file__).resolve().parent.parent.parent.parent
 _env_file = _repo_root / ".env"

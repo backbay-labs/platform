@@ -20,7 +20,7 @@ def _parse_timestamp(ts: str) -> datetime:
     """Parse ISO timestamp."""
     try:
         return datetime.fromisoformat(ts.replace("Z", "+00:00"))
-    except Exception:
+    except ValueError:
         return datetime.now(UTC)
 
 
@@ -103,7 +103,7 @@ def execute(
                 shutil.move(str(block_file), str(archive_path))
                 archived_blocks.append(block_id)
 
-        except Exception:
+        except (json.JSONDecodeError, OSError, shutil.Error):
             continue
 
     return {

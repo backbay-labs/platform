@@ -77,13 +77,14 @@ from segrada_agents.schemas import (
     SurfaceType,
     UserProfile,
 )
-from segrada_agents.service import GlyphAgentService, Telemetry
+from segrada_agents.service import GlyphAgentService, KernelOrchestratorService, Telemetry
 
 __all__ = [
     # Version
     "__version__",
     # Service
     "GlyphAgentService",
+    "KernelOrchestratorService",
     "Telemetry",
     # Config
     "AgentBehaviorConfig",

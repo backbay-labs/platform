@@ -73,7 +73,7 @@ class HistoryIngester:
         try:
             data = json.loads(self.watermark_path.read_text())
             return WatermarkState(**data)
-        except Exception:
+        except (json.JSONDecodeError, KeyError, TypeError, OSError):
             return None
 
     def save_watermark(self, state: WatermarkState) -> None:
@@ -104,7 +104,7 @@ class HistoryIngester:
                 if since_timestamp and started <= since_timestamp:
                     continue
                 runs.append((started, run_dir))
-            except Exception:
+            except (json.JSONDecodeError, OSError):
                 continue
 
         # Sort by start time, take most recent
@@ -132,7 +132,7 @@ class HistoryIngester:
                             error=entry.get("error"),
                         )
                     )
-                except Exception:
+                except (json.JSONDecodeError, KeyError, TypeError):
                     continue
 
         return sequence, calls
@@ -176,7 +176,7 @@ class HistoryIngester:
             return {}
         try:
             return json.loads(gates_file.read_text())
-        except Exception:
+        except (json.JSONDecodeError, OSError):
             return {}
 
     def summarize_run(self, run_dir: Path) -> RunSummary | None:
@@ -187,7 +187,7 @@ class HistoryIngester:
 
         try:
             meta = json.loads(manifest.read_text())
-        except Exception:
+        except (json.JSONDecodeError, OSError):
             return None
 
         tool_sequence, tool_calls = self.extract_tool_sequence(run_dir)

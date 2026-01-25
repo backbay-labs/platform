@@ -1,0 +1,66 @@
+name: kernelgen-policy-update
+version: 1.0.0
+description: |
+  Generate routing and priority overrides based on KernelGen metrics.
+category: sleeptime
+priority: medium
+phase: 4
+
+inputs:
+  - name: metrics
+    type: object
+    description: Output metrics from kernelgen-benchmark
+    required: true
+  - name: routing_overrides_path
+    type: string
+    description: Path to routing overrides JSON
+    required: false
+    default: ".cyntra/state/routing_overrides.json"
+  - name: priority_weights_path
+    type: string
+    description: Path to priority weights JSON
+    required: false
+    default: ".cyntra/learned_context/priority_weights.json"
+  - name: quality_floor
+    type: number
+    description: Minimum acceptable quality score
+    required: false
+    default: 0.8
+  - name: speed_target_ms
+    type: integer
+    description: Target average duration in ms
+    required: false
+    default: 900000
+  - name: cost_target_usd
+    type: number
+    description: Target average cost in USD
+    required: false
+    default: 1.0
+  - name: bias_scale
+    type: number
+    description: Bias scale applied by router
+    required: false
+    default: 12.0
+  - name: priority_tag
+    type: string
+    description: Tag to weight in priority weights
+    required: false
+    default: "kernelgen"
+
+outputs:
+  - name: routing_overrides_path
+    type: string
+    description: Path to routing overrides JSON
+  - name: priority_weights_path
+    type: string
+    description: Path to priority weights JSON
+  - name: toolchain_bias
+    type: object
+    description: Toolchain bias map
+  - name: reasons
+    type: array
+    description: Reasons for adjustments
+
+implementation:
+  type: python
+  path: kernelgen_policy_update.py

@@ -25,6 +25,7 @@ These are the minimal Plane‑B services needed to make the Spine log verifiable
 - `apps/aegis/services/aegisnet/witness/` (co-sign checkpoint statements)
 - `apps/aegis/services/aegisnet/proofs-api/` (serve inclusion proofs)
 - `apps/aegis/services/aegisnet/observability/` (alerts + synthetic SPIRE probe)
+- `apps/aegis/services/aegisnet/model-registry/` (Aegis‑verified model registry)
 
 ## Code
 
@@ -34,6 +35,7 @@ The services and CLI are implemented in Rust under:
   - `aegisnet-checkpointer`
   - `aegisnet-witness`
   - `aegisnet-proofs-api`
+  - `aegisnet-model-registry`
   - `aegisctl` (publish / verify / e2e)
 
 ## Images

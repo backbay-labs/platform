@@ -12,6 +12,7 @@ backwards-compatible stage contracts:
 
 from __future__ import annotations
 
+import asyncio
 import importlib.util
 import json
 import os
@@ -63,6 +64,40 @@ def _resolve_stage_path(value: str, *, run_dir: Path, stage_dirs: Mapping[str, P
     if not path.is_absolute():
         path = (run_dir / path).resolve()
     return path
+
+
+def _resolve_comfyui_workflow_path(
+    workflow_ref: str, world_config: Any, run_dir: Path
+) -> Path | None:
+    if not isinstance(workflow_ref, str) or not workflow_ref.strip():
+        return None
+
+    candidate = Path(workflow_ref)
+    if candidate.is_absolute():
+        return candidate if candidate.exists() else None
+
+    world_dir = getattr(world_config, "world_dir", None)
+    if isinstance(world_dir, Path):
+        world_candidate = (world_dir / candidate).resolve()
+        if world_candidate.exists():
+            return world_candidate
+
+    repo_root = _find_repo_root(run_dir)
+    repo_candidate = (repo_root / candidate).resolve()
+    if repo_candidate.exists():
+        return repo_candidate
+
+    comfy_root = repo_root / "fab" / "workflows" / "comfyui"
+    comfy_candidate = (comfy_root / candidate).resolve()
+    if comfy_candidate.exists():
+        return comfy_candidate
+
+    if comfy_root.exists():
+        matches = list(comfy_root.rglob(candidate.name))
+        if matches:
+            return matches[0].resolve()
+
+    return None
 
 
 class StageExecutor:
@@ -370,11 +405,35 @@ def execute_comfyui_stage(
     params: dict[str, Any],
     manifest: Any,
 ) -> dict[str, Any]:
-    """Execute a ComfyUI workflow based on `fab/pipeline/workflows/comfyui/registry.yaml`."""
+    """Execute a ComfyUI workflow using the async ComfyUI client."""
 
-    from cyntra.fab.comfyui_client import ComfyUIClient, ComfyUIConfig, ComfyUIError
+    from cyntra.fab.comfyui_client import (
+        ComfyUIClient,
+        ComfyUIConfig,
+        ComfyUIError,
+        ComfyUIExecutionError,
+        ComfyUITimeoutError,
+    )
 
     stage_dir.mkdir(parents=True, exist_ok=True)
+
+    workflow_ref = stage.get("workflow")
+    if not isinstance(workflow_ref, str) or not workflow_ref.strip():
+        return {
+            "success": False,
+            "outputs": [],
+            "metadata": {},
+            "errors": ["No workflow specified"],
+        }
+
+    workflow_path = _resolve_comfyui_workflow_path(workflow_ref, world_config, run_dir)
+    if workflow_path is None or not workflow_path.exists():
+        return {
+            "success": False,
+            "outputs": [],
+            "metadata": {"workflow": workflow_ref},
+            "errors": ["Workflow not found"],
+        }
 
     settings = stage.get("settings") or {}
     if not isinstance(settings, dict):
@@ -382,248 +441,102 @@ def execute_comfyui_stage(
 
     host = str(settings.get("host") or os.environ.get("COMFYUI_HOST") or "localhost")
     port = int(settings.get("port") or os.environ.get("COMFYUI_PORT") or 8188)
-    timeout_seconds = int(settings.get("timeout_seconds") or 600)
-
-    workflow_value = stage.get("workflow")
-    if not isinstance(workflow_value, str) or not workflow_value.strip():
-        return {
-            "success": False,
-            "outputs": [],
-            "metadata": {},
-            "errors": ["ComfyUI stage requires 'workflow'"],
-        }
-
-    repo_root = _find_repo_root(Path(__file__).resolve())
-    registry_path = repo_root / "fab" / "pipeline" / "workflows" / "comfyui" / "registry.yaml"
-    workflows_root = repo_root / "fab" / "pipeline" / "workflows" / "comfyui"
-
-    workflow_path = Path(workflow_value)
-    if not workflow_path.is_absolute():
-        world_dir = getattr(world_config, "world_dir", None)
-        if isinstance(world_dir, Path) and (world_dir / workflow_path).exists():
-            workflow_path = (world_dir / workflow_path).resolve()
-        elif (workflows_root / workflow_path).exists():
-            workflow_path = (workflows_root / workflow_path).resolve()
-        else:
-            # Allow bare filename lookup.
-            candidates = list(workflows_root.rglob(Path(workflow_value).name))
-            workflow_path = candidates[0].resolve() if candidates else workflow_path.resolve()
-
-    if not workflow_path.exists():
-        return {
-            "success": False,
-            "outputs": [],
-            "metadata": {"workflow": workflow_value},
-            "errors": [f"Workflow not found: {workflow_path}"],
-        }
-
-    try:
-        workflow = json.loads(workflow_path.read_text(encoding="utf-8"))
-    except Exception as exc:
-        return {
-            "success": False,
-            "outputs": [],
-            "metadata": {"workflow": str(workflow_path)},
-            "errors": [f"Failed to read workflow JSON: {exc}"],
-        }
-
-    try:
-        import yaml
-
-        registry = yaml.safe_load(registry_path.read_text(encoding="utf-8"))
-    except Exception as exc:
-        return {
-            "success": False,
-            "outputs": [],
-            "metadata": {"registry": str(registry_path)},
-            "errors": [f"Failed to read registry.yaml: {exc}"],
-        }
-
-    workflows = registry.get("workflows") if isinstance(registry, dict) else None
-    if not isinstance(workflows, list):
-        return {
-            "success": False,
-            "outputs": [],
-            "metadata": {"registry": str(registry_path)},
-            "errors": ["Invalid registry.yaml: missing workflows list"],
-        }
-
-    workflow_rel = str(workflow_path.relative_to(workflows_root)) if workflow_path.is_relative_to(workflows_root) else workflow_path.name  # type: ignore[attr-defined]
-    entry = None
-    for item in workflows:
-        if not isinstance(item, dict):
-            continue
-        entry_file = str(item.get("file") or "").strip().replace("\\", "/")
-        if not entry_file:
-            continue
-        if entry_file == workflow_rel.replace("\\", "/") or Path(entry_file).name == workflow_path.name:
-            entry = item
-            break
-
-    if entry is None:
-        return {
-            "success": False,
-            "outputs": [],
-            "metadata": {"workflow": str(workflow_path)},
-            "errors": ["Workflow not registered in registry.yaml"],
-        }
-
-    input_specs = entry.get("inputs") or []
-    if not isinstance(input_specs, list):
-        input_specs = []
+    timeout_seconds = float(settings.get("timeout_seconds") or 300)
 
     comfyui_params = stage.get("comfyui_params") or {}
     if not isinstance(comfyui_params, dict):
         comfyui_params = {}
 
-    stage_inputs = stage.get("inputs") or {}
-    if not isinstance(stage_inputs, dict):
-        stage_inputs = {}
+    merged_params: dict[str, Any] = dict(params or {})
+    merged_params.update(comfyui_params)
 
-    def _set_field(node: dict[str, Any], field: str, value: Any) -> None:
-        inputs_obj = node.setdefault("inputs", {})
-        if not isinstance(inputs_obj, dict):
-            raise ValueError("Workflow node inputs must be a dict")
-        # Support simple `foo[0]` indexing (exported workflows sometimes use widgets_values[0]).
-        if "[" in field and field.endswith("]"):
-            base, rest = field.split("[", 1)
-            idx_str = rest[:-1]
-            idx = int(idx_str)
-            arr = inputs_obj.get(base)
-            if not isinstance(arr, list):
-                arr = []
-            while len(arr) <= idx:
-                arr.append(None)
-            arr[idx] = value
-            inputs_obj[base] = arr
-            return
-        inputs_obj[field] = value
+    seed = None
+    manifest_payload = getattr(manifest, "data", None)
+    if isinstance(manifest_payload, dict):
+        determinism = manifest_payload.get("determinism")
+        if isinstance(determinism, dict):
+            seed_value = determinism.get("seed")
+            if isinstance(seed_value, int):
+                seed = seed_value
 
-    client = ComfyUIClient(ComfyUIConfig(host=host, port=port, timeout_seconds=timeout_seconds))
+    async def _run() -> dict[str, Any]:
+        client = ComfyUIClient(ComfyUIConfig(host=host, port=port, timeout_seconds=timeout_seconds))
+        try:
+            if not await client.health_check():
+                return {
+                    "success": False,
+                    "outputs": [],
+                    "metadata": {"workflow": str(workflow_path)},
+                    "errors": ["ComfyUI server not available"],
+                }
 
-    upload_map: dict[str, str] = {}
+            workflow = ComfyUIClient.load_workflow(workflow_path)
+            if seed is not None:
+                workflow = ComfyUIClient.inject_seed(workflow, seed)
+            if merged_params:
+                workflow = ComfyUIClient.inject_params(workflow, merged_params)
+
+            prompt_id = await client.queue_prompt(workflow)
+            started = time.monotonic()
+            try:
+                result = await client.wait_for_completion(prompt_id, timeout=timeout_seconds)
+            except ComfyUITimeoutError:
+                duration_ms = int((time.monotonic() - started) * 1000)
+                return {
+                    "success": False,
+                    "outputs": [],
+                    "metadata": {"prompt_id": prompt_id, "duration_ms": duration_ms},
+                    "errors": ["ComfyUI execution timed out"],
+                }
+
+            if result.status != "completed":
+                error_msg = result.error or "ComfyUI execution failed"
+                if result.node_errors:
+                    error_msg = f"{error_msg} | Node errors: {result.node_errors}"
+                return {
+                    "success": False,
+                    "outputs": [],
+                    "metadata": {"prompt_id": prompt_id, "execution_time_ms": result.execution_time_ms},
+                    "errors": [error_msg],
+                }
+
+            downloads = await client.download_outputs(result, stage_dir)
+            outputs = [str(path) for paths in downloads.values() for path in paths]
+            if not outputs:
+                return {
+                    "success": False,
+                    "outputs": [],
+                    "metadata": {"prompt_id": prompt_id},
+                    "errors": ["No outputs downloaded"],
+                }
+
+            return {
+                "success": True,
+                "outputs": outputs,
+                "metadata": {
+                    "prompt_id": prompt_id,
+                    "execution_time_ms": result.execution_time_ms,
+                    "host": host,
+                    "port": port,
+                },
+                "errors": [],
+            }
+        finally:
+            close_fn = getattr(client, "close", None)
+            if callable(close_fn):
+                maybe_coro = close_fn()
+                if asyncio.iscoroutine(maybe_coro):
+                    await maybe_coro
+
     try:
-        for spec in input_specs:
-            if not isinstance(spec, dict):
-                continue
-            name = str(spec.get("name") or "").strip()
-            node_id = str(spec.get("node") or "").strip()
-            if not name or not node_id:
-                continue
-            node = workflow.get(node_id)
-            if not isinstance(node, dict):
-                continue
-
-            is_upload = bool(spec.get("upload"))
-            if is_upload:
-                local_value = stage_inputs.get(name)
-                if not isinstance(local_value, str) or not local_value.strip():
-                    raise ValueError(f"Missing stage input for upload: {name}")
-                local_path = _resolve_stage_path(local_value, run_dir=run_dir, stage_dirs=inputs)
-                remote_name = client.upload_file(local_path)
-                upload_map[name] = remote_name
-                field = spec.get("field")
-                if not isinstance(field, str) or not field.strip():
-                    input_type = str(spec.get("type") or "").strip()
-                    field = "image" if input_type == "image" else "video"
-                _set_field(node, str(field), remote_name)
-                continue
-
-            if name not in comfyui_params:
-                continue
-            value = comfyui_params[name]
-            mapping = spec.get("mapping")
-            if isinstance(mapping, dict) and value in mapping:
-                value = mapping[value]
-            field = spec.get("field")
-            if not isinstance(field, str) or not field.strip():
-                continue
-            _set_field(node, str(field), value)
-
-        prompt_id = client.queue_prompt(workflow)
-        history = client.wait_for_history(prompt_id, timeout_seconds=timeout_seconds)
-    except (ComfyUIError, ValueError) as exc:
+        return asyncio.run(_run())
+    except (ComfyUIError, ComfyUIExecutionError, json.JSONDecodeError) as exc:
         return {
             "success": False,
             "outputs": [],
-            "metadata": {"workflow": str(workflow_path), "uploads": upload_map},
+            "metadata": {"workflow": str(workflow_path)},
             "errors": [str(exc)],
         }
-
-    history_entry = history.get(prompt_id) if isinstance(history, dict) else None
-    if not isinstance(history_entry, dict):
-        # Some ComfyUI installs return `{prompt_id: {...}}`; others might return the entry directly.
-        history_entry = history if isinstance(history, dict) else None
-
-    outputs_meta = history_entry.get("outputs") if isinstance(history_entry, dict) else None
-    if not isinstance(outputs_meta, dict):
-        return {
-            "success": False,
-            "outputs": [],
-            "metadata": {"prompt_id": prompt_id, "workflow": str(workflow_path)},
-            "errors": ["ComfyUI history missing outputs"],
-        }
-
-    output_specs = entry.get("outputs") or []
-    if not isinstance(output_specs, list):
-        output_specs = []
-
-    written: list[str] = []
-    for out_spec in output_specs:
-        if not isinstance(out_spec, dict):
-            continue
-        out_name = str(out_spec.get("name") or "output").strip()
-        out_node_id = str(out_spec.get("node") or "").strip()
-        out_format = str(out_spec.get("format") or "").strip()
-        if not out_node_id or out_node_id not in outputs_meta:
-            continue
-        node_out = outputs_meta.get(out_node_id)
-        if not isinstance(node_out, dict):
-            continue
-
-        file_entry = None
-        for key in ("videos", "gifs", "images"):
-            items = node_out.get(key)
-            if isinstance(items, list) and items:
-                if isinstance(items[0], dict) and "filename" in items[0]:
-                    file_entry = items[0]
-                    break
-
-        if not isinstance(file_entry, dict):
-            continue
-
-        filename = str(file_entry.get("filename") or "").strip()
-        subfolder = str(file_entry.get("subfolder") or "").strip()
-        file_type = str(file_entry.get("type") or "output").strip()
-        if not filename:
-            continue
-
-        data = client.download_view(filename=filename, subfolder=subfolder, file_type=file_type)
-        suffix = f".{out_format}" if out_format and not out_name.endswith(f".{out_format}") else ""
-        out_path = stage_dir / f"{out_name}{suffix}"
-        out_path.write_bytes(data)
-        written.append(str(out_path))
-
-    if not written:
-        return {
-            "success": False,
-            "outputs": [],
-            "metadata": {"prompt_id": prompt_id, "workflow": str(workflow_path)},
-            "errors": ["No outputs downloaded from ComfyUI history"],
-        }
-
-    return {
-        "success": True,
-        "outputs": written,
-        "metadata": {
-            "prompt_id": prompt_id,
-            "workflow": str(workflow_path),
-            "uploads": upload_map,
-            "host": host,
-            "port": port,
-        },
-        "errors": [],
-    }
 
 
 def execute_audio_stage(
@@ -661,10 +574,88 @@ def execute_godot_stage(
     }
 
 
+def execute_stage(
+    *,
+    stage: Mapping[str, Any],
+    world_config: Any,
+    manifest: Any,
+    run_dir: Path,
+    stage_dir: Path,
+    inputs: Mapping[str, Path],
+    params: dict[str, Any],
+) -> dict[str, Any]:
+    stage_type = str(stage.get("type") or "").strip().lower()
+    executor = StageExecutor(world_config=world_config, manifest=manifest)
+
+    if stage_type == "comfyui":
+        return execute_comfyui_stage(
+            stage=stage,
+            world_config=world_config,
+            run_dir=run_dir,
+            stage_dir=stage_dir,
+            inputs=inputs,
+            params=params,
+            manifest=manifest,
+        )
+    if stage_type == "python":
+        return executor.execute_python_stage(
+            stage=stage,
+            run_dir=run_dir,
+            stage_dir=stage_dir,
+            inputs=inputs,
+            params=params,
+        )
+    if stage_type == "blender":
+        return executor.execute_blender_stage(
+            stage=stage,
+            run_dir=run_dir,
+            stage_dir=stage_dir,
+            inputs=inputs,
+            params=params,
+        )
+    if stage_type == "gate":
+        return execute_gate_stage(
+            stage=stage,
+            world_config=world_config,
+            run_dir=run_dir,
+            stage_dir=stage_dir,
+            inputs=inputs,
+            params=params,
+        )
+    if stage_type == "audio":
+        return execute_audio_stage(
+            stage=stage,
+            world_config=world_config,
+            run_dir=run_dir,
+            stage_dir=stage_dir,
+            inputs=inputs,
+            params=params,
+            manifest=manifest,
+        )
+    if stage_type == "godot":
+        return execute_godot_stage(
+            stage=stage,
+            world_config=world_config,
+            run_dir=run_dir,
+            stage_dir=stage_dir,
+            inputs=inputs,
+            params=params,
+        )
+
+    return {
+        "success": False,
+        "outputs": [],
+        "metadata": {"stage_type": stage_type or None},
+        "errors": [f"Unsupported stage type: {stage_type}"],
+    }
+
+
 __all__ = [
     "StageExecutor",
+    "_resolve_comfyui_workflow_path",
     "execute_audio_stage",
     "execute_comfyui_stage",
     "execute_gate_stage",
     "execute_godot_stage",
+    "execute_stage",
 ]

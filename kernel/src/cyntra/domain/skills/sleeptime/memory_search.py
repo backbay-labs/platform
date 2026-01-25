@@ -36,7 +36,7 @@ def _search_fts(db_path: Path, query: str, limit: int) -> list[tuple[str, float]
         results = [(row[0], row[1], -row[2]) for row in cursor.fetchall()]
         conn.close()
         return results
-    except Exception:
+    except (sqlite3.Error, OSError):
         return []
 
 
@@ -174,7 +174,7 @@ def execute(
             "scores": scores[:limit],
         }
 
-    except Exception as e:
+    except (sqlite3.Error, json.JSONDecodeError, OSError) as e:
         return {
             "success": False,
             "error": f"Search failed: {e}",

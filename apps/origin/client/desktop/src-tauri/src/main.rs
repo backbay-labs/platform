@@ -103,6 +103,51 @@ fn clear_global_env() -> CommandResult<()> {
   }
 }
 
+// ---------------------------------------------
+// Keychain helpers
+// ---------------------------------------------
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct KeychainSetParams {
+  service: String,
+  key: String,
+  value: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct KeychainGetParams {
+  service: String,
+  key: String,
+}
+
+#[tauri::command]
+fn set_keychain_item(params: KeychainSetParams) -> CommandResult<()> {
+  let entry = Entry::new(&params.service, &params.key).map_err(|e| e.to_string())?;
+  entry.set_password(&params.value).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn get_keychain_item(params: KeychainGetParams) -> CommandResult<Option<String>> {
+  let entry = Entry::new(&params.service, &params.key).map_err(|e| e.to_string())?;
+  match entry.get_password() {
+    Ok(value) => Ok(Some(value)),
+    Err(keyring::Error::NoEntry) => Ok(None),
+    Err(e) => Err(e.to_string()),
+  }
+}
+
+#[tauri::command]
+fn delete_keychain_item(params: KeychainGetParams) -> CommandResult<()> {
+  let entry = Entry::new(&params.service, &params.key).map_err(|e| e.to_string())?;
+  match entry.delete_password() {
+    Ok(()) => Ok(()),
+    Err(keyring::Error::NoEntry) => Ok(()),
+    Err(e) => Err(e.to_string()),
+  }
+}
+
 fn safe_join(root: &Path, requested_path: &str) -> Result<PathBuf> {
   fn hex_val(b: u8) -> Option<u8> {
     match b {
@@ -4696,6 +4741,9 @@ fn main() {
       get_global_env,
       set_global_env,
       clear_global_env,
+      set_keychain_item,
+      get_keychain_item,
+      delete_keychain_item,
       set_server_roots,
       detect_project,
       runs_list,

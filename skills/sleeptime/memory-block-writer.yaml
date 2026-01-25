@@ -15,7 +15,7 @@ inputs:
     type: string
     description: Which memory block to update
     required: true
-    enum: [failure_modes, successful_patterns, exploration_hints, trap_signatures, genome_patches]
+    enum: [failure_modes, successful_patterns, exploration_hints, trap_signatures, genome_patches, kernelgen_catalog]
   - name: new_content
     type: object
     description: |

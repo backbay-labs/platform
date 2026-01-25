@@ -5,10 +5,24 @@ import type { Sigil } from '@/lib/sigil/types';
 import {
   seedToAudioParams,
   getRarityBoost,
-  buildTraitModulation,
   createFullSynthesizer,
-  type TraitModulation,
   type FullSynthesizer,
+  // Shimmer
+  calculateShimmerParams,
+  createShimmerLayer,
+  startShimmerLayer,
+  stopShimmerLayer,
+  type ShimmerLayer,
+  // LFO
+  createLfoManager,
+  type LfoManager,
+  type LfoInput,
+  // Reverb
+  createLayeredReverb,
+  type LayeredReverb,
+  type ReverbParams,
+  // Textures
+  getOrGenerateTexture,
 } from '@/lib/sigil/audio';
 import { RARITY_AUDIO_CONFIG, type AudioLayer } from '@/lib/sigil/audio/types';
 import {
@@ -42,6 +56,8 @@ export interface SigilAudioState {
   shimmerActive: boolean;
   /** Whether epoch blend is active (mythic only) */
   epochBlendActive: boolean;
+  /** Frequency data for visualization (32 bins) */
+  frequencyData: Uint8Array;
 }
 
 export interface SigilAudioActions {
@@ -84,12 +100,33 @@ export function useSigilAudio(
   const [isPaused, setIsPaused] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const [volume, setVolume] = useState(0.5);
+  const [frequencyData, setFrequencyData] = useState<Uint8Array>(
+    () => new Uint8Array(32)
+  );
 
   // Refs for Web Audio API nodes
   const audioContextRef = useRef<AudioContext | null>(null);
   const synthesizerRef = useRef<FullSynthesizer | null>(null);
   const filterNodeRef = useRef<BiquadFilterNode | null>(null);
   const masterGainRef = useRef<GainNode | null>(null);
+
+  // Task 1: Analyser for visualization
+  const analyserRef = useRef<AnalyserNode | null>(null);
+  const animationFrameRef = useRef<number>(0);
+
+  // Task 2: Shimmer layer (rare+ rarity)
+  const shimmerLayerRef = useRef<ShimmerLayer | null>(null);
+
+  // Task 3: LFO modulation (rare+ rarity)
+  const lfoManagerRef = useRef<LfoManager | null>(null);
+
+  // Task 4: Reverb layer (uncommon+ rarity)
+  const reverbRef = useRef<LayeredReverb | null>(null);
+  const reverbLoadingRef = useRef<Promise<LayeredReverb> | null>(null);
+
+  // Task 5: Trait textures (uncommon+ rarity)
+  const textureSourceRef = useRef<AudioBufferSourceNode | null>(null);
+  const textureGainRef = useRef<GainNode | null>(null);
 
   // Compute audio params from sigil
   const audioParams = useMemo(() => {
@@ -102,16 +139,6 @@ export function useSigilAudio(
       sigil.traits.specialElement
     );
   }, [sigil?.seed, sigil?.style, sigil?.traits.symmetry, sigil?.traits.specialElement]);
-
-  // Compute trait modulation
-  const traitModulation = useMemo<TraitModulation | null>(() => {
-    if (!sigil) return null;
-    return buildTraitModulation(
-      sigil.traits.symmetry,
-      sigil.traits.specialElement,
-      sigil.rarity
-    );
-  }, [sigil?.traits.symmetry, sigil?.traits.specialElement, sigil?.rarity]);
 
   // Compute current frequency
   const currentFrequency = audioParams?.baseFrequency ?? 0;
@@ -208,6 +235,14 @@ export function useSigilAudio(
     );
     masterGainRef.current = masterGain;
 
+    // ==========================================================================
+    // Task 1: Create analyser for visualization
+    // ==========================================================================
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 64;
+    analyser.smoothingTimeConstant = 0.8;
+    analyserRef.current = analyser;
+
     // Create full synthesizer with rarity-based layers
     const synth = createFullSynthesizer(ctx, {
       rarity: sigil.rarity,
@@ -218,10 +253,134 @@ export function useSigilAudio(
       baseFrequency: audioParams.baseFrequency,
     });
 
-    // Connect: synthesizer → filter → masterGain → destination
+    // Connect synthesizer to filter
     synth.connect(filterNode);
-    filterNode.connect(masterGain);
-    masterGain.connect(ctx.destination);
+
+    // ==========================================================================
+    // Task 2: Shimmer layer (rare+ rarity)
+    // ==========================================================================
+    if (layerState.shimmerActive) {
+      const shimmerParams = calculateShimmerParams(sigil.style, sigil.rarity);
+      const shimmerLayer = createShimmerLayer(ctx, audioParams.baseFrequency, shimmerParams);
+      if (shimmerLayer) {
+        shimmerLayer.masterGain.connect(filterNode);
+        startShimmerLayer(shimmerLayer, ctx.currentTime);
+        shimmerLayerRef.current = shimmerLayer;
+      }
+    }
+
+    // ==========================================================================
+    // Task 3: LFO modulation (rare+ rarity)
+    // ==========================================================================
+    if (sigil.rarity !== 'common' && sigil.rarity !== 'uncommon') {
+      const lfoInput: LfoInput = {
+        style: sigil.style,
+        element: sigil.traits.specialElement,
+        symmetry: sigil.traits.symmetry,
+        rarity: sigil.rarity,
+      };
+      const lfoManager = createLfoManager(ctx, lfoInput);
+
+      // Connect filter modulation
+      const filterLfoGain = lfoManager.gains.get('filter');
+      if (filterLfoGain) {
+        filterLfoGain.connect(filterNode.frequency);
+      }
+
+      // Connect amplitude modulation (legendary+)
+      if (sigil.rarity === 'legendary' || sigil.rarity === 'mythic') {
+        const ampLfoGain = lfoManager.gains.get('amplitude');
+        if (ampLfoGain) {
+          ampLfoGain.connect(masterGain.gain);
+        }
+      }
+
+      lfoManager.start(ctx.currentTime);
+      lfoManagerRef.current = lfoManager;
+    }
+
+    // ==========================================================================
+    // Task 4: Reverb layer (uncommon+ rarity) - async loading
+    // ==========================================================================
+    if (layerState.reverbActive) {
+      const reverbParams: ReverbParams = {
+        style: sigil.style,
+        seed: sigil.seed,
+        rarity: sigil.rarity,
+      };
+
+      // Start loading reverb (async)
+      reverbLoadingRef.current = createLayeredReverb(ctx, reverbParams);
+
+      // Connect dry signal initially: filter → masterGain
+      filterNode.connect(masterGain);
+
+      // Rewire when reverb is ready
+      reverbLoadingRef.current
+        .then((reverb) => {
+          // Only rewire if still playing
+          if (synthesizerRef.current?.isPlaying) {
+            try {
+              filterNode.disconnect(masterGain);
+            } catch {
+              // Already disconnected by stop()
+            }
+            filterNode.connect(reverb.input);
+            reverb.output.connect(masterGain);
+            reverbRef.current = reverb;
+          }
+        })
+        .catch((err) => console.warn('Reverb loading failed:', err));
+    } else {
+      // No reverb: filter → masterGain directly
+      filterNode.connect(masterGain);
+    }
+
+    // ==========================================================================
+    // Task 5: Trait textures (uncommon+ rarity)
+    // ==========================================================================
+    if (layerState.reverbActive) {
+      getOrGenerateTexture(ctx, sigil.style)
+        .then((buffer) => {
+          // Only apply if still playing and context is running
+          if (!synthesizerRef.current?.isPlaying || ctx.state === 'closed') return;
+
+          const source = ctx.createBufferSource();
+          source.buffer = buffer;
+          source.loop = true;
+
+          const textureGain = ctx.createGain();
+          textureGain.gain.value = 0.25; // Subtle blend
+
+          source.connect(textureGain);
+          try {
+            textureGain.connect(filterNode);
+            source.start(ctx.currentTime);
+            textureSourceRef.current = source;
+            textureGainRef.current = textureGain;
+          } catch {
+            // Filter node already disconnected by stop()
+          }
+        })
+        .catch((err) => console.warn('Texture loading failed:', err));
+    }
+
+    // ==========================================================================
+    // Connect master chain: masterGain → analyser → destination
+    // ==========================================================================
+    masterGain.connect(analyser);
+    analyser.connect(ctx.destination);
+
+    // Start visualization loop
+    const updateVisualization = () => {
+      if (analyserRef.current) {
+        const data = new Uint8Array(analyserRef.current.frequencyBinCount);
+        analyserRef.current.getByteFrequencyData(data);
+        setFrequencyData(data);
+        animationFrameRef.current = requestAnimationFrame(updateVisualization);
+      }
+    };
+    updateVisualization();
 
     // Start the synthesizer
     synth.start();
@@ -229,7 +388,7 @@ export function useSigilAudio(
 
     setIsPlaying(true);
     setIsPaused(false);
-  }, [audioParams, sigil, getAudioContext, isMuted, effectiveVolume, isPaused]);
+  }, [audioParams, sigil, getAudioContext, isMuted, effectiveVolume, isPaused, layerState]);
 
   // Pause audio playback (suspends AudioContext, allows resume via play)
   const pause = useCallback(() => {
@@ -248,6 +407,72 @@ export function useSigilAudio(
     const masterGain = masterGainRef.current;
     const synth = synthesizerRef.current;
 
+    // Task 1: Cancel visualization loop
+    if (animationFrameRef.current) {
+      cancelAnimationFrame(animationFrameRef.current);
+      animationFrameRef.current = 0;
+    }
+
+    // Task 2: Cleanup shimmer layer
+    if (shimmerLayerRef.current) {
+      try {
+        stopShimmerLayer(shimmerLayerRef.current);
+        shimmerLayerRef.current.masterGain.disconnect();
+      } catch {
+        // Ignore errors
+      }
+      shimmerLayerRef.current = null;
+    }
+
+    // Task 3: Cleanup LFO manager
+    if (lfoManagerRef.current) {
+      try {
+        lfoManagerRef.current.stop();
+        // Disconnect all LFO gain nodes
+        lfoManagerRef.current.gains.forEach((gain) => {
+          try {
+            gain.disconnect();
+          } catch {
+            // Already disconnected
+          }
+        });
+      } catch {
+        // Ignore errors
+      }
+      lfoManagerRef.current = null;
+    }
+
+    // Task 4: Cleanup reverb
+    if (reverbRef.current) {
+      try {
+        reverbRef.current.input.disconnect();
+        reverbRef.current.output.disconnect();
+      } catch {
+        // Ignore errors
+      }
+      reverbRef.current = null;
+    }
+    reverbLoadingRef.current = null;
+
+    // Task 5: Cleanup texture source
+    if (textureSourceRef.current) {
+      try {
+        textureSourceRef.current.stop();
+        textureSourceRef.current.disconnect();
+      } catch {
+        // Ignore errors from already stopped source
+      }
+      textureSourceRef.current = null;
+    }
+    if (textureGainRef.current) {
+      try {
+        textureGainRef.current.disconnect();
+      } catch {
+        // Ignore errors
+      }
+      textureGainRef.current = null;
+    }
+
     if (ctx && masterGain && synth?.isPlaying) {
       // Fade out
       const releaseTime = audioParams?.envelope.release ?? 0.5;
@@ -264,6 +489,9 @@ export function useSigilAudio(
         synthesizerRef.current = null;
       }, releaseTime * 1000 + 100);
     }
+
+    // Clear analyser ref
+    analyserRef.current = null;
 
     setIsPlaying(false);
     setIsPaused(false);
@@ -329,6 +557,46 @@ export function useSigilAudio(
   // Cleanup on unmount
   useEffect(() => {
     return () => {
+      // Cancel visualization loop
+      if (animationFrameRef.current) {
+        cancelAnimationFrame(animationFrameRef.current);
+      }
+
+      // Cleanup shimmer
+      if (shimmerLayerRef.current) {
+        try {
+          stopShimmerLayer(shimmerLayerRef.current);
+        } catch {
+          // Ignore errors
+        }
+      }
+
+      // Cleanup LFO
+      if (lfoManagerRef.current) {
+        try {
+          lfoManagerRef.current.stop();
+          lfoManagerRef.current.gains.forEach((gain) => {
+            try {
+              gain.disconnect();
+            } catch {
+              // Already disconnected
+            }
+          });
+        } catch {
+          // Ignore errors
+        }
+      }
+
+      // Cleanup texture
+      if (textureSourceRef.current) {
+        try {
+          textureSourceRef.current.stop();
+        } catch {
+          // Ignore errors
+        }
+      }
+
+      // Cleanup synthesizer
       if (synthesizerRef.current) {
         try {
           synthesizerRef.current.stop();
@@ -370,6 +638,7 @@ export function useSigilAudio(
     reverbActive: layerState.reverbActive,
     shimmerActive: layerState.shimmerActive,
     epochBlendActive: layerState.epochBlendActive,
+    frequencyData,
   };
 
   const actions: SigilAudioActions = {

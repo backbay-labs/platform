@@ -9,6 +9,16 @@ from .agent_factory import (
     create_glyph_persona,
     create_tool_registry_from_tools,
 )
+from .kernel_orchestrator import (
+    KernelOrchestratorPersona,
+    create_kernel_orchestrator_config,
+    create_kernel_orchestrator_persona,
+    create_kernel_tool_registry,
+)
+from .kernel_prompts import (
+    KERNEL_ORCHESTRATOR_SYSTEM_PROMPT,
+    build_kernel_system_prompt,
+)
 from .message_types import (
     Conversation,
     Message,
@@ -36,6 +46,10 @@ __all__ = [
     "create_glyph_agent_config",
     "create_glyph_persona",
     "create_tool_registry_from_tools",
+    "KernelOrchestratorPersona",
+    "create_kernel_orchestrator_config",
+    "create_kernel_orchestrator_persona",
+    "create_kernel_tool_registry",
     # Message types
     "Conversation",
     "Message",
@@ -48,7 +62,9 @@ __all__ = [
     "ARCHIVIST_EXAMPLES",
     "COACH_EXAMPLES",
     "GLYPH_SYSTEM_PROMPT",
+    "KERNEL_ORCHESTRATOR_SYSTEM_PROMPT",
     "PLANNER_EXAMPLES",
     "build_system_prompt",
+    "build_kernel_system_prompt",
     "get_mode_examples",
 ]

@@ -1,0 +1,58 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: aegisnet-model-registry
+  labels:
+    app: aegisnet-model-registry
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: aegisnet-model-registry
+  template:
+    metadata:
+      labels:
+        app: aegisnet-model-registry
+    spec:
+      serviceAccountName: aegisnet-model-registry
+      nodeSelector:
+        workload: cpu
+      containers:
+        - name: registry
+          image: 419659069643.dkr.ecr.us-east-1.amazonaws.com/aegisnet:sha-6bee063
+          imagePullPolicy: Always
+          command: ["/usr/local/bin/aegisnet-model-registry"]
+          env:
+            - name: NATS_URL
+              value: nats://aegisnet-nats.aegisnet.svc.cluster.local:4222
+            - name: AEGISNET_PROOFS_URL
+              value: http://aegisnet-proofs-api.aegisnet.svc.cluster.local:8080
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: aegis-model-registry-db
+                  key: database_url
+            - name: RUST_LOG
+              value: info
+          ports:
+            - name: http
+              containerPort: 8090
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "256Mi"
+            limits:
+              cpu: "500m"
+              memory: "1Gi"
