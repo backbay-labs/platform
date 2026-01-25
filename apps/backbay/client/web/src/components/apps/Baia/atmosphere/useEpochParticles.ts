@@ -99,6 +99,9 @@ export function useEpochParticles(
   const startTimeRef = useRef<number>(0);
   const [isRunning, setIsRunning] = useState(false);
 
+  // Use ref for running state to avoid dependency cycles in callbacks
+  const isRunningRef = useRef(false);
+
   // Initialize particles
   const initParticles = useCallback((width: number, height: number) => {
     const { energy } = parseEpochValues();
@@ -167,10 +170,10 @@ export function useEpochParticles(
     animationRef.current = requestAnimationFrame(animate);
   }, [canvasRef, fullConfig]);
 
-  // Start animation
+  // Start animation (for external control)
   const start = useCallback(() => {
     const canvas = canvasRef.current;
-    if (!canvas || isRunning) return;
+    if (!canvas || isRunningRef.current) return;
 
     // Set canvas size to match display size
     const rect = canvas.getBoundingClientRect();
@@ -185,9 +188,10 @@ export function useEpochParticles(
 
     initParticles(rect.width, rect.height);
     startTimeRef.current = 0;
+    isRunningRef.current = true;
     setIsRunning(true);
     animationRef.current = requestAnimationFrame(animate);
-  }, [canvasRef, isRunning, initParticles, animate]);
+  }, [canvasRef, initParticles, animate]);
 
   // Stop animation
   const stop = useCallback(() => {
@@ -195,13 +199,14 @@ export function useEpochParticles(
       cancelAnimationFrame(animationRef.current);
       animationRef.current = null;
     }
+    isRunningRef.current = false;
     setIsRunning(false);
   }, []);
 
   // Resize handler
   const handleResize = useCallback(() => {
     const canvas = canvasRef.current;
-    if (!canvas || !isRunning) return;
+    if (!canvas || !isRunningRef.current) return;
 
     const rect = canvas.getBoundingClientRect();
     const dpr = window.devicePixelRatio || 1;
@@ -215,11 +220,29 @@ export function useEpochParticles(
 
     // Reinitialize particles for new size
     initParticles(rect.width, rect.height);
-  }, [canvasRef, isRunning, initParticles]);
+  }, [canvasRef, initParticles]);
 
-  // Auto-start and cleanup
+  // Auto-start and cleanup - run once on mount
   useEffect(() => {
-    start();
+    const canvas = canvasRef.current;
+    if (!canvas || isRunningRef.current) return;
+
+    // Set canvas size to match display size
+    const rect = canvas.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = rect.width * dpr;
+    canvas.height = rect.height * dpr;
+
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.scale(dpr, dpr);
+    }
+
+    initParticles(rect.width, rect.height);
+    startTimeRef.current = 0;
+    isRunningRef.current = true;
+    setIsRunning(true);
+    animationRef.current = requestAnimationFrame(animate);
 
     window.addEventListener('resize', handleResize);
 
@@ -227,7 +250,7 @@ export function useEpochParticles(
       stop();
       window.removeEventListener('resize', handleResize);
     };
-  }, [start, stop, handleResize]);
+  }, [canvasRef, initParticles, animate, handleResize, stop]);
 
   return {
     isRunning,

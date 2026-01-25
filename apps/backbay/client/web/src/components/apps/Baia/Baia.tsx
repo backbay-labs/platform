@@ -25,6 +25,9 @@ import { useSigilAudio } from './hooks/useSigilAudio';
 // Atmosphere components (Phase A: Ambient Foundation)
 import { EpochParticles } from './atmosphere';
 
+// Immersive controls (Phase B: Control Transformation)
+import { OrbSelector, EpochSlider, RuneToggle, GenerateIcon, DrawIcon, HybridIcon, UploadIcon } from './controls';
+
 interface BaiaProps {
   id: string;
 }
@@ -75,30 +78,6 @@ const ModeBar = styled.div`
   gap: 4px;
   border-bottom: 1px solid ${({ theme }) => theme.colors.borderSubtle};
   background: ${({ theme }) => theme.colors.bgBase};
-`;
-
-const ModeButton = styled.button<{ $active?: boolean }>`
-  flex: 1;
-  padding: 8px 12px;
-  font-family: ${({ theme }) => theme.fonts.display};
-  font-size: ${({ theme }) => theme.fontSizes.xs};
-  font-weight: ${({ theme }) => theme.fontWeights.semibold};
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  background: ${({ theme, $active }) =>
-    $active ? theme.colors.gold + '22' : 'transparent'};
-  color: ${({ theme, $active }) =>
-    $active ? theme.colors.gold : theme.colors.textDim};
-  border: 1px solid ${({ theme, $active }) =>
-    $active ? theme.colors.gold : theme.colors.borderSubtle};
-  border-radius: ${({ theme }) => theme.spacing.borderRadius};
-  cursor: pointer;
-  transition: all 0.15s ease;
-
-  &:hover {
-    border-color: ${({ theme }) => theme.colors.gold}88;
-    color: ${({ theme }) => theme.colors.textBase};
-  }
 `;
 
 const IntentionBar = styled.div`
@@ -245,45 +224,6 @@ const SectionTitle = styled.div`
   text-transform: uppercase;
   color: ${({ theme }) => theme.colors.textDim};
   margin-bottom: 8px;
-`;
-
-const RadioGroup = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-`;
-
-const RadioLabel = styled.label<{ $isActive?: boolean }>`
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 0;
-  font-family: ${({ theme }) => theme.fonts.body};
-  font-size: ${({ theme }) => theme.fontSizes.sm};
-  color: ${({ theme, $isActive }) => $isActive ? theme.colors.textBase : theme.colors.textDim};
-  cursor: pointer;
-  transition: color 0.15s ease;
-
-  &:hover {
-    color: ${({ theme }) => theme.colors.textBase};
-  }
-
-  input {
-    accent-color: ${({ theme }) => theme.colors.gold};
-  }
-`;
-
-const Slider = styled.input`
-  width: 100%;
-  accent-color: ${({ theme }) => theme.colors.gold};
-  cursor: pointer;
-`;
-
-const SliderValue = styled.span`
-  font-family: ${({ theme }) => theme.fonts.mono};
-  font-size: ${({ theme }) => theme.fontSizes.xs};
-  color: ${({ theme }) => theme.colors.textMuted};
-  margin-left: 8px;
 `;
 
 const TraitsSection = styled.div`
@@ -466,26 +406,27 @@ const FileListRow = styled.div`
   overflow-y: auto;
 `;
 
-const STYLES: { value: SigilStyle; label: string }[] = [
-  { value: 'gothic', label: 'Gothic' },
-  { value: 'circuit', label: 'Circuit' },
-  { value: 'runic', label: 'Runic' },
-  { value: 'organic', label: 'Organic' },
+// Immersive control options
+const MODE_RUNES = [
+  { value: 'generate' as BaiaMode, icon: <GenerateIcon />, label: 'Generate sigil from intention' },
+  { value: 'draw' as BaiaMode, icon: <DrawIcon />, label: 'Draw sigil manually' },
+  { value: 'hybrid' as BaiaMode, icon: <HybridIcon />, label: 'Draw then enhance with AI' },
+  { value: 'upload' as BaiaMode, icon: <UploadIcon />, label: 'Upload image to transform' },
 ];
 
-const PALETTES: { value: SigilPalette; label: string }[] = [
-  { value: 'gold', label: 'Gold' },
-  { value: 'steel', label: 'Steel' },
-  { value: 'mono', label: 'Mono' },
-  { value: 'ember', label: 'Ember' },
-  { value: 'void', label: 'Void' },
+const STYLE_ORBS = [
+  { value: 'gothic' as SigilStyle, label: 'Gothic' },
+  { value: 'circuit' as SigilStyle, label: 'Circuit' },
+  { value: 'runic' as SigilStyle, label: 'Runic' },
+  { value: 'organic' as SigilStyle, label: 'Organic' },
 ];
 
-const MODES: { value: BaiaMode; label: string }[] = [
-  { value: 'generate', label: 'Generate' },
-  { value: 'draw', label: 'Draw' },
-  { value: 'hybrid', label: 'Hybrid' },
-  { value: 'upload', label: 'Upload' },
+const PALETTE_ORBS = [
+  { value: 'gold' as SigilPalette, label: 'Gold', color: PALETTE_COLORS.gold.primary },
+  { value: 'steel' as SigilPalette, label: 'Steel', color: PALETTE_COLORS.steel.primary },
+  { value: 'mono' as SigilPalette, label: 'Mono', color: PALETTE_COLORS.mono.primary },
+  { value: 'ember' as SigilPalette, label: 'Ember', color: PALETTE_COLORS.ember.primary },
+  { value: 'void' as SigilPalette, label: 'Void', color: PALETTE_COLORS.void.primary },
 ];
 
 function BaiaContent({ id }: BaiaProps) {
@@ -654,15 +595,11 @@ function BaiaContent({ id }: BaiaProps) {
 
       <CanvasArea>
         <ModeBar>
-          {MODES.map(({ value, label }) => (
-            <ModeButton
-              key={value}
-              $active={state.mode === value}
-              onClick={() => handleModeChange(value)}
-            >
-              {label}
-            </ModeButton>
-          ))}
+          <RuneToggle
+            options={MODE_RUNES}
+            value={state.mode}
+            onChange={handleModeChange}
+          />
         </ModeBar>
 
         {state.mode === 'generate' && (
@@ -797,60 +734,36 @@ function BaiaContent({ id }: BaiaProps) {
         {/* Style/Palette controls - always visible */}
         <Section>
           <SectionTitle>Style</SectionTitle>
-          <RadioGroup>
-            {STYLES.map(({ value, label }) => (
-              <RadioLabel key={value} $isActive={state.style === value}>
-                <input
-                  type="radio"
-                  name="style"
-                  checked={state.style === value}
-                  onChange={() => actions.setStyle(value)}
-                />
-                {label}
-              </RadioLabel>
-            ))}
-          </RadioGroup>
+          <OrbSelector
+            options={STYLE_ORBS}
+            value={state.style}
+            onChange={actions.setStyle}
+            showLabels
+            size="sm"
+          />
         </Section>
 
         <Section>
-          <SectionTitle>
-            Complexity
-            <SliderValue>{state.complexity}</SliderValue>
-          </SectionTitle>
-          <Slider
-            type="range"
-            min="1"
-            max="10"
+          <EpochSlider
+            label="Complexity"
+            min={1}
+            max={10}
             value={state.complexity}
-            onChange={(e) => actions.setComplexity(Number(e.target.value))}
+            onChange={actions.setComplexity}
+            showNotches
+            showValue
           />
         </Section>
 
         <Section>
           <SectionTitle>Palette</SectionTitle>
-          <RadioGroup>
-            {PALETTES.map(({ value, label }) => (
-              <RadioLabel key={value} $isActive={state.palette === value}>
-                <input
-                  type="radio"
-                  name="palette"
-                  checked={state.palette === value}
-                  onChange={() => actions.setPalette(value)}
-                />
-                <span
-                  style={{
-                    display: 'inline-block',
-                    width: 8,
-                    height: 8,
-                    borderRadius: '50%',
-                    background: PALETTE_COLORS[value].primary,
-                    boxShadow: `0 0 4px ${PALETTE_COLORS[value].glow}`,
-                  }}
-                />
-                {label}
-              </RadioLabel>
-            ))}
-          </RadioGroup>
+          <OrbSelector
+            options={PALETTE_ORBS}
+            value={state.palette}
+            onChange={actions.setPalette}
+            showLabels
+            size="sm"
+          />
         </Section>
 
         {state.sigil && (
