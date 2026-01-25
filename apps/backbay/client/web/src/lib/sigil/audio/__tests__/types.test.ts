@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest';
 import {
   SYMMETRY_INTERVALS,
   ELEMENT_TIMBRES,
+  ELEMENT_LFO_MODULATION,
+  SYMMETRY_STABILITY,
   STYLE_AUDIO_PROFILES,
   RARITY_AUDIO_CONFIG,
   type SeedAudioParams,
@@ -43,6 +45,59 @@ describe('Audio Type Definitions', () => {
       const validWaveforms = ['sine', 'triangle', 'sawtooth', 'square'];
       Object.values(ELEMENT_TIMBRES).forEach(timbre => {
         expect(validWaveforms).toContain(timbre.waveform);
+      });
+    });
+  });
+
+  describe('ELEMENT_LFO_MODULATION', () => {
+    it('should define rate multipliers for all elements', () => {
+      expect(ELEMENT_LFO_MODULATION.flame.rateMultiplier).toBe(2.0);
+      expect(ELEMENT_LFO_MODULATION.void.rateMultiplier).toBe(0.5);
+      expect(ELEMENT_LFO_MODULATION.spiral.rateMultiplier).toBeCloseTo(1.618); // golden ratio
+    });
+
+    it('should have character description for all elements', () => {
+      const elements = ['eye', 'spiral', 'star', 'void', 'flame', 'crown'] as const;
+      elements.forEach(el => {
+        expect(ELEMENT_LFO_MODULATION[el].character).toBeDefined();
+        expect(typeof ELEMENT_LFO_MODULATION[el].character).toBe('string');
+      });
+    });
+
+    it('should define depth multipliers', () => {
+      expect(ELEMENT_LFO_MODULATION.void.depthMultiplier).toBe(1.5);
+      expect(ELEMENT_LFO_MODULATION.eye.depthMultiplier).toBe(0.8);
+    });
+  });
+
+  describe('SYMMETRY_STABILITY', () => {
+    it('should have decreasing detune with higher symmetry', () => {
+      expect(SYMMETRY_STABILITY.none.detuneRange).toBeGreaterThan(
+        SYMMETRY_STABILITY.perfect.detuneRange
+      );
+      expect(SYMMETRY_STABILITY.bilateral.detuneRange).toBeGreaterThan(
+        SYMMETRY_STABILITY.radial8.detuneRange
+      );
+    });
+
+    it('should have decreasing drift with higher symmetry', () => {
+      expect(SYMMETRY_STABILITY.none.driftAmount).toBe(1.0);
+      expect(SYMMETRY_STABILITY.perfect.driftAmount).toBe(0);
+    });
+
+    it('should have decreasing pan spread with higher symmetry', () => {
+      expect(SYMMETRY_STABILITY.none.panSpread).toBeGreaterThan(
+        SYMMETRY_STABILITY.perfect.panSpread
+      );
+    });
+
+    it('should define all symmetry types', () => {
+      const symmetryTypes = ['none', 'bilateral', 'radial4', 'radial6', 'radial8', 'perfect'] as const;
+      symmetryTypes.forEach(sym => {
+        expect(SYMMETRY_STABILITY[sym]).toBeDefined();
+        expect(SYMMETRY_STABILITY[sym].detuneRange).toBeGreaterThanOrEqual(0);
+        expect(SYMMETRY_STABILITY[sym].driftAmount).toBeGreaterThanOrEqual(0);
+        expect(SYMMETRY_STABILITY[sym].driftAmount).toBeLessThanOrEqual(1);
       });
     });
   });

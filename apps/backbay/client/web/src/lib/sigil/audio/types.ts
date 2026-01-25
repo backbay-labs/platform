@@ -146,6 +146,52 @@ export const ELEMENT_TIMBRES: Record<SpecialElement, ElementTimbre> = {
   },
 };
 
+// =============================================================================
+// Element LFO Modulation
+// =============================================================================
+
+export interface ElementLfoModulation {
+  rateMultiplier: number;   // Multiplier on base LFO rate
+  depthMultiplier: number;  // Multiplier on modulation depth
+  character: string;        // Descriptive character
+}
+
+/**
+ * Each special element affects LFO behavior distinctly
+ * Flame flickers fast, void pulses deep and slow, spiral follows golden ratio
+ */
+export const ELEMENT_LFO_MODULATION: Record<SpecialElement, ElementLfoModulation> = {
+  eye: { rateMultiplier: 1.0, depthMultiplier: 0.8, character: 'watchful' },
+  spiral: { rateMultiplier: 1.618, depthMultiplier: 1.2, character: 'golden' },
+  star: { rateMultiplier: 1.5, depthMultiplier: 1.0, character: 'twinkling' },
+  void: { rateMultiplier: 0.5, depthMultiplier: 1.5, character: 'deep' },
+  flame: { rateMultiplier: 2.0, depthMultiplier: 1.3, character: 'flickering' },
+  crown: { rateMultiplier: 0.8, depthMultiplier: 0.6, character: 'regal' },
+};
+
+// =============================================================================
+// Symmetry Stability
+// =============================================================================
+
+export interface SymmetryStability {
+  detuneRange: number;      // cents - higher symmetry = less detune
+  driftAmount: number;      // 0-1 - higher symmetry = less drift
+  panSpread: number;        // multiplier on base spread - higher symmetry = narrower
+}
+
+/**
+ * Symmetry affects stability and coherence of the audio
+ * More symmetric sigils have tighter, more stable sound
+ */
+export const SYMMETRY_STABILITY: Record<SymmetryType, SymmetryStability> = {
+  none: { detuneRange: 20, driftAmount: 1.0, panSpread: 1.2 },
+  bilateral: { detuneRange: 12, driftAmount: 0.7, panSpread: 1.0 },
+  radial4: { detuneRange: 8, driftAmount: 0.5, panSpread: 0.8 },
+  radial6: { detuneRange: 5, driftAmount: 0.3, panSpread: 0.6 },
+  radial8: { detuneRange: 3, driftAmount: 0.15, panSpread: 0.4 },
+  perfect: { detuneRange: 1, driftAmount: 0, panSpread: 0.2 },
+};
+
 /**
  * Sigil styles mapped to audio profiles
  * Defines the sonic character of each visual style
