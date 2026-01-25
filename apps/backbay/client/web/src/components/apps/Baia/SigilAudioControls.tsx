@@ -149,6 +149,75 @@ function FrequencyDisplay({ frequency }: { frequency: number }) {
   );
 }
 
+/**
+ * Audio Visualizer - frequency bars that respond to audio
+ */
+function AudioVisualizer({
+  frequencyData,
+  isPlaying,
+  barCount = 16,
+  height = 24,
+  accentColor = 'var(--epoch-primary)',
+}: {
+  frequencyData: Uint8Array;
+  isPlaying: boolean;
+  barCount?: number;
+  height?: number;
+  accentColor?: string;
+}) {
+  // Sample frequencyData down to barCount bars
+  const bars = useMemo(() => {
+    if (!isPlaying || frequencyData.length === 0) {
+      return new Array(barCount).fill(0);
+    }
+
+    const step = Math.floor(frequencyData.length / barCount);
+    const result: number[] = [];
+
+    for (let i = 0; i < barCount; i++) {
+      // Average a chunk of frequency bins
+      let sum = 0;
+      for (let j = 0; j < step; j++) {
+        sum += frequencyData[i * step + j] ?? 0;
+      }
+      // Normalize to 0-1
+      result.push((sum / step) / 255);
+    }
+
+    return result;
+  }, [frequencyData, isPlaying, barCount]);
+
+  return (
+    <div
+      style={{
+        display: 'flex',
+        alignItems: 'flex-end',
+        justifyContent: 'center',
+        gap: '2px',
+        height: `${height}px`,
+        padding: '4px 0',
+        opacity: isPlaying ? 1 : 0.3,
+        transition: 'opacity 0.3s ease',
+      }}
+    >
+      {bars.map((value, i) => (
+        <div
+          key={i}
+          style={{
+            width: '3px',
+            height: `${Math.max(2, value * height)}px`,
+            background: accentColor,
+            borderRadius: '1px',
+            opacity: 0.6 + value * 0.4,
+            transition: 'height 0.05s ease-out',
+            boxShadow: value > 0.5 ? `0 0 4px ${accentColor}` : 'none',
+          }}
+        />
+      ))}
+    </div>
+  );
+}
+
 // =============================================================================
 // Main Component
 // =============================================================================
@@ -284,6 +353,14 @@ export function SigilAudioControls({
           ))}
           <FrequencyDisplay frequency={state.currentFrequency} />
         </div>
+
+        {/* Audio visualizer */}
+        <AudioVisualizer
+          frequencyData={state.frequencyData}
+          isPlaying={state.isPlaying}
+          barCount={16}
+          height={20}
+        />
       </div>
     );
   }
@@ -330,7 +407,7 @@ export function SigilAudioControls({
         </div>
       </div>
 
-      {/* Frequency display */}
+      {/* Frequency display with visualizer */}
       {state.currentFrequency > 0 && (
         <div
           style={{
@@ -338,22 +415,31 @@ export function SigilAudioControls({
             background: 'rgba(255, 255, 255, 0.03)',
             borderRadius: '4px',
             display: 'flex',
-            justifyContent: 'center',
-            alignItems: 'baseline',
-            gap: '4px',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: '8px',
           }}
         >
-          <span
-            style={{
-              fontSize: '1.5em',
-              fontFamily: 'monospace',
-              fontWeight: 'bold',
-              color: 'var(--epoch-glow)',
-            }}
-          >
-            {state.currentFrequency.toFixed(1)}
-          </span>
-          <span style={{ fontSize: '0.875em', opacity: 0.6 }}>Hz</span>
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: '4px' }}>
+            <span
+              style={{
+                fontSize: '1.5em',
+                fontFamily: 'monospace',
+                fontWeight: 'bold',
+                color: 'var(--epoch-glow)',
+              }}
+            >
+              {state.currentFrequency.toFixed(1)}
+            </span>
+            <span style={{ fontSize: '0.875em', opacity: 0.6 }}>Hz</span>
+          </div>
+          <AudioVisualizer
+            frequencyData={state.frequencyData}
+            isPlaying={state.isPlaying}
+            barCount={24}
+            height={32}
+            accentColor="var(--epoch-accent)"
+          />
         </div>
       )}
 
