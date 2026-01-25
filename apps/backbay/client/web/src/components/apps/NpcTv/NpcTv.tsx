@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import styled, { keyframes } from 'styled-components';
 import { AudioEngine } from './components/AudioEngine';
 import { StreamView } from './components/StreamView';
+import { StreamViewErrorBoundary } from './components/StreamViewErrorBoundary';
 import { ChannelSidebar } from './components/ChannelSidebar';
 import { ChatPanel } from './components/ChatPanel';
 import { Ticker } from './components/Ticker';
@@ -660,10 +661,12 @@ export function NpcTv({ id }: NpcTvProps) {
             events={selectedChannel?.stream.events ?? []}
             reactionCount={loveCount + fireCount}
           />
-          <StreamView
-            stream={selectedChannel?.stream ?? null}
-            agentName={selectedChannel?.agent.name ?? ''}
-          />
+          <StreamViewErrorBoundary>
+            <StreamView
+              stream={selectedChannel?.stream ?? null}
+              agentName={selectedChannel?.agent.name ?? ''}
+            />
+          </StreamViewErrorBoundary>
         </StreamViewArea>
 
         <ChannelSidebar
