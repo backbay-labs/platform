@@ -27,6 +27,8 @@ pub mod ast;
 pub mod ir;
 pub mod error;
 pub mod value;
+pub mod uiua_codegen;
+pub mod uiua_runtime;
 
 pub use error::{LarkError, Result};
 pub use value::Value;
