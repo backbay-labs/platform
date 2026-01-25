@@ -44,6 +44,10 @@ pub enum LarkError {
     /// Feature not yet implemented.
     #[error("not implemented: {0}")]
     NotImplemented(String),
+
+    /// Compile error - IR compilation failure.
+    #[error("compile error: {0}")]
+    Compile(String),
 }
 
 impl LarkError {
@@ -111,6 +115,9 @@ impl LarkError {
             LarkError::NotImplemented(msg) => {
                 (ReportKind::Error, format!("not implemented: {}", msg), None)
             }
+            LarkError::Compile(msg) => {
+                (ReportKind::Error, format!("compile error: {}", msg), None)
+            }
         };
 
         // Build the report
@@ -158,6 +165,9 @@ impl LarkError {
             }
             LarkError::NotImplemented(msg) => {
                 (ReportKind::Error, format!("not implemented: {}", msg), None)
+            }
+            LarkError::Compile(msg) => {
+                (ReportKind::Error, format!("compile error: {}", msg), None)
             }
         };
 
