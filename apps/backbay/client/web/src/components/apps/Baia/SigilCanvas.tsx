@@ -2,8 +2,19 @@
 
 import { useEffect, useRef, useState, useMemo } from 'react';
 import styled, { keyframes, css } from 'styled-components';
-import type { SigilGeometry, SigilPalette, SigilPath, SigilNode } from '@/lib/sigil/types';
+import type { SigilGeometry, SigilPalette } from '@/lib/sigil/types';
 import { PALETTE_COLORS } from '@/lib/sigil/types';
+
+interface AudioReactiveState {
+  /** Frequency data from analyser (32 bins) */
+  frequencyData: Uint8Array;
+  /** Whether audio is currently playing */
+  isPlaying: boolean;
+  /** Whether shimmer layer is active (rare+) */
+  shimmerActive: boolean;
+  /** Whether LFO is active (legendary+) */
+  lfoActive: boolean;
+}
 
 interface SigilCanvasProps {
   geometry: SigilGeometry | null;
@@ -11,6 +22,8 @@ interface SigilCanvasProps {
   isGenerating: boolean;
   showAnimation: boolean;
   onAnimationComplete?: () => void;
+  /** Audio state for reactive visuals */
+  audioState?: AudioReactiveState | null;
 }
 
 // Breathing animation for idle state
@@ -67,6 +80,55 @@ const glowPulse = keyframes`
   }
 `;
 
+// Shimmer sparkle effect for rare+ sigils
+const shimmerSparkle = keyframes`
+  0%, 100% {
+    opacity: 0.3;
+    filter: blur(0px);
+  }
+  50% {
+    opacity: 0.8;
+    filter: blur(1px);
+  }
+`;
+
+/**
+ * Compute audio metrics from frequency data
+ * Returns normalized values (0-1) for bass, mid, treble, and overall energy
+ */
+function useAudioMetrics(audioState?: AudioReactiveState | null) {
+  return useMemo(() => {
+    if (!audioState?.isPlaying || !audioState.frequencyData?.length) {
+      return { bass: 0, mid: 0, treble: 0, energy: 0 };
+    }
+
+    const data = audioState.frequencyData;
+    const len = data.length;
+
+    // Split into frequency bands
+    const bassEnd = Math.floor(len * 0.2);
+    const midEnd = Math.floor(len * 0.6);
+
+    let bassSum = 0;
+    let midSum = 0;
+    let trebleSum = 0;
+
+    for (let i = 0; i < len; i++) {
+      const val = data[i] / 255;
+      if (i < bassEnd) bassSum += val;
+      else if (i < midEnd) midSum += val;
+      else trebleSum += val;
+    }
+
+    const bass = bassSum / bassEnd;
+    const mid = midSum / (midEnd - bassEnd);
+    const treble = trebleSum / (len - midEnd);
+    const energy = (bass + mid + treble) / 3;
+
+    return { bass, mid, treble, energy };
+  }, [audioState?.frequencyData, audioState?.isPlaying]);
+}
+
 const Container = styled.div`
   width: 100%;
   height: 100%;
@@ -78,11 +140,25 @@ const Container = styled.div`
   overflow: hidden;
 `;
 
-const SvgWrapper = styled.div<{ $isIdle: boolean; $glowColor: string }>`
+const SvgWrapper = styled.div<{
+  $isIdle: boolean;
+  $glowColor: string;
+  $audioEnergy: number;
+  $isAudioPlaying: boolean;
+}>`
   --glow-color: ${props => props.$glowColor};
+  --audio-energy: ${props => props.$audioEnergy};
+  --glow-intensity: ${props => props.$isAudioPlaying ? 8 + props.$audioEnergy * 24 : 8}px;
+  --scale-boost: ${props => props.$isAudioPlaying ? 1 + props.$audioEnergy * 0.03 : 1};
 
-  ${props => props.$isIdle && css`
+  ${props => props.$isIdle && !props.$isAudioPlaying && css`
     animation: ${breathe} 4s ease-in-out infinite;
+  `}
+
+  ${props => props.$isAudioPlaying && css`
+    transform: scale(var(--scale-boost));
+    filter: drop-shadow(0 0 var(--glow-intensity) var(--glow-color));
+    transition: transform 0.05s ease-out, filter 0.05s ease-out;
   `}
 `;
 
@@ -145,18 +221,72 @@ const PlaceholderIcon = styled.div`
   opacity: 0.3;
 `;
 
+// Shimmer overlay for rare+ sigils when audio is playing
+const ShimmerOverlay = styled.div<{
+  $treble: number;
+  $isActive: boolean;
+  $glowColor: string;
+}>`
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: ${props => props.$isActive ? 0.15 + props.$treble * 0.25 : 0};
+  background: radial-gradient(
+    ellipse at center,
+    ${props => props.$glowColor}44 0%,
+    transparent 70%
+  );
+  mix-blend-mode: screen;
+  animation: ${shimmerSparkle} ${props => 2 - props.$treble}s ease-in-out infinite;
+  transition: opacity 0.1s ease-out;
+`;
+
+// LFO breathing ring for legendary+ sigils
+const LfoRing = styled.div<{
+  $bass: number;
+  $isActive: boolean;
+  $glowColor: string;
+}>`
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  opacity: ${props => props.$isActive ? 0.3 : 0};
+  transition: opacity 0.3s ease;
+
+  &::before {
+    content: '';
+    width: ${props => 280 + props.$bass * 40}px;
+    height: ${props => 280 + props.$bass * 40}px;
+    border-radius: 50%;
+    border: 1px solid ${props => props.$glowColor};
+    opacity: ${props => 0.3 + props.$bass * 0.4};
+    box-shadow: 0 0 ${props => 4 + props.$bass * 12}px ${props => props.$glowColor};
+    transition: all 0.08s ease-out;
+  }
+`;
+
 export function SigilCanvas({
   geometry,
   palette,
   isGenerating,
   showAnimation,
   onAnimationComplete,
+  audioState,
 }: SigilCanvasProps) {
   const svgRef = useRef<SVGSVGElement>(null);
   const [pathLengths, setPathLengths] = useState<Map<string, number>>(new Map());
   const [animationDone, setAnimationDone] = useState(false);
 
   const colors = PALETTE_COLORS[palette];
+
+  // Audio-reactive metrics
+  const audioMetrics = useAudioMetrics(audioState);
+  const isAudioPlaying = audioState?.isPlaying ?? false;
+  const shimmerActive = audioState?.shimmerActive ?? false;
+  const lfoActive = audioState?.lfoActive ?? false;
 
   // Calculate path lengths for stroke animation
   useEffect(() => {
@@ -214,7 +344,19 @@ export function SigilCanvas({
 
   return (
     <Container>
-      <SvgWrapper $isIdle={isIdle && !isGenerating} $glowColor={colors.glow}>
+      {/* LFO breathing ring - legendary+ */}
+      <LfoRing
+        $bass={audioMetrics.bass}
+        $isActive={lfoActive && isAudioPlaying}
+        $glowColor={colors.glow}
+      />
+
+      <SvgWrapper
+        $isIdle={isIdle && !isGenerating}
+        $glowColor={colors.glow}
+        $audioEnergy={audioMetrics.energy}
+        $isAudioPlaying={isAudioPlaying}
+      >
         <StyledSvg
           ref={svgRef}
           width="100%"
@@ -282,6 +424,13 @@ export function SigilCanvas({
           </g>
         </StyledSvg>
       </SvgWrapper>
+
+      {/* Shimmer overlay - rare+ */}
+      <ShimmerOverlay
+        $treble={audioMetrics.treble}
+        $isActive={shimmerActive && isAudioPlaying}
+        $glowColor={colors.glow}
+      />
     </Container>
   );
 }

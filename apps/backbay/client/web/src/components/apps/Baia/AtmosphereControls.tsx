@@ -8,6 +8,7 @@
 import React, { useCallback, useMemo } from 'react';
 import { useEpochContext } from '@/lib/epoch/EpochThemeProvider';
 import { useEpochAtmosphere } from '@/lib/epoch/audio';
+import { useAudioReactive, type AudioReactiveData } from './atmosphere/useAudioReactive';
 
 interface AtmosphereControlsProps {
   /** Display mode */
@@ -110,6 +111,151 @@ function AtmosphereVisualizer({
   );
 }
 
+/**
+ * Waveform visualizer - frequency spectrum display
+ * Uses audio-reactive data to show real-time frequency response
+ */
+function WaveformVisualizer({
+  audioData,
+  barCount = 24,
+  height = 40,
+}: {
+  audioData: AudioReactiveData;
+  barCount?: number;
+  height?: number;
+}) {
+  // Sample frequency data down to barCount bars
+  const bars = useMemo(() => {
+    const { frequencyData, isActive } = audioData;
+
+    if (!isActive || !frequencyData || frequencyData.length === 0) {
+      // Return idle animation bars when not active
+      return Array.from({ length: barCount }, (_, i) => ({
+        value: 0.05 + Math.sin((i / barCount) * Math.PI) * 0.1,
+        glow: false,
+      }));
+    }
+
+    const step = Math.floor(frequencyData.length / barCount);
+    const result: { value: number; glow: boolean }[] = [];
+
+    for (let i = 0; i < barCount; i++) {
+      // Average a chunk of frequency bins
+      let sum = 0;
+      for (let j = 0; j < step; j++) {
+        sum += frequencyData[i * step + j] ?? 0;
+      }
+      const normalized = (sum / step) / 255;
+      result.push({
+        value: normalized,
+        glow: normalized > 0.6,
+      });
+    }
+
+    return result;
+  }, [audioData, barCount]);
+
+  // Calculate band energies for color coding
+  const { bass, mid, treble, beat } = audioData;
+
+  return (
+    <div
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        gap: '4px',
+        padding: '8px',
+        background: 'var(--epoch-void)',
+        borderRadius: '6px',
+        border: beat ? '1px solid var(--epoch-accent)' : '1px solid transparent',
+        transition: 'border-color 0.1s ease',
+      }}
+    >
+      {/* Frequency bars */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'flex-end',
+          justifyContent: 'center',
+          gap: '2px',
+          height: `${height}px`,
+        }}
+      >
+        {bars.map(({ value, glow }, i) => {
+          // Color based on position (bass/mid/treble regions)
+          const position = i / barCount;
+          let color = 'var(--epoch-primary)';
+          if (position < 0.33) color = 'var(--epoch-primary)'; // Bass
+          else if (position < 0.66) color = 'var(--epoch-accent)'; // Mid
+          else color = 'var(--epoch-glow)'; // Treble
+
+          return (
+            <div
+              key={i}
+              style={{
+                width: '4px',
+                height: `${Math.max(2, value * height)}px`,
+                background: color,
+                borderRadius: '2px',
+                opacity: 0.5 + value * 0.5,
+                transition: 'height 0.05s ease-out',
+                boxShadow: glow ? `0 0 6px ${color}` : 'none',
+              }}
+            />
+          );
+        })}
+      </div>
+
+      {/* Band indicators */}
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          fontSize: '0.65em',
+          opacity: 0.7,
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+          <div
+            style={{
+              width: '8px',
+              height: '8px',
+              borderRadius: '2px',
+              background: 'var(--epoch-primary)',
+              opacity: 0.4 + bass * 0.6,
+            }}
+          />
+          <span>Bass</span>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+          <div
+            style={{
+              width: '8px',
+              height: '8px',
+              borderRadius: '2px',
+              background: 'var(--epoch-accent)',
+              opacity: 0.4 + mid * 0.6,
+            }}
+          />
+          <span>Mid</span>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+          <div
+            style={{
+              width: '8px',
+              height: '8px',
+              borderRadius: '2px',
+              background: 'var(--epoch-glow)',
+              opacity: 0.4 + treble * 0.6,
+            }}
+          />
+          <span>Treble</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function AtmosphereControls({
   mode = 'compact',
   className = '',
@@ -125,7 +271,17 @@ export function AtmosphereControls({
     volume,
     params,
     isReady,
+    analyser,
   } = useEpochAtmosphere(epoch);
+
+  // Audio-reactive visualization data
+  // Connect to the atmosphere's analyser node when available
+  const audioData = useAudioReactive(analyser ?? null, {
+    fftSize: 256,
+    smoothingTimeConstant: 0.7,
+    targetFps: 30,
+    autoStart: true,
+  });
 
   const handlePlayToggle = useCallback(async () => {
     if (isPlaying) {
@@ -283,7 +439,7 @@ export function AtmosphereControls({
         </div>
       </div>
 
-      {/* Visualizer */}
+      {/* Parameter Visualizer */}
       {params && (
         <AtmosphereVisualizer
           droneFrequency={params.droneFrequency}
@@ -292,6 +448,9 @@ export function AtmosphereControls({
           energy={epoch.mood.energy}
         />
       )}
+
+      {/* Waveform Visualizer - Real-time frequency display */}
+      <WaveformVisualizer audioData={audioData} barCount={24} height={48} />
 
       {/* Controls */}
       <div

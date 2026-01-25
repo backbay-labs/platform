@@ -78,6 +78,15 @@ export interface SigilAudioActions {
 }
 
 // =============================================================================
+// Options
+// =============================================================================
+
+export interface UseSigilAudioOptions {
+  /** Callback when an audio error occurs */
+  onError?: (error: string) => void;
+}
+
+// =============================================================================
 // Hook
 // =============================================================================
 
@@ -86,15 +95,18 @@ export interface SigilAudioActions {
  *
  * @param sigil - The sigil to sonify (null if none)
  * @param epochState - Optional epoch state for mythic sigil modulation
+ * @param options - Optional configuration including error callback
  * @returns State and actions for audio control
  */
 export function useSigilAudio(
   sigil: Sigil | null,
-  epochState?: EpochState | null
+  epochState?: EpochState | null,
+  options?: UseSigilAudioOptions
 ): {
   state: SigilAudioState;
   actions: SigilAudioActions;
 } {
+  const onError = options?.onError;
   // State
   const [isPlaying, setIsPlaying] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
@@ -181,24 +193,43 @@ export function useSigilAudio(
   // Initialize audio context lazily
   const getAudioContext = useCallback(() => {
     if (!audioContextRef.current) {
-      // webkitAudioContext is a legacy property for Safari compatibility
-      const AudioContextClass =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      audioContextRef.current = new AudioContextClass();
+      try {
+        // webkitAudioContext is a legacy property for Safari compatibility
+        const AudioContextClass =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+
+        if (!AudioContextClass) {
+          throw new Error('Web Audio API not supported');
+        }
+
+        audioContextRef.current = new AudioContextClass();
+      } catch (err) {
+        console.error('Failed to create AudioContext:', err);
+        onError?.('Audio not supported in this browser');
+        throw err;
+      }
     }
     return audioContextRef.current;
-  }, []);
+  }, [onError]);
 
   // Start audio playback
   const play = useCallback(() => {
     if (!audioParams || !sigil) return;
 
-    const ctx = getAudioContext();
+    let ctx: AudioContext;
+    try {
+      ctx = getAudioContext();
+    } catch {
+      // Error already reported by getAudioContext
+      return;
+    }
 
     // Resume if paused (AudioContext was suspended)
     if (isPaused && ctx.state === 'suspended') {
-      ctx.resume();
+      ctx.resume().catch(() => {
+        onError?.('Audio playback blocked. Try clicking to enable.');
+      });
       setIsPlaying(true);
       setIsPaused(false);
       return;
@@ -206,7 +237,9 @@ export function useSigilAudio(
 
     // Resume if suspended for other reasons (e.g., autoplay policy)
     if (ctx.state === 'suspended') {
-      ctx.resume();
+      ctx.resume().catch(() => {
+        onError?.('Audio playback blocked. Try clicking to enable.');
+      });
     }
 
     // Stop and clean up any existing synthesizer
@@ -330,7 +363,10 @@ export function useSigilAudio(
             reverbRef.current = reverb;
           }
         })
-        .catch((err) => console.warn('Reverb loading failed:', err));
+        .catch((err) => {
+          console.warn('Reverb loading failed:', err);
+          onError?.('Audio reverb effect unavailable');
+        });
     } else {
       // No reverb: filter → masterGain directly
       filterNode.connect(masterGain);
@@ -362,7 +398,10 @@ export function useSigilAudio(
             // Filter node already disconnected by stop()
           }
         })
-        .catch((err) => console.warn('Texture loading failed:', err));
+        .catch((err) => {
+          console.warn('Texture loading failed:', err);
+          // Don't notify user for texture - non-critical
+        });
     }
 
     // ==========================================================================
@@ -388,7 +427,7 @@ export function useSigilAudio(
 
     setIsPlaying(true);
     setIsPaused(false);
-  }, [audioParams, sigil, getAudioContext, isMuted, effectiveVolume, isPaused, layerState]);
+  }, [audioParams, sigil, getAudioContext, isMuted, effectiveVolume, isPaused, layerState, onError]);
 
   // Pause audio playback (suspends AudioContext, allows resume via play)
   const pause = useCallback(() => {

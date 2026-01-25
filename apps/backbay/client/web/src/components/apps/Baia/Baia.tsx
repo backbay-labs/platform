@@ -16,6 +16,12 @@ import { strokesToUserSketchGeometry, analyzeSketch, normalizeStrokes } from '@/
 import type { IntentionSuggestion } from '@/lib/sigil/drawing/types';
 import type { ProcessedFile } from '@/lib/sigil/upload/types';
 
+// Provenance signing
+import { useProvenanceIdentity } from '@/hooks/useProvenanceIdentity';
+
+// Toast notifications
+import { ToastProvider, useToast } from './BaiaToast';
+
 // Epoch Engine integration
 import { EpochThemeProvider, useEpochContext } from '@/lib/epoch';
 import { EpochIndicator } from './EpochIndicator';
@@ -92,6 +98,11 @@ const Container = styled.div`
   position: relative;
   overflow: hidden;
   animation: ${breathe} var(--epoch-beat-duration, 1000ms) ease-in-out infinite;
+
+  /* Responsive: Stack on mobile */
+  @media (max-width: 768px) {
+    flex-direction: column;
+  }
 `;
 
 const CanvasArea = styled.div`
@@ -103,6 +114,14 @@ const CanvasArea = styled.div`
   position: relative;
   overflow: hidden;
   z-index: 1;
+  min-height: 0; /* Allow flex shrinking */
+
+  /* Responsive: Remove right border on mobile */
+  @media (max-width: 768px) {
+    border-right: none;
+    border-bottom: 1px solid ${({ theme }) => theme.colors.borderSubtle};
+    min-height: 60vh;
+  }
 `;
 
 const ModeBar = styled.div`
@@ -111,12 +130,31 @@ const ModeBar = styled.div`
   gap: 4px;
   border-bottom: 1px solid ${({ theme }) => theme.colors.borderSubtle};
   background: ${({ theme }) => theme.colors.bgBase};
+  flex-wrap: wrap;
+
+  /* Responsive: Centered on mobile */
+  @media (max-width: 768px) {
+    justify-content: center;
+    padding: 8px;
+  }
 `;
 
 const IntentionBar = styled.div`
   padding: 12px 16px;
   border-bottom: 1px solid ${({ theme }) => theme.colors.borderSubtle};
   background: ${({ theme }) => theme.colors.bgBase};
+`;
+
+const IntentionInputLabel = styled.label`
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 `;
 
 const IntentionInput = styled.input`
@@ -159,6 +197,9 @@ const SigilInfo = styled.div`
 `;
 
 const SeedDisplay = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-family: ${({ theme }) => theme.fonts.mono};
   font-size: ${({ theme }) => theme.fontSizes.xs};
   color: ${({ theme }) => theme.colors.textMuted};
@@ -222,15 +263,40 @@ const Sidebar = styled.div`
   /* Firefox scrollbar */
   scrollbar-width: thin;
   scrollbar-color: var(--epoch-primary, ${({ theme }) => theme.colors.gold}) transparent;
+
+  /* Responsive: Horizontal layout on mobile */
+  @media (max-width: 768px) {
+    width: 100%;
+    flex-direction: row;
+    flex-wrap: wrap;
+    padding: 12px;
+    gap: 12px;
+    border-left: none;
+    border-top: 1px solid var(--epoch-primary, ${({ theme }) => theme.colors.gold})22;
+    box-shadow: 0 -20px 60px rgba(0, 0, 0, 0.3);
+    max-height: 40vh;
+    overflow-y: auto;
+  }
 `;
 
 /**
  * Section with gradient dividers for glass panel
  */
 const Section = styled.div`
+  /* Responsive: Cards on mobile */
+  @media (max-width: 768px) {
+    flex: 1 1 auto;
+    min-width: 120px;
+  }
+
   &:not(:first-child) {
     position: relative;
     padding-top: 16px;
+
+    /* Responsive: No top padding on mobile, dividers are between cards */
+    @media (max-width: 768px) {
+      padding-top: 0;
+    }
 
     &::before {
       content: '';
@@ -284,6 +350,11 @@ const TraitTag = styled.span`
 const ButtonRow = styled.div`
   display: flex;
   gap: 8px;
+
+  /* Responsive: Full width on mobile */
+  @media (max-width: 768px) {
+    width: 100%;
+  }
 `;
 
 const Button = styled.button<{ $primary?: boolean; $disabled?: boolean }>`
@@ -402,6 +473,185 @@ const ActivatedMessage = styled.div`
   }
 `;
 
+// Provenance signing UI components
+const ProvenanceSection = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+`;
+
+const ProvenanceToggle = styled.label`
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: ${({ theme }) => theme.fontSizes.xs};
+  color: ${({ theme }) => theme.colors.textDim};
+  user-select: none;
+
+  &:hover {
+    color: ${({ theme }) => theme.colors.textBase};
+  }
+`;
+
+const ToggleSwitch = styled.input.attrs({ type: 'checkbox' })`
+  appearance: none;
+  width: 36px;
+  height: 20px;
+  background: ${({ theme }) => theme.colors.bgRaised};
+  border: 1px solid ${({ theme }) => theme.colors.borderMid};
+  border-radius: 10px;
+  cursor: pointer;
+  position: relative;
+  transition: all 0.2s ease;
+
+  &::before {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 14px;
+    height: 14px;
+    background: ${({ theme }) => theme.colors.textMuted};
+    border-radius: 50%;
+    transition: all 0.2s ease;
+  }
+
+  &:checked {
+    background: var(--epoch-primary, ${({ theme }) => theme.colors.gold})33;
+    border-color: var(--epoch-primary, ${({ theme }) => theme.colors.gold});
+
+    &::before {
+      transform: translateX(16px);
+      background: var(--epoch-primary, ${({ theme }) => theme.colors.gold});
+    }
+  }
+`;
+
+const ProvenanceInfo = styled.div`
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: 9px;
+  color: ${({ theme }) => theme.colors.textMuted};
+  padding: 6px 8px;
+  background: ${({ theme }) => theme.colors.bgRaised};
+  border-radius: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+`;
+
+const PublicKeyDisplay = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  transition: color 0.15s ease;
+
+  &:hover {
+    color: ${({ theme }) => theme.colors.textDim};
+  }
+`;
+
+const SignedBadge = styled.span<{ $signed: boolean }>`
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: 9px;
+  padding: 2px 6px;
+  background: ${({ $signed, theme }) =>
+    $signed ? 'rgba(76, 175, 80, 0.15)' : theme.colors.bgRaised};
+  border: 1px solid ${({ $signed, theme }) =>
+    $signed ? 'rgba(76, 175, 80, 0.5)' : theme.colors.borderSubtle};
+  border-radius: 3px;
+  color: ${({ $signed, theme }) =>
+    $signed ? '#4CAF50' : theme.colors.textMuted};
+
+  svg {
+    width: 10px;
+    height: 10px;
+  }
+`;
+
+const CopyFeedback = styled.span`
+  font-size: 8px;
+  color: var(--epoch-primary, ${({ theme }) => theme.colors.gold});
+`;
+
+/**
+ * Onboarding hint displayed in the canvas area when no sigil is active
+ */
+const OnboardingHint = styled.div`
+  position: absolute;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 16px 24px;
+  background: ${({ theme }) => theme.colors.bgBase}dd;
+  backdrop-filter: blur(8px);
+  border: 1px solid ${({ theme }) => theme.colors.borderSubtle};
+  border-radius: 8px;
+  max-width: 300px;
+  text-align: center;
+  z-index: 5;
+  animation: fadeIn 0.3s ease-out;
+
+  @keyframes fadeIn {
+    from {
+      opacity: 0;
+      transform: translateX(-50%) translateY(10px);
+    }
+    to {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  }
+`;
+
+const HintIcon = styled.span`
+  font-size: 24px;
+  opacity: 0.8;
+`;
+
+const HintTitle = styled.h4`
+  font-family: ${({ theme }) => theme.fonts.display};
+  font-size: ${({ theme }) => theme.fontSizes.sm};
+  font-weight: ${({ theme }) => theme.fontWeights.semibold};
+  color: ${({ theme }) => theme.colors.textBase};
+  margin: 0;
+`;
+
+const HintText = styled.p`
+  font-family: ${({ theme }) => theme.fonts.body};
+  font-size: ${({ theme }) => theme.fontSizes.xs};
+  color: ${({ theme }) => theme.colors.textDim};
+  margin: 0;
+  line-height: 1.5;
+`;
+
+const HintDismiss = styled.button`
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  background: none;
+  border: none;
+  color: ${({ theme }) => theme.colors.textMuted};
+  font-size: 12px;
+  cursor: pointer;
+  padding: 4px;
+  opacity: 0.6;
+  transition: opacity 0.15s ease;
+
+  &:hover {
+    opacity: 1;
+  }
+`;
+
 const UploadArea = styled.div`
   display: flex;
   flex-direction: column;
@@ -464,10 +714,26 @@ const PALETTE_ORBS = [
 
 function BaiaContent({ id }: BaiaProps) {
   const [state, actions] = useSigilGenerator();
-  const { addSigil, getActivatedSigils } = useGrimoire();
   const [isBurning, setIsBurning] = useState(false);
   const [isActivated, setIsActivated] = useState(false);
   const [spawnedCubeId, setSpawnedCubeId] = useState<string | null>(null);
+  const [copiedKey, setCopiedKey] = useState(false);
+  const [showHint, setShowHint] = useState(true);
+
+  // Toast notifications for errors
+  const { showToast } = useToast();
+
+  // Storage error handler
+  const handleStorageError = useCallback((error: string) => {
+    showToast(error, 'warning');
+  }, [showToast]);
+
+  // File upload error handler
+  const handleFileError = useCallback((error: string) => {
+    showToast(error, 'error');
+  }, [showToast]);
+
+  const { addSigil, getActivatedSigils } = useGrimoire({ onError: handleStorageError });
 
   // Drawing state
   const drawing = useDrawingState();
@@ -476,7 +742,17 @@ function BaiaContent({ id }: BaiaProps) {
   const analyzeTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   // File upload state
-  const fileProcessor = useFileProcessor();
+  const fileProcessor = useFileProcessor({ onError: handleFileError });
+
+  // Provenance signing
+  const { identity, publicKey, isReady: isProvenanceReady } = useProvenanceIdentity();
+
+  // Wire up provenance identity to generator
+  useEffect(() => {
+    if (identity) {
+      actions.setSigningIdentity(identity);
+    }
+  }, [identity, actions]);
 
   // Epoch context for audio modulation
   const { epoch } = useEpochContext();
@@ -498,8 +774,17 @@ function BaiaContent({ id }: BaiaProps) {
     };
   }, [epoch, state.sigil?.rarity]);
 
+  // Audio error handler
+  const handleAudioError = useCallback((error: string) => {
+    showToast(error, 'warning');
+  }, [showToast]);
+
   // Sigil audio - plays unique tone when sigil is generated
-  const { state: audioState, actions: audioActions } = useSigilAudio(state.sigil, epochStateForAudio);
+  const { state: audioState, actions: audioActions } = useSigilAudio(
+    state.sigil,
+    epochStateForAudio,
+    { onError: handleAudioError }
+  );
 
   const colors = PALETTE_COLORS[state.palette];
 
@@ -588,6 +873,18 @@ function BaiaContent({ id }: BaiaProps) {
     actions.clear();
   }, [actions, drawing]);
 
+  const handleCopyPublicKey = useCallback(() => {
+    if (!publicKey) return;
+    navigator.clipboard.writeText(publicKey).then(() => {
+      setCopiedKey(true);
+      setTimeout(() => setCopiedKey(false), 2000);
+    });
+  }, [publicKey]);
+
+  const handleToggleSigning = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    actions.setSignEnabled(e.target.checked);
+  }, [actions]);
+
   const handleSuggestionSelect = useCallback((theme: string) => {
     const currentIntention = state.intention.trim();
     if (currentIntention) {
@@ -620,6 +917,8 @@ function BaiaContent({ id }: BaiaProps) {
     if (newMode !== 'upload') {
       fileProcessor.clearFiles();
     }
+    // Re-show hints when mode changes
+    setShowHint(true);
   }, [actions, drawing, fileProcessor]);
 
   const handleFileSelect = useCallback(() => {
@@ -642,12 +941,12 @@ function BaiaContent({ id }: BaiaProps) {
   const canGenerateFromFile = activeFile && activeFile.analysis && !activeFile.isProcessing && !state.isGenerating;
 
   return (
-    <Container>
+    <Container role="application" aria-label="Sigil Forge">
       {/* Ambient particle layer - behind all UI */}
       <EpochParticles />
 
-      <CanvasArea>
-        <ModeBar>
+      <CanvasArea role="main" aria-label="Sigil creation area">
+        <ModeBar role="tablist" aria-label="Creation mode selection">
           <RuneToggle
             options={MODE_RUNES}
             value={state.mode}
@@ -657,13 +956,21 @@ function BaiaContent({ id }: BaiaProps) {
 
         {state.mode === 'generate' && (
           <IntentionBar>
+            <IntentionInputLabel htmlFor="sigil-intention">
+              Enter your intention for the sigil
+            </IntentionInputLabel>
             <IntentionInput
+              id="sigil-intention"
               type="text"
               placeholder="Enter your intention... (e.g., 'I am abundant and successful')"
               value={state.intention}
               onChange={(e) => actions.setIntention(e.target.value)}
               onKeyDown={handleKeyDown}
+              aria-describedby="intention-hint"
             />
+            <span id="intention-hint" style={{ display: 'none' }}>
+              Press Enter to generate a sigil from your intention
+            </span>
           </IntentionBar>
         )}
 
@@ -713,6 +1020,12 @@ function BaiaContent({ id }: BaiaProps) {
               isGenerating={state.isGenerating}
               showAnimation={state.showAnimation}
               onAnimationComplete={actions.onAnimationComplete}
+              audioState={{
+                frequencyData: audioState.frequencyData,
+                isPlaying: audioState.isPlaying,
+                shimmerActive: audioState.shimmerActive,
+                lfoActive: audioState.activeLayers.includes('lfo_movement'),
+              }}
             />
           )}
 
@@ -730,6 +1043,64 @@ function BaiaContent({ id }: BaiaProps) {
               <GeneratingText>Manifesting...</GeneratingText>
             </GeneratingOverlay>
           )}
+
+          {/* Onboarding hints for each mode */}
+          {showHint && !state.sigil && !state.isGenerating && !isBurning && (
+            <>
+              {state.mode === 'generate' && !state.intention.trim() && (
+                <OnboardingHint>
+                  <HintDismiss onClick={() => setShowHint(false)} aria-label="Dismiss hint">
+                    ✕
+                  </HintDismiss>
+                  <HintIcon>✨</HintIcon>
+                  <HintTitle>Create Your Sigil</HintTitle>
+                  <HintText>
+                    Enter an intention above like "I am confident" or "abundance flows to me",
+                    then press Enter or click Generate.
+                  </HintText>
+                </OnboardingHint>
+              )}
+              {state.mode === 'draw' && drawing.strokeCount === 0 && (
+                <OnboardingHint>
+                  <HintDismiss onClick={() => setShowHint(false)} aria-label="Dismiss hint">
+                    ✕
+                  </HintDismiss>
+                  <HintIcon>✏️</HintIcon>
+                  <HintTitle>Draw Your Vision</HintTitle>
+                  <HintText>
+                    Draw directly on the canvas. Use tools in the sidebar for lines and shapes.
+                    Your strokes will be analyzed for suggested intentions.
+                  </HintText>
+                </OnboardingHint>
+              )}
+              {state.mode === 'hybrid' && drawing.strokeCount === 0 && (
+                <OnboardingHint>
+                  <HintDismiss onClick={() => setShowHint(false)} aria-label="Dismiss hint">
+                    ✕
+                  </HintDismiss>
+                  <HintIcon>🔮</HintIcon>
+                  <HintTitle>Sketch to Enhance</HintTitle>
+                  <HintText>
+                    Draw a rough sketch, then it will be enhanced with algorithmic patterns.
+                    Combine your intuition with sigil magic.
+                  </HintText>
+                </OnboardingHint>
+              )}
+              {state.mode === 'upload' && !activeFile && (
+                <OnboardingHint>
+                  <HintDismiss onClick={() => setShowHint(false)} aria-label="Dismiss hint">
+                    ✕
+                  </HintDismiss>
+                  <HintIcon>📁</HintIcon>
+                  <HintTitle>Transform Media</HintTitle>
+                  <HintText>
+                    Upload an image, video, PDF, or text file. The content will be analyzed
+                    and transformed into a unique sigil.
+                  </HintText>
+                </OnboardingHint>
+              )}
+            </>
+          )}
         </CanvasWrapper>
 
         {(state.mode === 'draw' || state.mode === 'hybrid') && drawing.strokeCount > 0 && (
@@ -745,6 +1116,14 @@ function BaiaContent({ id }: BaiaProps) {
           <SigilInfo>
             <SeedDisplay>
               SEED: {state.sigil.seed.toUpperCase()}
+              {state.isSigned && (
+                <SignedBadge $signed title="Cryptographically signed with your identity">
+                  <svg viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z" />
+                  </svg>
+                  SIGNED
+                </SignedBadge>
+              )}
             </SeedDisplay>
             {rarityConfig && (
               <RarityBadge $color={rarityConfig.color}>
@@ -755,7 +1134,7 @@ function BaiaContent({ id }: BaiaProps) {
         )}
       </CanvasArea>
 
-      <Sidebar>
+      <Sidebar role="complementary" aria-label="Sigil controls and settings">
         {/* Epoch Indicator - shows current epoch name, day, mood */}
         <Section data-testid="epoch-indicator">
           <EpochIndicator mode="compact" />
@@ -831,6 +1210,44 @@ function BaiaContent({ id }: BaiaProps) {
           />
         </Section>
 
+        {/* Provenance Signing */}
+        <Section>
+          <SectionTitle>Provenance</SectionTitle>
+          <ProvenanceSection>
+            <ProvenanceToggle>
+              <ToggleSwitch
+                checked={state.signEnabled}
+                onChange={handleToggleSigning}
+                disabled={!isProvenanceReady}
+                aria-label="Enable cryptographic signing for generated sigils"
+                role="switch"
+                aria-checked={state.signEnabled}
+              />
+              <span aria-hidden="true">Sign sigils</span>
+            </ProvenanceToggle>
+            {state.signEnabled && publicKey && (
+              <ProvenanceInfo>
+                <PublicKeyDisplay
+                  onClick={handleCopyPublicKey}
+                  onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && handleCopyPublicKey()}
+                  title="Click to copy public key"
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`Copy public key ${publicKey.slice(0, 8)} to clipboard`}
+                >
+                  <span>Creator: {publicKey.slice(0, 8)}...{publicKey.slice(-6)}</span>
+                  {copiedKey && <CopyFeedback aria-live="polite">Copied!</CopyFeedback>}
+                </PublicKeyDisplay>
+              </ProvenanceInfo>
+            )}
+            {!isProvenanceReady && (
+              <ProvenanceInfo>
+                <span>Identity loading...</span>
+              </ProvenanceInfo>
+            )}
+          </ProvenanceSection>
+        </Section>
+
         {state.sigil && (
           <TraitsSection>
             <SectionTitle>Traits</SectionTitle>
@@ -855,16 +1272,21 @@ function BaiaContent({ id }: BaiaProps) {
 
         {/* Generate/Clear buttons - only in generate mode */}
         {state.mode === 'generate' && (
-          <ButtonRow>
+          <ButtonRow role="group" aria-label="Sigil generation controls">
             <Button
               $primary
               $disabled={!state.intention.trim() || isBurning || isActivated}
               onClick={actions.generate}
               disabled={!state.intention.trim() || isBurning || isActivated}
+              aria-label="Generate sigil from intention"
             >
               Generate
             </Button>
-            <Button onClick={handleNewSigil} disabled={isBurning}>
+            <Button
+              onClick={handleNewSigil}
+              disabled={isBurning}
+              aria-label={isActivated ? 'Create new sigil' : 'Clear current sigil'}
+            >
               {isActivated ? 'New' : 'Clear'}
             </Button>
           </ButtonRow>
@@ -872,8 +1294,12 @@ function BaiaContent({ id }: BaiaProps) {
 
         {/* Hybrid mode buttons */}
         {state.mode === 'hybrid' && state.sigil && (
-          <ButtonRow>
-            <Button onClick={handleNewSigil} disabled={isBurning}>
+          <ButtonRow role="group" aria-label="Sigil controls">
+            <Button
+              onClick={handleNewSigil}
+              disabled={isBurning}
+              aria-label={isActivated ? 'Create new sigil' : 'Reset drawing'}
+            >
               {isActivated ? 'New' : 'Reset'}
             </Button>
           </ButtonRow>
@@ -881,18 +1307,23 @@ function BaiaContent({ id }: BaiaProps) {
 
         {/* Upload mode buttons */}
         {state.mode === 'upload' && (
-          <ButtonRow>
+          <ButtonRow role="group" aria-label="Upload controls">
             {!state.sigil ? (
               <Button
                 $primary
                 $disabled={!canGenerateFromFile}
                 onClick={handleGenerateFromFile}
                 disabled={!canGenerateFromFile}
+                aria-label={activeFile?.isProcessing ? 'Analyzing uploaded file' : 'Generate sigil from uploaded file'}
               >
                 {activeFile?.isProcessing ? 'Analyzing...' : 'Generate'}
               </Button>
             ) : (
-              <Button onClick={handleNewSigil} disabled={isBurning}>
+              <Button
+                onClick={handleNewSigil}
+                disabled={isBurning}
+                aria-label={isActivated ? 'Create new sigil' : 'Reset and upload new file'}
+              >
                 {isActivated ? 'New' : 'Reset'}
               </Button>
             )}
@@ -904,6 +1335,7 @@ function BaiaContent({ id }: BaiaProps) {
             $ready={canActivate ?? false}
             onClick={handleActivate}
             disabled={!canActivate}
+            aria-label={isBurning ? 'Sigil is being activated' : 'Activate sigil and spawn on desktop'}
           >
             {isBurning ? 'Activating...' : 'Activate Sigil'}
           </ActivateButton>
@@ -923,11 +1355,14 @@ function BaiaContent({ id }: BaiaProps) {
 /**
  * Baia (Sigil Forge) - Main exported component
  * Wraps BaiaContent with EpochThemeProvider for epoch-based theming
+ * and ToastProvider for error notifications
  */
 export function Baia({ id }: BaiaProps) {
   return (
     <EpochThemeProvider autoApply>
-      <BaiaContent id={id} />
+      <ToastProvider>
+        <BaiaContent id={id} />
+      </ToastProvider>
     </EpochThemeProvider>
   );
 }

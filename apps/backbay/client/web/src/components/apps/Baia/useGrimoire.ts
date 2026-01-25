@@ -32,7 +32,13 @@ const defaultStats: GrimoireStats = {
   discoveredTraits: [],
 };
 
-export function useGrimoire() {
+export interface UseGrimoireOptions {
+  /** Callback when a storage error occurs */
+  onError?: (error: string) => void;
+}
+
+export function useGrimoire(options?: UseGrimoireOptions) {
+  const onError = options?.onError;
   const [state, setState] = useState<GrimoireState>({
     entries: [],
     stats: defaultStats,
@@ -65,8 +71,9 @@ export function useGrimoire() {
       }
     } catch (e) {
       console.error('Failed to load grimoire:', e);
+      onError?.('Failed to load your sigil collection');
     }
-  }, []);
+  }, [onError]);
 
   // Save to localStorage
   const save = useCallback((newState: GrimoireState) => {
@@ -74,8 +81,14 @@ export function useGrimoire() {
       localStorage.setItem(GRIMOIRE_KEY, JSON.stringify(newState));
     } catch (e) {
       console.error('Failed to save grimoire:', e);
+      // Check for quota exceeded
+      if (e instanceof DOMException && (e.name === 'QuotaExceededError' || e.code === 22)) {
+        onError?.('Storage full. Consider clearing old sigils.');
+      } else {
+        onError?.('Failed to save your sigil collection');
+      }
     }
-  }, []);
+  }, [onError]);
 
   // Add a new sigil
   const addSigil = useCallback((sigil: Sigil) => {

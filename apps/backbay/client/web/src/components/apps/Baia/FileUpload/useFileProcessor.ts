@@ -20,6 +20,11 @@ import { analyzeVideo, createVideoThumbnail } from '../../../../lib/sigil/upload
 import { analyzePDF, createPDFThumbnail } from '../../../../lib/sigil/upload/pdfProcessor';
 import { analyzeText, createTextPreview } from '../../../../lib/sigil/upload/textProcessor';
 
+export interface FileProcessorOptions {
+  /** Callback when a file processing error occurs */
+  onError?: (error: string) => void;
+}
+
 export interface FileProcessorHook {
   state: UploadState;
   addFiles: (files: FileList | File[]) => Promise<void>;
@@ -35,7 +40,9 @@ function generateId(): string {
   return `file-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
 }
 
-export function useFileProcessor(): FileProcessorHook {
+export function useFileProcessor(options?: FileProcessorOptions): FileProcessorHook {
+  const onError = options?.onError;
+
   const [state, setState] = useState<UploadState>({
     files: [],
     activeFileId: null,
@@ -50,11 +57,14 @@ export function useFileProcessor(): FileProcessorHook {
 
     if (!fileType) {
       console.warn(`Unsupported file type: ${file.type}`);
+      onError?.(`Unsupported file type: ${file.name}`);
       return null;
     }
 
     if (file.size > MAX_FILE_SIZE) {
+      const sizeMB = Math.round(file.size / 1024 / 1024);
       console.warn(`File too large: ${file.name} (${file.size} bytes)`);
+      onError?.(`File too large (${sizeMB}MB). Maximum is 50MB.`);
       return null;
     }
 
@@ -81,7 +91,7 @@ export function useFileProcessor(): FileProcessorHook {
     };
 
     return processingFile;
-  }, []);
+  }, [onError]);
 
   const analyzeFile = useCallback(async (processedFile: ProcessedFile): Promise<ProcessedFile> => {
     const { file } = processedFile;
@@ -127,13 +137,15 @@ export function useFileProcessor(): FileProcessorHook {
       };
     } catch (error) {
       console.error(`Error analyzing file ${file.name}:`, error);
+      const errorMsg = error instanceof Error ? error.message : 'Analysis failed';
+      onError?.(`Failed to analyze ${file.name}: ${errorMsg}`);
       return {
         ...processedFile,
         isProcessing: false,
-        error: error instanceof Error ? error.message : 'Analysis failed',
+        error: errorMsg,
       };
     }
-  }, []);
+  }, [onError]);
 
   const addFiles = useCallback(async (files: FileList | File[]) => {
     const fileArray = Array.from(files);

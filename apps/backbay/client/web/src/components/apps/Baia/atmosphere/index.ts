@@ -10,4 +10,11 @@ export {
   useEpochParticles,
   type Particle,
   type ParticleConfig,
+  type UseEpochParticlesOptions,
 } from './useEpochParticles';
+export {
+  useAudioReactive,
+  createAudioAnalyser,
+  type AudioReactiveData,
+  type UseAudioReactiveOptions,
+} from './useAudioReactive';

@@ -8,9 +8,11 @@
  * - Pulse opacity on beat (synced to --epoch-beat-duration)
  * - Scale count/speed with --epoch-energy
  * - Use --epoch-glow color
+ * - React to audio data when provided (bass, mid, treble, beat)
  */
 
-import { useRef, useCallback, useEffect, useState } from 'react';
+import { useRef, useCallback, useEffect, useState, type RefObject } from 'react';
+import type { AudioReactiveData } from './useAudioReactive';
 
 export interface Particle {
   x: number;
@@ -89,15 +91,31 @@ function createParticle(
   };
 }
 
+export interface UseEpochParticlesOptions {
+  /** Partial particle configuration */
+  config?: Partial<ParticleConfig>;
+  /** Audio reactive data for modulation */
+  audioData?: AudioReactiveData | null;
+}
+
 export function useEpochParticles(
-  canvasRef: React.RefObject<HTMLCanvasElement | null>,
-  config: Partial<ParticleConfig> = {}
+  canvasRef: RefObject<HTMLCanvasElement | null>,
+  configOrOptions: Partial<ParticleConfig> | UseEpochParticlesOptions = {}
 ) {
-  const fullConfig = { ...DEFAULT_CONFIG, ...config };
+  // Support both old and new API
+  const options = 'config' in configOrOptions || 'audioData' in configOrOptions
+    ? configOrOptions as UseEpochParticlesOptions
+    : { config: configOrOptions as Partial<ParticleConfig> };
+
+  const fullConfig = { ...DEFAULT_CONFIG, ...options.config };
   const particlesRef = useRef<Particle[]>([]);
   const animationRef = useRef<number | null>(null);
   const startTimeRef = useRef<number>(0);
   const [isRunning, setIsRunning] = useState(false);
+
+  // Store audio data in ref for animation loop access
+  const audioDataRef = useRef<AudioReactiveData | null>(null);
+  audioDataRef.current = options.audioData ?? null;
 
   // Use ref for running state to avoid dependency cycles in callbacks
   const isRunningRef = useRef(false);
@@ -124,6 +142,10 @@ export function useEpochParticles(
     const { width, height } = canvas;
     const { energy, tempoBpm, glowColor } = parseEpochValues();
 
+    // Get audio reactive data
+    const audio = audioDataRef.current;
+    const audioActive = audio?.isActive ?? false;
+
     // Calculate beat phase (0-1 repeating)
     if (startTimeRef.current === 0) {
       startTimeRef.current = timestamp;
@@ -135,11 +157,18 @@ export function useEpochParticles(
     // Clear canvas
     ctx.clearRect(0, 0, width, height);
 
+    // Audio-modulated parameters
+    // Bass boosts speed, mid affects size, treble affects opacity
+    const bassBoost = audioActive ? 1 + (audio?.bass ?? 0) * 0.8 : 1;
+    const midBoost = audioActive ? 1 + (audio?.mid ?? 0) * 0.5 : 1;
+    const trebleBoost = audioActive ? 1 + (audio?.treble ?? 0) * 0.3 : 1;
+    const audioBeat = audioActive && audio?.beat;
+
     // Update and draw particles
     const particles = particlesRef.current;
     for (const p of particles) {
-      // Update position with energy-scaled velocity
-      const speedMultiplier = 0.5 + energy * 1.0;
+      // Update position with energy-scaled velocity + bass modulation
+      const speedMultiplier = (0.5 + energy * 1.0) * bassBoost;
       p.x += p.vx * speedMultiplier;
       p.y += p.vy * speedMultiplier;
 
@@ -154,17 +183,33 @@ export function useEpochParticles(
       const particleBeatPhase = (beatPhase + p.phase) % 1;
       // Smooth pulse: peaks at phase 0 and 1 (on beat)
       const pulseValue = Math.cos(particleBeatPhase * Math.PI * 2) * 0.5 + 0.5;
-      const opacity = p.baseOpacity + pulseValue * fullConfig.pulseAmplitude;
+      // Boost opacity on audio beat
+      const beatBoost = audioBeat ? 0.3 : 0;
+      const opacity = Math.min(
+        1,
+        (p.baseOpacity + pulseValue * fullConfig.pulseAmplitude + beatBoost) * trebleBoost
+      );
+
+      // Dynamic radius based on mid frequencies
+      const dynamicRadius = p.radius * midBoost;
 
       // Draw particle
       ctx.beginPath();
-      ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+      ctx.arc(p.x, p.y, dynamicRadius, 0, Math.PI * 2);
       ctx.fillStyle = glowColor.replace(/[\d.]+\)$/, `${opacity})`);
       // If glow color doesn't have alpha, add it
       if (!glowColor.includes('rgba') && !glowColor.includes('hsla')) {
         ctx.fillStyle = hexToRgba(glowColor, opacity);
       }
       ctx.fill();
+
+      // Add glow effect when audio is active and bass/energy is high
+      if (audioActive && (audio?.bass ?? 0) > 0.5) {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, dynamicRadius * 2, 0, Math.PI * 2);
+        ctx.fillStyle = hexToRgba(glowColor, opacity * 0.2);
+        ctx.fill();
+      }
     }
 
     animationRef.current = requestAnimationFrame(animate);
