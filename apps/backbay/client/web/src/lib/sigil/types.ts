@@ -3,7 +3,15 @@
  * Core types for the Baia algorithmic art system
  */
 
-export type SigilStyle = 'gothic' | 'circuit' | 'runic' | 'organic';
+export type SigilStyle =
+  | 'gothic'
+  | 'circuit'
+  | 'runic'
+  | 'organic'
+  | 'crystalline'
+  | 'abyssal'
+  | 'celestial'
+  | 'spectral';
 
 export type SigilPalette = 'gold' | 'steel' | 'mono' | 'ember' | 'void';
 

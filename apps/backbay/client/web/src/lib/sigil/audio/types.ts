@@ -52,7 +52,30 @@ export interface ElementTimbre {
 // Style Audio Profile
 // =============================================================================
 
+export type SpaceType = 'cathedral' | 'room' | 'cave' | 'forest' | 'ice' | 'void' | 'sky' | 'hall';
+
+export interface ReverbConfig {
+  wet: number;      // 0-1
+  decay: number;    // seconds
+  damping: number;  // 0-1
+}
+
 export interface StyleAudioProfile {
+  baseFrequency: number;  // Hz
+  envelope: {
+    attack: number;   // seconds
+    decay: number;    // seconds
+    sustain: number;  // 0-1
+    release: number;  // seconds
+  };
+  reverb: ReverbConfig;
+  lfoRange: { min: number; max: number };  // Hz
+  spaceType: SpaceType;
+  oscillatorType: OscillatorWaveform;
+}
+
+// Legacy profile for backward compatibility
+export interface LegacyStyleAudioProfile {
   baseOctave: number;     // 0 = 55Hz (A1), 1 = 110Hz (A2), 2 = 220Hz (A3)
   attack: number;         // seconds
   release: number;        // seconds
@@ -126,28 +149,98 @@ export const ELEMENT_TIMBRES: Record<SpecialElement, ElementTimbre> = {
  */
 export const STYLE_AUDIO_PROFILES: Record<SigilStyle, StyleAudioProfile> = {
   gothic: {
-    baseOctave: 1,     // A2 = 110Hz - deep and cathedral-like
+    baseFrequency: 110,
+    envelope: { attack: 0.3, decay: 0.4, sustain: 0.7, release: 2.0 },
+    reverb: { wet: 0.7, decay: 3.5, damping: 0.6 },
+    lfoRange: { min: 0.3, max: 1.0 },
+    spaceType: 'cathedral',
+    oscillatorType: 'sawtooth',
+  },
+  circuit: {
+    baseFrequency: 220,
+    envelope: { attack: 0.01, decay: 0.1, sustain: 0.8, release: 0.3 },
+    reverb: { wet: 0.2, decay: 0.4, damping: 0.9 },
+    lfoRange: { min: 2.0, max: 4.0 },
+    spaceType: 'room',
+    oscillatorType: 'square',
+  },
+  runic: {
+    baseFrequency: 55,
+    envelope: { attack: 0.5, decay: 0.6, sustain: 0.6, release: 3.0 },
+    reverb: { wet: 0.8, decay: 5.0, damping: 0.4 },
+    lfoRange: { min: 0.2, max: 0.6 },
+    spaceType: 'cave',
+    oscillatorType: 'sine',
+  },
+  organic: {
+    baseFrequency: 110,
+    envelope: { attack: 0.2, decay: 0.3, sustain: 0.75, release: 1.5 },
+    reverb: { wet: 0.5, decay: 1.8, damping: 0.5 },
+    lfoRange: { min: 0.8, max: 1.5 },
+    spaceType: 'forest',
+    oscillatorType: 'triangle',
+  },
+  crystalline: {
+    baseFrequency: 440,
+    envelope: { attack: 0.02, decay: 0.3, sustain: 0.4, release: 2.5 },
+    reverb: { wet: 0.6, decay: 2.8, damping: 0.3 },
+    lfoRange: { min: 1.5, max: 3.0 },
+    spaceType: 'ice',
+    oscillatorType: 'sine',
+  },
+  abyssal: {
+    baseFrequency: 32,
+    envelope: { attack: 0.8, decay: 1.0, sustain: 0.5, release: 4.0 },
+    reverb: { wet: 0.95, decay: 8.0, damping: 0.2 },
+    lfoRange: { min: 0.1, max: 0.4 },
+    spaceType: 'void',
+    oscillatorType: 'sine',
+  },
+  celestial: {
+    baseFrequency: 330,
+    envelope: { attack: 0.4, decay: 0.5, sustain: 0.65, release: 2.5 },
+    reverb: { wet: 0.85, decay: 4.0, damping: 0.35 },
+    lfoRange: { min: 0.5, max: 1.2 },
+    spaceType: 'sky',
+    oscillatorType: 'sine',
+  },
+  spectral: {
+    baseFrequency: 165,
+    envelope: { attack: 0.3, decay: 0.4, sustain: 0.5, release: 3.5 },
+    reverb: { wet: 0.75, decay: 3.0, damping: 0.45 },
+    lfoRange: { min: 0.6, max: 2.0 },
+    spaceType: 'hall',
+    oscillatorType: 'triangle',
+  },
+};
+
+/**
+ * Legacy profiles for backward compatibility
+ */
+export const LEGACY_STYLE_AUDIO_PROFILES: Record<string, LegacyStyleAudioProfile> = {
+  gothic: {
+    baseOctave: 1,
     attack: 0.3,
     release: 2.0,
     reverbMix: 0.7,
     detuneRange: 10,
   },
   circuit: {
-    baseOctave: 2,     // A3 = 220Hz - bright and digital
+    baseOctave: 2,
     attack: 0.01,
     release: 0.3,
     reverbMix: 0.2,
     detuneRange: 5,
   },
   runic: {
-    baseOctave: 0,     // A1 = 55Hz - ancient and primal
+    baseOctave: 0,
     attack: 0.5,
     release: 3.0,
     reverbMix: 0.8,
     detuneRange: 15,
   },
   organic: {
-    baseOctave: 1,     // A2 = 110Hz - natural and flowing
+    baseOctave: 1,
     attack: 0.2,
     release: 1.5,
     reverbMix: 0.5,

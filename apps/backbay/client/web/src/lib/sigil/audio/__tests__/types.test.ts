@@ -45,20 +45,69 @@ describe('Audio Type Definitions', () => {
   });
 
   describe('STYLE_AUDIO_PROFILES', () => {
-    it('should define profiles for all sigil styles', () => {
-      expect(STYLE_AUDIO_PROFILES.gothic.baseOctave).toBe(1);
-      expect(STYLE_AUDIO_PROFILES.circuit.baseOctave).toBe(2);
-      expect(STYLE_AUDIO_PROFILES.runic.baseOctave).toBe(0);
-      expect(STYLE_AUDIO_PROFILES.organic.baseOctave).toBe(1);
+    it('should have profiles for all 8 styles', () => {
+      const expectedStyles = [
+        'gothic', 'circuit', 'runic', 'organic',
+        'crystalline', 'abyssal', 'celestial', 'spectral'
+      ] as const;
+
+      expectedStyles.forEach(style => {
+        expect(STYLE_AUDIO_PROFILES[style]).toBeDefined();
+        expect(STYLE_AUDIO_PROFILES[style].baseFrequency).toBeGreaterThan(0);
+        expect(STYLE_AUDIO_PROFILES[style].envelope).toBeDefined();
+        expect(STYLE_AUDIO_PROFILES[style].reverb).toBeDefined();
+      });
     });
 
-    it('should have attack/release envelope params for all styles', () => {
-      const styles = ['gothic', 'circuit', 'runic', 'organic'] as const;
+    it('should have distinct frequency ranges', () => {
+      expect(STYLE_AUDIO_PROFILES.crystalline.baseFrequency).toBe(440);
+      expect(STYLE_AUDIO_PROFILES.abyssal.baseFrequency).toBe(32);
+      expect(STYLE_AUDIO_PROFILES.celestial.baseFrequency).toBe(330);
+      expect(STYLE_AUDIO_PROFILES.spectral.baseFrequency).toBe(165);
+    });
+
+    it('should have envelope with ADSR params for all styles', () => {
+      const styles = [
+        'gothic', 'circuit', 'runic', 'organic',
+        'crystalline', 'abyssal', 'celestial', 'spectral'
+      ] as const;
       styles.forEach(style => {
-        expect(STYLE_AUDIO_PROFILES[style].attack).toBeGreaterThanOrEqual(0);
-        expect(STYLE_AUDIO_PROFILES[style].release).toBeGreaterThan(0);
-        expect(STYLE_AUDIO_PROFILES[style].reverbMix).toBeGreaterThanOrEqual(0);
-        expect(STYLE_AUDIO_PROFILES[style].reverbMix).toBeLessThanOrEqual(1);
+        const envelope = STYLE_AUDIO_PROFILES[style].envelope;
+        expect(envelope.attack).toBeGreaterThanOrEqual(0);
+        expect(envelope.decay).toBeGreaterThan(0);
+        expect(envelope.sustain).toBeGreaterThanOrEqual(0);
+        expect(envelope.sustain).toBeLessThanOrEqual(1);
+        expect(envelope.release).toBeGreaterThan(0);
+      });
+    });
+
+    it('should have reverb config for all styles', () => {
+      const styles = [
+        'gothic', 'circuit', 'runic', 'organic',
+        'crystalline', 'abyssal', 'celestial', 'spectral'
+      ] as const;
+      styles.forEach(style => {
+        const reverb = STYLE_AUDIO_PROFILES[style].reverb;
+        expect(reverb.wet).toBeGreaterThanOrEqual(0);
+        expect(reverb.wet).toBeLessThanOrEqual(1);
+        expect(reverb.decay).toBeGreaterThan(0);
+        expect(reverb.damping).toBeGreaterThanOrEqual(0);
+        expect(reverb.damping).toBeLessThanOrEqual(1);
+      });
+    });
+
+    it('should have LFO ranges and space types', () => {
+      const styles = [
+        'gothic', 'circuit', 'runic', 'organic',
+        'crystalline', 'abyssal', 'celestial', 'spectral'
+      ] as const;
+      styles.forEach(style => {
+        expect(STYLE_AUDIO_PROFILES[style].lfoRange.min).toBeGreaterThan(0);
+        expect(STYLE_AUDIO_PROFILES[style].lfoRange.max).toBeGreaterThan(
+          STYLE_AUDIO_PROFILES[style].lfoRange.min
+        );
+        expect(STYLE_AUDIO_PROFILES[style].spaceType).toBeDefined();
+        expect(STYLE_AUDIO_PROFILES[style].oscillatorType).toBeDefined();
       });
     });
   });
