@@ -38,16 +38,15 @@ const shimmer = keyframes`
 `;
 
 /**
- * Container breathing animation - subtle scale pulse synced to epoch tempo
+ * Container breathing animation - subtle glow pulse synced to epoch tempo
+ * Uses only box-shadow (no transform) to prevent layout shifts that affect footer
  * Uses CSS custom property --epoch-beat-duration for timing
  */
 const breathe = keyframes`
   0%, 100% {
-    transform: scale(0.998);
     box-shadow: inset 0 0 80px rgba(var(--epoch-primary-rgb, 123, 44, 191), 0.02);
   }
   50% {
-    transform: scale(1.002);
     box-shadow: inset 0 0 120px rgba(var(--epoch-primary-rgb, 123, 44, 191), 0.04);
   }
 `;
