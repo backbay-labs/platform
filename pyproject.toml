@@ -1,5 +1,13 @@
 [tool.uv.workspace]
 members = [
+    "apps/aegis/client/chatgpt/server",
+    "apps/aegis/services/agents-api",
+    "apps/origin/client/chatgpt/server",
+    "apps/origin/services/agents-api",
+    "archive/whitepaper-swarm",
+    "crates/cyntra-trust-py",
     "kernel",
+    "packages/agents",
+    "packages/commons-py",
     "fab/projects/outora-library",
 ]

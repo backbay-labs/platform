@@ -127,7 +127,7 @@ attestation = [
 
 spiffe = [
     # SPIFFE workload identity
-    "py-spiffe>=0.2.0",
+    "spiffe>=0.2.3",
 ]
 
 reticulum = [

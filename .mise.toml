@@ -15,7 +15,7 @@ UV_PYTHON = "{{env.HOME}}/.local/share/mise/installs/python/3.12/bin/python"
 description = "Start desktop app in dev mode"
 run = """
 (cd packages/ag-ui-ext && bun run build)
-(cd apps/desktop && bun run tauri dev)
+(cd apps/origin/client/desktop && bun run tauri dev)
 """
 
 [tasks.kernel]
@@ -72,7 +72,7 @@ run = "cd crates && cargo build --release -p cyntra"
 description = "Run all tests"
 run = """
 cd kernel && pytest -v
-cd ../apps/desktop && bun run test
+cd ../apps/origin/client/desktop && bun run test
 """
 
 [tasks.bb-ui-check]

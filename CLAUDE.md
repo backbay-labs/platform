@@ -31,16 +31,36 @@ mise current
 # rust    1.85.1
 ```
 
+## Python Workspace (uv)
+
+This repo uses a root uv workspace to manage all Python projects. The
+`research/monet-nitrogen` project is intentionally excluded because its
+Windows-only extras pull `vgamepad`, which fails to build on macOS. If
+you need Monet-NitroGen, sync it separately on a supported OS:
+`uv sync --project research/monet-nitrogen --extra windows`.
+
+```bash
+# Sync all workspace members (may be large)
+uv sync
+
+# Sync just one project + extras
+uv sync --project kernel --extra dev --extra fab
+
+# Run a command in a specific project
+uv run --project kernel cyntra status
+uv run --project apps/origin/services/agents-api pytest -q
+```
+
 ## Build & Development Commands
 
 ### Quick Tasks (via mise)
 
 ```bash
-mise run dev      # Start desktop app in dev mode
-mise run kernel   # Run cyntra kernel once
-mise run kernel-py      # Run cyntra kernel once (Python)
-mise run kernel-py-watch # Run cyntra kernel (Python) in watch mode
-mise run test     # Run all tests
+mise run dev             # Start desktop app in dev mode (Origin desktop)
+mise run kernel          # Run Cyntra kernel once (Rust CLI)
+mise run kernel-py        # Run Cyntra kernel once (Python)
+mise run kernel-py-watch  # Run Cyntra kernel (Python) in watch mode
+mise run test            # Run all tests
 mise run godot-qa # Run Godot headless QA tests + script validation
 mise run backbay-qa # Run Backbay Imperium Godot QA tests + script validation
 mise run psn-issue-factory-dry # Run PSN canary + preview repair issues
@@ -50,7 +70,7 @@ mise run psn-issue-factory     # Run PSN canary + mint repair issues
 ### Desktop App
 
 ```bash
-cd apps/desktop
+cd apps/origin/client/desktop
 bun install
 bun run tauri dev          # Development
 bun run tauri build        # Production build
@@ -61,8 +81,8 @@ bun run tauri build        # Production build
 The kernel is available as a single Rust binary (no Python required for core functionality):
 
 ```bash
-# Build the Rust kernel
-cd crates && cargo build --release
+# Build the Rust kernel CLI
+cd crates && cargo build --release -p cyntra
 
 # Run kernel (Rust binary)
 ./crates/target/release/cyntra run --once   # Single pass
@@ -76,23 +96,21 @@ cd crates && cargo build --release
 Some features require Python (fab critics with CLIP/torch, prompt evolution):
 
 ```bash
-cd kernel
-pip install -e ".[dev]"     # With dev dependencies
-pip install -e ".[dev,fab]" # With fab/ML dependencies
+uv sync --project kernel --extra dev
+uv sync --project kernel --extra dev --extra fab
 
 # Run kernel (Python)
-python -m cyntra.cli run --once
+uv run --project kernel cyntra run --once
 ```
 
 ### Testing & Quality
 
 ```bash
-cd kernel
-pytest -v                   # All tests
-pytest tests/unit/ -v       # Unit tests only
-pytest -k "test_name"       # Single test
-mypy src/cyntra             # Type checking
-ruff check .                # Linting
+uv run --project kernel pytest -v                   # All tests
+uv run --project kernel pytest tests/unit/ -v       # Unit tests only
+uv run --project kernel pytest -k "test_name"       # Single test
+uv run --project kernel mypy src/cyntra             # Type checking
+uv run --project kernel ruff check .                # Linting
 ```
 
 ### Fab CLI Tools
@@ -106,7 +124,7 @@ fab-critics --config <critic-config> --renders <dir>
 
 ### Fab Pipeline Documentation
 
-- **Marker Contract**: `docs/fab-godot-marker-contract.md` (canonical) and `fab/godot/CONTRACT.md` (short summary)
+- **Marker Contract**: `docs/fab-godot-marker-contract.md` (canonical) and `fab/library/godot/CONTRACT.md` (short summary)
 - **Gate Configs**: YAML files in `fab/gates/` define quality thresholds
 - **World Configs**: YAML files in `fab/worlds/*/world.yaml` define pipeline stages
 
@@ -146,20 +164,20 @@ Fab Pipeline: Generate → Render (Blender) → Critics → Verdict → Repair l
 ## Project Structure
 
 ```
-apps/desktop/    # Tauri desktop app (React frontend, Rust backend)
-kernel/                  # Python orchestrator
+apps/origin/client/desktop/    # Tauri desktop app (React frontend, Rust backend)
+apps/origin/services/agents-api/  # FastAPI backend for agents
+kernel/                         # Python orchestrator
   src/cyntra/
-    kernel/               # scheduler, dispatcher, runner, verifier
-    adapters/             # Codex, Claude, OpenCode, Crush integrations
-    workcell/             # Git worktree management
-    state/                # Beads integration
-    fab/                  # Asset generation and quality checking
-    mcp/                  # Model Context Protocol server
-fab/                      # Asset pipeline
+    core/                       # scheduler, dispatcher, runner, verifier
+    infra/                      # CLI, API server, MCP server, storage
+    domain/                     # skills, fab, dynamics, evolution
+packages/agents/                # Agents SDK integration + persona logic
+packages/commons-py/            # Shared Python utilities and config
+fab/                            # Asset pipeline
   gates/                  # YAML quality gate configs
   lookdev/                # Blender scenes and camera rigs
-  outora-library/         # 3D asset library
-  godot/                  # Godot 4 template
+  library/godot/          # Godot 4 template + contract
+  projects/outora-library/ # 3D asset library + viewer
 docs/                     # Specifications
 ```
 
@@ -172,7 +190,7 @@ docs/                     # Specifications
 ## Conventions
 
 - Run outputs go to `.cyntra/runs/<run_id>/`
-- Viewer assets symlinked to `fab/outora-library/viewer/assets/`
+- Viewer assets symlinked to `fab/projects/outora-library/viewer/assets/`
 - Blender rendering is CPU-only with fixed seeds for determinism
 
 ## Multi-Surface Orchestration
@@ -184,38 +202,24 @@ Cyntra kernel can be orchestrated from multiple AI surfaces (Claude Code, ChatGP
 Start the API server for external access:
 
 ```bash
-# Install API dependencies
-cd kernel && pip install -e ".[api]"
-
 # Generate API key
-cyntra keys generate claude-code
+uv run --project kernel --extra api cyntra keys generate claude-code
 
 # Start server
-cyntra api --port 8080
+uv run --project kernel --extra api cyntra api --port 8080
 
 # Docs at http://localhost:8080/docs
 ```
 
 ### MCP Tools (Claude Code)
 
-The MCP server is configured in `.mcp.json`. Available tools:
-
-- `list_issues` - List Beads issues
-- `get_issue` - Get issue details
-- `create_issue` - Create new issue
-- `get_ready` - Get ready issues
-- `get_status` - Kernel status
+The MCP server is configured in `.mcp.json` and runs the Cyntra MCP server
+from `kernel/src/cyntra/infra/mcp/server.py`. Tool discovery is dynamic.
 
 ### Skills
 
-Use the `cyntra-kernel` skill for dispatch operations:
-
-```bash
-# Set API key
-export CYNTRA_API_KEY=<your-key>
-
-# Dispatch via skill commands (see .claude/skills/cyntra-kernel/)
-```
+Skill definitions live in `.claude/skills/`. See `AGENTS.md` for the
+current list and usage guidance.
 
 ### BAIA Living Sigil Network Skills
 
@@ -224,10 +228,11 @@ Execute BAIA implementation phases in parallel workstreams:
 | Command | Description |
 |---------|-------------|
 | `/baia-parallel-executor` | Launch all phases in parallel |
-| `/baia-phase1` | Phase 1: Epoch Engine, UI theming, atmosphere |
-| `/baia-phase2` | Phase 2: Resonance - Registry, sync, rituals |
-| `/baia-phase3` | Phase 3: Manifestation - 3D, sound, crystallization |
-| `/baia-phase4` | Phase 4: Game Integration - abilities, familiars |
+| `/baia-phase1-epoch` | Phase 1: Epoch Engine, UI theming, atmosphere |
+| `/baia-phase2-resonance` | Phase 2: Resonance - Registry, sync, rituals |
+| `/baia-phase3-manifest` | Phase 3: Manifestation - 3D, sound, crystallization |
+| `/baia-phase4-game` | Phase 4: Game Integration - abilities, familiars |
+| `/baia-phase4-fixes` | Post-phase fixes / stabilization |
 
 Each phase runs in an isolated git worktree and uses subagent-driven development for rapid parallel execution. See `.claude/skills/baia-*/skill.md` for detailed task breakdowns.
 
@@ -238,9 +243,10 @@ Execute Aegis Net implementation phases in parallel workstreams:
 | Command | Description |
 |---------|-------------|
 | `/aegis-parallel-executor` | Launch all phases in parallel |
-| `/aegis-phase1` | Phase 1: Evidence Substrate - Benchmark corpus, verifier harness (70% done) |
-| `/aegis-phase2` | Phase 2: Verification Market - DA layer, task protocol, challengers |
-| `/aegis-phase3` | Phase 3: Capitalization - Loss curves, underwriting, governance |
+| `/aegis-phase1-substrate` | Phase 1: Evidence Substrate - Benchmark corpus, verifier harness |
+| `/aegis-phase2-market` | Phase 2: Verification Market - DA layer, task protocol, challengers |
+| `/aegis-phase3-capital` | Phase 3: Capitalization - Loss curves, underwriting, governance |
+| `/aegis-phase3-fixes` | Post-phase fixes / stabilization |
 
 Each phase runs in an isolated git worktree. See `.claude/skills/aegis-*/skill.md` for detailed task breakdowns.
 
@@ -251,7 +257,7 @@ Each phase runs in an isolated git worktree. See `.claude/skills/aegis-*/skill.m
 
 ### ChatGPT Integration
 
-Import `kernel/src/cyntra/api/openapi/chatgpt_actions.json` as Custom GPT Actions.
+Import `kernel/src/cyntra/infra/api/openapi/chatgpt_actions.json` as Custom GPT Actions.
 
 ### Codex CLI Integration
 

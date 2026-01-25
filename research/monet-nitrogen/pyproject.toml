@@ -22,8 +22,8 @@ dev = [
     "mypy>=1.7.0",
 ]
 windows = [
-    "dxcam>=0.0.5",
-    "vgamepad>=0.1.0",
+    "dxcam>=0.0.5; platform_system == \"Windows\"",
+    "vgamepad>=0.1.0; platform_system == \"Windows\" or platform_system == \"Linux\"",
 ]
 
 [build-system]

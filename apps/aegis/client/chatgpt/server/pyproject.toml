@@ -1,5 +1,5 @@
 [project]
-name = "glia-coach-mcp"
+name = "aegis-mcp"
 version = "0.1.0"
 description = "Glia Coach MCP Server for ChatGPT Apps SDK"
 requires-python = ">=3.13"

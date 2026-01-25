@@ -1,5 +1,5 @@
 [project]
-name = "segrada-backend"
+name = "origin-agents-api"
 version = "0.1.0"
 description = "FastAPI backend with agent runtime for Segrada Medica"
 readme = "README.md"
