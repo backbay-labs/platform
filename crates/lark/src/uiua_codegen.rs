@@ -32,17 +32,33 @@ pub fn generate(instrs: &[Instr]) -> String {
 struct UiuaGen {
     /// Output buffer
     out: String,
-    /// Stack of pending values (for proper ordering)
-    /// Uiua is stack-based, so we track what's on the conceptual stack
-    stack_depth: usize,
+    /// Byte positions where each stack element starts (for MakeArray)
+    /// This allows proper UTF-8 aware array bracket insertion
+    element_positions: Vec<usize>,
 }
 
 impl UiuaGen {
     fn new() -> Self {
         Self {
             out: String::new(),
-            stack_depth: 0,
+            element_positions: Vec::new(),
         }
+    }
+
+    /// Record the start position of a new stack element.
+    fn push_element(&mut self) {
+        self.element_positions.push(self.out.len());
+    }
+
+    /// Pop N elements from position tracking, return start of first popped.
+    fn pop_elements(&mut self, n: usize) -> Option<usize> {
+        if n == 0 || self.element_positions.is_empty() {
+            return None;
+        }
+        let start_idx = self.element_positions.len().saturating_sub(n);
+        let start_pos = self.element_positions.get(start_idx).copied();
+        self.element_positions.truncate(start_idx);
+        start_pos
     }
 
     fn emit_instrs(&mut self, instrs: &[Instr]) {
@@ -61,63 +77,69 @@ impl UiuaGen {
                 if !self.out.is_empty() && !self.out.ends_with(' ') && !self.out.ends_with('[') {
                     self.out.push(' ');
                 }
+                self.push_element();
                 self.out.push_str(&n.to_string());
-                self.stack_depth += 1;
             }
             Instr::PushFloat(f) => {
                 if !self.out.is_empty() && !self.out.ends_with(' ') {
                     self.out.push(' ');
                 }
+                self.push_element();
                 self.out.push_str(&f.to_string());
-                self.stack_depth += 1;
             }
             Instr::PushChar(c) => {
+                self.push_element();
                 self.out.push_str(&format!("@{}", c));
-                self.stack_depth += 1;
             }
             Instr::PushString(s) => {
+                self.push_element();
                 self.out.push_str(&format!("\"{}\"", s));
-                self.stack_depth += 1;
             }
             Instr::PushSymbol(s) => {
                 // Uiua doesn't have symbols, use string
+                self.push_element();
                 self.out.push_str(&format!("\"{}\"", s));
-                self.stack_depth += 1;
             }
             Instr::PushNull => {
                 // Uiua doesn't have null, use empty array
+                self.push_element();
                 self.out.push_str("[]");
-                self.stack_depth += 1;
             }
             Instr::MakeArray(n) => {
                 // The elements are already emitted, wrap in array syntax
-                // This is tricky - we need to capture the last N items
-                // For now, assume they're already space-separated
-                self.out.insert_str(self.find_array_start(*n), "[");
-                self.out.push(']');
-                self.stack_depth = self.stack_depth.saturating_sub(*n - 1);
+                // Use tracked positions for UTF-8 safe insertion
+                if let Some(start_pos) = self.pop_elements(*n) {
+                    self.out.insert_str(start_pos, "[");
+                    self.out.push(']');
+                    // The array is now a single element
+                    self.push_element();
+                } else {
+                    // Fallback for empty array
+                    self.push_element();
+                    self.out.push_str("[]");
+                }
             }
 
             // === Arithmetic ===
             Instr::Add => {
                 self.out.insert_str(0, "+ ");
-                self.stack_depth = self.stack_depth.saturating_sub(1);
+                self.pop_elements(1);
             }
             Instr::Sub => {
                 self.out.insert_str(0, "- ");
-                self.stack_depth = self.stack_depth.saturating_sub(1);
+                self.pop_elements(1);
             }
             Instr::Mul => {
                 self.out.insert_str(0, "× ");
-                self.stack_depth = self.stack_depth.saturating_sub(1);
+                self.pop_elements(1);
             }
             Instr::Div => {
                 self.out.insert_str(0, "÷ ");
-                self.stack_depth = self.stack_depth.saturating_sub(1);
+                self.pop_elements(1);
             }
             Instr::Mod => {
                 self.out.insert_str(0, "◿ ");
-                self.stack_depth = self.stack_depth.saturating_sub(1);
+                self.pop_elements(1);
             }
             Instr::Neg => {
                 // Negate by multiplying by -1: ¯1×
@@ -136,27 +158,27 @@ impl UiuaGen {
             // === Comparison ===
             Instr::Lt => {
                 self.out.insert_str(0, "< ");
-                self.stack_depth = self.stack_depth.saturating_sub(1);
+                self.pop_elements(1);
             }
             Instr::Gt => {
                 self.out.insert_str(0, "> ");
-                self.stack_depth = self.stack_depth.saturating_sub(1);
+                self.pop_elements(1);
             }
             Instr::Eq => {
                 self.out.insert_str(0, "= ");
-                self.stack_depth = self.stack_depth.saturating_sub(1);
+                self.pop_elements(1);
             }
             Instr::Neq => {
                 self.out.insert_str(0, "≠ ");
-                self.stack_depth = self.stack_depth.saturating_sub(1);
+                self.pop_elements(1);
             }
             Instr::Min => {
                 self.out.insert_str(0, "↧ ");
-                self.stack_depth = self.stack_depth.saturating_sub(1);
+                self.pop_elements(1);
             }
             Instr::Max => {
                 self.out.insert_str(0, "↥ ");
-                self.stack_depth = self.stack_depth.saturating_sub(1);
+                self.pop_elements(1);
             }
 
             // === Logic ===
@@ -165,7 +187,7 @@ impl UiuaGen {
             }
             Instr::Match => {
                 self.out.insert_str(0, "≍ ");
-                self.stack_depth = self.stack_depth.saturating_sub(1);
+                self.pop_elements(1);
             }
 
             // === Structural ===
@@ -183,22 +205,22 @@ impl UiuaGen {
             }
             Instr::Join => {
                 self.out.insert_str(0, "⊂ ");
-                self.stack_depth = self.stack_depth.saturating_sub(1);
+                self.pop_elements(1);
             }
             Instr::Enlist => {
                 self.out.insert_str(0, "¤ ");
             }
             Instr::Take => {
                 self.out.insert_str(0, "↙ ");
-                self.stack_depth = self.stack_depth.saturating_sub(1);
+                self.pop_elements(1);
             }
             Instr::Drop => {
                 self.out.insert_str(0, "↘ ");
-                self.stack_depth = self.stack_depth.saturating_sub(1);
+                self.pop_elements(1);
             }
             Instr::Reshape => {
                 self.out.insert_str(0, "↯ ");
-                self.stack_depth = self.stack_depth.saturating_sub(1);
+                self.pop_elements(1);
             }
 
             // === Sorting ===
@@ -219,7 +241,7 @@ impl UiuaGen {
             }
             Instr::Find => {
                 self.out.insert_str(0, "⌕ ");
-                self.stack_depth = self.stack_depth.saturating_sub(1);
+                self.pop_elements(1);
             }
             Instr::Where => {
                 self.out.insert_str(0, "⊚ ");
@@ -241,7 +263,7 @@ impl UiuaGen {
             // === Indexing ===
             Instr::Select => {
                 self.out.insert_str(0, "⊏ ");
-                self.stack_depth = self.stack_depth.saturating_sub(1);
+                self.pop_elements(1);
             }
 
             // === Modifiers ===
@@ -273,7 +295,7 @@ impl UiuaGen {
             Instr::LoadVar(name) => {
                 self.out.push_str(name);
                 self.out.push(' ');
-                self.stack_depth += 1;
+                self.push_element();
             }
             Instr::StoreVar(name) => {
                 // Uiua uses ← for binding
@@ -293,7 +315,7 @@ impl UiuaGen {
             }
             Instr::Dup => {
                 self.out.insert_str(0, ". ");
-                self.stack_depth += 1;
+                self.push_element();
             }
             Instr::Swap => {
                 // Uiua swap is : (ASCII colon)
@@ -301,7 +323,7 @@ impl UiuaGen {
             }
             Instr::Pop => {
                 self.out.insert_str(0, "⋅ ");
-                self.stack_depth = self.stack_depth.saturating_sub(1);
+                self.pop_elements(1);
             }
 
             // === Functions ===
@@ -313,13 +335,13 @@ impl UiuaGen {
                     // Uiua uses implicit stack params, so just emit the body
                     self.out.push_str(&format!("({})", body_code));
                 }
-                self.stack_depth += 1;
+                self.push_element();
             }
             Instr::Apply(n) => {
                 // The function is on stack, apply to N args below it
                 // In Uiua, just calling the function will consume stack items
                 self.out.insert_str(0, "!");  // Call function
-                self.stack_depth = self.stack_depth.saturating_sub(*n);
+                self.pop_elements(*n);
             }
             Instr::MakeProjection(_n, _filled) => {
                 // Projections need special handling - for now emit a placeholder
@@ -352,38 +374,6 @@ impl UiuaGen {
             Instr::Length => "⧻",
             _ => "∘", // Identity for unknown
         }
-    }
-
-    /// Find the position to insert array bracket for N elements.
-    fn find_array_start(&self, n: usize) -> usize {
-        if n == 0 {
-            return self.out.len();
-        }
-
-        let mut count = 0;
-        let mut pos = self.out.len();
-        let bytes = self.out.as_bytes();
-
-        while pos > 0 && count < n {
-            pos -= 1;
-            // Skip whitespace backwards
-            while pos > 0 && bytes[pos] == b' ' {
-                pos -= 1;
-            }
-            // Find start of this token
-            let _token_end = pos + 1;
-            while pos > 0 && bytes[pos] != b' ' && bytes[pos] != b'[' {
-                pos -= 1;
-            }
-            if bytes[pos] == b' ' || bytes[pos] == b'[' {
-                pos += 1;
-            }
-            count += 1;
-            if count < n && pos > 0 {
-                pos -= 1; // Move before space
-            }
-        }
-        pos
     }
 
     fn finish(self) -> String {
