@@ -168,6 +168,37 @@ const VolumeSlider = styled.input`
   }
 `;
 
+const KeyboardHints = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: 9px;
+  color: ${({ theme }) => theme.colors.textMuted};
+  opacity: 0.6;
+`;
+
+const KeyHint = styled.span`
+  display: flex;
+  align-items: center;
+  gap: 3px;
+`;
+
+const Key = styled.kbd`
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  background: ${({ theme }) => theme.colors.bgRaised};
+  border: 1px solid ${({ theme }) => theme.colors.borderSubtle};
+  border-radius: 2px;
+  font-family: inherit;
+  font-size: 8px;
+  color: ${({ theme }) => theme.colors.textDim};
+`;
+
 const spin = keyframes`
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
@@ -382,6 +413,52 @@ export function NpcTv({ id }: NpcTvProps) {
   }, [channels, selectedChannelId]);
 
   // ---------------------------------------------------------------------------
+  // Keyboard shortcuts for channel navigation
+  // ---------------------------------------------------------------------------
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Ignore if typing in an input
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
+        return;
+      }
+
+      // Number keys 1-9 for quick channel select
+      if (e.key >= '1' && e.key <= '9') {
+        const index = parseInt(e.key, 10) - 1;
+        if (index < channels.length) {
+          setSelectedChannelId(channels[index].agent.id);
+        }
+        return;
+      }
+
+      // Arrow keys for prev/next channel
+      const currentIndex = channels.findIndex((c) => c.agent.id === selectedChannelId);
+      if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
+        e.preventDefault();
+        const prevIndex = currentIndex > 0 ? currentIndex - 1 : channels.length - 1;
+        setSelectedChannelId(channels[prevIndex].agent.id);
+      } else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        const nextIndex = currentIndex < channels.length - 1 ? currentIndex + 1 : 0;
+        setSelectedChannelId(channels[nextIndex].agent.id);
+      }
+
+      // M to toggle mute
+      if (e.key === 'm' || e.key === 'M') {
+        setAudioEnabled((prev) => !prev);
+      }
+
+      // C to toggle chat
+      if (e.key === 'c' || e.key === 'C') {
+        setIsChatOpen((prev) => !prev);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [channels, selectedChannelId]);
+
+  // ---------------------------------------------------------------------------
   // Event Handlers
   // ---------------------------------------------------------------------------
   const handleReaction = useCallback((type: 'tip' | 'love' | 'fire' | 'clip') => {
@@ -502,6 +579,12 @@ export function NpcTv({ id }: NpcTvProps) {
           fireCount={fireCount}
           onReact={handleReaction}
         />
+        <KeyboardHints>
+          <KeyHint><Key>1-9</Key> channel</KeyHint>
+          <KeyHint><Key>&#x2191;&#x2193;</Key> nav</KeyHint>
+          <KeyHint><Key>M</Key> mute</KeyHint>
+          <KeyHint><Key>C</Key> chat</KeyHint>
+        </KeyboardHints>
         <VolumeControl>
           <VolumeButton
             $muted={!audioEnabled}

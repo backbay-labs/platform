@@ -43,6 +43,7 @@ const TickerItem = styled.span`
   font-size: ${({ theme }) => theme.fontSizes.xs};
   color: ${({ theme }) => theme.colors.gold};
   padding: 0 12px;
+  text-shadow: 0 0 6px ${({ theme }) => theme.colors.goldGlow};
 `;
 
 const Separator = styled.span`
