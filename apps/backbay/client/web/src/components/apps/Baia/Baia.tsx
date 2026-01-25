@@ -20,6 +20,7 @@ import type { ProcessedFile } from '@/lib/sigil/upload/types';
 import { EpochThemeProvider } from '@/lib/epoch';
 import { EpochIndicator } from './EpochIndicator';
 import { AtmosphereControls } from './AtmosphereControls';
+import { SigilAudioControls } from './SigilAudioControls';
 import { useSigilAudio } from './hooks/useSigilAudio';
 
 // Atmosphere components (Phase A: Ambient Foundation)
@@ -711,6 +712,18 @@ function BaiaContent({ id }: BaiaProps) {
         <Section data-testid="atmosphere-controls">
           <AtmosphereControls mode="compact" />
         </Section>
+
+        {/* Sigil Audio Controls - sigil-specific synthesis */}
+        {state.sigil && (
+          <Section data-testid="sigil-audio-controls">
+            <SigilAudioControls
+              state={audioState}
+              actions={audioActions}
+              rarity={state.sigil.rarity}
+              mode="compact"
+            />
+          </Section>
+        )}
 
         {/* Draw toolbar when in draw mode */}
         {state.mode === 'draw' && (
