@@ -94,14 +94,37 @@ class EphemeralState:
         state_dir = cyntra_dir / "state"
         return cls(state_dir=state_dir)
 
-    def _acquire_file_lock(self) -> Any:
-        """Acquire file lock for atomic operations."""
+    def _acquire_file_lock(self, timeout: float = 30.0) -> Any:
+        """
+        Acquire file lock for atomic operations with timeout.
+
+        Args:
+            timeout: Maximum time to wait for lock acquisition (seconds)
+
+        Returns:
+            The lock file handle
+
+        Raises:
+            TimeoutError: If lock cannot be acquired within timeout
+        """
         import fcntl
+        import time
 
         self._lock_path.parent.mkdir(parents=True, exist_ok=True)
         lock_file = open(self._lock_path, "w")
-        fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
-        return lock_file
+
+        start_time = time.monotonic()
+        while True:
+            try:
+                fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return lock_file
+            except BlockingIOError:
+                if time.monotonic() - start_time >= timeout:
+                    lock_file.close()
+                    raise TimeoutError(
+                        f"Failed to acquire file lock after {timeout}s: {self._lock_path}"
+                    )
+                time.sleep(0.1)
 
     def _release_file_lock(self, lock_file: Any) -> None:
         """Release file lock."""

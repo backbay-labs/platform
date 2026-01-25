@@ -198,8 +198,6 @@ logs/
 
 # WIP features
 docs/speakeasy-doorman-design.md
-packages/bb-ui/src/speakeasy/
-packages/bb-ui/test/speakeasy/
 proof.json
 rollout.json
 manifest.json

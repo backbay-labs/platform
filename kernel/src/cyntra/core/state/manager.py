@@ -220,6 +220,22 @@ if TYPE_CHECKING:
 
 logger = structlog.get_logger()
 
+# Whitelist of allowed field names for CLI updates to prevent injection
+ALLOWED_ISSUE_FIELDS = frozenset({
+    "dk_attempts",
+    "dk_priority",
+    "dk_risk",
+    "dk_size",
+    "dk_tool_hint",
+    "dk_complexity",
+    "dk_owner",
+    "dk_tags",
+    "description",
+    "title",
+    "assignee",
+    "labels",
+})
+
 
 class StateManager:
     """
@@ -752,6 +768,13 @@ class StateManager:
                 cmd.extend(["--tag", tag])
 
         for key, value in fields.items():
+            if key not in ALLOWED_ISSUE_FIELDS:
+                logger.warning(
+                    "Rejecting unknown field in CLI update",
+                    field=key,
+                    issue_id=issue_id,
+                )
+                continue
             cmd.extend([f"--{key.replace('_', '-')}", str(value)])
 
         cmd.append("--json")
