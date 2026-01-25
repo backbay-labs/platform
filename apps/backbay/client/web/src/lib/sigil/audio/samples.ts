@@ -56,11 +56,101 @@ const ELEMENT_SAMPLES: Record<SpecialElement, string[]> = {
 /**
  * Map of style types to ambient texture samples
  */
-const STYLE_SAMPLES: Record<SigilStyle, string[]> = {
+const STYLE_SAMPLES: Partial<Record<SigilStyle, string[]>> = {
   gothic: ['gothic_cathedral_01.mp3', 'gothic_choir_01.mp3'],
   circuit: ['circuit_beep_01.mp3', 'circuit_hum_01.mp3'],
   runic: ['runic_stone_01.mp3', 'runic_chant_01.mp3'],
   organic: ['organic_breath_01.mp3', 'organic_flow_01.mp3'],
+  crystalline: ['crystalline_chime_01.mp3', 'crystalline_ring_01.mp3'],
+  abyssal: ['abyssal_depth_01.mp3', 'abyssal_rumble_01.mp3'],
+  celestial: ['celestial_choir_01.mp3', 'celestial_shimmer_01.mp3'],
+  spectral: ['spectral_whisper_01.mp3', 'spectral_fade_01.mp3'],
+};
+
+// =============================================================================
+// Generative Texture System
+// =============================================================================
+
+export type TextureType = 'noise' | 'drone' | 'bell' | 'pad';
+export type NoiseColor = 'white' | 'pink' | 'brown';
+
+export interface TextureConfig {
+  type: TextureType;
+  filterFreq: number;
+  filterQ: number;
+  noiseColor: NoiseColor;
+  modulationRate: number;
+  duration: number;
+}
+
+/**
+ * Style-specific texture configurations for procedural generation
+ */
+export const STYLE_TEXTURE_CONFIGS: Record<SigilStyle, TextureConfig> = {
+  gothic: {
+    type: 'noise',
+    filterFreq: 400,
+    filterQ: 2,
+    noiseColor: 'brown',
+    modulationRate: 0.3,
+    duration: 2.0,
+  },
+  circuit: {
+    type: 'noise',
+    filterFreq: 2000,
+    filterQ: 5,
+    noiseColor: 'white',
+    modulationRate: 8.0,
+    duration: 0.5,
+  },
+  runic: {
+    type: 'drone',
+    filterFreq: 200,
+    filterQ: 1,
+    noiseColor: 'brown',
+    modulationRate: 0.1,
+    duration: 4.0,
+  },
+  organic: {
+    type: 'noise',
+    filterFreq: 800,
+    filterQ: 1.5,
+    noiseColor: 'pink',
+    modulationRate: 0.8,
+    duration: 1.5,
+  },
+  crystalline: {
+    type: 'bell',
+    filterFreq: 4000,
+    filterQ: 8,
+    noiseColor: 'white',
+    modulationRate: 3.0,
+    duration: 2.5,
+  },
+  abyssal: {
+    type: 'drone',
+    filterFreq: 100,
+    filterQ: 0.5,
+    noiseColor: 'brown',
+    modulationRate: 0.05,
+    duration: 6.0,
+  },
+  celestial: {
+    type: 'pad',
+    filterFreq: 2000,
+    filterQ: 1,
+    noiseColor: 'pink',
+    modulationRate: 0.4,
+    duration: 3.0,
+  },
+  spectral: {
+    type: 'noise',
+    filterFreq: 1200,
+    filterQ: 3,
+    noiseColor: 'pink',
+    modulationRate: 0.6,
+    duration: 3.5,
+  },
 };
 
 // =============================================================================
@@ -336,6 +426,169 @@ function getStyleBaseFrequency(style: SigilStyle): number {
     circuit: 349,  // F4 - electronic
     runic: 98,     // G2 - ancient
     organic: 196,  // G3 - natural
+    crystalline: 523, // C5 - bright
+    abyssal: 55,   // A1 - deep
+    celestial: 392, // G4 - ethereal
+    spectral: 220, // A3 - ghostly
   };
   return freqs[style];
+}
+
+// =============================================================================
+// Advanced Generative Textures
+// =============================================================================
+
+/**
+ * Generate colored noise
+ */
+function generateNoise(
+  length: number,
+  color: NoiseColor
+): Float32Array {
+  const data = new Float32Array(length);
+
+  if (color === 'white') {
+    for (let i = 0; i < length; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+  } else if (color === 'pink') {
+    // Simple pink noise approximation (Paul Kellet's method)
+    let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+    for (let i = 0; i < length; i++) {
+      const white = Math.random() * 2 - 1;
+      b0 = 0.99886 * b0 + white * 0.0555179;
+      b1 = 0.99332 * b1 + white * 0.0750759;
+      b2 = 0.96900 * b2 + white * 0.1538520;
+      b3 = 0.86650 * b3 + white * 0.3104856;
+      b4 = 0.55000 * b4 + white * 0.5329522;
+      b5 = -0.7616 * b5 - white * 0.0168980;
+      data[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.11;
+      b6 = white * 0.115926;
+    }
+  } else { // brown
+    let last = 0;
+    for (let i = 0; i < length; i++) {
+      const white = Math.random() * 2 - 1;
+      data[i] = (last + (0.02 * white)) / 1.02;
+      last = data[i];
+      data[i] *= 3.5; // Compensate for volume loss
+    }
+  }
+
+  return data;
+}
+
+/**
+ * Generate a procedural texture buffer for a given style
+ * Used as fallback when samples are unavailable
+ */
+export async function generateFallbackTexture(
+  audioContext: BaseAudioContext,
+  style: SigilStyle
+): Promise<AudioBuffer> {
+  const config = STYLE_TEXTURE_CONFIGS[style];
+  const sampleRate = audioContext.sampleRate;
+  const length = Math.ceil(config.duration * sampleRate);
+
+  const buffer = audioContext.createBuffer(2, length, sampleRate);
+  const leftChannel = buffer.getChannelData(0);
+  const rightChannel = buffer.getChannelData(1);
+
+  // Generate base noise
+  const noise = generateNoise(length, config.noiseColor);
+
+  // Apply envelope and filtering (simple approximation)
+  const filterCoeff = Math.exp(-2 * Math.PI * config.filterFreq / sampleRate);
+  let filteredL = 0;
+  let filteredR = 0;
+
+  for (let i = 0; i < length; i++) {
+    const t = i / sampleRate;
+
+    // Envelope (fade in/out)
+    let envelope = 1;
+    if (t < 0.1) envelope = t / 0.1;
+    if (t > config.duration - 0.2) envelope = (config.duration - t) / 0.2;
+
+    // Modulation
+    const mod = 1 + 0.3 * Math.sin(2 * Math.PI * config.modulationRate * t);
+
+    // Simple low-pass filter
+    const input = noise[i] * envelope * mod;
+    filteredL = filteredL + (1 - filterCoeff) * (input - filteredL);
+    filteredR = filteredR + (1 - filterCoeff) * (input * 0.9 + noise[(i + 100) % length] * 0.1 - filteredR);
+
+    leftChannel[i] = filteredL;
+    rightChannel[i] = filteredR;
+  }
+
+  // Normalize
+  let max = 0;
+  for (let i = 0; i < length; i++) {
+    max = Math.max(max, Math.abs(leftChannel[i]), Math.abs(rightChannel[i]));
+  }
+  if (max > 0) {
+    const norm = 0.8 / max;
+    for (let i = 0; i < length; i++) {
+      leftChannel[i] *= norm;
+      rightChannel[i] *= norm;
+    }
+  }
+
+  return buffer;
+}
+
+// =============================================================================
+// Texture Cache
+// =============================================================================
+
+const textureCache = new Map<string, AudioBuffer>();
+
+/**
+ * Get or generate a texture, with optional sample URL fallback
+ */
+export async function getOrGenerateTexture(
+  audioContext: BaseAudioContext,
+  style: SigilStyle,
+  sampleUrl?: string
+): Promise<AudioBuffer> {
+  const cacheKey = sampleUrl ?? `generated-${style}`;
+
+  if (textureCache.has(cacheKey)) {
+    return textureCache.get(cacheKey)!;
+  }
+
+  let buffer: AudioBuffer;
+
+  if (sampleUrl) {
+    try {
+      const response = await fetch(sampleUrl);
+      const arrayBuffer = await response.arrayBuffer();
+      buffer = await audioContext.decodeAudioData(arrayBuffer);
+    } catch {
+      // Fallback to generated
+      buffer = await generateFallbackTexture(audioContext, style);
+    }
+  } else {
+    buffer = await generateFallbackTexture(audioContext, style);
+  }
+
+  textureCache.set(cacheKey, buffer);
+
+  // Limit cache size
+  if (textureCache.size > 20) {
+    const firstKey = textureCache.keys().next().value;
+    if (firstKey) {
+      textureCache.delete(firstKey);
+    }
+  }
+
+  return buffer;
+}
+
+/**
+ * Clear the texture cache
+ */
+export function clearTextureCache(): void {
+  textureCache.clear();
 }
