@@ -4,11 +4,11 @@ import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import type { Sigil } from '@/lib/sigil/types';
 import {
   seedToAudioParams,
-  createSynthChain,
   getRarityBoost,
   buildTraitModulation,
-  type SynthChainConfig,
+  createFullSynthesizer,
   type TraitModulation,
+  type FullSynthesizer,
 } from '@/lib/sigil/audio';
 import { RARITY_AUDIO_CONFIG, type AudioLayer } from '@/lib/sigil/audio/types';
 import {
@@ -87,9 +87,9 @@ export function useSigilAudio(
 
   // Refs for Web Audio API nodes
   const audioContextRef = useRef<AudioContext | null>(null);
-  const oscillatorsRef = useRef<OscillatorNode[]>([]);
-  const gainNodeRef = useRef<GainNode | null>(null);
+  const synthesizerRef = useRef<FullSynthesizer | null>(null);
   const filterNodeRef = useRef<BiquadFilterNode | null>(null);
+  const masterGainRef = useRef<GainNode | null>(null);
 
   // Compute audio params from sigil
   const audioParams = useMemo(() => {
@@ -102,12 +102,6 @@ export function useSigilAudio(
       sigil.traits.specialElement
     );
   }, [sigil?.seed, sigil?.style, sigil?.traits.symmetry, sigil?.traits.specialElement]);
-
-  // Compute synth chain config
-  const synthConfig = useMemo(() => {
-    if (!audioParams) return null;
-    return createSynthChain(audioParams);
-  }, [audioParams]);
 
   // Compute trait modulation
   const traitModulation = useMemo<TraitModulation | null>(() => {
@@ -171,7 +165,7 @@ export function useSigilAudio(
 
   // Start audio playback
   const play = useCallback(() => {
-    if (!synthConfig || !sigil) return;
+    if (!audioParams || !sigil) return;
 
     const ctx = getAudioContext();
 
@@ -188,56 +182,54 @@ export function useSigilAudio(
       ctx.resume();
     }
 
-    // Stop any existing oscillators
-    oscillatorsRef.current.forEach(osc => {
+    // Stop and clean up any existing synthesizer
+    if (synthesizerRef.current?.isPlaying) {
       try {
-        osc.stop();
-        osc.disconnect();
+        synthesizerRef.current.stop();
+        synthesizerRef.current.disconnect();
       } catch {
-        // Ignore errors from already stopped oscillators
+        // Ignore errors from already stopped synthesizer
       }
-    });
-    oscillatorsRef.current = [];
+    }
 
-    // Create gain node
-    const gainNode = ctx.createGain();
-    gainNode.gain.setValueAtTime(0, ctx.currentTime);
-    gainNode.gain.linearRampToValueAtTime(
-      isMuted ? 0 : effectiveVolume,
-      ctx.currentTime + synthConfig.envelope.attack
-    );
-    gainNodeRef.current = gainNode;
-
-    // Create filter
+    // Create filter for tone shaping and epoch modulation
     const filterNode = ctx.createBiquadFilter();
-    filterNode.type = synthConfig.filter.type;
-    filterNode.frequency.setValueAtTime(synthConfig.filter.frequency, ctx.currentTime);
-    filterNode.Q.setValueAtTime(synthConfig.filter.Q, ctx.currentTime);
+    filterNode.type = 'lowpass';
+    filterNode.frequency.setValueAtTime(audioParams.filterCutoff, ctx.currentTime);
+    filterNode.Q.setValueAtTime(audioParams.filterResonance, ctx.currentTime);
     filterNodeRef.current = filterNode;
 
-    // Create oscillators for each harmonic
-    const oscillators = synthConfig.harmonics.map((freq, i) => {
-      const osc = ctx.createOscillator();
-      osc.type = synthConfig.oscillator.type;
-      osc.frequency.setValueAtTime(freq, ctx.currentTime);
+    // Create master gain with envelope
+    const masterGain = ctx.createGain();
+    masterGain.gain.setValueAtTime(0, ctx.currentTime);
+    masterGain.gain.linearRampToValueAtTime(
+      isMuted ? 0 : effectiveVolume,
+      ctx.currentTime + audioParams.envelope.attack
+    );
+    masterGainRef.current = masterGain;
 
-      // Connect: osc -> filter -> gain -> destination
-      osc.connect(filterNode);
-
-      return osc;
+    // Create full synthesizer with rarity-based layers
+    const synth = createFullSynthesizer(ctx, {
+      rarity: sigil.rarity,
+      style: sigil.style,
+      seed: sigil.seed,
+      element: sigil.traits.specialElement,
+      symmetry: sigil.traits.symmetry,
+      baseFrequency: audioParams.baseFrequency,
     });
 
-    // Connect filter -> gain -> destination
-    filterNode.connect(gainNode);
-    gainNode.connect(ctx.destination);
+    // Connect: synthesizer → filter → masterGain → destination
+    synth.connect(filterNode);
+    filterNode.connect(masterGain);
+    masterGain.connect(ctx.destination);
 
-    // Start all oscillators
-    oscillators.forEach(osc => osc.start());
-    oscillatorsRef.current = oscillators;
+    // Start the synthesizer
+    synth.start();
+    synthesizerRef.current = synth;
 
     setIsPlaying(true);
     setIsPaused(false);
-  }, [synthConfig, sigil, getAudioContext, isMuted, effectiveVolume, isPaused]);
+  }, [audioParams, sigil, getAudioContext, isMuted, effectiveVolume, isPaused]);
 
   // Pause audio playback (suspends AudioContext, allows resume via play)
   const pause = useCallback(() => {
@@ -253,30 +245,29 @@ export function useSigilAudio(
   // Stop audio playback
   const stop = useCallback(() => {
     const ctx = audioContextRef.current;
-    const gainNode = gainNodeRef.current;
+    const masterGain = masterGainRef.current;
+    const synth = synthesizerRef.current;
 
-    if (ctx && gainNode && oscillatorsRef.current.length > 0) {
+    if (ctx && masterGain && synth?.isPlaying) {
       // Fade out
-      const releaseTime = synthConfig?.envelope.release ?? 0.5;
-      gainNode.gain.linearRampToValueAtTime(0, ctx.currentTime + releaseTime);
+      const releaseTime = audioParams?.envelope.release ?? 0.5;
+      masterGain.gain.linearRampToValueAtTime(0, ctx.currentTime + releaseTime);
 
       // Schedule stop
       setTimeout(() => {
-        oscillatorsRef.current.forEach(osc => {
-          try {
-            osc.stop();
-            osc.disconnect();
-          } catch {
-            // Ignore
-          }
-        });
-        oscillatorsRef.current = [];
+        try {
+          synth.stop();
+          synth.disconnect();
+        } catch {
+          // Ignore errors from already stopped synthesizer
+        }
+        synthesizerRef.current = null;
       }, releaseTime * 1000 + 100);
     }
 
     setIsPlaying(false);
     setIsPaused(false);
-  }, [synthConfig?.envelope.release]);
+  }, [audioParams?.envelope.release]);
 
   // Toggle play/stop
   const toggle = useCallback(() => {
@@ -293,9 +284,9 @@ export function useSigilAudio(
     setVolume(clamped);
 
     // Update live gain if playing
-    if (gainNodeRef.current && audioContextRef.current && !isMuted) {
+    if (masterGainRef.current && audioContextRef.current && !isMuted) {
       const boost = sigil ? getRarityBoost(sigil.rarity).volumeMultiplier : 1;
-      gainNodeRef.current.gain.linearRampToValueAtTime(
+      masterGainRef.current.gain.linearRampToValueAtTime(
         clamped * boost,
         audioContextRef.current.currentTime + 0.05
       );
@@ -308,9 +299,9 @@ export function useSigilAudio(
       const newMuted = !prev;
 
       // Update live gain if playing
-      if (gainNodeRef.current && audioContextRef.current) {
+      if (masterGainRef.current && audioContextRef.current) {
         const targetVolume = newMuted ? 0 : effectiveVolume;
-        gainNodeRef.current.gain.linearRampToValueAtTime(
+        masterGainRef.current.gain.linearRampToValueAtTime(
           targetVolume,
           audioContextRef.current.currentTime + 0.05
         );
@@ -320,10 +311,12 @@ export function useSigilAudio(
     });
   }, [effectiveVolume]);
 
-  // Set layer volume (placeholder - full implementation would need layer gain nodes)
-  const setLayerVolume = useCallback((_layer: AudioLayer, _volume: number) => {
-    // TODO: Implement when full layer system is integrated
-    // For now this is a no-op placeholder for the interface
+  // Set layer volume using the full synthesizer
+  const setLayerVolume = useCallback((layer: AudioLayer, layerVolume: number) => {
+    const synth = synthesizerRef.current;
+    if (synth) {
+      synth.setLayerVolume(layer, layerVolume);
+    }
   }, []);
 
   // Stop playback when sigil changes to null
@@ -336,14 +329,14 @@ export function useSigilAudio(
   // Cleanup on unmount
   useEffect(() => {
     return () => {
-      oscillatorsRef.current.forEach(osc => {
+      if (synthesizerRef.current) {
         try {
-          osc.stop();
-          osc.disconnect();
+          synthesizerRef.current.stop();
+          synthesizerRef.current.disconnect();
         } catch {
-          // Ignore
+          // Ignore errors from already stopped synthesizer
         }
-      });
+      }
 
       if (audioContextRef.current) {
         audioContextRef.current.close();
@@ -359,12 +352,12 @@ export function useSigilAudio(
 
     const ctx = audioContextRef.current;
     const filter = filterNodeRef.current;
-    const baseFilterFreq = synthConfig?.filter.frequency ?? 1200;
+    const baseFilterFreq = audioParams?.filterCutoff ?? 1200;
 
     // Apply filter bias from epoch modulation
     const targetFreq = Math.max(20, Math.min(20000, baseFilterFreq + epochModulation.filterBias));
     filter.frequency.linearRampToValueAtTime(targetFreq, ctx.currentTime + 2.0);
-  }, [epochModulation, isPlaying, synthConfig?.filter.frequency]);
+  }, [epochModulation, isPlaying, audioParams?.filterCutoff]);
 
   const state: SigilAudioState = {
     isPlaying,
