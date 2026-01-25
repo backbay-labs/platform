@@ -17,7 +17,7 @@ import type { IntentionSuggestion } from '@/lib/sigil/drawing/types';
 import type { ProcessedFile } from '@/lib/sigil/upload/types';
 
 // Epoch Engine integration
-import { EpochThemeProvider } from '@/lib/epoch';
+import { EpochThemeProvider, useEpochContext } from '@/lib/epoch';
 import { EpochIndicator } from './EpochIndicator';
 import { AtmosphereControls } from './AtmosphereControls';
 import { SigilAudioControls } from './SigilAudioControls';
@@ -31,6 +31,39 @@ import { OrbSelector, EpochSlider, RuneToggle, GenerateIcon, DrawIcon, HybridIco
 
 interface BaiaProps {
   id: string;
+}
+
+// Import MoonPhase type for epoch audio modulation
+import type { MoonPhase } from '@/lib/sigil/audio/epochModulation';
+
+/**
+ * Convert lunar phase value (0-1) to MoonPhase type
+ * 0 = new moon, 0.5 = full moon
+ */
+function getLunarPhaseFromValue(phase: number): MoonPhase {
+  // Normalize to 0-1 range
+  const normalized = ((phase % 1) + 1) % 1;
+
+  if (normalized < 0.0625) return 'new';
+  if (normalized < 0.1875) return 'waxing_crescent';
+  if (normalized < 0.3125) return 'first_quarter';
+  if (normalized < 0.4375) return 'waxing_gibbous';
+  if (normalized < 0.5625) return 'full';
+  if (normalized < 0.6875) return 'waning_gibbous';
+  if (normalized < 0.8125) return 'last_quarter';
+  if (normalized < 0.9375) return 'waning_crescent';
+  return 'new';
+}
+
+/**
+ * Convert epoch day to approximate hour (for time-of-day modulation)
+ * Maps 90-day epoch to 24-hour cycle
+ */
+function getEpochHourFromDay(epochDay: number): number {
+  // Map epoch day to a point in the 24-hour cycle
+  // Day 1 = dawn (0), Day 45 = midday (12), Day 90 = dusk/midnight (21)
+  const progress = (epochDay - 1) / 89; // 0 to 1
+  return Math.floor(progress * 24);
 }
 
 const shimmer = keyframes`
@@ -445,8 +478,28 @@ function BaiaContent({ id }: BaiaProps) {
   // File upload state
   const fileProcessor = useFileProcessor();
 
+  // Epoch context for audio modulation
+  const { epoch } = useEpochContext();
+
+  // Convert epoch to EpochState for audio modulation (mythic sigils only)
+  const epochStateForAudio = useMemo(() => {
+    if (!state.sigil || state.sigil.rarity !== 'mythic') return null;
+
+    // Convert epoch mood to the format expected by audio modulation
+    return {
+      mood: {
+        light: epoch.mood.light,
+        dark: epoch.mood.dark,
+        energy: epoch.mood.energy,
+        tension: epoch.mood.tension,
+      },
+      lunarPhase: getLunarPhaseFromValue(epoch.signals.lunar_phase),
+      epochHour: getEpochHourFromDay(epoch.epoch_day),
+    };
+  }, [epoch, state.sigil?.rarity]);
+
   // Sigil audio - plays unique tone when sigil is generated
-  const { state: audioState, actions: audioActions } = useSigilAudio(state.sigil);
+  const { state: audioState, actions: audioActions } = useSigilAudio(state.sigil, epochStateForAudio);
 
   const colors = PALETTE_COLORS[state.palette];
 

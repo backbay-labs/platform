@@ -11,6 +11,11 @@ import {
   type TraitModulation,
 } from '@/lib/sigil/audio';
 import { RARITY_AUDIO_CONFIG, type AudioLayer } from '@/lib/sigil/audio/types';
+import {
+  calculateEpochModulation,
+  type EpochState,
+  type EpochModulation,
+} from '@/lib/sigil/audio/epochModulation';
 
 // =============================================================================
 // Types
@@ -64,9 +69,13 @@ export interface SigilAudioActions {
  * React hook for sigil audio synthesis
  *
  * @param sigil - The sigil to sonify (null if none)
+ * @param epochState - Optional epoch state for mythic sigil modulation
  * @returns State and actions for audio control
  */
-export function useSigilAudio(sigil: Sigil | null): {
+export function useSigilAudio(
+  sigil: Sigil | null,
+  epochState?: EpochState | null
+): {
   state: SigilAudioState;
   actions: SigilAudioActions;
 } {
@@ -141,6 +150,12 @@ export function useSigilAudio(sigil: Sigil | null): {
       epochBlendActive: layers.includes('epoch_atmosphere'),
     };
   }, [sigil?.rarity]);
+
+  // Calculate epoch modulation for mythic sigils
+  const epochModulation = useMemo<EpochModulation | null>(() => {
+    if (!epochState || !layerState.epochBlendActive) return null;
+    return calculateEpochModulation(epochState);
+  }, [epochState, layerState.epochBlendActive]);
 
   // Initialize audio context lazily
   const getAudioContext = useCallback(() => {
@@ -335,6 +350,21 @@ export function useSigilAudio(sigil: Sigil | null): {
       }
     };
   }, []);
+
+  // Apply epoch modulation to filter for mythic sigils
+  useEffect(() => {
+    if (!epochModulation || !isPlaying || !filterNodeRef.current || !audioContextRef.current) {
+      return;
+    }
+
+    const ctx = audioContextRef.current;
+    const filter = filterNodeRef.current;
+    const baseFilterFreq = synthConfig?.filter.frequency ?? 1200;
+
+    // Apply filter bias from epoch modulation
+    const targetFreq = Math.max(20, Math.min(20000, baseFilterFreq + epochModulation.filterBias));
+    filter.frequency.linearRampToValueAtTime(targetFreq, ctx.currentTime + 2.0);
+  }, [epochModulation, isPlaying, synthConfig?.filter.frequency]);
 
   const state: SigilAudioState = {
     isPlaying,
