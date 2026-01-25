@@ -120,7 +120,8 @@ impl UiuaGen {
                 self.stack_depth = self.stack_depth.saturating_sub(1);
             }
             Instr::Neg => {
-                self.out.insert_str(0, "¯ ");
+                // Negate by multiplying by -1: ¯1×
+                self.out.insert_str(0, "×¯1 ");
             }
             Instr::Recip => {
                 self.out.insert_str(0, "÷ 1 ");
@@ -257,9 +258,11 @@ impl UiuaGen {
                 self.out.insert_str(0, &format!("∵{} ", op_glyph));
             }
             Instr::EachPrior(op) => {
-                // Uiua uses ⧅ (tuples) for sliding pairs
+                // Each-prior: apply op to adjacent pairs
+                // In Uiua, use windows of 2 then reduce each window
+                // ≡/op ◫2 arr
                 let op_glyph = self.instr_to_glyph(op);
-                self.out.insert_str(0, &format!("⧅{} ", op_glyph));
+                self.out.insert_str(0, &format!("≡/{} ◫2 ", op_glyph));
             }
             Instr::Table(op) => {
                 let op_glyph = self.instr_to_glyph(op);
@@ -285,14 +288,16 @@ impl UiuaGen {
                 let cond_code = generate(cond);
                 let then_code = generate(then_br);
                 let else_code = generate(else_br);
-                self.out.insert_str(0, &format!("⍥({})({})({}) ", then_code, else_code, cond_code));
+                // Uiua conditional: ?(then)(else) condition
+                self.out.insert_str(0, &format!("?({})({}) {} ", then_code, else_code, cond_code));
             }
             Instr::Dup => {
                 self.out.insert_str(0, ". ");
                 self.stack_depth += 1;
             }
             Instr::Swap => {
-                self.out.insert_str(0, "∶ ");
+                // Uiua swap is : (ASCII colon)
+                self.out.insert_str(0, ": ");
             }
             Instr::Pop => {
                 self.out.insert_str(0, "⋅ ");

@@ -176,7 +176,7 @@ impl UiuaRuntime {
         Self
     }
 
-    pub fn execute(&mut self, instrs: &[Instr]) -> Result<Value> {
+    pub fn execute(&mut self, _instrs: &[Instr]) -> Result<Value> {
         Err(LarkError::Compile(
             "Uiua backend not enabled. Compile with --features uiua-backend".into(),
         ))
