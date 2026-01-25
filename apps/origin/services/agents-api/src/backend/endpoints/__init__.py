@@ -1,6 +1,15 @@
 """API endpoints for the backend service."""
 
-from backend.endpoints import admin, agent, agent_ui, blocks, episodes, health, missions
+from backend.endpoints import (
+    admin,
+    agent,
+    agent_ui,
+    blocks,
+    episodes,
+    health,
+    kernel_orchestrator,
+    missions,
+)
 
 __all__ = [
     "admin",
@@ -9,5 +18,6 @@ __all__ = [
     "blocks",
     "episodes",
     "health",
+    "kernel_orchestrator",
     "missions",
 ]

@@ -14,9 +14,12 @@ from fastapi import Depends, Header, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from segrada_commons import get_logger, set_user_id
+from pathlib import Path
+
 from segrada_agents import (
     AgentSettings,
     GlyphAgentService,
+    KernelOrchestratorService,
     RepositoryBundle,
     InMemoryBlocksRepository,
     InMemoryEpisodesRepository,
@@ -90,6 +93,7 @@ CurrentUserDep = Annotated[str, Depends(get_current_user)]
 
 # Agent service singleton
 _agent_service: GlyphAgentService | None = None
+_kernel_orchestrator_service: KernelOrchestratorService | None = None
 _repos: RepositoryBundle | None = None
 
 
@@ -111,6 +115,15 @@ def _get_or_create_repos() -> RepositoryBundle:
             graph=InMemoryGraphRepository(),
         )
     return _repos
+
+
+def _discover_repo_root(start: Path) -> Path:
+    for candidate in (start,) + tuple(start.parents):
+        if (candidate / ".cyntra" / "config.yaml").exists():
+            return candidate
+        if (candidate / ".git").exists():
+            return candidate
+    return start
 
 
 def _get_or_create_agent_service(settings: AppSettings) -> GlyphAgentService:
@@ -148,6 +161,24 @@ def _get_or_create_agent_service(settings: AppSettings) -> GlyphAgentService:
     return _agent_service
 
 
+def _get_or_create_kernel_orchestrator_service(
+    settings: AppSettings,
+) -> KernelOrchestratorService:
+    """Get or create the Kernel Orchestrator service singleton."""
+    global _kernel_orchestrator_service
+    if _kernel_orchestrator_service is None:
+        logger.info("creating_kernel_orchestrator_service")
+        agent_settings = settings.to_agent_settings()
+        repo_root = _discover_repo_root(Path(__file__).resolve())
+        config_path = repo_root / ".cyntra" / "config.yaml"
+        _kernel_orchestrator_service = KernelOrchestratorService(
+            config=agent_settings,
+            repo_root=repo_root,
+            config_path=config_path if config_path.exists() else None,
+        )
+    return _kernel_orchestrator_service
+
+
 async def get_agent_service(settings: SettingsDep) -> GlyphAgentService:
     """Get the agent service.
 
@@ -158,6 +189,18 @@ async def get_agent_service(settings: SettingsDep) -> GlyphAgentService:
 
 
 AgentServiceDep = Annotated[GlyphAgentService, Depends(get_agent_service)]
+
+
+async def get_kernel_orchestrator_service(
+    settings: SettingsDep,
+) -> KernelOrchestratorService:
+    """FastAPI dependency for the Kernel Orchestrator service."""
+    return _get_or_create_kernel_orchestrator_service(settings)
+
+
+KernelOrchestratorServiceDep = Annotated[
+    KernelOrchestratorService, Depends(get_kernel_orchestrator_service)
+]
 
 
 async def get_repos() -> RepositoryBundle:
@@ -176,7 +219,8 @@ def reset_singletons() -> None:
 
     Useful for testing to ensure clean state between tests.
     """
-    global _agent_service, _repos
+    global _agent_service, _kernel_orchestrator_service, _repos
     _agent_service = None
+    _kernel_orchestrator_service = None
     _repos = None
     logger.debug("singletons_reset")

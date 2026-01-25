@@ -23,7 +23,16 @@ from segrada_commons import (
 )
 
 from backend.config import get_settings
-from backend.endpoints import admin, agent, agent_ui, blocks, episodes, health, missions
+from backend.endpoints import (
+    admin,
+    agent,
+    agent_ui,
+    blocks,
+    episodes,
+    health,
+    kernel_orchestrator,
+    missions,
+)
 from backend.services.db import check_db_connection, dispose_engine
 
 logger = get_logger(__name__)
@@ -106,6 +115,9 @@ def create_app() -> FastAPI:
     app.include_router(episodes.router, prefix="/episodes", tags=["episodes"])
     app.include_router(agent.router, prefix="/agent", tags=["agent"])
     app.include_router(agent_ui.router, prefix="/agent-ui", tags=["agent-ui"])
+    app.include_router(
+        kernel_orchestrator.router, prefix="/kernel", tags=["kernel-orchestrator"]
+    )
     app.include_router(admin.router, prefix="/admin", tags=["admin"])
 
     logger.info("app_created routes=%d", len(app.routes))
