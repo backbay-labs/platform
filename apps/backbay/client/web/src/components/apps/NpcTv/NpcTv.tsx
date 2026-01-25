@@ -8,6 +8,8 @@ import { ChannelSidebar } from './components/ChannelSidebar';
 import { ChatPanel } from './components/ChatPanel';
 import { Ticker } from './components/Ticker';
 import { ReactionsBar } from './components/ReactionsBar';
+import { HypeDisplay } from './components/HypeSystem';
+import { useClipSystem, ClipNotificationUI, ClipGallery, ClipFlash } from './components/ClipSystem';
 import { useNpcChannels, useChannelStream, useLiveTicker } from './hooks';
 import {
   mockChannels,
@@ -376,6 +378,21 @@ export function NpcTv({ id }: NpcTvProps) {
   } = useChannelStream(selectedChannelId);
 
   // ---------------------------------------------------------------------------
+  // Clip System
+  // ---------------------------------------------------------------------------
+  const {
+    clips,
+    showFlash,
+    showNotification,
+    latestClip,
+    showGallery,
+    setShowGallery,
+    bufferEvent,
+    createClip,
+    shareClip,
+  } = useClipSystem();
+
+  // ---------------------------------------------------------------------------
   // Derived State
   // ---------------------------------------------------------------------------
 
@@ -411,6 +428,16 @@ export function NpcTv({ id }: NpcTvProps) {
       setSelectedChannelId(channels[0].agent.id);
     }
   }, [channels, selectedChannelId]);
+
+  // ---------------------------------------------------------------------------
+  // Buffer stream events for clips
+  // ---------------------------------------------------------------------------
+  useEffect(() => {
+    if (selectedChannel && selectedChannel.stream.events.length > 0) {
+      const latestEvent = selectedChannel.stream.events[selectedChannel.stream.events.length - 1];
+      bufferEvent(selectedChannel.agent.id, latestEvent);
+    }
+  }, [selectedChannel?.stream.events, selectedChannel?.agent.id, bufferEvent]);
 
   // ---------------------------------------------------------------------------
   // Keyboard shortcuts for channel navigation
@@ -452,11 +479,28 @@ export function NpcTv({ id }: NpcTvProps) {
       if (e.key === 'c' || e.key === 'C') {
         setIsChatOpen((prev) => !prev);
       }
+
+      // X to create clip
+      if (e.key === 'x' || e.key === 'X') {
+        if (selectedChannel) {
+          createClip(selectedChannel.agent.id, selectedChannel.agent.name);
+        }
+      }
+
+      // G to toggle gallery
+      if (e.key === 'g' || e.key === 'G') {
+        setShowGallery((prev) => !prev);
+      }
+
+      // Escape to close gallery
+      if (e.key === 'Escape' && showGallery) {
+        setShowGallery(false);
+      }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [channels, selectedChannelId]);
+  }, [channels, selectedChannelId, selectedChannel, createClip, showGallery, setShowGallery]);
 
   // ---------------------------------------------------------------------------
   // Event Handlers
@@ -474,8 +518,10 @@ export function NpcTv({ id }: NpcTvProps) {
         console.log('Tip triggered');
         break;
       case 'clip':
-        // Could capture moment
-        console.log('Clip captured');
+        // Capture the last 30 seconds as a clip
+        if (selectedChannel) {
+          createClip(selectedChannel.agent.id, selectedChannel.agent.name);
+        }
         break;
     }
   }, []);
@@ -560,6 +606,10 @@ export function NpcTv({ id }: NpcTvProps) {
         />
 
         <StreamViewArea>
+          <HypeDisplay
+            events={selectedChannel?.stream.events ?? []}
+            reactionCount={loveCount + fireCount}
+          />
           <StreamView
             stream={selectedChannel?.stream ?? null}
             agentName={selectedChannel?.agent.name ?? ''}
@@ -584,6 +634,8 @@ export function NpcTv({ id }: NpcTvProps) {
           <KeyHint><Key>&#x2191;&#x2193;</Key> nav</KeyHint>
           <KeyHint><Key>M</Key> mute</KeyHint>
           <KeyHint><Key>C</Key> chat</KeyHint>
+          <KeyHint><Key>X</Key> clip</KeyHint>
+          <KeyHint><Key>G</Key> gallery</KeyHint>
         </KeyboardHints>
         <VolumeControl>
           <VolumeButton
@@ -603,6 +655,22 @@ export function NpcTv({ id }: NpcTvProps) {
           />
         </VolumeControl>
       </BottomBar>
+
+      {/* Clip System Overlays */}
+      <ClipFlash active={showFlash} />
+      <ClipNotificationUI
+        visible={showNotification}
+        clip={latestClip}
+        onShare={() => latestClip && shareClip(latestClip)}
+        onViewGallery={() => setShowGallery(true)}
+        onDismiss={() => {}}
+      />
+      <ClipGallery
+        visible={showGallery}
+        clips={clips}
+        onClose={() => setShowGallery(false)}
+        onShare={shareClip}
+      />
     </Container>
   );
 }
