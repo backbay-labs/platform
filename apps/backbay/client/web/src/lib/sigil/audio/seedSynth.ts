@@ -72,8 +72,8 @@ export function seedToAudioParams(
   // Get style profile
   const profile = STYLE_AUDIO_PROFILES[style];
 
-  // Calculate base frequency using style's base octave
-  const baseFrequency = seedToBaseFrequency(seed, profile.baseOctave);
+  // Calculate base frequency - use style's base frequency as anchor with seed variation
+  const baseFrequency = seedToBaseFrequency(seed);
 
   // Get symmetry interval ratio
   const intervalRatio = SYMMETRY_INTERVALS[symmetry];
@@ -91,10 +91,10 @@ export function seedToAudioParams(
 
   // Build envelope from style profile with slight variations
   const envelope = {
-    attack: profile.attack * (0.8 + rng.range(0, 0.4)),
-    decay: 0.1 + rng.range(0, 0.2),
-    sustain: 0.4 + rng.range(0, 0.3),
-    release: profile.release * (0.8 + rng.range(0, 0.4)),
+    attack: profile.envelope.attack * (0.8 + rng.range(0, 0.4)),
+    decay: profile.envelope.decay * (0.8 + rng.range(0, 0.4)),
+    sustain: profile.envelope.sustain * (0.8 + rng.range(0, 0.4)),
+    release: profile.envelope.release * (0.8 + rng.range(0, 0.4)),
   };
 
   return {
