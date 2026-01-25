@@ -484,6 +484,157 @@ impl Lark {
                 Ok(Value::Int(type_code))
             }
 
+            // ~x - not (logical negation)
+            Verb::Tilde => {
+                match x {
+                    Value::Int(0) => Ok(Value::Int(1)),
+                    Value::Int(_) => Ok(Value::Int(0)),
+                    Value::Float(f) if f == 0.0 => Ok(Value::Int(1)),
+                    Value::Float(_) => Ok(Value::Int(0)),
+                    Value::List(items) => {
+                        let negated: Result<Vec<_>> = items
+                            .into_iter()
+                            .map(|v| self.apply_monad(Verb::Tilde, v))
+                            .collect();
+                        Ok(Value::List(negated?))
+                    }
+                    Value::Null => Ok(Value::Int(1)), // null is falsy
+                    _ => Err(LarkError::type_error("~ requires number or list")),
+                }
+            }
+
+            // =x - group (return dict of value -> indices)
+            Verb::Equal => {
+                match x {
+                    Value::List(items) => {
+                        let mut groups: Vec<(Value, Vec<i64>)> = Vec::new();
+                        for (i, item) in items.iter().enumerate() {
+                            if let Some(pos) = groups.iter().position(|(k, _)| k == item) {
+                                groups[pos].1.push(i as i64);
+                            } else {
+                                groups.push((item.clone(), vec![i as i64]));
+                            }
+                        }
+                        let keys: Vec<Value> = groups.iter().map(|(k, _)| k.clone()).collect();
+                        let vals: Vec<Value> = groups
+                            .into_iter()
+                            .map(|(_, indices)| Value::List(indices.into_iter().map(Value::Int).collect()))
+                            .collect();
+                        Ok(Value::Dict(keys, vals))
+                    }
+                    _ => Err(LarkError::type_error("= requires list")),
+                }
+            }
+
+            // %x - sqrt
+            Verb::Percent => {
+                match x {
+                    Value::Int(n) if n >= 0 => Ok(Value::Float((n as f64).sqrt())),
+                    Value::Int(n) => Err(LarkError::Domain(format!("sqrt of negative: {}", n))),
+                    Value::Float(f) if f >= 0.0 => Ok(Value::Float(f.sqrt())),
+                    Value::Float(f) => Err(LarkError::Domain(format!("sqrt of negative: {}", f))),
+                    Value::List(items) => {
+                        let results: Result<Vec<_>> = items
+                            .into_iter()
+                            .map(|v| self.apply_monad(Verb::Percent, v))
+                            .collect();
+                        Ok(Value::List(results?))
+                    }
+                    _ => Err(LarkError::type_error("% requires number")),
+                }
+            }
+
+            // $x - string (convert to string representation as char list)
+            Verb::Dollar => {
+                let s = format!("{}", x);
+                Ok(Value::List(s.chars().map(Value::Char).collect()))
+            }
+
+            // .x - value (evaluate char list as code, or identity for other values)
+            Verb::Dot => {
+                match x {
+                    Value::List(chars) if chars.iter().all(|v| matches!(v, Value::Char(_))) => {
+                        // Convert char list to string
+                        let s: String = chars
+                            .iter()
+                            .filter_map(|v| match v {
+                                Value::Char(c) => Some(*c),
+                                _ => None,
+                            })
+                            .collect();
+                        // Create a temporary interpreter to evaluate
+                        let mut temp = Lark::new();
+                        temp.env = self.env.clone();
+                        temp.eval(&s)
+                    }
+                    other => Ok(other), // identity for non-char-lists
+                }
+            }
+
+            // +x - flip/transpose
+            Verb::Plus => {
+                match x {
+                    Value::Table { columns, data } => {
+                        // Flip table to dict of columns
+                        let keys: Vec<Value> = columns.iter().map(|s| Value::Symbol(s.clone())).collect();
+                        let vals: Vec<Value> = data.into_iter().map(Value::List).collect();
+                        Ok(Value::Dict(keys, vals))
+                    }
+                    Value::List(items) => {
+                        // Transpose nested list
+                        if items.is_empty() {
+                            return Ok(Value::List(vec![]));
+                        }
+                        // Check if all items are lists
+                        let sublists: Option<Vec<&Vec<Value>>> = items
+                            .iter()
+                            .map(|v| match v {
+                                Value::List(l) => Some(l),
+                                _ => None,
+                            })
+                            .collect();
+
+                        if let Some(lists) = sublists {
+                            if lists.is_empty() {
+                                return Ok(Value::List(vec![]));
+                            }
+                            let max_len = lists.iter().map(|l| l.len()).max().unwrap_or(0);
+                            let mut result = Vec::with_capacity(max_len);
+                            for i in 0..max_len {
+                                let row: Vec<Value> = lists
+                                    .iter()
+                                    .map(|l| l.get(i).cloned().unwrap_or(Value::Null))
+                                    .collect();
+                                result.push(Value::List(row));
+                            }
+                            Ok(Value::List(result))
+                        } else {
+                            // Not a nested list, return as-is
+                            Ok(Value::List(items))
+                        }
+                    }
+                    Value::Dict(keys, vals) => {
+                        // Flip dict to table
+                        let columns: Vec<String> = keys
+                            .into_iter()
+                            .filter_map(|k| match k {
+                                Value::Symbol(s) => Some(s),
+                                _ => None,
+                            })
+                            .collect();
+                        let data: Vec<Vec<Value>> = vals
+                            .into_iter()
+                            .map(|v| match v {
+                                Value::List(items) => items,
+                                atom => vec![atom],
+                            })
+                            .collect();
+                        Ok(Value::Table { columns, data })
+                    }
+                    atom => Ok(atom), // flip of atom is itself
+                }
+            }
+
             _ => Err(LarkError::NotImplemented(format!("monad {:?}", verb))),
         }
     }
@@ -752,6 +903,37 @@ impl Lark {
                     (a, b) => Ok(Value::List(vec![a, b])),
                 };
             }
+            Verb::Tilde => {
+                // x~y - match (deep equality, no scalar extension)
+                return Ok(Value::Int(if x == y { 1 } else { 0 }));
+            }
+            Verb::Dot => {
+                // x.y - deep index/apply (no scalar extension)
+                // Convert scalar index to single-element path
+                let path = match y {
+                    Value::List(indices) => indices,
+                    scalar => vec![scalar],
+                };
+
+                let mut current = x;
+                for idx in path {
+                    current = match (&current, &idx) {
+                        (Value::List(items), Value::Int(i)) => {
+                            let i = if *i < 0 { items.len() as i64 + i } else { *i } as usize;
+                            items.get(i).cloned().unwrap_or(Value::Null)
+                        }
+                        (Value::Dict(keys, vals), key) => {
+                            if let Some(pos) = keys.iter().position(|k| k == key) {
+                                vals[pos].clone()
+                            } else {
+                                Value::Null
+                            }
+                        }
+                        _ => return Err(LarkError::type_error("invalid index for .")),
+                    };
+                }
+                return Ok(current);
+            }
             _ => {}
         }
 
@@ -813,6 +995,71 @@ impl Lark {
                     (Value::Int(a), Value::Int(b)) if b != 0 => Ok(Value::Int(a % b)),
                     (Value::Int(_), Value::Int(_)) => Err(LarkError::Domain("mod by zero".into())),
                     _ => Err(LarkError::type_error("! requires integers")),
+                }
+            }
+
+            Verb::Dollar => {
+                // x$y - cast or pad
+                match (x, y) {
+                    // Cast to type
+                    (Value::Symbol(s), val) => {
+                        match s.as_str() {
+                            "i" | "int" => match val {
+                                Value::Int(n) => Ok(Value::Int(n)),
+                                Value::Float(f) => Ok(Value::Int(f as i64)),
+                                Value::List(chars) if chars.iter().all(|v| matches!(v, Value::Char(_))) => {
+                                    let s: String = chars
+                                        .iter()
+                                        .filter_map(|v| match v { Value::Char(c) => Some(*c), _ => None })
+                                        .collect();
+                                    s.parse::<i64>()
+                                        .map(Value::Int)
+                                        .map_err(|_| LarkError::Domain(format!("cannot parse '{}' as int", s)))
+                                }
+                                _ => Err(LarkError::type_error("cannot cast to int")),
+                            }
+                            "f" | "float" => match val {
+                                Value::Int(n) => Ok(Value::Float(n as f64)),
+                                Value::Float(f) => Ok(Value::Float(f)),
+                                Value::List(chars) if chars.iter().all(|v| matches!(v, Value::Char(_))) => {
+                                    let s: String = chars
+                                        .iter()
+                                        .filter_map(|v| match v { Value::Char(c) => Some(*c), _ => None })
+                                        .collect();
+                                    s.parse::<f64>()
+                                        .map(Value::Float)
+                                        .map_err(|_| LarkError::Domain(format!("cannot parse '{}' as float", s)))
+                                }
+                                _ => Err(LarkError::type_error("cannot cast to float")),
+                            }
+                            "s" | "string" => {
+                                let s = format!("{}", val);
+                                Ok(Value::List(s.chars().map(Value::Char).collect()))
+                            }
+                            "sym" | "symbol" => match val {
+                                Value::Symbol(s) => Ok(Value::Symbol(s)),
+                                Value::List(chars) if chars.iter().all(|v| matches!(v, Value::Char(_))) => {
+                                    let s: String = chars
+                                        .iter()
+                                        .filter_map(|v| match v { Value::Char(c) => Some(*c), _ => None })
+                                        .collect();
+                                    Ok(Value::Symbol(s))
+                                }
+                                _ => Ok(Value::Symbol(format!("{}", val))),
+                            }
+                            _ => Err(LarkError::Domain(format!("unknown type: {}", s))),
+                        }
+                    }
+                    // Pad char list to length
+                    (Value::Int(n), Value::List(chars)) if chars.iter().all(|v| matches!(v, Value::Char(_))) => {
+                        let n = n.unsigned_abs() as usize;
+                        let mut result: Vec<Value> = chars.into_iter().take(n).collect();
+                        while result.len() < n {
+                            result.push(Value::Char(' '));
+                        }
+                        Ok(Value::List(result))
+                    }
+                    _ => Err(LarkError::type_error("$ requires (symbol;value) or (int;charlist)")),
                 }
             }
 
@@ -1541,5 +1788,154 @@ mod tests {
         let mut lark = Lark::new();
         lark.eval("t:([] a:1 2 3)").unwrap();
         assert_eq!(lark.eval("@t").unwrap(), Value::Int(98));
+    }
+
+    // === New verb tests ===
+
+    #[test]
+    fn test_divide() {
+        let mut lark = Lark::new();
+        assert_eq!(lark.eval("10%2").unwrap(), Value::Float(5.0));
+        assert_eq!(lark.eval("7%2").unwrap(), Value::Float(3.5));
+    }
+
+    #[test]
+    fn test_less_than() {
+        let mut lark = Lark::new();
+        assert_eq!(lark.eval("1<2").unwrap(), Value::Int(1));
+        assert_eq!(lark.eval("2<1").unwrap(), Value::Int(0));
+        assert_eq!(lark.eval("1<1").unwrap(), Value::Int(0));
+    }
+
+    #[test]
+    fn test_greater_than() {
+        let mut lark = Lark::new();
+        assert_eq!(lark.eval("2>1").unwrap(), Value::Int(1));
+        assert_eq!(lark.eval("1>2").unwrap(), Value::Int(0));
+        assert_eq!(lark.eval("1>1").unwrap(), Value::Int(0));
+    }
+
+    #[test]
+    fn test_not() {
+        let mut lark = Lark::new();
+        assert_eq!(lark.eval("~0").unwrap(), Value::Int(1));
+        assert_eq!(lark.eval("~1").unwrap(), Value::Int(0));
+        assert_eq!(lark.eval("~42").unwrap(), Value::Int(0));
+    }
+
+    #[test]
+    fn test_not_list() {
+        let mut lark = Lark::new();
+        assert_eq!(
+            lark.eval("~0 1 0").unwrap(),
+            Value::List(vec![Value::Int(1), Value::Int(0), Value::Int(1)])
+        );
+    }
+
+    #[test]
+    fn test_match() {
+        let mut lark = Lark::new();
+        assert_eq!(lark.eval("1~1").unwrap(), Value::Int(1));
+        assert_eq!(lark.eval("1~2").unwrap(), Value::Int(0));
+        assert_eq!(lark.eval("(1 2 3)~(1 2 3)").unwrap(), Value::Int(1));
+        assert_eq!(lark.eval("(1 2 3)~(1 2 4)").unwrap(), Value::Int(0));
+    }
+
+    #[test]
+    fn test_group() {
+        let mut lark = Lark::new();
+        let result = lark.eval("=`a`b`a`c`b").unwrap();
+        if let Value::Dict(keys, vals) = result {
+            assert_eq!(keys.len(), 3);
+            // Check that `a appears at indices 0 and 2
+            let a_pos = keys.iter().position(|k| k == &Value::Symbol("a".into())).unwrap();
+            assert_eq!(vals[a_pos], Value::List(vec![Value::Int(0), Value::Int(2)]));
+        } else {
+            panic!("expected dict");
+        }
+    }
+
+    #[test]
+    fn test_sqrt() {
+        let mut lark = Lark::new();
+        assert_eq!(lark.eval("%4").unwrap(), Value::Float(2.0));
+        assert_eq!(lark.eval("%9").unwrap(), Value::Float(3.0));
+        assert_eq!(lark.eval("%2.25").unwrap(), Value::Float(1.5));
+    }
+
+    #[test]
+    fn test_sqrt_list() {
+        let mut lark = Lark::new();
+        assert_eq!(
+            lark.eval("%1 4 9 16").unwrap(),
+            Value::List(vec![
+                Value::Float(1.0),
+                Value::Float(2.0),
+                Value::Float(3.0),
+                Value::Float(4.0)
+            ])
+        );
+    }
+
+    #[test]
+    fn test_string() {
+        let mut lark = Lark::new();
+        // $x converts to char list
+        let result = lark.eval("$42").unwrap();
+        assert_eq!(
+            result,
+            Value::List(vec![Value::Char('4'), Value::Char('2')])
+        );
+    }
+
+    #[test]
+    fn test_cast_int() {
+        let mut lark = Lark::new();
+        assert_eq!(lark.eval("`int$3.7").unwrap(), Value::Int(3));
+    }
+
+    #[test]
+    fn test_cast_float() {
+        let mut lark = Lark::new();
+        assert_eq!(lark.eval("`float$42").unwrap(), Value::Float(42.0));
+    }
+
+    #[test]
+    fn test_flip_table_to_dict_and_back() {
+        let mut lark = Lark::new();
+        // Create table, flip to dict
+        lark.eval("t:([] a:1 2 3; b:4 5 6)").unwrap();
+        let dict = lark.eval("+t").unwrap();
+        assert!(matches!(dict, Value::Dict(_, _)));
+        // Flip dict back to table
+        lark.eval("d:+t").unwrap();
+        let table = lark.eval("+d").unwrap();
+        assert!(matches!(table, Value::Table { .. }));
+    }
+
+    #[test]
+    fn test_flip_table_to_dict() {
+        let mut lark = Lark::new();
+        lark.eval("t:([] a:1 2; b:3 4)").unwrap();
+        let result = lark.eval("+t").unwrap();
+        assert!(matches!(result, Value::Dict(_, _)));
+    }
+
+    #[test]
+    fn test_deep_index() {
+        let mut lark = Lark::new();
+        // Test simple list indexing with .
+        assert_eq!(lark.eval("(1 2 3).0").unwrap(), Value::Int(1));
+        assert_eq!(lark.eval("(1 2 3).2").unwrap(), Value::Int(3));
+        // Negative index
+        assert_eq!(lark.eval("(1 2 3).(-1)").unwrap(), Value::Int(3));
+    }
+
+    #[test]
+    fn test_value_eval() {
+        let mut lark = Lark::new();
+        lark.eval("x:10").unwrap();
+        // "x+5" becomes a char list, .charlist evaluates it
+        assert_eq!(lark.eval(".\"x+5\"").unwrap(), Value::Int(15));
     }
 }
