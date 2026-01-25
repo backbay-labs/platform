@@ -1,0 +1,363 @@
+//! K parser - right-to-left recursive descent.
+//!
+//! K evaluation is right-to-left with no operator precedence:
+//!   2+3*4 = 2+(3*4) = 14
+//!
+//! This parser builds an AST that reflects this evaluation order.
+
+use crate::ast::{Adverb, Expr, Verb};
+use crate::error::{LarkError, Result};
+use crate::lexer::{Spanned, Token};
+
+/// Parser state.
+pub struct Parser<'a> {
+    tokens: &'a [Spanned],
+    pos: usize,
+}
+
+impl<'a> Parser<'a> {
+    /// Create a new parser.
+    pub fn new(tokens: &'a [Spanned]) -> Self {
+        Self { tokens, pos: 0 }
+    }
+
+    /// Peek at the current token.
+    fn peek(&self) -> Option<&Token> {
+        self.tokens.get(self.pos).map(|s| &s.token)
+    }
+
+    /// Advance to the next token.
+    fn advance(&mut self) -> Option<&Token> {
+        let tok = self.tokens.get(self.pos).map(|s| &s.token);
+        if tok.is_some() {
+            self.pos += 1;
+        }
+        tok
+    }
+
+    /// Check if we're at end of input.
+    fn at_end(&self) -> bool {
+        self.pos >= self.tokens.len()
+    }
+
+    /// Parse a complete expression.
+    pub fn parse_expr(&mut self) -> Result<Expr> {
+        self.parse_sequence()
+    }
+
+    /// Parse a sequence of expressions separated by semicolons.
+    fn parse_sequence(&mut self) -> Result<Expr> {
+        let mut exprs = vec![self.parse_right_to_left()?];
+
+        while matches!(self.peek(), Some(Token::Semi)) {
+            self.advance(); // consume ;
+            if !self.at_end() && !matches!(self.peek(), Some(Token::RBrace | Token::RBracket | Token::RParen)) {
+                exprs.push(self.parse_right_to_left()?);
+            }
+        }
+
+        if exprs.len() == 1 {
+            Ok(exprs.pop().unwrap())
+        } else {
+            Ok(Expr::Seq(exprs))
+        }
+    }
+
+    /// Parse right-to-left expression chain.
+    /// This is the core of K's evaluation model.
+    fn parse_right_to_left(&mut self) -> Result<Expr> {
+        // Collect all "terms" first, then combine right-to-left
+        let mut terms: Vec<Term> = Vec::new();
+
+        while !self.at_end() {
+            match self.peek() {
+                Some(Token::Semi | Token::RBrace | Token::RBracket | Token::RParen | Token::Newline) => break,
+                _ => terms.push(self.parse_term()?),
+            }
+        }
+
+        if terms.is_empty() {
+            return Err(LarkError::Parse("expected expression".into()));
+        }
+
+        // Combine right-to-left
+        self.combine_terms(terms)
+    }
+
+    /// Combine terms right-to-left into an AST.
+    fn combine_terms(&self, mut terms: Vec<Term>) -> Result<Expr> {
+        if terms.is_empty() {
+            return Err(LarkError::Parse("no terms to combine".into()));
+        }
+
+        // Start from the rightmost term
+        terms.reverse();
+        let mut result = terms.remove(0).into_expr()?;
+
+        for term in terms {
+            result = match term {
+                Term::Verb(v) => {
+                    // Verb with right argument = monadic application
+                    Expr::Monad(v, Box::new(result))
+                }
+                Term::AdverbVerb(a, v) => {
+                    // Adverb-modified verb applied monadically
+                    let modified = Expr::Adverb(a, Box::new(Expr::Monad(v, Box::new(Expr::Null))));
+                    Expr::Apply(Box::new(modified), vec![result])
+                }
+                Term::Expr(left) => {
+                    // Two expressions next to each other:
+                    // - If result is a monadic verb application, this is dyadic
+                    // - Otherwise, it's function application or list building
+                    match &result {
+                        Expr::Monad(v, right) => {
+                            Expr::Dyad(*v, Box::new(left), right.clone())
+                        }
+                        _ => {
+                            // Juxtaposition: could be application or list
+                            // For now, assume list building for literals
+                            if matches!(left, Expr::Int(_) | Expr::Float(_))
+                                && matches!(result, Expr::Int(_) | Expr::Float(_) | Expr::List(_))
+                            {
+                                match result {
+                                    Expr::List(mut items) => {
+                                        items.insert(0, left);
+                                        Expr::List(items)
+                                    }
+                                    _ => Expr::List(vec![left, result]),
+                                }
+                            } else {
+                                // Function application
+                                Expr::Apply(Box::new(left), vec![result])
+                            }
+                        }
+                    }
+                }
+            };
+        }
+
+        Ok(result)
+    }
+
+    /// Parse a single term (atom, verb, or grouped expression).
+    fn parse_term(&mut self) -> Result<Term> {
+        // Check for adverb+verb combination first
+        if let Some(verb) = self.try_parse_verb() {
+            if let Some(adverb) = self.try_parse_adverb() {
+                return Ok(Term::AdverbVerb(adverb, verb));
+            }
+            return Ok(Term::Verb(verb));
+        }
+
+        // Check for standalone adverb (applied to previous)
+        if let Some(adverb) = self.try_parse_adverb() {
+            // This shouldn't happen in well-formed K, but handle it
+            return Err(LarkError::Parse(format!(
+                "adverb {} without verb",
+                adverb.as_str()
+            )));
+        }
+
+        // Parse atom or grouped expression
+        let expr = self.parse_atom()?;
+        Ok(Term::Expr(expr))
+    }
+
+    /// Try to parse a verb token.
+    fn try_parse_verb(&mut self) -> Option<Verb> {
+        let verb = match self.peek()? {
+            Token::Plus => Verb::Plus,
+            Token::Minus => Verb::Minus,
+            Token::Star => Verb::Star,
+            Token::Percent => Verb::Percent,
+            Token::Bang => Verb::Bang,
+            Token::Hash => Verb::Hash,
+            Token::Underscore => Verb::Underscore,
+            Token::Comma => Verb::Comma,
+            Token::Caret => Verb::Caret,
+            Token::Less => Verb::Less,
+            Token::Greater => Verb::Greater,
+            Token::Equal => Verb::Equal,
+            Token::Tilde => Verb::Tilde,
+            Token::Ampersand => Verb::Ampersand,
+            Token::Pipe => Verb::Pipe,
+            Token::At => Verb::At,
+            Token::Dot => Verb::Dot,
+            Token::Question => Verb::Question,
+            Token::Dollar => Verb::Dollar,
+            _ => return None,
+        };
+        self.advance();
+        Some(verb)
+    }
+
+    /// Try to parse an adverb token.
+    fn try_parse_adverb(&mut self) -> Option<Adverb> {
+        let adverb = match self.peek()? {
+            Token::Quote => Adverb::Each,
+            Token::Slash => Adverb::Over,
+            Token::Backslash => Adverb::Scan,
+            Token::QuoteColon => Adverb::EachPrior,
+            Token::SlashColon => Adverb::EachRight,
+            Token::BackslashColon => Adverb::EachLeft,
+            _ => return None,
+        };
+        self.advance();
+        Some(adverb)
+    }
+
+    /// Parse an atom (literal, variable, or grouped expression).
+    fn parse_atom(&mut self) -> Result<Expr> {
+        match self.advance() {
+            Some(Token::Int(n)) => Ok(Expr::Int(*n)),
+            Some(Token::Float(f)) => Ok(Expr::Float(*f)),
+            Some(Token::String(s)) => Ok(Expr::String(s.clone())),
+            Some(Token::Symbol(s)) => Ok(Expr::Symbol(s.clone())),
+            Some(Token::Ident(name)) => Ok(Expr::Var(name.clone())),
+
+            Some(Token::LParen) => {
+                let expr = self.parse_sequence()?;
+                match self.advance() {
+                    Some(Token::RParen) => Ok(expr),
+                    _ => Err(LarkError::Parse("expected )".into())),
+                }
+            }
+
+            Some(Token::LBrace) => self.parse_lambda(),
+
+            Some(Token::LBracket) => self.parse_list_or_dict(),
+
+            Some(tok) => Err(LarkError::Parse(format!("unexpected token: {:?}", tok))),
+            None => Err(LarkError::Parse("unexpected end of input".into())),
+        }
+    }
+
+    /// Parse a lambda: {body} or {[args]body}
+    fn parse_lambda(&mut self) -> Result<Expr> {
+        let mut args = Vec::new();
+
+        // Check for explicit argument list: {[x;y]...}
+        if matches!(self.peek(), Some(Token::LBracket)) {
+            self.advance(); // consume [
+            while !matches!(self.peek(), Some(Token::RBracket)) {
+                match self.advance() {
+                    Some(Token::Ident(name)) => args.push(name.clone()),
+                    Some(Token::Semi) => continue,
+                    _ => return Err(LarkError::Parse("expected argument name".into())),
+                }
+            }
+            self.advance(); // consume ]
+        }
+
+        // If no explicit args, use implicit x, y, z
+        if args.is_empty() {
+            // Scan for x, y, z usage in body (simplified: just use x)
+            args = vec!["x".into()];
+        }
+
+        let body = self.parse_sequence()?;
+
+        match self.advance() {
+            Some(Token::RBrace) => Ok(Expr::Lambda(args, Box::new(body))),
+            _ => Err(LarkError::Parse("expected }".into())),
+        }
+    }
+
+    /// Parse a list or dictionary literal.
+    fn parse_list_or_dict(&mut self) -> Result<Expr> {
+        let mut items = Vec::new();
+
+        while !matches!(self.peek(), Some(Token::RBracket)) {
+            items.push(self.parse_right_to_left()?);
+            if matches!(self.peek(), Some(Token::Semi)) {
+                self.advance();
+            }
+        }
+
+        self.advance(); // consume ]
+        Ok(Expr::List(items))
+    }
+}
+
+/// Intermediate representation during parsing.
+enum Term {
+    Verb(Verb),
+    AdverbVerb(Adverb, Verb),
+    Expr(Expr),
+}
+
+impl Term {
+    fn into_expr(self) -> Result<Expr> {
+        match self {
+            Term::Expr(e) => Ok(e),
+            Term::Verb(v) => {
+                // Standalone verb without argument - return as-is for now
+                // This will be handled by combine_terms
+                Ok(Expr::Monad(v, Box::new(Expr::Null)))
+            }
+            Term::AdverbVerb(a, v) => {
+                // Adverb-modified verb
+                Ok(Expr::Adverb(a, Box::new(Expr::Monad(v, Box::new(Expr::Null)))))
+            }
+        }
+    }
+}
+
+/// Parse tokens into an AST.
+pub fn parse(tokens: &[Spanned]) -> Result<Expr> {
+    // Filter out newlines for now
+    let filtered: Vec<_> = tokens
+        .iter()
+        .filter(|t| !matches!(t.token, Token::Newline))
+        .cloned()
+        .collect();
+
+    let mut parser = Parser::new(&filtered);
+    parser.parse_expr()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::lexer::lex;
+
+    fn parse_str(s: &str) -> Result<Expr> {
+        let tokens = lex(s)?;
+        parse(&tokens)
+    }
+
+    #[test]
+    fn test_parse_int() {
+        let expr = parse_str("42").unwrap();
+        assert_eq!(expr, Expr::Int(42));
+    }
+
+    #[test]
+    fn test_parse_list() {
+        let expr = parse_str("1 2 3").unwrap();
+        assert_eq!(
+            expr,
+            Expr::List(vec![Expr::Int(1), Expr::Int(2), Expr::Int(3)])
+        );
+    }
+
+    #[test]
+    fn test_parse_monad() {
+        let expr = parse_str("!10").unwrap();
+        assert!(matches!(expr, Expr::Monad(Verb::Bang, _)));
+    }
+
+    #[test]
+    fn test_parse_dyad() {
+        let expr = parse_str("2+3").unwrap();
+        assert!(matches!(expr, Expr::Dyad(Verb::Plus, _, _)));
+    }
+
+    #[test]
+    fn test_parse_reduce() {
+        // +/1 2 3 should parse as: apply(+/, list(1,2,3))
+        let expr = parse_str("+/1 2 3").unwrap();
+        // The exact structure depends on our parsing rules
+        println!("{:?}", expr);
+    }
+}

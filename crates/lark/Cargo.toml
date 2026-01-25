@@ -1,0 +1,42 @@
+[package]
+name = "lark"
+version = "0.1.0"
+edition = "2021"
+authors = ["Cyntra Team"]
+description = "Little Array Rust K - A K dialect transpiling to Uiua IR"
+license = "MIT"
+repository = "https://github.com/glia-fab/lark"
+keywords = ["k", "array", "apl", "uiua", "transpiler"]
+categories = ["compilers", "development-tools"]
+
+[lib]
+name = "lark"
+path = "src/lib.rs"
+
+[[bin]]
+name = "lark"
+path = "src/main.rs"
+
+[dependencies]
+# Core
+thiserror = "1"
+logos = "0.14"           # Fast lexer generator
+ariadne = "0.4"          # Beautiful error reporting
+
+# Optional: Uiua integration (when ready)
+# uiua = { version = "0.14", optional = true }
+
+[dev-dependencies]
+pretty_assertions = "1"
+insta = "1"              # Snapshot testing
+
+[features]
+default = []
+# uiua-backend = ["uiua"]
+
+[workspace]
+# Standalone workspace to avoid parent conflict
+
+[profile.release]
+lto = true
+codegen-units = 1
