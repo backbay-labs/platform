@@ -10,6 +10,8 @@ import { Ticker } from './components/Ticker';
 import { ReactionsBar } from './components/ReactionsBar';
 import { HypeDisplay } from './components/HypeSystem';
 import { useClipSystem, ClipNotificationUI, ClipGallery, ClipFlash } from './components/ClipSystem';
+import { CategoryTabs, type Category } from './components/CategoryTabs';
+import { ViewerMilestone } from './components/ViewerMilestone';
 import { useNpcChannels, useChannelStream, useLiveTicker } from './hooks';
 import {
   mockChannels,
@@ -368,6 +370,7 @@ export function NpcTv({ id }: NpcTvProps) {
   const [isChatOpen, setIsChatOpen] = useState(true);
   const [audioEnabled, setAudioEnabled] = useState(true);
   const [audioVolume, setAudioVolume] = useState(0.3); // Start at 30%
+  const [selectedCategory, setSelectedCategory] = useState<Category>('all');
 
   // ---------------------------------------------------------------------------
   // Channel Stream (for selected channel)
@@ -418,6 +421,46 @@ export function NpcTv({ id }: NpcTvProps) {
   // Total viewers
   const totalViewers = useMemo(() => {
     return channels.reduce((sum, ch) => sum + ch.agent.viewerCount, 0);
+  }, [channels]);
+
+  // Filter channels by category
+  const filteredChannels = useMemo(() => {
+    if (selectedCategory === 'all') return channels;
+    return channels.filter(ch => ch.agent.category === selectedCategory);
+  }, [channels, selectedCategory]);
+
+  // Category counts
+  const categoryCounts = useMemo(() => {
+    const counts: Record<Category, number> = {
+      all: channels.length,
+      coding: 0,
+      gaming: 0,
+      fab: 0,
+      research: 0,
+      testing: 0,
+    };
+    channels.forEach(ch => {
+      const cat = ch.agent.category as Category;
+      if (cat in counts) counts[cat]++;
+    });
+    return counts;
+  }, [channels]);
+
+  // Live counts by category
+  const liveCounts = useMemo(() => {
+    const counts: Record<Category, number> = {
+      all: channels.filter(ch => ch.isLive).length,
+      coding: 0,
+      gaming: 0,
+      fab: 0,
+      research: 0,
+      testing: 0,
+    };
+    channels.filter(ch => ch.isLive).forEach(ch => {
+      const cat = ch.agent.category as Category;
+      if (cat in counts) counts[cat]++;
+    });
+    return counts;
   }, [channels]);
 
   // ---------------------------------------------------------------------------
@@ -598,6 +641,14 @@ export function NpcTv({ id }: NpcTvProps) {
 
       <Ticker items={displayTickerItems} />
 
+      <CategoryTabs
+        counts={categoryCounts}
+        liveCountsByCategory={liveCounts}
+        trendingCategories={['coding', 'gaming']}
+        selected={selectedCategory}
+        onSelect={setSelectedCategory}
+      />
+
       <MainContent>
         <ChatPanel
           isOpen={isChatOpen}
@@ -617,7 +668,7 @@ export function NpcTv({ id }: NpcTvProps) {
         </StreamViewArea>
 
         <ChannelSidebar
-          channels={channels}
+          channels={filteredChannels}
           selectedId={selectedChannelId}
           onSelect={handleChannelSelect}
         />
@@ -655,6 +706,9 @@ export function NpcTv({ id }: NpcTvProps) {
           />
         </VolumeControl>
       </BottomBar>
+
+      {/* Viewer Milestone Celebration */}
+      <ViewerMilestone viewerCount={totalViewers} />
 
       {/* Clip System Overlays */}
       <ClipFlash active={showFlash} />
