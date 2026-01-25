@@ -7,6 +7,7 @@ import {
   getRarityBoost,
   buildTraitModulation,
 } from '@/lib/sigil/audio';
+import { RARITY_AUDIO_CONFIG } from '@/lib/sigil/audio/types';
 
 // =============================================================================
 // Test Fixtures
@@ -308,6 +309,57 @@ describe('useSigilAudio hook integration', () => {
     });
   });
 
+  describe('layer system integration', () => {
+    it('should expose activeLayers based on rarity', () => {
+      const sigil = createMockSigil({ rarity: 'legendary' });
+      const { result } = renderHook(() => useSigilAudio(sigil));
+
+      expect(result.current.state.activeLayers).toBeDefined();
+      expect(Array.isArray(result.current.state.activeLayers)).toBe(true);
+    });
+
+    it('should have more layers for higher rarity', () => {
+      const commonSigil = createMockSigil({ rarity: 'common' });
+      const legendSigil = createMockSigil({ rarity: 'legendary' });
+
+      const { result: commonResult } = renderHook(() => useSigilAudio(commonSigil));
+      const { result: legendResult } = renderHook(() => useSigilAudio(legendSigil));
+
+      expect(legendResult.current.state.activeLayers.length).toBeGreaterThanOrEqual(
+        commonResult.current.state.activeLayers.length
+      );
+    });
+
+    it('should expose shimmer status based on rarity', () => {
+      const commonSigil = createMockSigil({ rarity: 'common' });
+      const legendSigil = createMockSigil({ rarity: 'legendary' });
+
+      const { result: commonResult } = renderHook(() => useSigilAudio(commonSigil));
+      const { result: legendResult } = renderHook(() => useSigilAudio(legendSigil));
+
+      expect(commonResult.current.state.shimmerActive).toBe(false);
+      expect(legendResult.current.state.shimmerActive).toBe(true);
+    });
+
+    it('should expose epochBlendActive for mythic only', () => {
+      const legendSigil = createMockSigil({ rarity: 'legendary' });
+      const mythicSigil = createMockSigil({ rarity: 'mythic' });
+
+      const { result: legendResult } = renderHook(() => useSigilAudio(legendSigil));
+      const { result: mythicResult } = renderHook(() => useSigilAudio(mythicSigil));
+
+      expect(legendResult.current.state.epochBlendActive).toBe(false);
+      expect(mythicResult.current.state.epochBlendActive).toBe(true);
+    });
+
+    it('should expose setLayerVolume action', () => {
+      const sigil = createMockSigil({ rarity: 'legendary' });
+      const { result } = renderHook(() => useSigilAudio(sigil));
+
+      expect(typeof result.current.actions.setLayerVolume).toBe('function');
+    });
+  });
+
   describe('sigil changes', () => {
     it('should recompute audio params when sigil changes', () => {
       // Use very different seeds to ensure different frequencies
@@ -493,6 +545,31 @@ describe('useSigilAudio logic', () => {
       );
 
       expect(mod.element).toBeNull();
+    });
+  });
+
+  describe('rarity layer system', () => {
+    it('should define layers for each rarity', () => {
+      const rarities = ['common', 'uncommon', 'rare', 'legendary', 'mythic'] as const;
+
+      rarities.forEach(rarity => {
+        expect(RARITY_AUDIO_CONFIG[rarity]).toBeDefined();
+        expect(RARITY_AUDIO_CONFIG[rarity].layers.length).toBeGreaterThan(0);
+      });
+    });
+
+    it('should have progressive layer unlocks', () => {
+      const common = RARITY_AUDIO_CONFIG.common.layers;
+      const uncommon = RARITY_AUDIO_CONFIG.uncommon.layers;
+      const rare = RARITY_AUDIO_CONFIG.rare.layers;
+      const legendary = RARITY_AUDIO_CONFIG.legendary.layers;
+      const mythic = RARITY_AUDIO_CONFIG.mythic.layers;
+
+      // Each tier should have at least as many layers as the previous
+      expect(uncommon.length).toBeGreaterThanOrEqual(common.length);
+      expect(rare.length).toBeGreaterThanOrEqual(uncommon.length);
+      expect(legendary.length).toBeGreaterThanOrEqual(rare.length);
+      expect(mythic.length).toBeGreaterThanOrEqual(legendary.length);
     });
   });
 

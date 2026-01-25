@@ -10,6 +10,7 @@ import {
   type SynthChainConfig,
   type TraitModulation,
 } from '@/lib/sigil/audio';
+import { RARITY_AUDIO_CONFIG, type AudioLayer } from '@/lib/sigil/audio/types';
 
 // =============================================================================
 // Types
@@ -28,6 +29,14 @@ export interface SigilAudioState {
   currentFrequency: number;
   /** Effective volume after rarity boost */
   effectiveVolume: number;
+  /** Active audio layers based on rarity */
+  activeLayers: AudioLayer[];
+  /** Whether reverb effect is active */
+  reverbActive: boolean;
+  /** Whether shimmer effect is active */
+  shimmerActive: boolean;
+  /** Whether epoch blend is active (mythic only) */
+  epochBlendActive: boolean;
 }
 
 export interface SigilAudioActions {
@@ -43,6 +52,8 @@ export interface SigilAudioActions {
   setVolume: (volume: number) => void;
   /** Toggle mute */
   toggleMute: () => void;
+  /** Set volume for a specific audio layer */
+  setLayerVolume: (layer: AudioLayer, volume: number) => void;
 }
 
 // =============================================================================
@@ -108,6 +119,28 @@ export function useSigilAudio(sigil: Sigil | null): {
     const boost = getRarityBoost(sigil.rarity);
     return Math.min(1, volume * boost.volumeMultiplier);
   }, [volume, sigil?.rarity]);
+
+  // Compute layer state from rarity configuration
+  const layerState = useMemo(() => {
+    if (!sigil) {
+      return {
+        activeLayers: [] as AudioLayer[],
+        reverbActive: false,
+        shimmerActive: false,
+        epochBlendActive: false,
+      };
+    }
+
+    const rarityConfig = RARITY_AUDIO_CONFIG[sigil.rarity];
+    const layers = rarityConfig.layers;
+
+    return {
+      activeLayers: layers,
+      reverbActive: layers.includes('trait_texture'),
+      shimmerActive: layers.includes('shimmer'),
+      epochBlendActive: layers.includes('epoch_atmosphere'),
+    };
+  }, [sigil?.rarity]);
 
   // Initialize audio context lazily
   const getAudioContext = useCallback(() => {
@@ -272,6 +305,12 @@ export function useSigilAudio(sigil: Sigil | null): {
     });
   }, [effectiveVolume]);
 
+  // Set layer volume (placeholder - full implementation would need layer gain nodes)
+  const setLayerVolume = useCallback((_layer: AudioLayer, _volume: number) => {
+    // TODO: Implement when full layer system is integrated
+    // For now this is a no-op placeholder for the interface
+  }, []);
+
   // Stop playback when sigil changes to null
   useEffect(() => {
     if (!sigil && isPlaying) {
@@ -304,6 +343,10 @@ export function useSigilAudio(sigil: Sigil | null): {
     volume,
     currentFrequency,
     effectiveVolume,
+    activeLayers: layerState.activeLayers,
+    reverbActive: layerState.reverbActive,
+    shimmerActive: layerState.shimmerActive,
+    epochBlendActive: layerState.epochBlendActive,
   };
 
   const actions: SigilAudioActions = {
@@ -313,6 +356,7 @@ export function useSigilAudio(sigil: Sigil | null): {
     toggle,
     setVolume: handleSetVolume,
     toggleMute,
+    setLayerVolume,
   };
 
   return { state, actions };
