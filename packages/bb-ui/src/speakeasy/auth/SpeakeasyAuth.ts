@@ -102,23 +102,24 @@ async function deriveVerifierKeyBytes(options: {
   sequence: GestureSequence;
   domain: string;
   verifierSaltHex: string;
-  deviceSecret?: string | Uint8Array;
+  deviceSecret: Uint8Array;
 }): Promise<Uint8Array> {
   const canonical = canonicalizeGestureSequence(options.sequence);
   const header = `bb-ui:speakeasy:verifier:v1|domain:${options.domain}|salt:${options.verifierSaltHex}|`;
-  const data = concatBytes(utf8ToBytes(header + canonical), normalizeDeviceSecret(options.deviceSecret));
+  const data = concatBytes(utf8ToBytes(header + canonical), options.deviceSecret);
   return sha256(data);
 }
 
 export class SpeakeasyAuth {
   private readonly storage: SpeakeasyStorage;
   private readonly domain: string;
-  private readonly deviceSecret?: string | Uint8Array;
+  private readonly deviceSecret: Uint8Array;
 
-  constructor(options?: SpeakeasyAuthOptions) {
-    this.storage = options?.storage ?? createDefaultSpeakeasyStorage();
+  constructor(options: SpeakeasyAuthOptions & { deviceSecret: string | Uint8Array }) {
+    // Validate deviceSecret at construction time - fail fast
+    this.deviceSecret = normalizeDeviceSecret(options.deviceSecret);
+    this.storage = options?.storage ?? createDefaultSpeakeasyStorage({ deviceSecret: this.deviceSecret });
     this.domain = options?.domain ?? defaultDomain();
-    this.deviceSecret = options?.deviceSecret;
   }
 
   async getVerifier(): Promise<Verifier | null> {

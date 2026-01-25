@@ -12,6 +12,7 @@ import {
 import { Button } from '../../primitives/ui/button';
 
 import { SpeakeasyAuth, type SpeakeasyAuthOptions } from '../auth/SpeakeasyAuth.js';
+import { SpeakeasyNotReadyError } from '../SpeakeasyProvider.js';
 import { createCapabilityToken } from '../auth/CapabilityIssuer.js';
 import { randomHex } from '../auth/crypto.js';
 import {
@@ -87,14 +88,16 @@ export function SpeakeasyConsentDialog({
     };
   }, [deviceSecret, deviceSecretProvider]);
 
-  const auth = useMemo(
-    () =>
-      new SpeakeasyAuth({
-        ...authOptions,
-        deviceSecret: resolvedDeviceSecret,
-      }),
-    [authOptions, resolvedDeviceSecret]
-  );
+  // Auth is only created once deviceSecret is resolved (prevents race condition)
+  const auth = useMemo(() => {
+    if (resolvedDeviceSecret === undefined) {
+      return null; // Not ready yet
+    }
+    return new SpeakeasyAuth({
+      ...authOptions,
+      deviceSecret: resolvedDeviceSecret,
+    });
+  }, [authOptions, resolvedDeviceSecret]);
 
   const [phase, setPhase] = useState<ConsentPhase>('idle');
   const [challenge, setChallenge] = useState<Challenge | null>(null);
@@ -143,6 +146,12 @@ export function SpeakeasyConsentDialog({
   const begin = useCallback(async () => {
     setError(null);
 
+    if (!auth) {
+      // User-friendly message for UI (matches SpeakeasyNotReadyError semantics)
+      setError('Initializing secure storage. Please wait a moment.');
+      return;
+    }
+
     if (!(await auth.isRegistered())) {
       setError('No ritual is registered on this device yet.');
       return;
@@ -166,7 +175,7 @@ export function SpeakeasyConsentDialog({
 
   const onRitualComplete = useCallback(
     async (sequence: GestureSequence) => {
-      if (!challenge) return;
+      if (!challenge || !auth) return;
 
       if (Date.now() > challenge.expiresAt) {
         setError('Challenge expired. Try again.');

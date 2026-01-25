@@ -6,6 +6,7 @@ import { describe, it, expect, beforeEach } from 'bun:test';
 import {
   createInMemorySpeakeasyStorage,
   createEncryptedLocalStorageSpeakeasyStorage,
+  createDefaultSpeakeasyStorage,
 } from '../auth/storage.js';
 import type { Verifier } from '../types.js';
 import { hexToBytes, randomHex } from '../auth/crypto.js';
@@ -188,5 +189,51 @@ describe('createEncryptedLocalStorageSpeakeasyStorage', () => {
     expect(payload1.iv).not.toBe(payload2.iv);
     expect(payload1.salt).not.toBe(payload2.salt);
     expect(payload1.ct).not.toBe(payload2.ct);
+  });
+});
+
+describe('createDefaultSpeakeasyStorage', () => {
+  beforeEach(() => {
+    // Mock localStorage for tests
+    (globalThis as Record<string, unknown>).localStorage = {
+      getItem: () => null,
+      setItem: () => {},
+      removeItem: () => {},
+    };
+  });
+
+  it('throws when deviceSecret is undefined', () => {
+    expect(() => {
+      createDefaultSpeakeasyStorage({ deviceSecret: undefined as unknown as Uint8Array });
+    }).toThrow('[Speakeasy] deviceSecret is required for secure storage');
+  });
+
+  it('throws when deviceSecret is empty', () => {
+    expect(() => {
+      createDefaultSpeakeasyStorage({ deviceSecret: new Uint8Array(0) });
+    }).toThrow('[Speakeasy] deviceSecret is required for secure storage');
+  });
+
+  it('throws when no persistent storage available', () => {
+    // Remove both storage backends
+    delete (globalThis as Record<string, unknown>).localStorage;
+    delete (globalThis as Record<string, unknown>).indexedDB;
+
+    const deviceSecret = hexToBytes(randomHex(32));
+
+    expect(() => {
+      createDefaultSpeakeasyStorage({ deviceSecret });
+    }).toThrow('[Speakeasy] No secure persistent storage available');
+  });
+
+  it('returns encrypted storage when deviceSecret provided', () => {
+    const deviceSecret = hexToBytes(randomHex(32));
+    const storage = createDefaultSpeakeasyStorage({ deviceSecret });
+
+    // Should not throw and return a valid storage
+    expect(storage).toBeDefined();
+    expect(storage.getVerifier).toBeInstanceOf(Function);
+    expect(storage.setVerifier).toBeInstanceOf(Function);
+    expect(storage.clearVerifier).toBeInstanceOf(Function);
   });
 });

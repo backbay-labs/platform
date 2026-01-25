@@ -161,6 +161,69 @@ class TestUpdateIssue:
         assert issue.status == "running"
 
 
+class TestUpdateIssueWhitelist:
+    """Tests for field whitelist validation in file-based updates."""
+
+    def test_rejects_unknown_fields_in_file_update(
+        self, state_manager: StateManager
+    ) -> None:
+        """Should reject unknown fields (verify they are not written to file)."""
+        # Force file mode
+        state_manager._bd_available = False
+
+        # Try to update with an unknown field
+        success = state_manager.update_issue(
+            "2",
+            status="ready",
+            unknown_malicious_field="payload",  # type: ignore[arg-type]
+            another_bad_field="value",  # type: ignore[arg-type]
+        )
+
+        # Update should still succeed (for allowed fields)
+        assert success is True
+
+        # Reload and verify rejected fields were NOT written
+        graph = state_manager.load_graph()
+        issue = graph.get_issue("2")
+        assert issue is not None
+
+        # Check raw JSON to ensure fields weren't written
+        issues_file = state_manager.beads_dir / "issues.jsonl"
+        with open(issues_file) as f:
+            for line in f:
+                data = json.loads(line)
+                if data.get("id") == "2":
+                    assert "unknown_malicious_field" not in data
+                    assert "another_bad_field" not in data
+                    break
+
+    def test_allows_whitelisted_fields_in_file_update(
+        self, state_manager: StateManager
+    ) -> None:
+        """Should allow whitelisted fields through."""
+        # Force file mode
+        state_manager._bd_available = False
+
+        # Update with whitelisted fields
+        success = state_manager.update_issue(
+            "2",
+            dk_priority="P0",
+            dk_risk="critical",
+            description="Updated description",
+        )
+
+        assert success is True
+
+        # Reload and verify fields were written
+        graph = state_manager.load_graph()
+        issue = graph.get_issue("2")
+
+        assert issue is not None
+        assert issue.dk_priority == "P0"
+        assert issue.dk_risk == "critical"
+        assert issue.description == "Updated description"
+
+
 class TestAddDep:
     """Tests for dependency creation."""
 

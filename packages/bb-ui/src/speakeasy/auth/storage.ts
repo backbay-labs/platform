@@ -130,35 +130,24 @@ export function createIndexedDbSpeakeasyStorage(options?: {
   };
 }
 
-export function createDefaultSpeakeasyStorage(options?: {
-  deviceSecret?: Uint8Array;
+export function createDefaultSpeakeasyStorage(options: {
+  deviceSecret: Uint8Array;
 }): SpeakeasyStorage {
-  try {
-    // Prefer encrypted storage when deviceSecret is available
-    if (options?.deviceSecret?.length) {
-      if (typeof globalThis.indexedDB !== 'undefined') {
-        return createEncryptedIndexedDbSpeakeasyStorage({ deviceSecret: options.deviceSecret });
-      }
-      if (typeof globalThis.localStorage !== 'undefined') {
-        return createEncryptedLocalStorageSpeakeasyStorage({ deviceSecret: options.deviceSecret });
-      }
-    }
-
-    // Fallback to unencrypted with warning
-    if (options?.deviceSecret === undefined) {
-      console.warn('[Speakeasy] Using unencrypted storage - deviceSecret not provided');
-    }
-
-    if (typeof globalThis.indexedDB !== 'undefined') {
-      return createIndexedDbSpeakeasyStorage();
-    }
-    if (typeof globalThis.localStorage !== 'undefined') {
-      return createLocalStorageSpeakeasyStorage();
-    }
-  } catch {
-    // ignore
+  // deviceSecret is required for secure storage
+  if (!options?.deviceSecret?.length) {
+    throw new Error('[Speakeasy] deviceSecret is required for secure storage');
   }
-  return createInMemorySpeakeasyStorage();
+
+  // Use encrypted storage with the provided deviceSecret
+  if (typeof globalThis.indexedDB !== 'undefined') {
+    return createEncryptedIndexedDbSpeakeasyStorage({ deviceSecret: options.deviceSecret });
+  }
+  if (typeof globalThis.localStorage !== 'undefined') {
+    return createEncryptedLocalStorageSpeakeasyStorage({ deviceSecret: options.deviceSecret });
+  }
+
+  // No persistent storage available - throw error (in-memory is not secure)
+  throw new Error('[Speakeasy] No secure persistent storage available (requires IndexedDB or localStorage)');
 }
 
 // =============================================================================
@@ -196,7 +185,7 @@ async function deriveEncryptionKey(
     {
       name: 'PBKDF2',
       salt: salt as unknown as BufferSource,
-      iterations: 100_000,
+      iterations: 600_000,
       hash: 'SHA-256',
     },
     keyMaterial,

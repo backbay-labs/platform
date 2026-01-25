@@ -930,6 +930,14 @@ class StateManager:
                             if tags:
                                 data["tags"] = list(set(data.get("tags", []) + tags))
                             for key, value in fields.items():
+                                # Apply same whitelist validation as CLI path
+                                if key not in ALLOWED_ISSUE_FIELDS:
+                                    logger.warning(
+                                        "Rejecting unknown field in file update",
+                                        field=key,
+                                        issue_id=issue_id,
+                                    )
+                                    continue
                                 data[key] = value
                             now = _utc_now().isoformat().replace("+00:00", "Z")
                             data["updated"] = now

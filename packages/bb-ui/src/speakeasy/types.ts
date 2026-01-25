@@ -254,6 +254,8 @@ export const DEFAULT_ORB_CONFIG: OrbVisualConfig = {
 export interface SpeakeasyPublicContextValue {
   /** Current doorman state */
   state: DoormanState;
+  /** Whether the provider is fully initialized (device secret resolved) */
+  isReady: boolean;
   /** Whether user is in speakeasy mode */
   isAdmitted: boolean;
   /** Whether user is in panic/decoy mode */

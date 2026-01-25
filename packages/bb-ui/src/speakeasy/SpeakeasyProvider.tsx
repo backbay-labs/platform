@@ -37,6 +37,30 @@ import {
 } from './auth/deviceSecret.js';
 
 // =============================================================================
+// Errors
+// =============================================================================
+
+/**
+ * Error thrown when an operation requires auth but device secret is not yet resolved.
+ */
+export class SpeakeasyNotReadyError extends Error {
+  constructor(operation: string) {
+    super(`[Speakeasy] ${operation}: device secret not yet resolved`);
+    this.name = 'SpeakeasyNotReadyError';
+  }
+}
+
+/**
+ * Asserts that auth is ready, throwing SpeakeasyNotReadyError if not.
+ * Use this for user-initiated operations that cannot silently fail.
+ */
+function assertAuthReady(auth: SpeakeasyAuth | null, operation: string): asserts auth is SpeakeasyAuth {
+  if (!auth) {
+    throw new SpeakeasyNotReadyError(operation);
+  }
+}
+
+// =============================================================================
 // Context
 // =============================================================================
 
@@ -107,15 +131,17 @@ export function SpeakeasyProvider({
     };
   }, [deviceSecret, deviceSecretProvider]);
 
-  const auth = useMemo(
-    () =>
-      new SpeakeasyAuth({
-        storage,
-        domain,
-        deviceSecret: resolvedDeviceSecret,
-      }),
-    [storage, domain, resolvedDeviceSecret]
-  );
+  // Auth is only created once deviceSecret is resolved (prevents race condition)
+  const auth = useMemo(() => {
+    if (resolvedDeviceSecret === undefined) {
+      return null; // Not ready yet
+    }
+    return new SpeakeasyAuth({
+      storage,
+      domain,
+      deviceSecret: resolvedDeviceSecret,
+    });
+  }, [storage, domain, resolvedDeviceSecret]);
 
   const [isRegistered, setIsRegistered] = useState(false);
   const [tick, setTick] = useState(0);
@@ -135,8 +161,12 @@ export function SpeakeasyProvider({
     };
   }, []);
 
-  // Load registration status
+  // Load registration status (only when auth is ready)
   useEffect(() => {
+    if (!auth) {
+      setIsRegistered(false);
+      return;
+    }
     let cancelled = false;
     auth.isRegistered().then((registered) => {
       if (!cancelled) setIsRegistered(registered);
@@ -171,6 +201,8 @@ export function SpeakeasyProvider({
 
   const register = useCallback(
     async (gesture: GestureSequence) => {
+      // User-initiated: throw if not ready
+      assertAuthReady(auth, 'register');
       await auth.registerGesture(gesture);
       setIsRegistered(true);
     },
@@ -178,12 +210,17 @@ export function SpeakeasyProvider({
   );
 
   const clearRegistration = useCallback(async () => {
+    // User-initiated: throw if not ready
+    assertAuthReady(auth, 'clearRegistration');
     await auth.clear();
     setIsRegistered(false);
   }, [auth]);
 
   const submitGesture = useCallback(
     async (gesture: GestureSequence) => {
+      // User-initiated: throw if not ready
+      assertAuthReady(auth, 'submitGesture');
+
       const store = useDoormanStore.getState();
       const challenge = store.challenge;
 
@@ -244,17 +281,20 @@ export function SpeakeasyProvider({
     [auth, issuer, scopes, onAdmitted]
   );
 
+  const isReady = auth !== null;
+
   const publicContextValue = useMemo<SpeakeasyPublicContextValue>(() => {
     const store = useDoormanStore.getState();
     return {
       state,
+      isReady,
       isAdmitted: state === 'ADMITTED',
       isDecoy: state === 'DECOY',
       knock,
       exit,
       timeRemaining: store.timeRemaining(),
     };
-  }, [state, knock, exit, tick]);
+  }, [state, isReady, knock, exit, tick]);
 
   const privateContextValue = useMemo<SpeakeasyPrivateContextValue>(
     () => ({
