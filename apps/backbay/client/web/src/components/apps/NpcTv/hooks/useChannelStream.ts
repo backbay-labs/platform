@@ -320,12 +320,16 @@ export function useChannelStream(
     }
   }, [enabled, channelId, createEventSource, parseEvent, addEvent]);
 
+  // Store connect in a ref to avoid dependency issues
+  const connectRef = useRef(connect);
+  connectRef.current = connect;
+
   // Manual reconnect
   const reconnect = useCallback(() => {
     reconnectDelayRef.current = INITIAL_RECONNECT_DELAY;
     setError(null);
-    connect();
-  }, [connect]);
+    connectRef.current();
+  }, []);
 
   // Effect: manage connection lifecycle
   useEffect(() => {
@@ -334,7 +338,7 @@ export function useChannelStream(
     if (enabled && channelId) {
       // Clear events when switching channels
       setEvents([]);
-      connect();
+      connectRef.current();
     }
 
     return () => {
@@ -350,7 +354,7 @@ export function useChannelStream(
         reconnectTimeoutRef.current = null;
       }
     };
-  }, [enabled, channelId, connect]);
+  }, [enabled, channelId]);
 
   return {
     events,

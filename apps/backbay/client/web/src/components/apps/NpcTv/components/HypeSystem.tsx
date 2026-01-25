@@ -351,43 +351,48 @@ export function useHypeEngine(events: StreamEvent[], reactionCount: number) {
     if (lastEvent.id === lastEventIdRef.current) return;
     lastEventIdRef.current = lastEvent.id;
 
-    setState(prev => {
-      let newCombo = prev.combo;
-      let newMomentum = prev.momentum;
+    if (lastEvent.type === 'success') {
+      // Clear existing timer BEFORE setState
+      if (comboTimerRef.current) {
+        clearTimeout(comboTimerRef.current);
+      }
 
-      if (lastEvent.type === 'success') {
-        // Increment combo
-        newCombo = prev.combo + 1;
+      setState(prev => {
+        const newCombo = prev.combo + 1;
 
-        // Clear and reset combo timer
-        if (comboTimerRef.current) clearTimeout(comboTimerRef.current);
-        comboTimerRef.current = setTimeout(() => {
-          setState(s => ({ ...s, combo: 0, momentum: 'cold' }));
-        }, COMBO_TIMEOUT_MS);
-
-        // Update momentum
+        // Update momentum based on new combo
+        let newMomentum: 'cold' | 'warm' | 'hot' | 'fire';
         if (newCombo >= 10) newMomentum = 'fire';
         else if (newCombo >= 5) newMomentum = 'hot';
         else if (newCombo >= 2) newMomentum = 'warm';
         else newMomentum = 'cold';
 
-      } else if (lastEvent.type === 'error') {
-        // Break combo on error
-        newCombo = 0;
-        newMomentum = 'cold';
-        if (comboTimerRef.current) {
-          clearTimeout(comboTimerRef.current);
-          comboTimerRef.current = null;
-        }
+        return {
+          ...prev,
+          combo: newCombo,
+          maxCombo: Math.max(prev.maxCombo, newCombo),
+          momentum: newMomentum,
+        };
+      });
+
+      // Set new timer AFTER setState
+      comboTimerRef.current = setTimeout(() => {
+        setState(s => ({ ...s, combo: 0, momentum: 'cold' }));
+      }, COMBO_TIMEOUT_MS);
+
+    } else if (lastEvent.type === 'error') {
+      // Clear timer on error
+      if (comboTimerRef.current) {
+        clearTimeout(comboTimerRef.current);
+        comboTimerRef.current = null;
       }
 
-      return {
+      setState(prev => ({
         ...prev,
-        combo: newCombo,
-        maxCombo: Math.max(prev.maxCombo, newCombo),
-        momentum: newMomentum,
-      };
-    });
+        combo: 0,
+        momentum: 'cold',
+      }));
+    }
   }, [events]);
 
   // Process reactions for hype train
@@ -400,6 +405,11 @@ export function useHypeEngine(events: StreamEvent[], reactionCount: number) {
 
     lastReactionCountRef.current = reactionCount;
 
+    // Clear existing decay timer BEFORE setState
+    if (hypeDecayRef.current) {
+      clearTimeout(hypeDecayRef.current);
+    }
+
     setState(prev => {
       let newProgress = prev.hypeTrainProgress + (newReactions * 10);
       let newLevel = prev.hypeTrainLevel;
@@ -410,18 +420,6 @@ export function useHypeEngine(events: StreamEvent[], reactionCount: number) {
         newLevel = Math.min(newLevel + 1, 5);
       }
 
-      // Reset decay timer
-      if (hypeDecayRef.current) clearTimeout(hypeDecayRef.current);
-      hypeDecayRef.current = setTimeout(() => {
-        setState(s => ({
-          ...s,
-          hypeTrainProgress: Math.max(0, s.hypeTrainProgress - 10),
-          hypeTrainLevel: s.hypeTrainProgress <= 10 && s.hypeTrainLevel > 0
-            ? s.hypeTrainLevel - 1
-            : s.hypeTrainLevel,
-        }));
-      }, HYPE_DECAY_MS);
-
       return {
         ...prev,
         hypeTrainProgress: newProgress,
@@ -429,6 +427,17 @@ export function useHypeEngine(events: StreamEvent[], reactionCount: number) {
         totalReactions: prev.totalReactions + newReactions,
       };
     });
+
+    // Set new decay timer AFTER setState
+    hypeDecayRef.current = setTimeout(() => {
+      setState(s => ({
+        ...s,
+        hypeTrainProgress: Math.max(0, s.hypeTrainProgress - 10),
+        hypeTrainLevel: s.hypeTrainProgress <= 10 && s.hypeTrainLevel > 0
+          ? s.hypeTrainLevel - 1
+          : s.hypeTrainLevel,
+      }));
+    }, HYPE_DECAY_MS);
   }, [reactionCount]);
 
   // Cleanup
@@ -455,20 +464,32 @@ export function HypeDisplay({ events, reactionCount }: HypeSystemProps) {
 
   // Animate combo number on change
   useEffect(() => {
+    let timeoutId: ReturnType<typeof setTimeout> | null = null;
+
     if (state.combo !== prevComboRef.current && state.combo > 0) {
       setComboAnimating(true);
-      setTimeout(() => setComboAnimating(false), 300);
+      timeoutId = setTimeout(() => setComboAnimating(false), 300);
     }
     prevComboRef.current = state.combo;
+
+    return () => {
+      if (timeoutId) clearTimeout(timeoutId);
+    };
   }, [state.combo]);
 
   // Confetti on level up
   useEffect(() => {
+    let timeoutId: ReturnType<typeof setTimeout> | null = null;
+
     if (state.hypeTrainLevel > prevLevelRef.current && state.hypeTrainLevel >= 2) {
       setShowConfetti(true);
-      setTimeout(() => setShowConfetti(false), 2000);
+      timeoutId = setTimeout(() => setShowConfetti(false), 2000);
     }
     prevLevelRef.current = state.hypeTrainLevel;
+
+    return () => {
+      if (timeoutId) clearTimeout(timeoutId);
+    };
   }, [state.hypeTrainLevel]);
 
   const getMomentumEmoji = () => {

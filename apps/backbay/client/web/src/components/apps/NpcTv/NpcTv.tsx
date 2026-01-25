@@ -558,7 +558,6 @@ export function NpcTv({ id }: NpcTvProps) {
         break;
       case 'tip':
         // Could trigger tip modal
-        console.log('Tip triggered');
         break;
       case 'clip':
         // Capture the last 30 seconds as a clip
@@ -567,7 +566,7 @@ export function NpcTv({ id }: NpcTvProps) {
         }
         break;
     }
-  }, []);
+  }, [selectedChannel, createClip]);
 
   const handleChannelSelect = useCallback((agentId: string) => {
     setSelectedChannelId(agentId);

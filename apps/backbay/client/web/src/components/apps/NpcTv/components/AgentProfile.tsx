@@ -1,6 +1,5 @@
 'use client';
 
-import { useState } from 'react';
 import styled, { keyframes, css } from 'styled-components';
 import type { Agent } from '../types';
 
@@ -351,8 +350,6 @@ function formatNumber(n: number): string {
 }
 
 export function AgentProfile({ agent, stats, compact = false }: AgentProfileProps) {
-  const [, setHoveredAchievement] = useState<Achievement | null>(null);
-
   const defaultStats: AgentStats = {
     totalSuccesses: 847,
     totalErrors: 23,
@@ -362,9 +359,10 @@ export function AgentProfile({ agent, stats, compact = false }: AgentProfileProp
     ...stats,
   };
 
-  const successRate = Math.round(
-    (defaultStats.totalSuccesses / (defaultStats.totalSuccesses + defaultStats.totalErrors)) * 100
-  );
+  const total = defaultStats.totalSuccesses + defaultStats.totalErrors;
+  const successRate = total > 0
+    ? Math.round((defaultStats.totalSuccesses / total) * 100)
+    : 0;
 
   if (compact) {
     return (
@@ -448,8 +446,6 @@ export function AgentProfile({ agent, stats, compact = false }: AgentProfileProp
                 key={achievement.id}
                 $unlocked={unlocked}
                 title={`${achievement.name}: ${achievement.description}`}
-                onMouseEnter={() => setHoveredAchievement(achievement)}
-                onMouseLeave={() => setHoveredAchievement(null)}
               >
                 {achievement.emoji}
               </AchievementBadge>
