@@ -3,9 +3,12 @@ import {
   SYMMETRY_INTERVALS,
   ELEMENT_TIMBRES,
   STYLE_AUDIO_PROFILES,
+  RARITY_AUDIO_CONFIG,
   type SeedAudioParams,
   type SigilAudioState,
+  type RarityTier,
 } from '../types';
+import type { RarityTier as BaseRarityTier } from '../../types';
 
 describe('Audio Type Definitions', () => {
   describe('SYMMETRY_INTERVALS', () => {
@@ -109,6 +112,53 @@ describe('Audio Type Definitions', () => {
         expect(STYLE_AUDIO_PROFILES[style].spaceType).toBeDefined();
         expect(STYLE_AUDIO_PROFILES[style].oscillatorType).toBeDefined();
       });
+    });
+  });
+
+  describe('RARITY_AUDIO_CONFIG', () => {
+    it('should define progressive layer unlocks', () => {
+      expect(RARITY_AUDIO_CONFIG.common.layers).toEqual(['seed_drone']);
+      expect(RARITY_AUDIO_CONFIG.uncommon.layers).toContain('trait_texture');
+      expect(RARITY_AUDIO_CONFIG.rare.layers).toContain('shimmer');
+      expect(RARITY_AUDIO_CONFIG.legendary.layers).toContain('lfo_movement');
+      expect(RARITY_AUDIO_CONFIG.mythic.layers).toContain('epoch_atmosphere');
+    });
+
+    it('should have increasing stereo width', () => {
+      expect(RARITY_AUDIO_CONFIG.common.stereoWidth).toBe(0);
+      expect(RARITY_AUDIO_CONFIG.mythic.stereoWidth).toBe(1.0);
+    });
+
+    it('should have increasing reverb wet', () => {
+      expect(RARITY_AUDIO_CONFIG.common.reverbWet.early).toBe(0);
+      expect(RARITY_AUDIO_CONFIG.common.reverbWet.tail).toBe(0);
+      expect(RARITY_AUDIO_CONFIG.mythic.reverbWet.early).toBeGreaterThan(0);
+      expect(RARITY_AUDIO_CONFIG.mythic.reverbWet.tail).toBeGreaterThan(0.3);
+    });
+
+    it('should have progressive harmonic counts', () => {
+      const rarities: BaseRarityTier[] = ['common', 'uncommon', 'rare', 'legendary', 'mythic'];
+      for (let i = 1; i < rarities.length; i++) {
+        const prev = RARITY_AUDIO_CONFIG[rarities[i - 1]];
+        const curr = RARITY_AUDIO_CONFIG[rarities[i]];
+        expect(curr.harmonicCount.max).toBeGreaterThanOrEqual(prev.harmonicCount.max);
+      }
+    });
+
+    it('should only enable LFO for legendary and mythic', () => {
+      expect(RARITY_AUDIO_CONFIG.common.lfoDepth).toBe(0);
+      expect(RARITY_AUDIO_CONFIG.uncommon.lfoDepth).toBe(0);
+      expect(RARITY_AUDIO_CONFIG.rare.lfoDepth).toBe(0);
+      expect(RARITY_AUDIO_CONFIG.legendary.lfoDepth).toBeGreaterThan(0);
+      expect(RARITY_AUDIO_CONFIG.mythic.lfoDepth).toBeGreaterThan(0);
+    });
+
+    it('should only enable shimmer for rare and above', () => {
+      expect(RARITY_AUDIO_CONFIG.common.shimmerAmount).toBe(0);
+      expect(RARITY_AUDIO_CONFIG.uncommon.shimmerAmount).toBe(0);
+      expect(RARITY_AUDIO_CONFIG.rare.shimmerAmount).toBeGreaterThan(0);
+      expect(RARITY_AUDIO_CONFIG.legendary.shimmerAmount).toBeGreaterThan(0);
+      expect(RARITY_AUDIO_CONFIG.mythic.shimmerAmount).toBeGreaterThan(0);
     });
   });
 

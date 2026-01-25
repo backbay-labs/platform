@@ -3,7 +3,10 @@
  * Maps sigil traits to audio parameters for sonification
  */
 
-import type { SymmetryType, SpecialElement, SigilStyle } from '../types';
+import type { SymmetryType, SpecialElement, SigilStyle, RarityTier } from '../types';
+
+// Re-export for convenience
+export type { RarityTier };
 
 // =============================================================================
 // Oscillator Types
@@ -283,6 +286,89 @@ export const RARITY_AUDIO_BOOSTS: Record<string, RarityAudioBoost> = {
     volumeMultiplier: 1.5,
     harmonicCount: 6,
     shimmerAmount: 0.6,
+  },
+};
+
+// =============================================================================
+// Audio Layer System - Progressive Rarity Unlocks
+// =============================================================================
+
+export type AudioLayer =
+  | 'seed_drone'
+  | 'trait_texture'
+  | 'shimmer'
+  | 'lfo_movement'
+  | 'epoch_atmosphere';
+
+export interface RarityAudioConfig {
+  volumeMultiplier: number;
+  layers: AudioLayer[];
+  harmonicCount: { min: number; max: number };
+  stereoWidth: number;
+  reverbWet: { early: number; tail: number };
+  shimmerAmount: number;
+  chorusDetune: number;  // cents
+  lfoDepth: number;
+}
+
+/**
+ * Progressive layer unlock system based on rarity
+ * Common: seed_drone only (mono)
+ * Uncommon: + trait_texture (slight stereo)
+ * Rare: + shimmer (wider stereo, early reverb)
+ * Legendary: + lfo_movement (full stereo, modulation)
+ * Mythic: + epoch_atmosphere (full soundscape, epoch integration)
+ */
+export const RARITY_AUDIO_CONFIG: Record<RarityTier, RarityAudioConfig> = {
+  common: {
+    volumeMultiplier: 1.0,
+    layers: ['seed_drone'],
+    harmonicCount: { min: 2, max: 3 },
+    stereoWidth: 0,
+    reverbWet: { early: 0, tail: 0 },
+    shimmerAmount: 0,
+    chorusDetune: 0,
+    lfoDepth: 0,
+  },
+  uncommon: {
+    volumeMultiplier: 1.1,
+    layers: ['seed_drone', 'trait_texture'],
+    harmonicCount: { min: 3, max: 4 },
+    stereoWidth: 0.15,
+    reverbWet: { early: 0.1, tail: 0.05 },
+    shimmerAmount: 0,
+    chorusDetune: 0,
+    lfoDepth: 0,
+  },
+  rare: {
+    volumeMultiplier: 1.2,
+    layers: ['seed_drone', 'trait_texture', 'shimmer'],
+    harmonicCount: { min: 4, max: 5 },
+    stereoWidth: 0.3,
+    reverbWet: { early: 0.15, tail: 0.15 },
+    shimmerAmount: 0.25,
+    chorusDetune: 0,
+    lfoDepth: 0,
+  },
+  legendary: {
+    volumeMultiplier: 1.4,
+    layers: ['seed_drone', 'trait_texture', 'shimmer', 'lfo_movement'],
+    harmonicCount: { min: 5, max: 6 },
+    stereoWidth: 0.5,
+    reverbWet: { early: 0.2, tail: 0.25 },
+    shimmerAmount: 0.5,
+    chorusDetune: 8,
+    lfoDepth: 0.3,
+  },
+  mythic: {
+    volumeMultiplier: 1.6,
+    layers: ['seed_drone', 'trait_texture', 'shimmer', 'lfo_movement', 'epoch_atmosphere'],
+    harmonicCount: { min: 6, max: 8 },
+    stereoWidth: 1.0,
+    reverbWet: { early: 0.25, tail: 0.35 },
+    shimmerAmount: 0.8,
+    chorusDetune: 15,
+    lfoDepth: 0.5,
   },
 };
 
