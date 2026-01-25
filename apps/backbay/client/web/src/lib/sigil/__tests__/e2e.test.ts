@@ -74,8 +74,11 @@ function mockDocumentElement(): HTMLElement {
   } as unknown as HTMLElement;
 }
 
-// Valid styles that have styleAffinities defined in traits.ts
-const VALID_STYLES: SigilStyle[] = ['gothic', 'circuit', 'runic', 'organic'];
+// All sigil styles (now all have styleAffinities defined in traits.ts)
+const VALID_STYLES: SigilStyle[] = [
+  'gothic', 'circuit', 'runic', 'organic',
+  'crystalline', 'abyssal', 'celestial', 'spectral',
+];
 
 // Valid rarity tiers
 const VALID_RARITIES: RarityTier[] = ['common', 'uncommon', 'rare', 'legendary', 'mythic'];

@@ -50,6 +50,23 @@ export function generateSigilGeometry(params: SigilGenerationParams): SigilGeome
     case 'organic':
       generateOrganicSigil(rng, paths, nodes, complexity, densityMultiplier);
       break;
+    // Extended styles - map to base generators with style-appropriate modifications
+    case 'crystalline':
+      // Sharp, geometric, ice-like - use circuit base
+      generateCircuitSigil(rng, paths, nodes, complexity, densityMultiplier);
+      break;
+    case 'abyssal':
+      // Deep, dark, void-like - use gothic base with heavier density
+      generateGothicSigil(rng, paths, nodes, complexity, densityMultiplier * 1.2);
+      break;
+    case 'celestial':
+      // Heavenly, radiant, flowing - use organic base
+      generateOrganicSigil(rng, paths, nodes, complexity, densityMultiplier);
+      break;
+    case 'spectral':
+      // Ghostly, ethereal - use runic base
+      generateRunicSigil(rng, paths, nodes, complexity, densityMultiplier * 0.8);
+      break;
   }
 
   // Add animation timing

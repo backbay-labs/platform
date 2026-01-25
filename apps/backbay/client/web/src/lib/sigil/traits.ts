@@ -117,12 +117,16 @@ function detectSpecialElement(
   // Base probability increases with complexity
   const baseProb = 0.03 + (complexity / 100);
 
-  // Style affinities
+  // Style affinities - each style has preferred special elements
   const styleAffinities: Record<SigilStyle, SpecialElement[]> = {
     gothic: ['eye', 'crown', 'star'],
     circuit: ['void', 'star'],
     runic: ['flame', 'eye'],
-    organic: ['spiral', 'flower' as any], // flower maps to spiral
+    organic: ['spiral', 'flame'],
+    crystalline: ['star', 'spiral', 'crown'],  // Ice/crystal: radiant, geometric
+    abyssal: ['void', 'eye'],                   // Deep/dark: mysterious, watching
+    celestial: ['crown', 'star', 'spiral'],    // Heavenly: divine, luminous
+    spectral: ['eye', 'void', 'flame'],        // Ghostly: ethereal, haunting
   };
 
   const preferredElements = styleAffinities[style];
