@@ -878,11 +878,20 @@ class KernelRunner:
                     strategy_event,
                     workcell_id=workcell_id,
                 )
-            memory_context = self.memory_bridge.on_workcell_start(
-                workcell_id=workcell_id,
-                issue=issue,
-                manifest=manifest_base,
-            )
+            # Memory integration is optional - continue dispatch if memory fails
+            try:
+                memory_context = self.memory_bridge.on_workcell_start(
+                    workcell_id=workcell_id,
+                    issue=issue,
+                    manifest=manifest_base,
+                )
+            except Exception:
+                logger.warning(
+                    "Memory bridge on_workcell_start failed, continuing without memory context",
+                    workcell_id=workcell_id,
+                    issue_id=issue.id,
+                )
+                memory_context = None
 
             # Run toolchain via async dispatch (pass memory context for injection)
             result = await self.dispatcher.dispatch_async(
@@ -894,11 +903,17 @@ class KernelRunner:
 
             # Memory: parse telemetry for tool observations
             if workcell_path:
-                self.memory_bridge.on_dispatch_complete(
-                    workcell_id=workcell_id,
-                    workcell_path=workcell_path,
-                    proof=result.proof,
-                )
+                try:
+                    self.memory_bridge.on_dispatch_complete(
+                        workcell_id=workcell_id,
+                        workcell_path=workcell_path,
+                        proof=result.proof,
+                    )
+                except Exception:
+                    logger.warning(
+                        "Memory bridge on_dispatch_complete failed",
+                        workcell_id=workcell_id,
+                    )
 
             if result.success and result.proof:
                 # Verify

@@ -380,14 +380,33 @@ class Verifier:
                 fail_fast_triggered = True
                 continue
 
-            gate_result = await runner.run_gate_async(
-                name=spec.config.name,
-                command=spec.config.command,
-                cwd=workcell_path,
-                timeout=spec.config.timeout,
-                cpu_seconds=spec.config.cpu_seconds,
-                memory_mb=spec.config.memory_mb,
-            )
+            try:
+                gate_result = await runner.run_gate_async(
+                    name=spec.config.name,
+                    command=spec.config.command,
+                    cwd=workcell_path,
+                    timeout=spec.config.timeout,
+                    cpu_seconds=spec.config.cpu_seconds,
+                    memory_mb=spec.config.memory_mb,
+                )
+            except Exception as e:
+                # Convert exception to failed gate result to prevent verification crash
+                logger.exception(
+                    "Gate execution failed unexpectedly",
+                    gate_name=spec.config.name,
+                    workcell_id=workcell_id,
+                    error_type=type(e).__name__,
+                )
+                gate_result = GateResult(
+                    name=spec.config.name,
+                    passed=False,
+                    exit_code=-1,
+                    duration_ms=0,
+                    output_path=None,
+                    failure_summary=f"Gate execution error: {type(e).__name__}: {e}",
+                    attempt=1,
+                    flaky_detected=False,
+                )
 
             normalized = self._normalize_gate_result(
                 name=spec.config.name,
@@ -457,11 +476,22 @@ class Verifier:
 
         if parallel_specs:
             parallel_configs = [spec.config for spec in parallel_specs]
-            parallel_results = await runner.run_all_gates(
-                cwd=workcell_path,
-                gates=parallel_configs,
-                parallel=True,
-            )
+            try:
+                parallel_results = await runner.run_all_gates(
+                    cwd=workcell_path,
+                    gates=parallel_configs,
+                    parallel=True,
+                )
+            except Exception as e:
+                # Convert exception to empty results dict - individual gates will be marked failed
+                logger.exception(
+                    "Parallel gate execution failed",
+                    workcell_id=workcell_id,
+                    gate_count=len(parallel_configs),
+                    error_type=type(e).__name__,
+                )
+                parallel_results = {}
+
             for spec in parallel_specs:
                 gate_result = parallel_results.get(spec.config.name)
                 if gate_result is None:
