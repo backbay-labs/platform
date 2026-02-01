@@ -24,44 +24,41 @@ run = "crates/target/release/cyntra run --once"
 
 [tasks.kernel-py]
 description = "Run cyntra kernel (Python) once"
-run = "cd kernel && python -m cyntra.cli run --once"
+run = "uv run --project kernel --extra dev --extra api python -m cyntra.cli run --once"
 
 [tasks.kernel-py-watch]
 description = "Run cyntra kernel (Python) in watch mode"
-run = "cd kernel && python -m cyntra.cli run --watch"
+run = "uv run --project kernel --extra dev --extra api python -m cyntra.cli run --watch"
 
 [tasks.sleeptime]
 description = "Run full sleeptime processing (memory consolidation + dynamics + patterns)"
 run = """
-cd kernel
-python -m cyntra.cli skills run sleeptime:history-ingester --inputs-json '{"max_runs": 50}'
-python -m cyntra.cli skills run sleeptime:pattern-distiller
-python -m cyntra.cli skills run sleeptime:trap-detector
-python -m cyntra.cli skills run sleeptime:memory-block-writer
+uv run --project kernel --extra dev python -m cyntra.cli skills run sleeptime:history-ingester --inputs-json '{\"max_runs\": 50}'
+uv run --project kernel --extra dev python -m cyntra.cli skills run sleeptime:pattern-distiller
+uv run --project kernel --extra dev python -m cyntra.cli skills run sleeptime:trap-detector
+uv run --project kernel --extra dev python -m cyntra.cli skills run sleeptime:memory-block-writer
 """
 
 [tasks.psn-canary]
 description = "PSN: run backbone canary (ingests InvocationTraces)"
-run = "cd kernel && python -m cyntra.cli skills run sleeptime:psn-skill-canary --inputs-json '{\"min_interval_hours\": 0}'"
+run = "uv run --project kernel --extra dev python -m cyntra.cli skills run sleeptime:psn-skill-canary --inputs-json '{\"min_interval_hours\": 0}'"
 
 [tasks.psn-backlog-dry]
 description = "PSN: preview backlog minting (dry-run)"
-run = "cd kernel && python -m cyntra.cli skills run sleeptime:psn-backlog-builder --inputs-json '{\"dry_run\": true, \"max_issues\": 10}'"
+run = "uv run --project kernel --extra dev python -m cyntra.cli skills run sleeptime:psn-backlog-builder --inputs-json '{\"dry_run\": true, \"max_issues\": 10}'"
 
 [tasks.psn-issue-factory]
 description = "PSN: run canary then mint PSN repair issues"
 run = """
-cd kernel
-python -m cyntra.cli skills run sleeptime:psn-skill-canary --inputs-json '{"min_interval_hours": 0}'
-python -m cyntra.cli skills run sleeptime:psn-backlog-builder --inputs-json '{"dry_run": false, "max_issues": 10}'
+uv run --project kernel --extra dev python -m cyntra.cli skills run sleeptime:psn-skill-canary --inputs-json '{\"min_interval_hours\": 0}'
+uv run --project kernel --extra dev python -m cyntra.cli skills run sleeptime:psn-backlog-builder --inputs-json '{\"dry_run\": false, \"max_issues\": 10}'
 """
 
 [tasks.psn-issue-factory-dry]
 description = "PSN: run canary then preview PSN repair issues"
 run = """
-cd kernel
-python -m cyntra.cli skills run sleeptime:psn-skill-canary --inputs-json '{"min_interval_hours": 0}'
-python -m cyntra.cli skills run sleeptime:psn-backlog-builder --inputs-json '{"dry_run": true, "max_issues": 10}'
+uv run --project kernel --extra dev python -m cyntra.cli skills run sleeptime:psn-skill-canary --inputs-json '{\"min_interval_hours\": 0}'
+uv run --project kernel --extra dev python -m cyntra.cli skills run sleeptime:psn-backlog-builder --inputs-json '{\"dry_run\": true, \"max_issues\": 10}'
 """
 
 [tasks.build-cyntra]
