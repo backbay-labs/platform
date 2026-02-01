@@ -99,6 +99,34 @@ function buildRunOutputPreview(artifacts: Artifact[]): string | null {
 }
 
 export const runsService = {
+  // List all runs across all projects (for NPC.TV global feed)
+  async listAllRuns(params: {
+    user_id: string;
+    status?: RunStatus;
+    toolchain?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<{ runs: CreatorRun[]; total: number }> {
+    // Get all runs the user has access to
+    const runs = await runsRepository.listAllRuns({
+      user_id: params.user_id,
+      status: params.status,
+      toolchain: params.toolchain,
+      limit: params.limit ?? 50,
+      offset: params.offset ?? 0,
+    });
+
+    // If no runs and in dev mode, return stub data
+    if (runs.length === 0 && env.NODE_ENV !== "production") {
+      const filtered = params.status
+        ? stubRuns.filter((r) => r.status === params.status)
+        : stubRuns;
+      return { runs: filtered, total: filtered.length };
+    }
+
+    return { runs, total: runs.length };
+  },
+
   async listRuns(params: {
     project_id: string;
     user_id: string;

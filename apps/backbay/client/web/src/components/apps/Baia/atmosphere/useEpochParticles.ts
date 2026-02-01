@@ -11,7 +11,7 @@
  * - React to audio data when provided (bass, mid, treble, beat)
  */
 
-import { useRef, useCallback, useEffect, useState, type RefObject } from 'react';
+import { useRef, useCallback, useEffect, useState, useMemo, type RefObject } from 'react';
 import type { AudioReactiveData } from './useAudioReactive';
 
 export interface Particle {
@@ -107,7 +107,13 @@ export function useEpochParticles(
     ? configOrOptions as UseEpochParticlesOptions
     : { config: configOrOptions as Partial<ParticleConfig> };
 
-  const fullConfig = { ...DEFAULT_CONFIG, ...options.config };
+  // Memoize config to prevent dependency changes on every render
+  const configKey = useMemo(() => JSON.stringify(options.config), [options.config]);
+  const fullConfig = useMemo(() => ({
+    ...DEFAULT_CONFIG,
+    ...options.config,
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [configKey]);
   const particlesRef = useRef<Particle[]>([]);
   const animationRef = useRef<number | null>(null);
   const startTimeRef = useRef<number>(0);

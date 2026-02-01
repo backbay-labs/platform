@@ -12,12 +12,15 @@ import { persist } from 'zustand/middleware';
 // -----------------------------------------------------------------------------
 
 export type SentinelPhase =
-  | 'docked'      // Orb is in taskbar or at rim
-  | 'summoning'   // Ascending animation
-  | 'open'        // Cardinal menu visible
-  | 'dismissing'  // Descending animation
-  | 'throwing'    // Being dragged/thrown
-  | 'avatar';     // Avatar mode active
+  | 'docked'            // Orb is in taskbar or at rim
+  | 'summoning'         // Ascending animation
+  | 'open'              // Cardinal menu visible (legacy, kept for compatibility)
+  | 'theater_expanding' // Orb expanding to fullscreen theater
+  | 'theater'           // Immersive theater mode active
+  | 'theater_collapsing'// Theater collapsing back to orb
+  | 'dismissing'        // Descending animation
+  | 'throwing'          // Being dragged/thrown
+  | 'avatar';           // Avatar mode active
 
 export type Edge = 'top' | 'left' | 'right';
 
@@ -41,6 +44,24 @@ export interface DocketItem {
 export interface OrbPosition {
   x: number;
   y: number;
+}
+
+// -----------------------------------------------------------------------------
+// Theater Types
+// -----------------------------------------------------------------------------
+
+export interface TheaterMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  timestamp: number;
+}
+
+export interface ActionChip {
+  id: string;
+  label: string;
+  icon?: string;
+  action: () => void;
 }
 
 // Behavior system for complex orb animations
@@ -106,6 +127,12 @@ interface SentinelState {
   behavior: OrbBehaviorState;
   motionTarget: OrbMotionTarget | null;  // Current movement target
 
+  // Theater state
+  theaterScale: number;  // 0-1 for expansion animation
+  theaterMessages: TheaterMessage[];
+  pendingMessage: string | null;
+  suggestedActions: ActionChip[];
+
   // Actions
   summon: () => void;
   dismiss: () => void;
@@ -138,6 +165,15 @@ interface SentinelState {
   setAutoWander: (enabled: boolean, bounds?: OrbBehaviorState['wanderBounds']) => void;
   moveTo: (target: OrbMotionTarget) => void;
   clearMotionTarget: () => void;
+
+  // Theater actions
+  expandTheater: () => void;
+  collapseTheater: () => void;
+  setTheaterScale: (scale: number) => void;
+  addTheaterMessage: (message: Omit<TheaterMessage, 'id' | 'timestamp'>) => void;
+  clearTheaterMessages: () => void;
+  setPendingMessage: (message: string | null) => void;
+  setSuggestedActions: (actions: ActionChip[]) => void;
 }
 
 // -----------------------------------------------------------------------------
@@ -191,6 +227,12 @@ export const useSentinelStore = create<SentinelState>()(
       },
       motionTarget: null,
 
+      // Theater state
+      theaterScale: 0,
+      theaterMessages: [],
+      pendingMessage: null,
+      suggestedActions: [],
+
       // Actions
       summon: () => {
         const state = get();
@@ -200,15 +242,30 @@ export const useSentinelStore = create<SentinelState>()(
         const centerX = window.innerWidth / 2;
         const centerY = window.innerHeight / 2;
 
+        // Go directly to theater mode
         set({
-          phase: 'summoning',
+          phase: 'theater',
+          theaterScale: 1,
           targetPosition: { x: centerX, y: centerY },
+          orbPosition: { x: centerX, y: centerY },
         });
       },
 
       dismiss: () => {
         const state = get();
-        if (state.phase !== 'open' && state.phase !== 'avatar') return;
+        // Allow dismiss from theater, open, or avatar phases
+        const canDismiss = ['open', 'avatar', 'theater', 'theater_expanding'].includes(state.phase);
+        if (!canDismiss) return;
+
+        // For theater phases, trigger collapse animation first
+        if (state.phase === 'theater' || state.phase === 'theater_expanding') {
+          set({
+            phase: 'theater_collapsing',
+            expandedCardinal: null,
+            expandedRadial: null,
+          });
+          return;
+        }
 
         set({
           phase: 'dismissing',
@@ -260,7 +317,8 @@ export const useSentinelStore = create<SentinelState>()(
       },
 
       exitAvatarMode: () => {
-        set({ phase: 'open' });
+        // Return to theater mode (the default experience)
+        set({ phase: 'theater', theaterScale: 1 });
       },
 
       setCameraPermission: (cameraPermission) => set({ cameraPermission }),
@@ -294,6 +352,48 @@ export const useSentinelStore = create<SentinelState>()(
       moveTo: (motionTarget) => set({ motionTarget }),
 
       clearMotionTarget: () => set({ motionTarget: null }),
+
+      // Theater actions
+      expandTheater: () => {
+        const state = get();
+        if (state.phase !== 'open' && state.phase !== 'summoning') return;
+
+        set({
+          phase: 'theater_expanding',
+          theaterScale: 0,
+        });
+      },
+
+      collapseTheater: () => {
+        const state = get();
+        // Allow collapsing from both theater and theater_expanding phases
+        if (state.phase !== 'theater' && state.phase !== 'theater_expanding') return;
+
+        set({
+          phase: 'theater_collapsing',
+          expandedCardinal: null,
+          expandedRadial: null,
+        });
+      },
+
+      setTheaterScale: (theaterScale) => set({ theaterScale }),
+
+      addTheaterMessage: (message) => {
+        const newMessage: TheaterMessage = {
+          ...message,
+          id: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
+          timestamp: Date.now(),
+        };
+        set((state) => ({
+          theaterMessages: [...state.theaterMessages, newMessage],
+        }));
+      },
+
+      clearTheaterMessages: () => set({ theaterMessages: [] }),
+
+      setPendingMessage: (pendingMessage) => set({ pendingMessage }),
+
+      setSuggestedActions: (suggestedActions) => set({ suggestedActions }),
     }),
     {
       name: 'sentinel-storage',

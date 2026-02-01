@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import styled, { keyframes } from 'styled-components';
 
 // Mock chat data
@@ -192,7 +192,7 @@ const ViewerBadge = styled.span`
 `;
 
 const MessageList = styled.div`
-  flex: 1;
+  height: 100%;
   overflow-y: auto;
   overflow-x: hidden;
   padding: 8px 0;
@@ -330,6 +330,40 @@ const ChannelBanner = styled.div`
   }
 `;
 
+const NewMessagesIndicator = styled.button`
+  position: absolute;
+  bottom: 60px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 12px;
+  background: ${({ theme }) => theme.colors.gold};
+  border: none;
+  border-radius: 12px;
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: 9px;
+  font-weight: ${({ theme }) => theme.fontWeights.semibold};
+  color: ${({ theme }) => theme.colors.bgVoid};
+  cursor: pointer;
+  z-index: 5;
+  animation: ${slideIn} 0.2s ease;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+  transition: transform 0.15s ease;
+
+  &:hover {
+    transform: translateX(-50%) scale(1.05);
+  }
+
+  &::before {
+    content: '↓ ';
+  }
+`;
+
+const MessageListWrapper = styled.div`
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+`;
+
 export interface ChatPanelProps {
   isOpen: boolean;
   onToggle: () => void;
@@ -341,14 +375,53 @@ export function ChatPanel({ isOpen, onToggle, agentName }: ChatPanelProps) {
     generateInitialMessages(12)
   );
   const [inputValue, setInputValue] = useState('');
+  const [isNearBottom, setIsNearBottom] = useState(true);
+  const [hasNewMessages, setHasNewMessages] = useState(false);
   const messageListRef = useRef<HTMLDivElement>(null);
+  const prevMessagesLengthRef = useRef(messages.length);
 
-  // Auto-scroll to bottom on new messages
-  useEffect(() => {
-    if (messageListRef.current) {
-      messageListRef.current.scrollTop = messageListRef.current.scrollHeight;
+  // Check if user is near the bottom (within 100px)
+  const checkIfNearBottom = useCallback(() => {
+    if (!messageListRef.current) return true;
+    const { scrollTop, scrollHeight, clientHeight } = messageListRef.current;
+    return scrollHeight - scrollTop - clientHeight < 100;
+  }, []);
+
+  // Handle scroll events
+  const handleScroll = useCallback(() => {
+    const nearBottom = checkIfNearBottom();
+    setIsNearBottom(nearBottom);
+    if (nearBottom) {
+      setHasNewMessages(false);
     }
-  }, [messages]);
+  }, [checkIfNearBottom]);
+
+  // Scroll to bottom
+  const scrollToBottom = useCallback(() => {
+    if (messageListRef.current) {
+      messageListRef.current.scrollTo({
+        top: messageListRef.current.scrollHeight,
+        behavior: 'smooth',
+      });
+      setHasNewMessages(false);
+    }
+  }, []);
+
+  // Auto-scroll to bottom on new messages (only if near bottom)
+  useEffect(() => {
+    if (messages.length > prevMessagesLengthRef.current) {
+      if (isNearBottom) {
+        // Auto-scroll if user was at the bottom
+        if (messageListRef.current) {
+          messageListRef.current.scrollTop = messageListRef.current.scrollHeight;
+        }
+      } else {
+        // Show "new messages" indicator
+        setHasNewMessages(true);
+      }
+    }
+    prevMessagesLengthRef.current = messages.length;
+  }, [messages, isNearBottom]);
 
   // Generate new messages periodically
   useEffect(() => {
@@ -392,15 +465,22 @@ export function ChatPanel({ isOpen, onToggle, agentName }: ChatPanelProps) {
             </ChannelBanner>
           )}
 
-          <MessageList ref={messageListRef}>
-            {messages.map((msg) => (
-              <MessageItem key={msg.id}>
-                <Username $color={msg.color}>{msg.username}</Username>
-                <MessageText>{msg.text}</MessageText>
-                <Timestamp>{formatTime(msg.timestamp)}</Timestamp>
-              </MessageItem>
-            ))}
-          </MessageList>
+          <MessageListWrapper>
+            <MessageList ref={messageListRef} onScroll={handleScroll}>
+              {messages.map((msg) => (
+                <MessageItem key={msg.id}>
+                  <Username $color={msg.color}>{msg.username}</Username>
+                  <MessageText>{msg.text}</MessageText>
+                  <Timestamp>{formatTime(msg.timestamp)}</Timestamp>
+                </MessageItem>
+              ))}
+            </MessageList>
+            {hasNewMessages && (
+              <NewMessagesIndicator onClick={scrollToBottom}>
+                New messages
+              </NewMessagesIndicator>
+            )}
+          </MessageListWrapper>
 
           <InputArea>
             <ChatInput

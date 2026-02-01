@@ -43,6 +43,8 @@ export interface UseEpochAtmosphereReturn {
   params: EpochAtmosphereParams | null;
   /** Whether audio is ready (user has interacted) */
   isReady: boolean;
+  /** Analyser node for audio visualization */
+  analyser: AnalyserNode | null;
 }
 
 /**
@@ -64,6 +66,7 @@ export function useEpochAtmosphere(
   const [volume, setVolumeState] = useState(initialVolume);
   const [params, setParams] = useState<EpochAtmosphereParams | null>(null);
   const [isReady, setIsReady] = useState(false);
+  const [analyser, setAnalyser] = useState<AnalyserNode | null>(null);
 
   // Initialize atmosphere on mount
   useEffect(() => {
@@ -72,7 +75,8 @@ export function useEpochAtmosphere(
     // Check if audio context can be created
     const checkAudioSupport = () => {
       try {
-        const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
+        const ctx = new (window.AudioContext ||
+          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
         ctx.close();
         return true;
       } catch {
@@ -108,9 +112,7 @@ export function useEpochAtmosphere(
   useEffect(() => {
     if (atmosphereRef.current) {
       atmosphereRef.current.setVolume(initialVolume);
-      if (initialMuted) {
-        atmosphereRef.current.toggleMute();
-      }
+      atmosphereRef.current.setMuted(initialMuted);
     }
   }, [initialVolume, initialMuted]);
 
@@ -131,6 +133,8 @@ export function useEpochAtmosphere(
       await atmosphereRef.current.start();
       setIsPlaying(true);
       setIsReady(true);
+      // Get analyser after audio is initialized
+      setAnalyser(atmosphereRef.current.getAnalyser());
     } catch (error) {
       console.warn('[EpochAtmosphere] Failed to start:', error);
     }
@@ -175,6 +179,7 @@ export function useEpochAtmosphere(
     volume,
     params,
     isReady,
+    analyser,
   };
 }
 

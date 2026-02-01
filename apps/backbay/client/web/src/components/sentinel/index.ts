@@ -11,3 +11,13 @@ export { AvatarMode } from './AvatarMode';
 export { AvatarRenderer } from './AvatarRenderer';
 export { CameraPip } from './CameraPip';
 export { useCameraPermission } from './useCameraPermission';
+
+// Theater components
+export { SentinelTheater } from './SentinelTheater';
+export { TheaterAtmosphere } from './TheaterAtmosphere';
+export type { TheaterAtmosphereProps } from './TheaterAtmosphere';
+export { TheaterConversation } from './TheaterConversation';
+export type { TheaterConversationProps } from './TheaterConversation';
+export { TheaterChips } from './TheaterChips';
+export { useTheaterTransition } from './useTheaterTransition';
+export type { UseTheaterTransitionOptions, UseTheaterTransitionResult } from './useTheaterTransition';

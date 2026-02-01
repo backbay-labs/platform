@@ -30,6 +30,7 @@
   background: var(--epoch-primary, #7b2cbf);
   border-radius: 4px;
   box-shadow: 0 0 6px var(--epoch-glow, rgba(123, 44, 191, 0.5));
+  /* Note: transitions on scrollbar pseudo-elements have limited browser support */
   transition: all 0.2s var(--epoch-easing, ease-out);
 }
 

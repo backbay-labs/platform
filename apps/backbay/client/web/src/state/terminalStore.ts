@@ -12,6 +12,16 @@ import {
 } from '@/lib/api/terminal';
 
 // -----------------------------------------------------------------------------
+// Storage Keys
+// -----------------------------------------------------------------------------
+
+const STORAGE_KEYS = {
+  SESSION_IDS: 'terminal:sessionIds',
+  ACTIVE_SESSION: 'terminal:activeSession',
+  COMMAND_HISTORY: 'terminal:commandHistory',
+} as const;
+
+// -----------------------------------------------------------------------------
 // Types
 // -----------------------------------------------------------------------------
 
@@ -20,6 +30,7 @@ export interface SessionState {
   history: string;
   unsubscribe: (() => void) | null;
   isConnected: boolean;
+  isRecovering?: boolean;
 }
 
 export interface HypersendOptions {
@@ -35,6 +46,35 @@ export interface HypersendContext {
   formatted: string;
 }
 
+export interface ClipboardFeedback {
+  type: 'copy' | 'paste';
+  text: string;
+  timestamp: number;
+}
+
+// -----------------------------------------------------------------------------
+// Storage Helpers
+// -----------------------------------------------------------------------------
+
+function loadFromStorage<T>(key: string, defaultValue: T): T {
+  if (typeof window === 'undefined') return defaultValue;
+  try {
+    const stored = localStorage.getItem(key);
+    return stored ? JSON.parse(stored) : defaultValue;
+  } catch {
+    return defaultValue;
+  }
+}
+
+function saveToStorage(key: string, value: unknown): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch (err) {
+    console.error('Failed to save to localStorage:', err);
+  }
+}
+
 // -----------------------------------------------------------------------------
 // Store
 // -----------------------------------------------------------------------------
@@ -45,7 +85,10 @@ interface TerminalStore {
   sessions: Map<string, SessionState>;
   activeSessionId: string | null;
   isLoadingWorkcells: boolean;
+  isRecoveringSessions: boolean;
   error: string | null;
+  commandHistory: string[];
+  clipboardFeedback: ClipboardFeedback | null;
 
   // Actions
   fetchWorkcells(): Promise<void>;
@@ -54,6 +97,20 @@ interface TerminalStore {
   setActiveSession(sessionId: string | null): void;
   writeToSession(sessionId: string, data: string): Promise<void>;
   resizeSession(sessionId: string, cols: number, rows: number): Promise<void>;
+
+  // Session Recovery
+  recoverSessions(): Promise<void>;
+  persistSessionIds(): void;
+
+  // Command History
+  addToCommandHistory(command: string): void;
+  getCommandHistory(): string[];
+  clearCommandHistory(): void;
+
+  // Clipboard Feedback
+  setClipboardFeedback(feedback: ClipboardFeedback | null): void;
+  showCopyFeedback(text: string): void;
+  showPasteFeedback(text: string): void;
 
   // SSE
   connectToSession(sessionId: string): void;
@@ -66,6 +123,7 @@ interface TerminalStore {
 
   // Internal
   _handleSessionEvent(sessionId: string, event: TerminalStreamEvent): void;
+  _showClipboardFeedback(type: 'copy' | 'paste', text: string): void;
 }
 
 export const useTerminalStore = create<TerminalStore>((set, get) => ({
@@ -74,7 +132,10 @@ export const useTerminalStore = create<TerminalStore>((set, get) => ({
   sessions: new Map(),
   activeSessionId: null,
   isLoadingWorkcells: false,
+  isRecoveringSessions: false,
   error: null,
+  commandHistory: loadFromStorage<string[]>(STORAGE_KEYS.COMMAND_HISTORY, []),
+  clipboardFeedback: null,
 
   // Fetch available workcells
   async fetchWorkcells() {
@@ -119,6 +180,9 @@ export const useTerminalStore = create<TerminalStore>((set, get) => ({
       // Auto-connect to the session
       get().connectToSession(session.id);
 
+      // Persist session IDs
+      get().persistSessionIds();
+
       return session.id;
     } catch (err) {
       set({
@@ -153,6 +217,10 @@ export const useTerminalStore = create<TerminalStore>((set, get) => ({
           error: null,
         };
       });
+
+      // Persist updated session IDs
+      get().persistSessionIds();
+      saveToStorage(STORAGE_KEYS.ACTIVE_SESSION, get().activeSessionId);
     } catch (err) {
       set({
         error: err instanceof Error ? err.message : 'Failed to kill session',
@@ -163,6 +231,152 @@ export const useTerminalStore = create<TerminalStore>((set, get) => ({
   // Set active session
   setActiveSession(sessionId: string | null) {
     set({ activeSessionId: sessionId });
+    saveToStorage(STORAGE_KEYS.ACTIVE_SESSION, sessionId);
+  },
+
+  // Session Recovery - restore sessions from localStorage
+  async recoverSessions() {
+    // Guard against re-entry
+    if (get().isRecoveringSessions) return;
+
+    const savedIds = loadFromStorage<string[]>(STORAGE_KEYS.SESSION_IDS, []);
+    if (savedIds.length === 0) return;
+
+    set({ isRecoveringSessions: true });
+
+    try {
+      // Fetch existing sessions from BFF
+      const existingSessions = await terminalApi.listSessions();
+      const existingIds = new Set(existingSessions.map(s => s.id));
+
+      // Filter saved IDs to only include still-existing sessions
+      const validIds = savedIds.filter(id => existingIds.has(id));
+
+      if (validIds.length === 0) {
+        saveToStorage(STORAGE_KEYS.SESSION_IDS, []);
+        set({ isRecoveringSessions: false });
+        return;
+      }
+
+      // Restore each valid session
+      for (const id of validIds) {
+        const session = existingSessions.find(s => s.id === id);
+        if (!session || session.status === 'closed') continue;
+
+        // Fetch history for the session
+        let history = '';
+        try {
+          history = await terminalApi.getSessionHistory(id);
+        } catch {
+          // Session may not have history endpoint, continue anyway
+        }
+
+        const sessionState: SessionState = {
+          session,
+          history,
+          unsubscribe: null,
+          isConnected: false,
+          isRecovering: true,
+        };
+
+        set((state) => {
+          const newSessions = new Map(state.sessions);
+          newSessions.set(id, sessionState);
+          return { sessions: newSessions };
+        });
+
+        // Reconnect to SSE
+        get().connectToSession(id);
+
+        // Clear recovering flag
+        set((state) => {
+          const newSessions = new Map(state.sessions);
+          const existing = newSessions.get(id);
+          if (existing) {
+            newSessions.set(id, { ...existing, isRecovering: false });
+          }
+          return { sessions: newSessions };
+        });
+      }
+
+      // Restore active session
+      const savedActiveId = loadFromStorage<string | null>(STORAGE_KEYS.ACTIVE_SESSION, null);
+      if (savedActiveId && validIds.includes(savedActiveId)) {
+        set({ activeSessionId: savedActiveId });
+      } else if (validIds.length > 0) {
+        set({ activeSessionId: validIds[0] });
+      }
+
+      // Update storage with valid IDs only
+      saveToStorage(STORAGE_KEYS.SESSION_IDS, validIds);
+    } catch (err) {
+      console.error('Failed to recover sessions:', err);
+    } finally {
+      set({ isRecoveringSessions: false });
+    }
+  },
+
+  // Persist session IDs to localStorage
+  persistSessionIds() {
+    const sessionIds = Array.from(get().sessions.keys());
+    saveToStorage(STORAGE_KEYS.SESSION_IDS, sessionIds);
+  },
+
+  // Command History
+  addToCommandHistory(command: string) {
+    const trimmed = command.trim();
+    if (!trimmed) return;
+
+    set((state) => {
+      // Don't add duplicates of the last command
+      if (state.commandHistory.length > 0 && state.commandHistory[state.commandHistory.length - 1] === trimmed) {
+        return state;
+      }
+
+      // Limit to 1000 commands
+      const newHistory = [...state.commandHistory, trimmed].slice(-1000);
+      saveToStorage(STORAGE_KEYS.COMMAND_HISTORY, newHistory);
+      return { commandHistory: newHistory };
+    });
+  },
+
+  getCommandHistory() {
+    return get().commandHistory;
+  },
+
+  clearCommandHistory() {
+    set({ commandHistory: [] });
+    saveToStorage(STORAGE_KEYS.COMMAND_HISTORY, []);
+  },
+
+  // Clipboard Feedback
+  setClipboardFeedback(feedback: ClipboardFeedback | null) {
+    set({ clipboardFeedback: feedback });
+  },
+
+  showCopyFeedback(text: string) {
+    get()._showClipboardFeedback('copy', text);
+  },
+
+  showPasteFeedback(text: string) {
+    get()._showClipboardFeedback('paste', text);
+  },
+
+  _showClipboardFeedback(type: 'copy' | 'paste', text: string) {
+    const feedback: ClipboardFeedback = {
+      type,
+      text: text.length > 50 ? `${text.slice(0, 50)}...` : text,
+      timestamp: Date.now(),
+    };
+    set({ clipboardFeedback: feedback });
+
+    // Auto-clear after 2 seconds
+    setTimeout(() => {
+      const current = get().clipboardFeedback;
+      if (current && current.timestamp === feedback.timestamp) {
+        set({ clipboardFeedback: null });
+      }
+    }, 2000);
   },
 
   // Write to session
@@ -399,6 +613,23 @@ export function useTerminalActions() {
       writeToSession: state.writeToSession,
       resizeSession: state.resizeSession,
       hypersend: state.hypersend,
+      recoverSessions: state.recoverSessions,
+      addToCommandHistory: state.addToCommandHistory,
+      clearCommandHistory: state.clearCommandHistory,
+      showCopyFeedback: state.showCopyFeedback,
+      showPasteFeedback: state.showPasteFeedback,
     }))
   );
+}
+
+export function useCommandHistory(): string[] {
+  return useTerminalStore((state) => state.commandHistory);
+}
+
+export function useClipboardFeedback(): ClipboardFeedback | null {
+  return useTerminalStore((state) => state.clipboardFeedback);
+}
+
+export function useIsRecoveringSessions(): boolean {
+  return useTerminalStore((state) => state.isRecoveringSessions);
 }

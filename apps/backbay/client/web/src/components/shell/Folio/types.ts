@@ -147,14 +147,8 @@ export interface FolioState {
 }
 
 // =============================================================================
-// Arc Dial
+// Thumb Dial (sections)
 // =============================================================================
-
-export interface ArcDialTick {
-  section: SectionId;
-  label: string;
-  angle: number; // degrees from start
-}
 
 export const SECTION_ORDER: SectionId[] = [
   'briefing',

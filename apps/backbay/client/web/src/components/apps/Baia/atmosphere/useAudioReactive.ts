@@ -80,6 +80,8 @@ export function useAudioReactive(
   const audioContextRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const sourceNodeRef = useRef<AudioNode | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const ownsContextRef = useRef(false);
   const rafIdRef = useRef<number | null>(null);
   const lastFrameTimeRef = useRef<number>(0);
   const lastBassRef = useRef<number>(0);
@@ -90,6 +92,11 @@ export function useAudioReactive(
     if (rafIdRef.current) {
       cancelAnimationFrame(rafIdRef.current);
       rafIdRef.current = null;
+    }
+    // Stop media stream tracks (releases microphone)
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach(track => track.stop());
+      mediaStreamRef.current = null;
     }
     if (sourceNodeRef.current) {
       try {
@@ -107,7 +114,12 @@ export function useAudioReactive(
       }
       analyserRef.current = null;
     }
-    // Don't close audio context - might be shared
+    // Close audio context only if we created it
+    if (ownsContextRef.current && audioContextRef.current) {
+      audioContextRef.current.close();
+      audioContextRef.current = null;
+      ownsContextRef.current = false;
+    }
   }, []);
 
   // Initialize audio analysis
@@ -119,6 +131,7 @@ export function useAudioReactive(
       if (!audioContextRef.current) {
         audioContextRef.current = new (window.AudioContext ||
           (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
+        ownsContextRef.current = true;
       }
 
       const ctx = audioContextRef.current;
@@ -139,6 +152,7 @@ export function useAudioReactive(
       // Connect source
       if (source === 'microphone') {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        mediaStreamRef.current = stream;
         sourceNodeRef.current = ctx.createMediaStreamSource(stream);
         sourceNodeRef.current.connect(analyserRef.current);
       } else if (source instanceof HTMLMediaElement) {

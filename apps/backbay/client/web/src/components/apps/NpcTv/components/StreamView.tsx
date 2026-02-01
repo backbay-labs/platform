@@ -1,8 +1,10 @@
 'use client';
 
-import { useRef, useEffect, useState } from 'react';
+import { useRef, useEffect, useState, useCallback } from 'react';
 import styled, { keyframes, css } from 'styled-components';
 import type { Stream, StreamEvent } from '../types';
+import { VideoStreamPlayer } from './VideoStreamPlayer';
+import type { LiveKitStatus } from '@/hooks/useLiveKitRoom';
 
 // Scanline animation for CRT effect
 const scanlineMove = keyframes`
@@ -296,6 +298,115 @@ const EmptyIcon = styled.div`
   filter: drop-shadow(0 0 10px rgba(0, 255, 100, 0.3));
 `;
 
+// View mode toggle buttons
+const ViewModeToggle = styled.div`
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  gap: 2px;
+  z-index: 25;
+  background: rgba(0, 0, 0, 0.6);
+  border-radius: 4px;
+  padding: 2px;
+`;
+
+const ViewModeButton = styled.button<{ $active: boolean }>`
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 24px;
+  background: ${({ $active, theme }) =>
+    $active ? theme.colors.gold : 'transparent'};
+  border: none;
+  border-radius: 3px;
+  font-size: 12px;
+  color: ${({ $active, theme }) =>
+    $active ? theme.colors.bgVoid : theme.colors.textMuted};
+  cursor: pointer;
+  transition: all 0.15s ease;
+
+  &:hover {
+    background: ${({ $active, theme }) =>
+      $active ? theme.colors.gold : 'rgba(255, 255, 255, 0.1)'};
+  }
+`;
+
+const VideoContainer = styled.div`
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+`;
+
+const TerminalOverlay = styled.div<{ $videoActive: boolean }>`
+  position: ${({ $videoActive }) => ($videoActive ? 'absolute' : 'relative')};
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  z-index: ${({ $videoActive }) => ($videoActive ? 2 : 1)};
+  background: ${({ $videoActive, theme }) =>
+    $videoActive ? 'rgba(0, 0, 0, 0.85)' : theme.colors.bgVoid};
+  ${({ $videoActive }) =>
+    $videoActive &&
+    css`
+      max-height: 40%;
+      bottom: 0;
+      top: auto;
+      border-top: 1px solid rgba(212, 168, 75, 0.3);
+    `}
+`;
+
+const DisconnectedOverlay = styled.div`
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  background: rgba(0, 0, 0, 0.9);
+  z-index: 30;
+`;
+
+const DisconnectedIcon = styled.div`
+  font-size: 36px;
+  opacity: 0.5;
+  color: ${({ theme }) => theme.colors.crimson};
+`;
+
+const DisconnectedText = styled.div`
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: ${({ theme }) => theme.fontSizes.sm};
+  color: ${({ theme }) => theme.colors.textMuted};
+  text-align: center;
+  max-width: 280px;
+`;
+
+const RetryButton = styled.button`
+  padding: 10px 20px;
+  background: transparent;
+  border: 1px solid ${({ theme }) => theme.colors.gold};
+  border-radius: ${({ theme }) => theme.spacing.borderRadius};
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: ${({ theme }) => theme.fontSizes.sm};
+  color: ${({ theme }) => theme.colors.gold};
+  cursor: pointer;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  transition: all 0.15s ease;
+
+  &:hover {
+    background: ${({ theme }) => theme.colors.goldGlow};
+    box-shadow: 0 0 12px ${({ theme }) => theme.colors.goldGlow};
+  }
+
+  &:active {
+    transform: scale(0.98);
+  }
+`;
+
 const CursorBlink = keyframes`
   0%, 50% { opacity: 1; }
   51%, 100% { opacity: 0; }
@@ -365,15 +476,46 @@ function formatTimestamp(timestamp: number): string {
   });
 }
 
+type ViewMode = 'video' | 'terminal' | 'split';
+
 interface StreamViewProps {
   stream: Stream | null;
   agentName: string;
+  /** Whether video should be muted */
+  muted?: boolean;
+  /** Audio volume (0-1) */
+  volume?: number;
+  /** Callback when video status changes */
+  onVideoStatusChange?: (status: LiveKitStatus) => void;
+  /** Connection error if any */
+  connectionError?: Error | null;
+  /** Whether stream is connected */
+  isConnected?: boolean;
+  /** Callback to retry connection */
+  onRetry?: () => void;
+  /** Called when MediaStream becomes available for recording */
+  onMediaStreamReady?: (stream: MediaStream | null) => void;
 }
 
-export function StreamView({ stream, agentName }: StreamViewProps) {
+export function StreamView({
+  stream,
+  agentName,
+  muted = false,
+  volume = 1,
+  onVideoStatusChange,
+  connectionError,
+  isConnected = true,
+  onRetry,
+  onMediaStreamReady,
+}: StreamViewProps) {
   const eventListRef = useRef<HTMLDivElement>(null);
   const [showStatic, setShowStatic] = useState(false);
+  const [viewMode, setViewMode] = useState<ViewMode>('split');
+  const [videoStatus, setVideoStatus] = useState<LiveKitStatus>('disconnected');
   const prevAgentRef = useRef<string | null>(null);
+
+  const hasVideo = stream?.videoConfig !== undefined;
+  const videoConnected = videoStatus === 'connected';
 
   // Channel change static effect
   useEffect(() => {
@@ -392,6 +534,22 @@ export function StreamView({ stream, agentName }: StreamViewProps) {
     }
   }, [stream?.events.length]);
 
+  // Handle video status changes
+  const handleVideoStatusChange = useCallback(
+    (status: LiveKitStatus) => {
+      setVideoStatus(status);
+      onVideoStatusChange?.(status);
+    },
+    [onVideoStatusChange]
+  );
+
+  // Auto-switch to terminal when video disconnects
+  useEffect(() => {
+    if (!hasVideo && viewMode === 'video') {
+      setViewMode('terminal');
+    }
+  }, [hasVideo, viewMode]);
+
   if (!stream) {
     return (
       <Container>
@@ -404,41 +562,108 @@ export function StreamView({ stream, agentName }: StreamViewProps) {
   }
 
   const hasProgress = stream.progress !== undefined && stream.progress >= 0;
+  const showVideoPlayer = hasVideo && viewMode !== 'terminal';
+  const showTerminal = viewMode !== 'video';
+  const showDisconnected = connectionError && !isConnected;
 
   return (
     <Container>
       <StaticOverlay $active={showStatic} />
-      <TaskHeader>
-        <AgentBadge>{agentName}</AgentBadge>
-        {stream.taskDescription && (
-          <TaskDescription>{stream.taskDescription}</TaskDescription>
-        )}
-        {hasProgress && (
-          <ProgressContainer>
-            <ProgressBar>
-              <ProgressFill $percent={stream.progress!} />
-            </ProgressBar>
-            <ProgressLabel>{Math.round(stream.progress!)}%</ProgressLabel>
-          </ProgressContainer>
-        )}
-      </TaskHeader>
 
-      <EventList ref={eventListRef}>
-        {stream.events.length === 0 ? (
-          <EventRow $type="info">
-            <EventContent>
-              Waiting for activity<Cursor />
-            </EventContent>
-          </EventRow>
-        ) : (
-          stream.events.map((event) => (
-            <EventRow key={event.id} $type={event.type}>
-              <Timestamp>{formatTimestamp(event.timestamp)}</Timestamp>
-              <EventContent>{event.content}</EventContent>
-            </EventRow>
-          ))
-        )}
-      </EventList>
+      {/* Disconnected overlay with retry button */}
+      {showDisconnected && (
+        <DisconnectedOverlay>
+          <DisconnectedIcon>&#9888;</DisconnectedIcon>
+          <DisconnectedText>
+            {connectionError?.message || 'Connection lost'}
+          </DisconnectedText>
+          {onRetry && (
+            <RetryButton onClick={onRetry}>
+              Reconnect
+            </RetryButton>
+          )}
+        </DisconnectedOverlay>
+      )}
+
+      {/* View mode toggle (only show if video is available) */}
+      {hasVideo && (
+        <ViewModeToggle>
+          <ViewModeButton
+            $active={viewMode === 'video'}
+            onClick={() => setViewMode('video')}
+            title="Video only"
+            aria-label="Video only mode"
+          >
+            &#9654;
+          </ViewModeButton>
+          <ViewModeButton
+            $active={viewMode === 'split'}
+            onClick={() => setViewMode('split')}
+            title="Split view"
+            aria-label="Split view mode"
+          >
+            &#9638;
+          </ViewModeButton>
+          <ViewModeButton
+            $active={viewMode === 'terminal'}
+            onClick={() => setViewMode('terminal')}
+            title="Terminal only"
+            aria-label="Terminal only mode"
+          >
+            &#9633;
+          </ViewModeButton>
+        </ViewModeToggle>
+      )}
+
+      {/* Video player layer */}
+      {showVideoPlayer && (
+        <VideoContainer>
+          <VideoStreamPlayer
+            config={stream.videoConfig || null}
+            muted={muted}
+            volume={volume}
+            onStatusChange={handleVideoStatusChange}
+            onMediaStreamReady={onMediaStreamReady}
+          />
+        </VideoContainer>
+      )}
+
+      {/* Terminal overlay (full or partial) */}
+      {showTerminal && (
+        <TerminalOverlay $videoActive={showVideoPlayer && videoConnected}>
+          <TaskHeader>
+            <AgentBadge>{agentName}</AgentBadge>
+            {stream.taskDescription && (
+              <TaskDescription>{stream.taskDescription}</TaskDescription>
+            )}
+            {hasProgress && (
+              <ProgressContainer>
+                <ProgressBar>
+                  <ProgressFill $percent={stream.progress!} />
+                </ProgressBar>
+                <ProgressLabel>{Math.round(stream.progress!)}%</ProgressLabel>
+              </ProgressContainer>
+            )}
+          </TaskHeader>
+
+          <EventList ref={eventListRef}>
+            {stream.events.length === 0 ? (
+              <EventRow $type="info">
+                <EventContent>
+                  Waiting for activity<Cursor />
+                </EventContent>
+              </EventRow>
+            ) : (
+              stream.events.map((event) => (
+                <EventRow key={event.id} $type={event.type}>
+                  <Timestamp>{formatTimestamp(event.timestamp)}</Timestamp>
+                  <EventContent>{event.content}</EventContent>
+                </EventRow>
+              ))
+            )}
+          </EventList>
+        </TerminalOverlay>
+      )}
     </Container>
   );
 }

@@ -11,6 +11,24 @@ import { runsService } from "./runs.service";
 
 export const runsRoutes = new Elysia({ name: "runs-routes", prefix: "/runs" })
   .use(identityMiddleware)
+  // List all runs (optionally filtered by status) - for NPC.TV
+  .get(
+    "/",
+    async ({ query, identity }) =>
+      success(
+        await runsService.listAllRuns({
+          user_id: identity.userId,
+          status: query.status,
+          toolchain: query.toolchain,
+          limit: query.limit,
+          offset: query.offset,
+        })
+      ),
+    {
+      query: ListRunsQuerySchema,
+      detail: { tags: ["runs"], summary: "List all runs (global)" },
+    }
+  )
   // Direct run access by ID
   .get(
     "/:id",

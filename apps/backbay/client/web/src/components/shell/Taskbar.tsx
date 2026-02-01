@@ -74,6 +74,46 @@ const CenterSection = styled.div`
   z-index: 1;
 `;
 
+/* Semi-circular notch cutout at top of taskbar for the thumb dial */
+const TaskbarNotch = styled.div`
+  position: absolute;
+  left: 50%;
+  top: -1px;
+  transform: translateX(-50%);
+  width: 52px;
+  height: 14px;
+  z-index: 0;
+
+  /* The notch shape - semi-circle carved into taskbar top */
+  &::before {
+    content: '';
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: 28px;
+    background: ${({ theme }) => theme.colors.bgChrome};
+    border-radius: 28px 28px 0 0;
+    box-shadow:
+      inset 0 2px 4px rgba(0, 0, 0, 0.4),
+      inset 0 1px 2px rgba(0, 0, 0, 0.2);
+  }
+
+  /* Brass bezel ring */
+  &::after {
+    content: '';
+    position: absolute;
+    bottom: 0;
+    left: 1px;
+    right: 1px;
+    height: 27px;
+    border-radius: 26px 26px 0 0;
+    border: 1.5px solid rgba(212, 168, 75, 0.5);
+    border-bottom: none;
+    pointer-events: none;
+  }
+`;
+
 const StartButton = styled.button<{ $active: boolean }>`
   width: 44px;
   height: 38px;
@@ -316,6 +356,9 @@ export function Taskbar() {
       <WindowPreview />
 
       <TaskbarContainer data-shell-target="taskbar">
+        {/* Notch cutout for thumb dial */}
+        <TaskbarNotch />
+
         {/* Sentinel Agent - Absolute Center */}
         <CenterSection>
           <AngelSentinel />

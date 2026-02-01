@@ -94,6 +94,7 @@ export function deriveAtmosphereParams(epoch: EpochState): EpochAtmosphereParams
 export class EpochAtmosphere {
   private audioContext: AudioContext | null = null;
   private masterGain: GainNode | null = null;
+  private analyser: AnalyserNode | null = null;
   private droneOscillators: OscillatorNode[] = [];
   private harmonicOscillators: OscillatorNode[] = [];
   private filter: BiquadFilterNode | null = null;
@@ -117,12 +118,21 @@ export class EpochAtmosphere {
   async initialize(): Promise<void> {
     if (this.audioContext) return;
 
-    this.audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
+    this.audioContext = new (window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
 
     // Create master gain
     this.masterGain = this.audioContext.createGain();
     this.masterGain.gain.value = 0;
-    this.masterGain.connect(this.audioContext.destination);
+
+    // Create analyser for visualizations
+    this.analyser = this.audioContext.createAnalyser();
+    this.analyser.fftSize = 256;
+    this.analyser.smoothingTimeConstant = 0.7;
+
+    // Chain: masterGain -> analyser -> destination
+    this.masterGain.connect(this.analyser);
+    this.analyser.connect(this.audioContext.destination);
 
     // Create filter
     this.filter = this.audioContext.createBiquadFilter();
@@ -243,7 +253,7 @@ export class EpochAtmosphere {
       try {
         osc.stop();
         osc.disconnect();
-      } catch (e) {
+      } catch {
         // Oscillator may already be stopped
       }
     });
@@ -366,7 +376,14 @@ export class EpochAtmosphere {
    * Toggle mute
    */
   toggleMute(): boolean {
-    this.isMuted = !this.isMuted;
+    return this.setMuted(!this.isMuted);
+  }
+
+  /**
+   * Set mute state directly
+   */
+  setMuted(muted: boolean): boolean {
+    this.isMuted = muted;
 
     if (this.masterGain && this.audioContext && this.currentParams) {
       const now = this.audioContext.currentTime;
@@ -418,6 +435,13 @@ export class EpochAtmosphere {
   }
 
   /**
+   * Get the analyser node for audio visualizations
+   */
+  getAnalyser(): AnalyserNode | null {
+    return this.analyser;
+  }
+
+  /**
    * Cleanup and release resources
    */
   dispose(): void {
@@ -435,6 +459,7 @@ export class EpochAtmosphere {
     }
 
     this.masterGain = null;
+    this.analyser = null;
     this.filter = null;
     this.convolver = null;
     this.wetGain = null;

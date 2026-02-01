@@ -156,6 +156,66 @@ export const runsRepository = {
     }));
   },
 
+  // List all runs globally (for NPC.TV)
+  async listAllRuns(params: {
+    user_id: string;
+    status?: RunStatus;
+    toolchain?: string;
+    limit: number;
+    offset: number;
+  }): Promise<CreatorRun[]> {
+    if (!db) {
+      return Array.from(memoryRuns.values())
+        .filter((r) => (params.status ? r.status === params.status : true))
+        .filter((r) => (params.toolchain ? r.toolchain === params.toolchain : true))
+        .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+        .slice(params.offset, params.offset + params.limit);
+    }
+
+    // Get all runs user has access to through workspaces
+    const rows = await db.creatorRun.findMany({
+      where: {
+        ...(params.status ? { status: params.status } : {}),
+        ...(params.toolchain ? { toolchain: params.toolchain } : {}),
+        project: {
+          workspace: {
+            members: {
+              some: { userId: params.user_id },
+            },
+          },
+        },
+      },
+      include: {
+        inputArtifacts: true,
+        artifacts: { select: { id: true } },
+        project: { select: { name: true } },
+      },
+      orderBy: { updatedAt: "desc" },
+      skip: params.offset,
+      take: params.limit,
+    });
+
+    return rows.map((row) => ({
+      id: row.id,
+      project_id: row.projectId,
+      toolchain: row.toolchain,
+      status: row.status,
+      agent_id: row.agentId,
+      agent_name: row.agentName,
+      prompt: row.prompt,
+      parameters: row.parameters as Record<string, unknown> | null,
+      access_scope: row.accessScope as AccessScope,
+      cost_usd: row.costUsd,
+      receipt_hash: row.receiptHash,
+      bundle_uri: row.bundleUri,
+      verdict: row.verdict as RunVerdict | null,
+      input_artifact_ids: row.inputArtifacts.map((i) => i.artifactId),
+      output_artifact_ids: row.artifacts.map((a) => a.id),
+      created_at: toIso(row.createdAt),
+      updated_at: toIso(row.updatedAt),
+    }));
+  },
+
   async getRun(id: string): Promise<CreatorRun | null> {
     if (!db) {
       return memoryRuns.get(id) ?? null;

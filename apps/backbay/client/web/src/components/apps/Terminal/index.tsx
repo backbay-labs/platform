@@ -7,7 +7,7 @@ import { Terminal as XTerm } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { useIsWindowFocused } from '@/state/windowStore';
 import { AppControlStrip } from '@/components/shared/AppControlStrip';
-import { useTerminalStore, useActiveSession, useSessionIds, useWorkcells } from '@/state/terminalStore';
+import { useTerminalStore, useActiveSession, useSessionIds, useWorkcells, useClipboardFeedback, useIsRecoveringSessions } from '@/state/terminalStore';
 import { useIndustryStore, useIndustries, useTemplates } from '@/state/industryStore';
 import { SessionTabs } from './SessionTabs';
 import { WorkcellSelector } from './WorkcellSelector';
@@ -152,6 +152,69 @@ const ShortcutHint = styled.span`
   }
 `;
 
+const ClipboardFeedbackToast = styled.div<{ $type: 'copy' | 'paste' }>`
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 8px 12px;
+  background: ${({ theme, $type }) =>
+    $type === 'copy' ? theme.colors.steel : theme.colors.gold};
+  color: ${({ theme }) => theme.colors.bgVoid};
+  border-radius: 4px;
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: 11px;
+  font-weight: 600;
+  z-index: 100;
+  pointer-events: none;
+  animation: fadeInOut 2s ease-in-out;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+
+  @keyframes fadeInOut {
+    0% { opacity: 0; transform: translateY(-10px); }
+    10% { opacity: 1; transform: translateY(0); }
+    80% { opacity: 1; }
+    100% { opacity: 0; transform: translateY(-5px); }
+  }
+`;
+
+const RecoveringOverlay = styled.div`
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: ${({ theme }) => theme.colors.bgVoid}ee;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 50;
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: 12px;
+  color: ${({ theme }) => theme.colors.textDim};
+`;
+
+const RecoveringSpinner = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  &::before {
+    content: '';
+    width: 16px;
+    height: 16px;
+    border: 2px solid ${({ theme }) => theme.colors.borderMid};
+    border-top-color: ${({ theme }) => theme.colors.gold};
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+  }
+
+  @keyframes spin {
+    to { transform: rotate(360deg); }
+  }
+`;
+
 interface TerminalProps {
   id: string;
 }
@@ -173,6 +236,8 @@ export function Terminal({ id }: TerminalProps) {
   const workcells = useWorkcells();
   const industries = useIndustries();
   const templates = useTemplates();
+  const clipboardFeedback = useClipboardFeedback();
+  const isRecoveringSessions = useIsRecoveringSessions();
 
   // Refs to avoid stale closures in callbacks
   const activeSessionRef = useRef(activeSession);
@@ -185,6 +250,9 @@ export function Terminal({ id }: TerminalProps) {
     resizeSession,
     setActiveSession,
     killSession,
+    recoverSessions,
+    showCopyFeedback,
+    showPasteFeedback,
   } = useTerminalStore();
 
   const {
@@ -200,6 +268,11 @@ export function Terminal({ id }: TerminalProps) {
     fetchIndustries();
     fetchTemplates();
   }, [fetchWorkcells, fetchIndustries, fetchTemplates]);
+
+  // Recover sessions on mount
+  useEffect(() => {
+    recoverSessions();
+  }, [recoverSessions]);
 
   // Refetch industries periodically to get status updates
   // Uses visibility API to pause when tab is hidden
@@ -426,6 +499,56 @@ export function Terminal({ id }: TerminalProps) {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [activeSession, handleCreateSession, killSession]);
 
+  // Handle copy/paste with visual feedback (scoped to terminal)
+  useEffect(() => {
+    const container = terminalRef.current;
+    if (!container) return;
+
+    const handleCopy = (_e: ClipboardEvent) => {
+      // Only show feedback if terminal has a selection
+      const selection = xtermRef.current?.getSelection();
+      if (selection) {
+        showCopyFeedback(selection);
+      }
+    };
+
+    const handlePaste = (e: ClipboardEvent) => {
+      // Only show feedback if terminal is active
+      if (!activeSession) return;
+      const text = e.clipboardData?.getData('text');
+      if (text) {
+        showPasteFeedback(text);
+      }
+    };
+
+    container.addEventListener('copy', handleCopy);
+    container.addEventListener('paste', handlePaste);
+
+    return () => {
+      container.removeEventListener('copy', handleCopy);
+      container.removeEventListener('paste', handlePaste);
+    };
+  }, [activeSession, showCopyFeedback, showPasteFeedback]);
+
+  // Focus terminal when switching sessions (focus management)
+  const activeSessionId = activeSession?.session.id ?? null;
+  useEffect(() => {
+    if (activeSessionId && layoutMode !== 'hud-only') {
+      // Slight delay to ensure DOM is ready
+      const timer = setTimeout(() => {
+        xtermRef.current?.focus();
+      }, 50);
+      return () => clearTimeout(timer);
+    }
+  }, [activeSessionId, layoutMode]);
+
+  // Focus terminal when window gains focus
+  useEffect(() => {
+    if (isFocused && activeSession && layoutMode !== 'hud-only') {
+      xtermRef.current?.focus();
+    }
+  }, [isFocused, activeSession, layoutMode]);
+
   const hasActiveSessions = sessionIds.length > 0;
 
   // Convert workcells to industry graph format
@@ -616,6 +739,25 @@ export function Terminal({ id }: TerminalProps) {
 
       <MainContent>
         {renderContent()}
+
+        {/* Clipboard feedback toast */}
+        {clipboardFeedback && (
+          <ClipboardFeedbackToast $type={clipboardFeedback.type}>
+            {clipboardFeedback.type === 'copy' ? '📋 Copied' : '📥 Pasted'}
+            <span style={{ opacity: 0.8, fontWeight: 400 }}>
+              {clipboardFeedback.text}
+            </span>
+          </ClipboardFeedbackToast>
+        )}
+
+        {/* Session recovery overlay */}
+        {isRecoveringSessions && (
+          <RecoveringOverlay>
+            <RecoveringSpinner>
+              Restoring sessions...
+            </RecoveringSpinner>
+          </RecoveringOverlay>
+        )}
       </MainContent>
     </Container>
   );

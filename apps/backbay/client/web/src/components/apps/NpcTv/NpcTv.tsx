@@ -14,12 +14,14 @@ import { useClipSystem, ClipNotificationUI, ClipGallery, ClipFlash } from './com
 import { CategoryTabs, type Category } from './components/CategoryTabs';
 import { ViewerMilestone } from './components/ViewerMilestone';
 import { useNpcChannels, useChannelStream, useLiveTicker } from './hooks';
+import { useVideoRecorder } from './hooks/useVideoRecorder';
+import { useClipVault } from './hooks/useClipVault';
 import {
   mockChannels,
   mockTickerItems,
   formatViewerCount,
 } from './data/mockAgents';
-import type { Channel, Agent, Stream } from './types';
+import type { Channel, Agent, Stream, StreamEvent } from './types';
 import type { NpcChannel, Toolchain } from './api/types';
 
 const Container = styled.div`
@@ -114,6 +116,7 @@ const StreamViewArea = styled.div`
   flex: 1;
   display: flex;
   flex-direction: column;
+  position: relative;
   background: ${({ theme }) => theme.colors.bgVoid};
   border-right: 1px solid ${({ theme }) => theme.colors.borderSubtle};
 `;
@@ -295,6 +298,56 @@ const ConnectionIndicator = styled.div<{ $connected: boolean }>`
   }
 `;
 
+const channelSwitchFadeIn = keyframes`
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+`;
+
+const channelSwitchFadeOut = keyframes`
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+`;
+
+const ChannelSwitchingOverlay = styled.div<{ $active: boolean }>`
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: ${({ theme }) => theme.colors.bgVoid};
+  z-index: 50;
+  pointer-events: ${({ $active }) => ($active ? 'auto' : 'none')};
+  opacity: ${({ $active }) => ($active ? 1 : 0)};
+  animation: ${({ $active }) => ($active ? channelSwitchFadeIn : channelSwitchFadeOut)} 0.2s ease forwards;
+`;
+
+const SwitchingSpinner = styled.div`
+  width: 24px;
+  height: 24px;
+  border: 2px solid ${({ theme }) => theme.colors.borderSubtle};
+  border-top-color: ${({ theme }) => theme.colors.gold};
+  border-radius: 50%;
+  animation: ${spin} 0.8s linear infinite;
+`;
+
+const SwitchingText = styled.div`
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: ${({ theme }) => theme.fontSizes.xs};
+  color: ${({ theme }) => theme.colors.textMuted};
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+`;
+
 // -----------------------------------------------------------------------------
 // Helper Functions
 // -----------------------------------------------------------------------------
@@ -315,6 +368,23 @@ function toolchainToModel(toolchain: Toolchain): Agent['model'] {
     default:
       return 'opus';
   }
+}
+
+/**
+ * Generate a title based on recent events
+ */
+function generateClipTitle(events: StreamEvent[]): string {
+  const successCount = events.filter((e) => e.type === 'success').length;
+  const errorCount = events.filter((e) => e.type === 'error').length;
+
+  if (successCount >= 5) return 'Epic Combo!';
+  if (successCount >= 3) return 'On Fire!';
+  if (errorCount >= 2) return 'Disaster Recovery';
+  if (events.some((e) => e.content.includes('PERFECT'))) return 'Perfect Clear!';
+  if (events.some((e) => e.content.includes('PR'))) return 'PR Merged!';
+  if (events.some((e) => e.content.includes('test'))) return 'Tests Passed!';
+
+  return 'Great Moment';
 }
 
 /**
@@ -372,6 +442,7 @@ export function NpcTv({ id }: NpcTvProps) {
   const [audioEnabled, setAudioEnabled] = useState(true);
   const [audioVolume, setAudioVolume] = useState(0.3); // Start at 30%
   const [selectedCategory, setSelectedCategory] = useState<Category>('all');
+  const [isChannelSwitching, setIsChannelSwitching] = useState(false);
 
   // ---------------------------------------------------------------------------
   // Channel Stream (for selected channel)
@@ -379,10 +450,30 @@ export function NpcTv({ id }: NpcTvProps) {
   const {
     events: streamEvents,
     isConnected,
+    error: streamError,
+    reconnect: reconnectStream,
   } = useChannelStream(selectedChannelId);
 
   // ---------------------------------------------------------------------------
-  // Clip System
+  // Video Recorder & Clip Vault
+  // ---------------------------------------------------------------------------
+  const {
+    isRecording,
+    startRecording,
+    stopRecording,
+    captureClip: captureVideoClip,
+    generateThumbnail,
+  } = useVideoRecorder();
+
+  const {
+    clips: videoClips,
+    saveClip: saveVideoClip,
+    deleteClip: deleteVideoClip,
+    getClipBlob,
+  } = useClipVault();
+
+  // ---------------------------------------------------------------------------
+  // Clip System (enhanced with video support)
   // ---------------------------------------------------------------------------
   const {
     clips,
@@ -484,6 +575,59 @@ export function NpcTv({ id }: NpcTvProps) {
   }, [selectedChannel?.stream.events, selectedChannel?.agent.id, bufferEvent]);
 
   // ---------------------------------------------------------------------------
+  // Video Stream Recording
+  // ---------------------------------------------------------------------------
+  const handleMediaStreamReady = useCallback(
+    (stream: MediaStream | null) => {
+      if (stream) {
+        startRecording(stream);
+      } else {
+        stopRecording();
+      }
+    },
+    [startRecording, stopRecording]
+  );
+
+  /**
+   * Create a video clip from the rolling buffer
+   * Falls back to event-based clip if no video is available
+   */
+  const handleCreateVideoClip = useCallback(
+    async (agentId: string, agentName: string) => {
+      // Try to capture video first
+      if (isRecording) {
+        try {
+          const captured = await captureVideoClip();
+          if (captured) {
+            const thumbnail = await generateThumbnail(captured.blob);
+            const arrayBuffer = await captured.blob.arrayBuffer();
+
+            await saveVideoClip({
+              title: generateClipTitle(selectedChannel?.stream.events || []),
+              agentName,
+              duration: captured.duration,
+              videoData: arrayBuffer,
+              thumbnail: thumbnail || undefined,
+              size: captured.blob.size,
+              mimeType: captured.mimeType,
+            });
+
+            // Still trigger the flash and notification via the old clip system
+            createClip(agentId, agentName);
+            return;
+          }
+        } catch (err) {
+          console.error('[NpcTv] Failed to capture video clip:', err);
+        }
+      }
+
+      // Fall back to event-based clip
+      createClip(agentId, agentName);
+    },
+    [isRecording, captureVideoClip, generateThumbnail, saveVideoClip, createClip, selectedChannel?.stream.events]
+  );
+
+  // ---------------------------------------------------------------------------
   // Keyboard shortcuts for channel navigation
   // ---------------------------------------------------------------------------
   useEffect(() => {
@@ -527,7 +671,7 @@ export function NpcTv({ id }: NpcTvProps) {
       // X to create clip
       if (e.key === 'x' || e.key === 'X') {
         if (selectedChannel) {
-          createClip(selectedChannel.agent.id, selectedChannel.agent.name);
+          handleCreateVideoClip(selectedChannel.agent.id, selectedChannel.agent.name);
         }
       }
 
@@ -544,7 +688,7 @@ export function NpcTv({ id }: NpcTvProps) {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [channels, selectedChannelId, selectedChannel, createClip, showGallery, setShowGallery]);
+  }, [channels, selectedChannelId, selectedChannel, handleCreateVideoClip, showGallery, setShowGallery]);
 
   // ---------------------------------------------------------------------------
   // Event Handlers
@@ -561,17 +705,22 @@ export function NpcTv({ id }: NpcTvProps) {
         // Could trigger tip modal
         break;
       case 'clip':
-        // Capture the last 30 seconds as a clip
+        // Capture the last 30 seconds as a video clip
         if (selectedChannel) {
-          createClip(selectedChannel.agent.id, selectedChannel.agent.name);
+          handleCreateVideoClip(selectedChannel.agent.id, selectedChannel.agent.name);
         }
         break;
     }
-  }, [selectedChannel, createClip]);
+  }, [selectedChannel, handleCreateVideoClip]);
 
   const handleChannelSelect = useCallback((agentId: string) => {
+    if (agentId === selectedChannelId) return;
+    setIsChannelSwitching(true);
     setSelectedChannelId(agentId);
-  }, []);
+    // Clear switching state after a short delay to allow stream to connect
+    const CHANNEL_SWITCH_DELAY_MS = 500;
+    setTimeout(() => setIsChannelSwitching(false), CHANNEL_SWITCH_DELAY_MS);
+  }, [selectedChannelId]);
 
   const handleChatToggle = useCallback(() => {
     setIsChatOpen((prev) => !prev);
@@ -665,8 +814,18 @@ export function NpcTv({ id }: NpcTvProps) {
             <StreamView
               stream={selectedChannel?.stream ?? null}
               agentName={selectedChannel?.agent.name ?? ''}
+              muted={!audioEnabled}
+              volume={audioVolume}
+              connectionError={streamError}
+              isConnected={isConnected}
+              onRetry={reconnectStream}
+              onMediaStreamReady={handleMediaStreamReady}
             />
           </StreamViewErrorBoundary>
+          <ChannelSwitchingOverlay $active={isChannelSwitching}>
+            <SwitchingSpinner />
+            <SwitchingText>Switching channel...</SwitchingText>
+          </ChannelSwitchingOverlay>
         </StreamViewArea>
 
         <ChannelSidebar
@@ -724,8 +883,10 @@ export function NpcTv({ id }: NpcTvProps) {
       <ClipGallery
         visible={showGallery}
         clips={clips}
+        videoClips={videoClips}
         onClose={() => setShowGallery(false)}
         onShare={shareClip}
+        onDeleteVideoClip={deleteVideoClip}
       />
     </Container>
   );

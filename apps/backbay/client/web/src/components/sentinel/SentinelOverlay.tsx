@@ -1,16 +1,13 @@
 'use client';
 
 import { AnimatePresence, motion } from 'motion/react';
-import React, { useEffect, useCallback, useState } from 'react';
+import React, { useEffect } from 'react';
 import styled from 'styled-components';
 
 import { useSentinelStore } from '@/state/sentinelStore';
 
 import { AvatarMode } from './AvatarMode';
-import { CardinalMenu } from './CardinalMenu';
-import { SentinelConversation } from './SentinelConversation';
-import { SentinelOrb } from './SentinelOrb';
-import { SentinelTether } from './SentinelTether';
+import { SentinelTheater } from './SentinelTheater';
 
 // -----------------------------------------------------------------------------
 // Styled Components
@@ -45,24 +42,14 @@ const OverlayContainer = styled(motion.div)`
 
 export const SentinelOverlay: React.FC = () => {
   const phase = useSentinelStore((s) => s.phase);
-  const dismiss = useSentinelStore((s) => s.dismiss);
-  const visibleCardinals = useSentinelStore((s) => s.visibleCardinals);
-  const docket = useSentinelStore((s) => s.docket);
   const setCurrentCaption = useSentinelStore((s) => s.setCurrentCaption);
-
-  const [isEditMode, setIsEditMode] = useState(false);
 
   const isVisible = phase !== 'docked';
   const isAvatarMode = phase === 'avatar';
-  const canDismiss = phase === 'open' || phase === 'avatar';
 
-  // Filter docket items to only show visible cardinals
-  const arcItems = docket.filter((item) => visibleCardinals.includes(item.id));
-
-  // Trigger ambient greeting on summon
+  // Trigger ambient greeting when theater opens
   useEffect(() => {
-    if (phase === 'open') {
-      // Small delay to let the animation settle
+    if (phase === 'theater') {
       const timer = setTimeout(() => {
         const greetings = [
           'What can I help you with?',
@@ -76,63 +63,32 @@ export const SentinelOverlay: React.FC = () => {
     }
   }, [phase, setCurrentCaption]);
 
-  // Handle escape key to dismiss
-  const handleEscapeKey = useCallback(
-    (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && canDismiss) {
-        dismiss();
-      }
-    },
-    [canDismiss, dismiss]
-  );
-
-  useEffect(() => {
-    if (isVisible) {
-      window.addEventListener('keydown', handleEscapeKey);
-      return () => window.removeEventListener('keydown', handleEscapeKey);
-    }
-  }, [isVisible, handleEscapeKey]);
-
-  // Handle click outside (on backdrop) to dismiss
-  const handleBackdropClick = useCallback(() => {
-    if (canDismiss) {
-      dismiss();
-    }
-  }, [canDismiss, dismiss]);
-
   return (
     <AnimatePresence>
       {isVisible && (
         <>
-          <Backdrop
-            key="sentinel-backdrop"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.3, ease: 'easeOut' }}
-            onClick={handleBackdropClick}
-          />
-          <OverlayContainer
-            key="sentinel-overlay"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-          >
-            {isAvatarMode ? (
-              <AvatarMode />
-            ) : (
-              <>
-                <SentinelTether />
-                <SentinelOrb />
-                <CardinalMenu
-                  items={arcItems}
-                  onEdit={() => setIsEditMode(true)}
-                />
-                <SentinelConversation />
-              </>
-            )}
-          </OverlayContainer>
+          {isAvatarMode ? (
+            <>
+              <Backdrop
+                key="avatar-backdrop"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.3, ease: 'easeOut' }}
+              />
+              <OverlayContainer
+                key="avatar-overlay"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.2 }}
+              >
+                <AvatarMode />
+              </OverlayContainer>
+            </>
+          ) : (
+            <SentinelTheater />
+          )}
         </>
       )}
     </AnimatePresence>

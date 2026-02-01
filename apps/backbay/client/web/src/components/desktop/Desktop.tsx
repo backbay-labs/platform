@@ -8,10 +8,10 @@ import { useGestures } from '@/hooks/useGestures';
 import { LedgerRelic } from '@/components/LedgerRelic';
 import {
   SentinelProvider,
-  SentinelOverlay,
   DockedMiniOrb,
   type AvatarRendererProps,
 } from '@backbay/bb-ui';
+import { SentinelOverlay } from '@/components/sentinel';
 import { AppGlyph } from '@/components/icons/AppGlyph';
 import { GlyphObject } from '@/components/three/glyph/GlyphObject';
 import { RealtimeAvatarRenderer } from '@/components/three/avatar/RealtimeAvatarRenderer';

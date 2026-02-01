@@ -12,7 +12,6 @@ export { Folio, default } from './Folio';
 export { FolioProvider, useFolio } from './FolioContext';
 
 // Sub-components
-export { ArcDial } from './ArcDial';
 export { LeftFolio } from './LeftFolio';
 export { RightFolio } from './RightFolio';
 export { HitZones, HitZonesDebug, useHitZones } from './HitZones';

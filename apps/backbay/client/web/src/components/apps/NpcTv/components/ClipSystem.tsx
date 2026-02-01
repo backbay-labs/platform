@@ -1,8 +1,8 @@
 'use client';
 
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef, useMemo } from 'react';
 import styled, { keyframes, css } from 'styled-components';
-import type { StreamEvent } from '../types';
+import type { StreamEvent, VideoClip } from '../types';
 
 // ============================================================================
 // Animations
@@ -306,6 +306,171 @@ const EmptyText = styled.p`
   text-align: center;
 `;
 
+// Video playback modal
+const VideoPlayerOverlay = styled.div`
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.95);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  z-index: 400;
+`;
+
+const VideoPlayerContainer = styled.div`
+  position: relative;
+  max-width: 90%;
+  max-height: 80%;
+`;
+
+const VideoElement = styled.video`
+  max-width: 100%;
+  max-height: 70vh;
+  border-radius: 8px;
+  background: #000;
+`;
+
+const VideoControls = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 16px;
+`;
+
+const VideoControlButton = styled.button<{ $danger?: boolean }>`
+  padding: 8px 16px;
+  border-radius: 6px;
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: ${({ theme }) => theme.fontSizes.sm};
+  cursor: pointer;
+  transition: all 0.15s ease;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+
+  ${({ $danger, theme }) =>
+    $danger
+      ? css`
+          background: transparent;
+          border: 1px solid ${theme.colors.crimson};
+          color: ${theme.colors.crimson};
+
+          &:hover {
+            background: rgba(248, 113, 113, 0.1);
+          }
+        `
+      : css`
+          background: ${theme.colors.gold};
+          border: none;
+          color: ${theme.colors.bgVoid};
+          font-weight: ${theme.fontWeights.bold};
+
+          &:hover {
+            background: ${theme.colors.goldGlow};
+            transform: scale(1.02);
+          }
+        `}
+`;
+
+const ClipThumbnailImage = styled.img`
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+`;
+
+const ClipCardActions = styled.div`
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  gap: 4px;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+`;
+
+const ClipCardActionButton = styled.button`
+  width: 28px;
+  height: 28px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.7);
+  border: none;
+  color: white;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  transition: all 0.15s ease;
+
+  &:hover {
+    background: ${({ theme }) => theme.colors.gold};
+    color: ${({ theme }) => theme.colors.bgVoid};
+  }
+`;
+
+const ClipCardWrapper = styled.div`
+  position: relative;
+
+  &:hover ${ClipCardActions} {
+    opacity: 1;
+  }
+`;
+
+const PlayOverlay = styled.div`
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.3);
+  opacity: 0;
+  transition: opacity 0.2s ease;
+
+  ${ClipCard}:hover & {
+    opacity: 1;
+  }
+`;
+
+const PlayIcon = styled.div`
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.9);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  color: ${({ theme }) => theme.colors.bgVoid};
+`;
+
+const VideoBadge = styled.span`
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 2px 6px;
+  background: ${({ theme }) => theme.colors.gold};
+  border-radius: 3px;
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: 9px;
+  font-weight: ${({ theme }) => theme.fontWeights.bold};
+  color: ${({ theme }) => theme.colors.bgVoid};
+  text-transform: uppercase;
+`;
+
+const ClipSizeBadge = styled.span`
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  padding: 2px 6px;
+  background: rgba(0, 0, 0, 0.8);
+  border-radius: 3px;
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: 10px;
+  color: white;
+`;
+
 // ============================================================================
 // Hook: useClipSystem
 // ============================================================================
@@ -450,46 +615,182 @@ export function ClipNotificationUI({
 interface ClipGalleryProps {
   visible: boolean;
   clips: Clip[];
+  videoClips?: VideoClip[];
   onClose: () => void;
   onShare: (clip: Clip) => void;
+  onDeleteVideoClip?: (clipId: string) => void;
 }
 
-export function ClipGallery({ visible, clips, onClose, onShare }: ClipGalleryProps) {
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+export function ClipGallery({
+  visible,
+  clips,
+  videoClips = [],
+  onClose,
+  onShare,
+  onDeleteVideoClip,
+}: ClipGalleryProps) {
+  const [playingClip, setPlayingClip] = useState<VideoClip | null>(null);
+  const [videoUrl, setVideoUrl] = useState<string | null>(null);
+
+  // Create object URL when playing a clip
+  const handlePlayVideoClip = useCallback((clip: VideoClip) => {
+    const blob = new Blob([clip.videoData], { type: clip.mimeType });
+    const url = URL.createObjectURL(blob);
+    setVideoUrl(url);
+    setPlayingClip(clip);
+  }, []);
+
+  // Clean up object URL when closing player
+  const handleClosePlayer = useCallback(() => {
+    if (videoUrl) {
+      URL.revokeObjectURL(videoUrl);
+    }
+    setVideoUrl(null);
+    setPlayingClip(null);
+  }, [videoUrl]);
+
+  // Download a video clip
+  const handleDownload = useCallback((clip: VideoClip) => {
+    const blob = new Blob([clip.videoData], { type: clip.mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${clip.title.replace(/[^a-zA-Z0-9]/g, '_')}_${clip.agentName}.webm`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }, []);
+
+  // Combine and sort all clips by createdAt
+  const allClips = useMemo(() => {
+    const combined: Array<{ type: 'event'; clip: Clip } | { type: 'video'; clip: VideoClip }> = [
+      ...clips.map((c) => ({ type: 'event' as const, clip: c })),
+      ...videoClips.map((c) => ({ type: 'video' as const, clip: c })),
+    ];
+    return combined.sort((a, b) => b.clip.createdAt - a.clip.createdAt);
+  }, [clips, videoClips]);
+
   return (
-    <GalleryOverlay $visible={visible} onClick={onClose}>
-      <GalleryContent onClick={e => e.stopPropagation()}>
-        <GalleryHeader>
-          <GalleryTitle>
-            🎬 Your Clips
-          </GalleryTitle>
-          <CloseButton onClick={onClose}>&times;</CloseButton>
-        </GalleryHeader>
-        <GalleryGrid>
-          {clips.length === 0 ? (
-            <EmptyGallery>
-              <EmptyIcon>🎬</EmptyIcon>
-              <EmptyText>
-                No clips yet! Press the clip button (🎬) during a stream to capture a moment.
-              </EmptyText>
-            </EmptyGallery>
-          ) : (
-            clips.map(clip => (
-              <ClipCard key={clip.id} onClick={() => onShare(clip)}>
-                <ClipThumbnail>
-                  📺
-                  <ClipDurationBadge>{formatDuration(clip.duration)}</ClipDurationBadge>
-                </ClipThumbnail>
-                <ClipMeta>
-                  <ClipName>{clip.title}</ClipName>
-                  <ClipAgent>{clip.agentName}</ClipAgent>
-                  <ClipDate>{formatDate(clip.createdAt)}</ClipDate>
-                </ClipMeta>
-              </ClipCard>
-            ))
-          )}
-        </GalleryGrid>
-      </GalleryContent>
-    </GalleryOverlay>
+    <>
+      <GalleryOverlay $visible={visible} onClick={onClose}>
+        <GalleryContent onClick={(e) => e.stopPropagation()}>
+          <GalleryHeader>
+            <GalleryTitle>🎬 Your Clips</GalleryTitle>
+            <CloseButton onClick={onClose}>&times;</CloseButton>
+          </GalleryHeader>
+          <GalleryGrid>
+            {allClips.length === 0 ? (
+              <EmptyGallery>
+                <EmptyIcon>🎬</EmptyIcon>
+                <EmptyText>
+                  No clips yet! Press X or the clip button during a stream to capture a moment.
+                </EmptyText>
+              </EmptyGallery>
+            ) : (
+              allClips.map((item) => {
+                if (item.type === 'video') {
+                  const clip = item.clip;
+                  return (
+                    <ClipCardWrapper key={clip.id}>
+                      <ClipCard onClick={() => handlePlayVideoClip(clip)}>
+                        <ClipThumbnail>
+                          {clip.thumbnail ? (
+                            <ClipThumbnailImage src={clip.thumbnail} alt={clip.title} />
+                          ) : (
+                            '📹'
+                          )}
+                          <VideoBadge>VIDEO</VideoBadge>
+                          <ClipDurationBadge>{formatDuration(clip.duration)}</ClipDurationBadge>
+                          <ClipSizeBadge>{formatFileSize(clip.size)}</ClipSizeBadge>
+                          <PlayOverlay>
+                            <PlayIcon>▶</PlayIcon>
+                          </PlayOverlay>
+                        </ClipThumbnail>
+                        <ClipMeta>
+                          <ClipName>{clip.title}</ClipName>
+                          <ClipAgent>{clip.agentName}</ClipAgent>
+                          <ClipDate>{formatDate(clip.createdAt)}</ClipDate>
+                        </ClipMeta>
+                      </ClipCard>
+                      <ClipCardActions>
+                        <ClipCardActionButton
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDownload(clip);
+                          }}
+                          title="Download"
+                        >
+                          ⬇
+                        </ClipCardActionButton>
+                        {onDeleteVideoClip && (
+                          <ClipCardActionButton
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onDeleteVideoClip(clip.id);
+                            }}
+                            title="Delete"
+                          >
+                            🗑
+                          </ClipCardActionButton>
+                        )}
+                      </ClipCardActions>
+                    </ClipCardWrapper>
+                  );
+                } else {
+                  const clip = item.clip;
+                  return (
+                    <ClipCard key={clip.id} onClick={() => onShare(clip)}>
+                      <ClipThumbnail>
+                        📺
+                        <ClipDurationBadge>{formatDuration(clip.duration)}</ClipDurationBadge>
+                      </ClipThumbnail>
+                      <ClipMeta>
+                        <ClipName>{clip.title}</ClipName>
+                        <ClipAgent>{clip.agentName}</ClipAgent>
+                        <ClipDate>{formatDate(clip.createdAt)}</ClipDate>
+                      </ClipMeta>
+                    </ClipCard>
+                  );
+                }
+              })
+            )}
+          </GalleryGrid>
+        </GalleryContent>
+      </GalleryOverlay>
+
+      {/* Video Player Modal */}
+      {playingClip && videoUrl && (
+        <VideoPlayerOverlay onClick={handleClosePlayer}>
+          <VideoPlayerContainer onClick={(e) => e.stopPropagation()}>
+            <VideoElement src={videoUrl} controls autoPlay />
+            <VideoControls>
+              <VideoControlButton onClick={() => handleDownload(playingClip)}>
+                ⬇ Download
+              </VideoControlButton>
+              <VideoControlButton onClick={handleClosePlayer}>Close</VideoControlButton>
+              {onDeleteVideoClip && (
+                <VideoControlButton
+                  $danger
+                  onClick={() => {
+                    onDeleteVideoClip(playingClip.id);
+                    handleClosePlayer();
+                  }}
+                >
+                  🗑 Delete
+                </VideoControlButton>
+              )}
+            </VideoControls>
+          </VideoPlayerContainer>
+        </VideoPlayerOverlay>
+      )}
+    </>
   );
 }
 

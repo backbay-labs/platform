@@ -100,7 +100,8 @@ export const SentinelOrb: React.FC = () => {
         })
         .then(() => {
           setOrbPosition(targetPosition);
-          setPhase('open');
+          // Transition to theater expansion instead of 'open'
+          setPhase('theater_expanding');
         });
     } else if (phase === 'dismissing') {
       // Animate back to taskbar
