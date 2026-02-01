@@ -201,3 +201,6 @@ docs/speakeasy-doorman-design.md
 proof.json
 rollout.json
 manifest.json
+
+# Local kernel runtime state
+kernel/.cyntra/
