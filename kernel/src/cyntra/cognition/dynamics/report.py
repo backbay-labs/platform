@@ -99,7 +99,7 @@ def build_report(
             controller_recommendations["reason"] = "action rate in healthy range"
 
     report = {
-        "schema_version": "cyntra.dynamics_report.v2",
+        "schema_version": "cyntra.dynamics_report.v1",
         "generated_at": _utc_now(),
         "estimation": {
             "window": _time_window(timestamps),

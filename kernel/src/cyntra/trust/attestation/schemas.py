@@ -124,6 +124,7 @@ if TYPE_CHECKING or not _RUST_AVAILABLE:
         def from_json(cls, json_str: str) -> EasRef:
             return cls.from_dict(json.loads(json_str))
 
+        @property
         def chain_name(self) -> str:
             return {8453: "base", 84532: "base-sepolia", 1: "ethereum"}.get(self.chain_id, "unknown")
 
@@ -187,9 +188,14 @@ if TYPE_CHECKING or not _RUST_AVAILABLE:
                     return a
             return None
 
+        @property
         def count(self) -> int:
             return len(self.attestations)
 
+        def __len__(self) -> int:
+            return len(self.attestations)
+
+        @property
         def chains(self) -> list[str]:
             return [attestation_chain_id(a) for a in self.attestations]
 
