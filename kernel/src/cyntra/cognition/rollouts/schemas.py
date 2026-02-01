@@ -8,7 +8,9 @@ import json
 from pathlib import Path
 from typing import Any
 
-SCHEMAS_ROOT = Path(__file__).resolve().parents[3] / "schemas" / "cyntra"
+# NOTE: This module lives at kernel/src/cyntra/cognition/rollouts/schemas.py.
+# We want the project-level schemas directory at kernel/schemas/cyntra.
+SCHEMAS_ROOT = Path(__file__).resolve().parents[4] / "schemas" / "cyntra"
 ROLLOUT_SCHEMA_PATH = SCHEMAS_ROOT / "rollout.schema.json"
 
 
