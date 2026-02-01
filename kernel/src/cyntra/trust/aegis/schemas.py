@@ -6,7 +6,9 @@ import json
 from pathlib import Path
 from typing import Any
 
-SCHEMAS_ROOT = Path(__file__).resolve().parents[3] / "schemas" / "aegis"
+# File lives at: kernel/src/cyntra/trust/aegis/schemas.py
+# Repo schemas live at: kernel/schemas/...
+SCHEMAS_ROOT = Path(__file__).resolve().parents[4] / "schemas" / "aegis"
 SCORECARD_SCHEMA_PATH = SCHEMAS_ROOT / "scorecard.schema.json"
 RANGE_MATCH_SCHEMA_PATH = SCHEMAS_ROOT / "range-match-manifest.schema.json"
 WORKBENCH_CHALLENGE_SCHEMA_PATH = SCHEMAS_ROOT / "workbench-challenge-manifest.schema.json"
