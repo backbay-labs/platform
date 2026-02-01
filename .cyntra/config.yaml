@@ -1,0 +1,39 @@
+version: "1.0"
+
+# Minimal repo-level Cyntra config required for repo-root discovery.
+# Keep this file small; prefer local overrides in .cyntra/config.local.yaml (gitignored).
+
+scheduling:
+  max_concurrent_workcells: 3
+  max_concurrent_tokens: 500000
+  starvation_threshold_hours: 4
+
+quality_gates:
+  # Default gates for dev-kernel workcells in this repo.
+  # Commands run from repo root inside a workcell.
+  lint_command: "cd kernel && ruff check src"
+  typecheck_command: "cd kernel && mypy src/cyntra"
+  test_command: "cd kernel && pytest -q"
+  timeout_seconds: 900
+
+speculation:
+  enabled: true
+  default_parallelism: 2
+  vote_threshold: 0.7
+
+routing:
+  # Keep routing conservative by default; let issue tags/hints override.
+  rules:
+    - match: {}
+      use: codex
+
+# Toolchains are discovered by CLI name; override locally if needed.
+toolchains:
+  codex:
+    enabled: true
+    path: "codex"
+    timeout_minutes: 45
+  claude:
+    enabled: true
+    path: "claude"
+    timeout_minutes: 45

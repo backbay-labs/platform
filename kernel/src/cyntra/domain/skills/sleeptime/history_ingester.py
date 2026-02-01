@@ -267,6 +267,24 @@ class HistoryIngester:
         }
 
 
+def execute(
+    since_timestamp: str | None = None,
+    include_only: str = "all",
+    max_runs: int = 20,
+) -> dict:
+    """Skill entrypoint wrapper for HistoryIngester.
+
+    The YAML spec historically referenced this file but it only implemented a
+    CLI-style class. Exposing execute() makes it runnable via SkillRunner.
+    """
+
+    ingester = HistoryIngester()
+    # Note: since_timestamp is accepted for interface parity; current ingester
+    # uses watermark state internally.
+    _ = since_timestamp
+    return ingester.ingest(include_only=include_only, max_runs=int(max_runs))
+
+
 # CLI entry point
 if __name__ == "__main__":
     import sys

@@ -37,8 +37,15 @@ def default_skills_root() -> Path:
     return here.parent
 
 
-@dataclass(frozen=True)
+@dataclass
 class SkillLoadError(Exception):
+    """Raised when a skill YAML cannot be loaded/validated.
+
+    Note: this must NOT be a frozen dataclass.
+    Click/contextlib may attach tracebacks to exception instances at runtime,
+    and Python 3.13 will raise FrozenInstanceError if the instance is frozen.
+    """
+
     yaml_path: Path
     error: Exception
 

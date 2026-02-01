@@ -76,6 +76,7 @@ def execute(
     max_clusters_per_skill: int = 2,
     min_cluster_size: int = 1,
     dry_run: bool = False,
+    bootstrap_from_latest: bool = True,
     memory_db_path: str = ".cyntra/memory/cyntra-mem.db",
     watermark_path: str = ".cyntra/sleeptime/psn_backlog_watermark.json",
 ) -> dict[str, Any]:
@@ -119,6 +120,26 @@ def execute(
     try:
         conn = sqlite3.connect(str(db_path))
         cursor = conn.cursor()
+
+        # Bootstrap safety: if we've never run before, avoid minting a flood of
+        # stale issues from historical traces.
+        if bootstrap_from_latest and watermark.get("last_processed_id", 0) == 0 and not watermark.get("last_run"):
+            cursor.execute("SELECT COALESCE(MAX(id), 0) FROM invocation_traces")
+            max_id = int(cursor.fetchone()[0] or 0)
+            if max_id > 0:
+                watermark["last_processed_id"] = max_id
+                watermark["last_run"] = datetime.now(UTC).isoformat()
+                _save_watermark(wm_path, watermark)
+                conn.close()
+                return {
+                    "success": True,
+                    "issues_created": [],
+                    "issues_planned": [],
+                    "issues_skipped": 0,
+                    "failures_processed": 0,
+                    "bootstrapped": True,
+                    "last_processed_id": max_id,
+                }
 
         cursor.execute(
             """

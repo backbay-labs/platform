@@ -39,12 +39,31 @@ def _json_dumps_safe(value: Any) -> str:
 
 
 def _resolve_impl_path(*, yaml_path: Path, implementation_path: str) -> Path:
+    """Resolve a skill implementation path.
+
+    Historically, some skills referenced hyphenated module filenames in YAML
+    (e.g. `history-ingester.py`) while the actual implementation file uses
+    underscores (e.g. `history_ingester.py`). We support that legacy mapping.
+    """
+
     rel = Path(implementation_path)
     if rel.is_absolute():
         raise SkillRunnerError("implementation.path must be relative")
     if ".." in rel.parts:
         raise SkillRunnerError("implementation.path must not contain '..'")
-    return (yaml_path.parent / rel).resolve()
+
+    candidate = (yaml_path.parent / rel).resolve()
+    if candidate.exists():
+        return candidate
+
+    # Legacy shim: hyphens -> underscores for the basename only.
+    if rel.suffix == ".py" and "-" in rel.name:
+        alt = rel.with_name(rel.name.replace("-", "_"))
+        alt_path = (yaml_path.parent / alt).resolve()
+        if alt_path.exists():
+            return alt_path
+
+    return candidate
 
 
 def _load_module_from_path(*, path: Path, module_name: str) -> ModuleType:

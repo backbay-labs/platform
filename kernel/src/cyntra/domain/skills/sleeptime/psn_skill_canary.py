@@ -29,66 +29,71 @@ DEFAULT_BACKBONE = [
 ]
 
 
-def _load_skill_module(skill_id: str) -> Any:
-    """Load a skill module by ID."""
-    domain, name = skill_id.split(":", 1)
-    skill_path = repo_root / "kernel" / "src" / "cyntra" / "skills" / domain / f"{name}.py"
+def _load_execute_callable(skill_id: str) -> Any:
+    """Load a skill implementation module and return its execute() callable.
 
-    # Try with underscores too
-    if not skill_path.exists():
-        skill_path = (
-            repo_root
-            / "kernel"
-            / "src"
-            / "cyntra"
-            / "skills"
-            / domain
-            / f"{name.replace('-', '_')}.py"
-        )
+    Canonical skill execution in Cyntra is via the YAML registry + SkillRunner.
+    This canary uses the same loader logic to avoid drifting paths.
+    """
+    from cyntra.domain.skills.registry import SkillRegistry
+    from cyntra.domain.skills.runner import SkillRunner
 
-    if not skill_path.exists():
+    registry = SkillRegistry()
+    registry.load(strict=True)
+    spec = registry.get(skill_id)
+    if spec is None:
+        return None
+
+    runner = SkillRunner(registry=registry)
+    # We re-use the runner's module loader by resolving impl path and importing it.
+    yaml_path = registry.yaml_path_for(skill_id)
+    if yaml_path is None:
+        return None
+    impl_path = (yaml_path.parent / spec.implementation.path).resolve()
+    if not impl_path.exists() and impl_path.suffix == ".py" and "-" in impl_path.name:
+        alt = impl_path.with_name(impl_path.name.replace("-", "_"))
+        if alt.exists():
+            impl_path = alt
+    if not impl_path.exists():
         return None
 
     try:
-        spec = importlib.util.spec_from_file_location(name.replace("-", "_"), skill_path)
-        module = importlib.util.module_from_spec(spec)
+        module_name = f"psn_canary_{skill_id.replace(':','_').replace('-','_')}"
+        spec_mod = importlib.util.spec_from_file_location(module_name, impl_path)
+        if spec_mod is None or spec_mod.loader is None:
+            return None
+        module = importlib.util.module_from_spec(spec_mod)
         sys.modules[module.__name__] = module
-        spec.loader.exec_module(module)
-        return module
-    except (ImportError, AttributeError, OSError, SyntaxError):
+        spec_mod.loader.exec_module(module)
+        execute = getattr(module, "execute", None)
+        if execute is None or not callable(execute):
+            return None
+        return execute
+    except Exception:
         return None
 
 
-def _run_skill_test(skill_id: str, module: Any) -> dict:
-    """Run a skill's example test."""
+def _run_skill_smoke(skill_id: str) -> dict:
+    """Run a minimal smoke test for a skill.
+
+    For now we avoid running potentially expensive/side-effecting skills.
+    We only verify that the execute() callable can be imported.
+    """
     start = time.time()
-
-    try:
-        # Check for execute function
-        if not hasattr(module, "execute"):
-            return {
-                "skill_id": skill_id,
-                "success": False,
-                "error": "No execute function",
-                "duration_ms": 0,
-            }
-
-        # Minimal test - just verify it's callable
-        # In real implementation, load examples from YAML
-        return {
-            "skill_id": skill_id,
-            "success": True,
-            "error": None,
-            "duration_ms": int((time.time() - start) * 1000),
-        }
-
-    except Exception as e:
+    execute = _load_execute_callable(skill_id)
+    if execute is None:
         return {
             "skill_id": skill_id,
             "success": False,
-            "error": str(e),
+            "error": "Implementation not found or execute() missing",
             "duration_ms": int((time.time() - start) * 1000),
         }
+    return {
+        "skill_id": skill_id,
+        "success": True,
+        "error": None,
+        "duration_ms": int((time.time() - start) * 1000),
+    }
 
 
 def _persist_trace(db_path: Path, trace: dict, session_id: str):
@@ -172,25 +177,14 @@ def execute(
         if skill_id in exclude:
             continue
 
-        module = _load_skill_module(skill_id)
-        if module:
-            result = _run_skill_test(skill_id, module)
-            backbone_results.append(result)
+        result = _run_skill_smoke(skill_id)
+        backbone_results.append(result)
 
-            if not result["success"]:
-                failures_total += 1
-
-            _persist_trace(db_path, result, session_id)
-            traces_ingested += 1
-        else:
-            backbone_results.append(
-                {
-                    "skill_id": skill_id,
-                    "success": False,
-                    "error": "Module not found",
-                }
-            )
+        if not result["success"]:
             failures_total += 1
+
+        _persist_trace(db_path, result, session_id)
+        traces_ingested += 1
 
     return {
         "success": True,

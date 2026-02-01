@@ -326,6 +326,23 @@ class MemoryBlockWriter:
         )
 
 
+def execute(
+    block_name: str = "kernel_memory",
+    new_content: dict | None = None,
+    merge_strategy: str = "dedupe_append",
+) -> dict:
+    """Skill entrypoint wrapper for MemoryBlockWriter."""
+
+    writer = MemoryBlockWriter()
+    content = new_content or {"section": "Notes", "entries": []}
+    result = writer.write(
+        block_name=block_name,
+        new_content=content,
+        merge_strategy=merge_strategy,
+    )
+    return asdict(result)
+
+
 if __name__ == "__main__":
     import sys
 

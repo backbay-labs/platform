@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
 from cyntra.infra.api.server import get_state_manager
@@ -167,8 +167,8 @@ async def update_issue(issue_id: str, request: UpdateIssueRequest) -> dict[str, 
     return issue.to_dict()
 
 
-@router.delete("/{issue_id}", status_code=204)
-async def delete_issue(issue_id: str) -> None:
+@router.delete("/{issue_id}", status_code=204, response_class=Response)
+async def delete_issue(issue_id: str) -> Response:
     """
     Delete an issue from the work graph.
 
@@ -185,3 +185,5 @@ async def delete_issue(issue_id: str) -> None:
     success = state_manager.update_issue_status(issue_id, "archived")
     if not success:
         raise HTTPException(status_code=500, detail="Failed to archive issue")
+
+    return Response(status_code=204)

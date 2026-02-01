@@ -1,0 +1,52 @@
+name: psn-skill-canary
+version: 1.0.0
+description: |
+  Run a canary pass across the PSN backbone skills and persist InvocationTraces
+  into the MemoryDB. Used to detect broken skills and seed PSN repair backlog.
+category: sleeptime
+priority: critical
+phase: 2
+
+trigger:
+  type: frequency
+  on_idle_seconds: 3600
+
+inputs:
+  - name: min_interval_hours
+    type: integer
+    description: Min hours between runs (0 = always)
+    required: false
+    default: 24
+  - name: include_non_backbone
+    type: boolean
+    description: Also test a small sample of non-backbone skills
+    required: false
+    default: false
+  - name: max_non_backbone_skills
+    type: integer
+    description: Cap on non-backbone skills to test
+    required: false
+    default: 0
+  - name: exclude_skill_ids
+    type: array
+    description: Skill IDs to exclude from testing
+    required: false
+  - name: memory_db_path
+    type: string
+    description: Path to MemoryDB sqlite file
+    required: false
+    default: .cyntra/memory/cyntra-mem.db
+
+outputs:
+  - name: success
+    type: boolean
+  - name: session_id
+    type: string
+  - name: failures_total
+    type: integer
+  - name: traces_ingested
+    type: integer
+
+implementation:
+  type: python
+  path: psn_skill_canary.py

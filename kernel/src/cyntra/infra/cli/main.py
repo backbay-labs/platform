@@ -628,7 +628,15 @@ def skills_ls(as_json: bool) -> None:
             "version": spec.version,
             "priority": spec.priority,
             "phase": spec.phase,
-            "yaml_path": str(registry.yaml_path_for(spec.skill_id) or ""),
+            # Keep JSON output machine-readable: avoid terminal wrapping by
+            # shortening paths to be repo-relative.
+            "yaml_path": str(
+                (registry.yaml_path_for(spec.skill_id) or Path(""))
+                .resolve()
+                .relative_to(Path.cwd())
+                if registry.yaml_path_for(spec.skill_id)
+                else ""
+            ),
         }
         for spec in sorted(registry.all(), key=lambda s: s.skill_id)
     ]

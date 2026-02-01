@@ -110,18 +110,65 @@ class SkillImplementationExtendedSpec(BaseModel):
 
 
 class SkillPredicateSpec(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    """A predicate that must hold before/after a skill run.
 
-    predicate: str
+    This model is intentionally tolerant: older YAMLs used `condition`,
+    `description`, and `skip_for_actions`. We normalize those into the
+    canonical `predicate/args/when` fields so legacy skills still load.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    # Canonical fields
+    predicate: str | None = None
     args: list[str] = Field(default_factory=list)
     when: str | None = None
 
+    # Legacy fields (accepted for backwards compatibility)
+    condition: str | None = None
+    description: str | None = None
+    skip_for_actions: list[str] | None = None
+
+    @field_validator("predicate", mode="before")
+    @classmethod
+    def _coerce_predicate(cls, value: Any) -> Any:
+        # Allow predicate to be omitted; we'll fill it from `condition`.
+        return value
+
+    def model_post_init(self, __context: Any) -> None:  # type: ignore[override]
+        # Normalize legacy `condition` into canonical `predicate`.
+        if not self.predicate and self.condition:
+            self.predicate = self.condition
+        # If skip_for_actions exists, encode it into `when` if not already set.
+        # Keep it simple: downstream can interpret `when` as an expression.
+        if not self.when and self.skip_for_actions:
+            blocked = ",".join(self.skip_for_actions)
+            self.when = f"action notin [{blocked}]"
+        if not self.predicate:
+            raise ValueError("predicate is required (or provide legacy 'condition')")
+
 
 class SkillCallEdgeSpec(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    """Represents an edge in the skill call graph.
 
-    skill_id: str
+    Legacy YAMLs used `skill` + `reason`. We accept those for compatibility.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    # Canonical
+    skill_id: str | None = None
     condition: str | None = None
+
+    # Legacy
+    skill: str | None = None
+    reason: str | None = None
+
+    def model_post_init(self, __context: Any) -> None:  # type: ignore[override]
+        if not self.skill_id and self.skill:
+            self.skill_id = self.skill
+        if not self.skill_id:
+            raise ValueError("skill_id is required (or provide legacy 'skill')")
 
 
 class SkillMaturitySpec(BaseModel):

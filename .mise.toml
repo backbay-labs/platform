@@ -2,14 +2,14 @@
 # https://mise.jdx.dev
 
 [tools]
-python = "3.12"
+python = "3.13"
 node = "24.11.0"
 bun = "1.1.24"
 rust = "1.85"
 
 [env]
 # Ensure uv uses mise's Python
-UV_PYTHON = "{{env.HOME}}/.local/share/mise/installs/python/3.12/bin/python"
+UV_PYTHON = "{{env.HOME}}/.local/share/mise/installs/python/3.13/bin/python"
 
 [tasks.dev]
 description = "Start desktop app in dev mode"

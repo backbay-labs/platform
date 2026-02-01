@@ -279,6 +279,17 @@ class PatternDistiller:
         }
 
 
+def execute(
+    run_summaries: list[dict] | None = None,
+    pattern_types: list[str] | None = None,
+) -> dict:
+    """Skill entrypoint wrapper for PatternDistiller."""
+
+    distiller = PatternDistiller()
+    summaries = run_summaries or []
+    return distiller.distill(summaries, pattern_types=pattern_types)
+
+
 if __name__ == "__main__":
     import sys
 
