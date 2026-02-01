@@ -19,7 +19,7 @@ jobs:
     name: UI Quality Gate
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: oven-sh/setup-bun@v1
         with:
           bun-version: latest
@@ -39,7 +39,7 @@ jobs:
     name: TypeScript Check
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: oven-sh/setup-bun@v1
         with:
           bun-version: latest
@@ -52,7 +52,7 @@ jobs:
     name: ESLint (Design Tokens)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: oven-sh/setup-bun@v1
         with:
           bun-version: latest
@@ -65,7 +65,7 @@ jobs:
     name: Unit Tests (A11y + Behavior)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: oven-sh/setup-bun@v1
         with:
           bun-version: latest
@@ -81,7 +81,7 @@ jobs:
     name: Bundle Size Check
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: oven-sh/setup-bun@v1
         with:
           bun-version: latest
