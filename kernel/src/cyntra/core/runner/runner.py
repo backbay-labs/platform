@@ -241,7 +241,19 @@ class KernelRunner:
                 self._cycle_start_time = time.time()
                 logger.info("Starting kernel cycle", cycle=self._cycle_count)
 
-                had_work = await self._run_cycle()
+                # Wrap cycle execution to prevent kernel crash on unexpected errors
+                try:
+                    had_work = await self._run_cycle()
+                except Exception:
+                    logger.exception(
+                        "Kernel cycle failed unexpectedly",
+                        cycle=self._cycle_count,
+                    )
+                    console.print(
+                        f"[red]✗[/red] Cycle {self._cycle_count} failed - see logs"
+                    )
+                    # Continue to next cycle (or exit if single_cycle)
+                    had_work = False
 
                 if self.single_cycle:
                     console.print("\n[green]✓[/green] Single cycle complete")
@@ -1682,7 +1694,20 @@ class KernelRunner:
         diff_stats: dict | None,
         files_modified: list[str] | None,
     ) -> str | None:
-        """Create or update a review-required bead for an issue."""
+        """Create or update a review-required bead for an issue.
+
+        When running with --issue (target_issue), skip creating new issues to keep
+        the run focused on the single target issue.
+        """
+        # Skip auto-issue creation when running in single-issue mode
+        if self.target_issue:
+            logger.debug(
+                "Skipping review-required issue creation in single-issue mode",
+                target_issue=self.target_issue,
+                issue_id=issue.id,
+            )
+            return None
+
         graph = self.state_manager.load_beads_graph()
         existing = None
         for candidate in graph.issues:
@@ -1792,7 +1817,20 @@ class KernelRunner:
         merge_branch: str | None,
         merge_error: str | None,
     ) -> str | None:
-        """Create or update a merge-conflict bead for an issue."""
+        """Create or update a merge-conflict bead for an issue.
+
+        When running with --issue (target_issue), skip creating new issues to keep
+        the run focused on the single target issue.
+        """
+        # Skip auto-issue creation when running in single-issue mode
+        if self.target_issue:
+            logger.debug(
+                "Skipping merge-conflict issue creation in single-issue mode",
+                target_issue=self.target_issue,
+                issue_id=issue.id,
+            )
+            return None
+
         graph = self.state_manager.load_beads_graph()
         existing = None
         for candidate in graph.issues:
@@ -2274,7 +2312,20 @@ class KernelRunner:
         result: DispatchResult | None,
         error_summary: str | None = None,
     ) -> None:
-        """Create a new issue for human review after escalation."""
+        """Create a new issue for human review after escalation.
+
+        When running with --issue (target_issue), skip creating new issues to keep
+        the run focused on the single target issue.
+        """
+        # Skip auto-issue creation when running in single-issue mode
+        if self.target_issue:
+            logger.debug(
+                "Skipping escalation issue creation in single-issue mode",
+                target_issue=self.target_issue,
+                issue_id=original_issue.id,
+            )
+            return
+
         if any(
             t in {"escalation", "needs-human", "@human-escalated", "human-escalated"}
             for t in (original_issue.tags or [])

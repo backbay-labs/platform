@@ -397,7 +397,12 @@ class KernelConfig:
 
     @classmethod
     def load(cls, config_path: Path) -> KernelConfig:
-        """Load configuration from YAML file."""
+        """Load configuration from YAML file.
+
+        Also loads .cyntra/config.local.yaml if it exists, merging it on top
+        of the main config. This allows local overrides (e.g., enabling
+        additional toolchains) without modifying tracked files.
+        """
         config_path = Path(config_path)
         if not config_path.exists():
             config = cls()
@@ -407,6 +412,13 @@ class KernelConfig:
         data = _load_yaml(config_path)
 
         merged = cls._load_with_includes(data, config_path, seen=set())
+
+        # Load local config overlay if it exists (gitignored, for local overrides)
+        local_config_path = config_path.parent / "config.local.yaml"
+        if local_config_path.exists():
+            local_data = _load_yaml(local_config_path)
+            merged = _deep_merge_dicts(merged, local_data)
+
         return cls.from_dict(merged, config_path)
 
     @classmethod

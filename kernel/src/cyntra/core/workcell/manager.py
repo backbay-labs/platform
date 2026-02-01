@@ -127,6 +127,13 @@ class WorkcellManager:
         if cyntra_path.exists():
             shutil.rmtree(cyntra_path, ignore_errors=True)
 
+        # Remove .mise.toml from workcell to avoid mise trust prompts
+        # Toolchains use system-installed mise shims which work without per-dir trust
+        mise_toml_path = workcell_path / ".mise.toml"
+        if mise_toml_path.exists():
+            mise_toml_path.unlink()
+            logger.debug("Removed .mise.toml from workcell to avoid trust prompts")
+
         # Create logs directory
         logs_path = workcell_path / "logs"
         logs_path.mkdir(parents=True, exist_ok=True)

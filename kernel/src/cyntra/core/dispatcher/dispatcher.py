@@ -251,10 +251,13 @@ class Dispatcher:
             completed_at = _utc_now()
             duration_ms = int((completed_at - started_at).total_seconds() * 1000)
 
-            logger.error(
+            # Use logger.exception to capture full traceback
+            logger.exception(
                 "Dispatch failed",
                 issue_id=issue.id,
-                error=str(e),
+                toolchain=toolchain,
+                workcell_id=workcell_id,
+                error_type=type(e).__name__,
             )
 
             return DispatchResult(
@@ -264,7 +267,7 @@ class Dispatcher:
                 issue_id=issue.id,
                 toolchain=toolchain,
                 duration_ms=duration_ms,
-                error=str(e),
+                error=f"{type(e).__name__}: {e}",
                 speculate_tag=speculate_tag,
             )
 
@@ -381,6 +384,15 @@ class Dispatcher:
             completed_at = _utc_now()
             duration_ms = int((completed_at - started_at).total_seconds() * 1000)
 
+            # Use logger.exception to capture full traceback
+            logger.exception(
+                "Async dispatch failed",
+                issue_id=issue.id,
+                toolchain=toolchain,
+                workcell_id=workcell_id,
+                error_type=type(e).__name__,
+            )
+
             return DispatchResult(
                 success=False,
                 proof=None,
@@ -388,7 +400,7 @@ class Dispatcher:
                 issue_id=issue.id,
                 toolchain=toolchain,
                 duration_ms=duration_ms,
-                error=str(e),
+                error=f"{type(e).__name__}: {e}",
                 speculate_tag=speculate_tag,
             )
 
