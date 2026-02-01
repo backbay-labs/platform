@@ -168,7 +168,7 @@ jobs:
             --out /tmp/glyph-snapshots
 
       - name: Upload Glyph Snapshot Artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: glyph-snapshots
           path: /tmp/glyph-snapshots/
@@ -207,7 +207,7 @@ jobs:
             --dry-run
 
       - name: Upload gate artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: fab-gate-output
           path: /tmp/fab-gate-output/

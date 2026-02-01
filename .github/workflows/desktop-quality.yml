@@ -28,7 +28,7 @@ jobs:
       - name: Run UI Quality Gate
         run: bun run ui-gate
       - name: Upload gate report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: ui-gate-report
           path: apps/desktop/.ui-gate-report.json
@@ -92,7 +92,7 @@ jobs:
       - name: Check bundle size
         run: node scripts/bundle-report.js
       - name: Upload bundle report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: bundle-report
           path: apps/desktop/.bundle-report.json
