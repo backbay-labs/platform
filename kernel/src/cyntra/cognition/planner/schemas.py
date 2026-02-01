@@ -10,7 +10,9 @@ import json
 from pathlib import Path
 from typing import Any
 
-SCHEMAS_ROOT = Path(__file__).resolve().parents[3] / "schemas" / "cyntra"
+# File lives at: kernel/src/cyntra/cognition/planner/schemas.py
+# Schemas live at: kernel/schemas/cyntra/
+SCHEMAS_ROOT = Path(__file__).resolve().parents[4] / "schemas" / "cyntra"
 PLANNER_INPUT_SCHEMA_PATH = SCHEMAS_ROOT / "planner_input.schema.json"
 PLANNER_ACTION_SCHEMA_PATH = SCHEMAS_ROOT / "planner_action.schema.json"
 EXECUTED_PLAN_SCHEMA_PATH = SCHEMAS_ROOT / "executed_plan.schema.json"
