@@ -1,0 +1,34 @@
+{
+  "storyId": "ui-badge--running",
+  "component": "ui/badge",
+  "story": "running",
+  "name": "Running",
+  "captures": [
+    {
+      "viewport": "mobile",
+      "state": "default",
+      "path": "/Users/connor/Medica/glia-fab/apps/desktop/.cyntra/ui-renders/components/ui/badge/running/mobile-default.png",
+      "fileName": "mobile-default.png",
+      "hash": "sha256:d5aaaec1dc223c9fdc354476b17009682f18be1871e202f7b8a3fc8ec80a3bf0",
+      "dimensions": {
+        "width": 375,
+        "height": 667,
+        "scale": 2
+      }
+    },
+    {
+      "viewport": "desktop",
+      "state": "default",
+      "path": "/Users/connor/Medica/glia-fab/apps/desktop/.cyntra/ui-renders/components/ui/badge/running/desktop-default.png",
+      "fileName": "desktop-default.png",
+      "hash": "sha256:34929c802600ec1ce4ff54da26c57a22d68031cdb9fcf754f8373cbe02388261",
+      "dimensions": {
+        "width": 1440,
+        "height": 900,
+        "scale": 1
+      }
+    }
+  ],
+  "errors": [],
+  "capturedAt": "2026-01-11T06:18:01.448Z"
+}

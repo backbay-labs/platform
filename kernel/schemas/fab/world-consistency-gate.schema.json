@@ -1,0 +1,190 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "world-consistency-gate.schema.json",
+  "title": "World Consistency Gate Configuration",
+  "description": "Configuration for validating style consistency across multiple assets in a world",
+  "type": "object",
+  "required": ["gate_id", "theme_id", "assets"],
+  "properties": {
+    "gate_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "description": "Unique identifier for this gate configuration"
+    },
+    "gate_type": {
+      "type": "string",
+      "const": "world_consistency",
+      "description": "Gate type identifier"
+    },
+    "theme_id": {
+      "type": "string",
+      "description": "Theme to evaluate against"
+    },
+    "world_id": {
+      "type": "string",
+      "description": "Optional world identifier"
+    },
+    "passing_threshold": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0.7,
+      "description": "Minimum overall score to pass the gate"
+    },
+    "outlier_threshold": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 5,
+      "default": 2.0,
+      "description": "Z-score threshold for outlier detection (standard deviations)"
+    },
+    "use_clip": {
+      "type": "boolean",
+      "default": true,
+      "description": "Whether to use CLIP embeddings for similarity analysis"
+    },
+    "use_sub_critics": {
+      "type": "boolean",
+      "default": true,
+      "description": "Whether to use palette and lighting sub-critics"
+    },
+    "assets": {
+      "type": "array",
+      "description": "List of assets to evaluate for consistency",
+      "items": {
+        "type": "object",
+        "required": ["asset_id", "renders"],
+        "properties": {
+          "asset_id": {
+            "type": "string",
+            "description": "Unique identifier for the asset"
+          },
+          "asset_path": {
+            "type": "string",
+            "description": "Path to the source asset file (GLB, blend, etc.)"
+          },
+          "renders": {
+            "type": "array",
+            "description": "Paths to rendered images of this asset",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1
+          },
+          "weight": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10,
+            "default": 1,
+            "description": "Weight of this asset in consistency calculation"
+          },
+          "category": {
+            "type": "string",
+            "description": "Asset category for grouped analysis"
+          }
+        }
+      },
+      "minItems": 2,
+      "description": "At least 2 assets required for consistency analysis"
+    },
+    "weights": {
+      "type": "object",
+      "description": "Weights for different consistency factors",
+      "properties": {
+        "embedding": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 0.30,
+          "description": "Weight for embedding-based consistency"
+        },
+        "palette": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 0.25,
+          "description": "Weight for palette coherence"
+        },
+        "lighting": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 0.20,
+          "description": "Weight for lighting consistency"
+        },
+        "harmony": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 0.15,
+          "description": "Weight for color harmony"
+        },
+        "outliers": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 0.10,
+          "description": "Weight for outlier penalty"
+        }
+      },
+      "additionalProperties": false
+    },
+    "thresholds": {
+      "type": "object",
+      "description": "Per-metric thresholds for warnings",
+      "properties": {
+        "max_embedding_variance": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 0.4,
+          "description": "Maximum acceptable embedding variance"
+        },
+        "min_palette_coherence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 0.6,
+          "description": "Minimum palette coherence before warning"
+        },
+        "min_lighting_consistency": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 0.7,
+          "description": "Minimum lighting consistency before warning"
+        },
+        "min_color_harmony": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 0.5,
+          "description": "Minimum color harmony before warning"
+        }
+      },
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "description": "Output configuration",
+      "properties": {
+        "report_path": {
+          "type": "string",
+          "description": "Path to write the consistency report"
+        },
+        "format": {
+          "type": "string",
+          "enum": ["json", "yaml", "html"],
+          "default": "json",
+          "description": "Report output format"
+        },
+        "include_visualizations": {
+          "type": "boolean",
+          "default": false,
+          "description": "Whether to generate visualization images"
+        }
+      }
+    }
+  },
+  "additionalProperties": false
+}

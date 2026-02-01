@@ -1,0 +1,37 @@
+{
+  "version": "2.0.0",
+  "receipt_id": "legacy-ui-123",
+  "universe": { "id": "cyntra-fab", "name": "Cyntra Fab" },
+  "world": { "id": "outora-library", "name": "Outora Library", "version": "1.0.0" },
+  "run": {
+    "id": "run-2026-01-16-0001",
+    "timestamp": "2026-01-16T00:00:00Z",
+    "git_sha": "0123456789abcdef0123456789abcdef01234567",
+    "toolchain": "codex"
+  },
+  "artifacts": {
+    "manifest_hash": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "proof_hash": "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "primary_asset_hash": "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "bundle_uri": "ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi",
+    "bundle_hash": "0xdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "bundle_size_bytes": 123456,
+    "bundle_sig": "ed25519:deadbeef",
+    "ipfs_cid": "bafybeihashcidexample",
+    "ledger_root": "0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+  },
+  "verdict": {
+    "passed": true,
+    "risk_classification": "low",
+    "scores": {
+      "overall": 0.9,
+      "details": 0.1
+    }
+  },
+  "provenance": {
+    "kernel_version": "0.0.0",
+    "provider": "local",
+    "policy_hash": "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "violations": []
+  }
+}

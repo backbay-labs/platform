@@ -1,0 +1,151 @@
+name: voice-generator
+version: 1.0.0
+description: |
+  AI-powered voice synthesis with multiple providers.
+  Supports ElevenLabs, Bark, XTTS, and procedural TTS fallback.
+  Features voice cloning, emotion control, and dialogue generation.
+category: audio
+priority: high
+phase: 5
+
+inputs:
+  - name: action
+    type: string
+    description: "Action to perform"
+    required: true
+    enum: [generate, clone_voice, list_voices, preview_voice, generate_dialogue, adjust_emotion]
+  - name: text
+    type: string
+    description: Text to synthesize
+    required: false
+  - name: voice_id
+    type: string
+    description: Voice preset or custom voice ID
+    required: false
+    default: "adam"
+  - name: provider
+    type: string
+    description: "Provider: auto, elevenlabs, bark, xtts, procedural"
+    required: false
+    default: "auto"
+    enum: [auto, elevenlabs, bark, xtts, procedural]
+  - name: output_path
+    type: string
+    description: Path to write output audio file
+    required: false
+  - name: emotion
+    type: string
+    description: Emotional tone for speech
+    required: false
+    default: "neutral"
+    enum: [neutral, happy, sad, angry, fearful, surprised, disgusted, contemplative, excited, tired]
+  - name: speed
+    type: number
+    description: Speech speed multiplier (0.5-2.0)
+    required: false
+    default: 1.0
+  - name: pitch_shift
+    type: number
+    description: Pitch adjustment in semitones (-12 to 12)
+    required: false
+    default: 0
+  - name: stability
+    type: number
+    description: Voice stability (0-1, higher = more consistent)
+    required: false
+    default: 0.5
+  - name: similarity_boost
+    type: number
+    description: Voice similarity enhancement (0-1)
+    required: false
+    default: 0.75
+  - name: reference_audio
+    type: string
+    description: Path to reference audio for voice cloning
+    required: false
+  - name: voice_name
+    type: string
+    description: Name for cloned voice
+    required: false
+  - name: dialogue
+    type: array
+    description: "Array of {character, text, emotion} for dialogue generation"
+    required: false
+  - name: input_path
+    type: string
+    description: Input audio path for emotion adjustment
+    required: false
+  - name: target_emotion
+    type: string
+    description: Target emotion for adjustment
+    required: false
+
+outputs:
+  - name: success
+    type: boolean
+    description: Whether the operation succeeded
+  - name: output_path
+    type: string
+    description: Path to generated audio file
+  - name: duration
+    type: number
+    description: Duration of generated audio in seconds
+  - name: provider
+    type: string
+    description: Provider that was used
+  - name: voice_id
+    type: string
+    description: ID of voice used or created
+  - name: voices
+    type: array
+    description: Available voices (for list_voices)
+  - name: dialogue_outputs
+    type: array
+    description: Paths to dialogue audio files (for generate_dialogue)
+  - name: error
+    type: string
+    description: Error message if operation failed
+
+examples:
+  - description: Generate speech with emotion
+    inputs:
+      action: generate
+      text: "Welcome to the adventure, brave hero!"
+      voice_id: adam
+      emotion: excited
+      speed: 1.1
+    outputs:
+      success: true
+      output_path: "/tmp/speech_001.wav"
+      duration: 2.5
+      provider: elevenlabs
+
+  - description: Clone a voice from reference audio
+    inputs:
+      action: clone_voice
+      reference_audio: "/path/to/voice_sample.wav"
+      voice_name: "custom_narrator"
+    outputs:
+      success: true
+      voice_id: "custom_narrator_abc123"
+      provider: xtts
+
+  - description: Generate multi-character dialogue
+    inputs:
+      action: generate_dialogue
+      dialogue:
+        - character: "hero"
+          text: "We must hurry!"
+          emotion: urgent
+        - character: "companion"
+          text: "Right behind you."
+          emotion: determined
+    outputs:
+      success: true
+      dialogue_outputs:
+        - "/tmp/dialogue/hero_001.wav"
+        - "/tmp/dialogue/companion_001.wav"
+
+implementation:
+  type: python
+  path: ../kernel/src/cyntra/skills/audio/voice-generator.py

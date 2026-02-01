@@ -1,0 +1,5 @@
+*.blend filter=lfs diff=lfs merge=lfs -text
+
+# Small GLB files for web apps - commit directly (not LFS)
+apps/**/public/models/glyph.glb -filter -diff -merge binary
+packages/**/public/models/glyph.glb -filter -diff -merge binary

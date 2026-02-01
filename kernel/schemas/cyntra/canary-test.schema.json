@@ -1,0 +1,175 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://cyntra/schemas/cyntra/canary-test.schema.json",
+  "title": "Cyntra Canary Test",
+  "description": "Schema for canary/smoke tests that verify features work end-to-end",
+  "type": "object",
+  "required": ["name", "trigger", "steps"],
+  "additionalProperties": false,
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Unique identifier for this canary test"
+    },
+    "description": {
+      "type": "string",
+      "description": "What this canary test verifies"
+    },
+    "trigger": {
+      "type": "object",
+      "description": "When to run this canary test",
+      "properties": {
+        "paths": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Glob patterns - run canary when these paths change"
+        },
+        "always": {
+          "type": "boolean",
+          "default": false,
+          "description": "Always run this canary on every change"
+        },
+        "manual_only": {
+          "type": "boolean",
+          "default": false,
+          "description": "Only run when explicitly requested"
+        }
+      }
+    },
+    "setup": {
+      "type": "object",
+      "description": "Setup steps before running tests",
+      "properties": {
+        "install_command": {
+          "type": "string",
+          "description": "Command to install dependencies"
+        },
+        "build_command": {
+          "type": "string",
+          "description": "Command to build the app"
+        },
+        "start_command": {
+          "type": "string",
+          "description": "Command to start the app"
+        },
+        "wait_for_url": {
+          "type": "string",
+          "format": "uri",
+          "description": "URL to wait for before running tests"
+        },
+        "wait_timeout_ms": {
+          "type": "integer",
+          "default": 30000,
+          "description": "Timeout waiting for app to start"
+        },
+        "env": {
+          "type": "object",
+          "additionalProperties": { "type": "string" },
+          "description": "Environment variables"
+        }
+      }
+    },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Ordered test steps",
+      "items": { "$ref": "#/definitions/step" }
+    },
+    "cleanup": {
+      "type": "object",
+      "description": "Cleanup after tests",
+      "properties": {
+        "stop_command": {
+          "type": "string",
+          "description": "Command to stop the app"
+        },
+        "cleanup_command": {
+          "type": "string",
+          "description": "Additional cleanup command"
+        }
+      }
+    },
+    "timeout_ms": {
+      "type": "integer",
+      "default": 120000,
+      "description": "Overall timeout for the entire canary test"
+    },
+    "retries": {
+      "type": "integer",
+      "default": 1,
+      "description": "Number of retries on failure"
+    }
+  },
+  "definitions": {
+    "step": {
+      "type": "object",
+      "required": ["action"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Human-readable step name"
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "navigate",
+            "click",
+            "type",
+            "wait",
+            "assert_visible",
+            "assert_text",
+            "assert_not_visible",
+            "assert_audio_playing",
+            "assert_no_console_errors",
+            "screenshot",
+            "run_command",
+            "api_call"
+          ],
+          "description": "Action to perform"
+        },
+        "url": {
+          "type": "string",
+          "description": "URL for navigate action"
+        },
+        "selector": {
+          "type": "string",
+          "description": "CSS selector for element actions"
+        },
+        "text": {
+          "type": "string",
+          "description": "Text to type or assert"
+        },
+        "timeout_ms": {
+          "type": "integer",
+          "default": 5000,
+          "description": "Timeout for this step"
+        },
+        "command": {
+          "type": "string",
+          "description": "Shell command for run_command action"
+        },
+        "api": {
+          "type": "object",
+          "description": "API call configuration",
+          "properties": {
+            "method": { "type": "string", "enum": ["GET", "POST", "PUT", "DELETE"] },
+            "url": { "type": "string" },
+            "body": { "type": "object" },
+            "expected_status": { "type": "integer" },
+            "expected_body": { "type": "object" }
+          }
+        },
+        "screenshot_name": {
+          "type": "string",
+          "description": "Name for screenshot file"
+        },
+        "critical": {
+          "type": "boolean",
+          "default": true,
+          "description": "If true, test fails if this step fails"
+        }
+      }
+    }
+  }
+}

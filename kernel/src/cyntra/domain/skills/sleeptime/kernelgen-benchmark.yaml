@@ -1,0 +1,63 @@
+name: kernelgen-benchmark
+version: 1.0.0
+description: |
+  Benchmark kernel performance using proof.json artifacts from recent runs.
+  Computes quality, speed, and cost metrics and flags regressions.
+category: sleeptime
+priority: medium
+phase: 3
+
+inputs:
+  - name: archives_dir
+    type: string
+    description: Archives directory containing proof.json files
+    required: false
+    default: ".cyntra/archives"
+  - name: baseline_path
+    type: string
+    description: Where to store baseline metrics
+    required: false
+    default: ".cyntra/state/kernelgen_metrics.json"
+  - name: max_runs
+    type: integer
+    description: Maximum runs to sample
+    required: false
+    default: 50
+  - name: since_days
+    type: integer
+    description: Only include runs within N days
+    required: false
+    default: 30
+  - name: quality_drop_threshold
+    type: number
+    description: Regression threshold for quality score
+    required: false
+    default: 0.05
+  - name: speed_regression_ratio
+    type: number
+    description: Regression ratio for avg duration
+    required: false
+    default: 0.2
+  - name: cost_regression_ratio
+    type: number
+    description: Regression ratio for avg cost
+    required: false
+    default: 0.2
+
+outputs:
+  - name: metrics
+    type: object
+    description: Aggregated metrics
+  - name: regression
+    type: boolean
+    description: Whether regression detected
+  - name: regression_reasons
+    type: array
+    description: Reasons for regression
+  - name: baseline_path
+    type: string
+    description: Path to baseline metrics file
+
+implementation:
+  type: python
+  path: kernelgen_benchmark.py

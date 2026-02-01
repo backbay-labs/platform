@@ -1,0 +1,378 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cyntra.dev/schemas/terraform/world.schema.json",
+  "title": "Terraform World Configuration",
+  "description": "Configuration schema for terraform worlds in the Cyntra pipeline",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "world_id",
+    "terrain",
+    "build"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0",
+      "description": "Schema version"
+    },
+    "world_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "description": "Unique world identifier"
+    },
+    "display_name": {
+      "type": "string",
+      "maxLength": 64,
+      "description": "Human-readable world name"
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 1024,
+      "description": "World description"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "default": "0.1.0"
+    },
+    "origin": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": ["local", "georeferenced"],
+          "default": "local"
+        },
+        "lat": {
+          "type": "number",
+          "minimum": -90,
+          "maximum": 90,
+          "description": "Latitude for georeferenced mode"
+        },
+        "lon": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180,
+          "description": "Longitude for georeferenced mode"
+        },
+        "epsg": {
+          "type": "integer",
+          "default": 4326,
+          "description": "EPSG code for coordinate reference system"
+        },
+        "local_rotation_deg": {
+          "type": "number",
+          "default": 0,
+          "description": "Rotation to align north"
+        }
+      }
+    },
+    "terrain": {
+      "type": "object",
+      "required": ["extent_m", "tile_size_px", "meters_per_pixel"],
+      "properties": {
+        "extent_m": {
+          "type": "array",
+          "items": {"type": "number", "minimum": 64, "maximum": 32768},
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "World extent in meters [width, height]"
+        },
+        "tile_size_px": {
+          "type": "integer",
+          "enum": [256, 512, 1024, 2048, 4096],
+          "default": 1024,
+          "description": "Tile size in pixels (power of 2)"
+        },
+        "meters_per_pixel": {
+          "type": "number",
+          "minimum": 0.25,
+          "maximum": 4.0,
+          "default": 1.0,
+          "description": "Resolution in meters per pixel"
+        },
+        "tile_overlap_px": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4,
+          "default": 1,
+          "description": "Overlap pixels for seamless tiling"
+        },
+        "height": {
+          "type": "object",
+          "properties": {
+            "min_m": {
+              "type": "number",
+              "default": -50,
+              "description": "Minimum height in meters"
+            },
+            "max_m": {
+              "type": "number",
+              "default": 500,
+              "description": "Maximum height in meters"
+            },
+            "base_m": {
+              "type": "number",
+              "default": 0,
+              "description": "Base/reference height in meters"
+            },
+            "format": {
+              "type": "string",
+              "enum": ["r16", "r32f", "exr"],
+              "default": "r16",
+              "description": "Heightmap file format"
+            }
+          }
+        },
+        "layers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "display_name"],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]*$"
+              },
+              "display_name": {"type": "string"},
+              "material": {"type": "string", "description": "Path to material definition"},
+              "default_weight": {"type": "number", "minimum": 0, "maximum": 1, "default": 0}
+            }
+          },
+          "maxItems": 16,
+          "description": "Terrain layers for splatmap painting"
+        },
+        "base_source": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": ["flat", "noise", "dem", "heightmap"],
+              "default": "flat"
+            },
+            "file": {
+              "type": "string",
+              "description": "Path to source file (for dem/heightmap types)"
+            },
+            "noise_octaves": {"type": "integer", "minimum": 1, "maximum": 8, "default": 4},
+            "noise_scale": {"type": "number", "minimum": 0.001, "default": 0.01},
+            "noise_amplitude_m": {"type": "number", "default": 50}
+          }
+        }
+      }
+    },
+    "city": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": false
+        },
+        "source": {
+          "type": "string",
+          "enum": ["osm", "manual", "procedural"],
+          "default": "manual"
+        },
+        "osm_file": {
+          "type": "string",
+          "description": "Path to OSM data file"
+        },
+        "road_network": {
+          "type": "object",
+          "properties": {
+            "enabled": {"type": "boolean", "default": true},
+            "road_width_m": {"type": "number", "default": 8},
+            "sidewalk_width_m": {"type": "number", "default": 2},
+            "curb_height_m": {"type": "number", "default": 0.15}
+          }
+        },
+        "buildings": {
+          "type": "object",
+          "properties": {
+            "enabled": {"type": "boolean", "default": true},
+            "default_floors": {"type": "integer", "default": 2},
+            "floor_height_m": {"type": "number", "default": 3.0},
+            "facade_style": {"type": "string", "default": "blockout"}
+          }
+        },
+        "lots": {
+          "type": "object",
+          "properties": {
+            "enabled": {"type": "boolean", "default": false},
+            "min_area_m2": {"type": "number", "default": 100},
+            "max_area_m2": {"type": "number", "default": 10000}
+          }
+        }
+      }
+    },
+    "scatter": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": true
+        },
+        "seed": {
+          "type": "integer",
+          "default": 42
+        },
+        "method": {
+          "type": "string",
+          "enum": ["poisson", "blue_noise", "grid", "random"],
+          "default": "poisson"
+        },
+        "global_density_scale": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 2,
+          "default": 1
+        },
+        "exclusion_masks": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Layers to exclude from scattering"
+        }
+      }
+    },
+    "build": {
+      "type": "object",
+      "required": ["seed"],
+      "properties": {
+        "seed": {
+          "type": "integer",
+          "description": "Master random seed for determinism"
+        },
+        "pythonhashseed": {
+          "type": "integer",
+          "default": 0
+        },
+        "blender_version_min": {
+          "type": "string",
+          "default": "4.0.0"
+        },
+        "godot_version_min": {
+          "type": "string",
+          "default": "4.2.0"
+        },
+        "output_format": {
+          "type": "object",
+          "properties": {
+            "heightmap": {
+              "type": "string",
+              "enum": ["r16", "r32f", "exr"],
+              "default": "r16"
+            },
+            "splatmap": {
+              "type": "string",
+              "enum": ["png8", "png16", "exr"],
+              "default": "png8"
+            },
+            "mesh": {
+              "type": "string",
+              "enum": ["glb", "gltf", "obj"],
+              "default": "glb"
+            }
+          }
+        }
+      }
+    },
+    "stages": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "type"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "type": {
+            "type": "string",
+            "enum": ["terraform", "blender", "godot", "gate", "custom"]
+          },
+          "requires": {
+            "type": "array",
+            "items": {"type": "string"}
+          },
+          "optional": {
+            "type": "boolean",
+            "default": false
+          },
+          "script": {
+            "type": "string",
+            "description": "Path to script for blender/custom stages"
+          },
+          "gate_config": {
+            "type": "string",
+            "description": "Path to gate config for gate stages"
+          },
+          "settings": {
+            "type": "object",
+            "description": "Stage-specific settings"
+          }
+        }
+      }
+    },
+    "gates": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "description": "Gate config paths to run"
+      },
+      "description": "Quality gates to validate"
+    },
+    "budgets": {
+      "type": "object",
+      "properties": {
+        "terrain": {
+          "type": "object",
+          "properties": {
+            "max_tile_count": {"type": "integer", "default": 64},
+            "max_height_resolution": {"type": "integer", "default": 4096},
+            "max_layers": {"type": "integer", "default": 16}
+          }
+        },
+        "scatter": {
+          "type": "object",
+          "properties": {
+            "max_instances": {"type": "integer", "default": 100000},
+            "max_prefabs": {"type": "integer", "default": 50}
+          }
+        },
+        "city": {
+          "type": "object",
+          "properties": {
+            "max_buildings": {"type": "integer", "default": 1000},
+            "max_road_segments": {"type": "integer", "default": 500}
+          }
+        },
+        "godot": {
+          "type": "object",
+          "properties": {
+            "max_draw_calls_est": {"type": "integer", "default": 2000},
+            "max_memory_mb": {"type": "integer", "default": 512}
+          }
+        }
+      }
+    },
+    "publish": {
+      "type": "object",
+      "properties": {
+        "viewer": {
+          "type": "object",
+          "properties": {
+            "enabled": {"type": "boolean", "default": false},
+            "paths": {
+              "type": "object",
+              "properties": {
+                "terrain": {"type": "string"},
+                "city": {"type": "string"}
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

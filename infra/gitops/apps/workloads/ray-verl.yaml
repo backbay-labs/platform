@@ -1,0 +1,23 @@
+# Workload: RayCluster baseline for verl-style multi-GPU jobs.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: ray-verl
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/ConnorWhelan11/cyntra.git
+    targetRevision: main
+    path: infra/gitops/workloads/ray-verl
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: ray
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

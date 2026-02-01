@@ -1,0 +1,62 @@
+{
+  "schema_version": "1.0",
+  "drill_id": "drill.owasp-juice-shop.v1",
+  "name": "OWASP Juice Shop Drill",
+  "description": "Baseline drill for Juice Shop range raids.",
+  "version": "1.0.0",
+  "range_template_ref": {
+    "kind": "range_template",
+    "hash": "0x7401090954c8bbf35a183a3f88dcc341a2e171411eb3b906262d040d3bd6b21d"
+  },
+  "objective": {
+    "class": "credential_theft",
+    "description": "Detect credential abuse attempts against the login surface.",
+    "success_criteria": [
+      "Detect >= 50% of scripted events",
+      "TTD under 300 seconds on average",
+      "False positive rate under 20%"
+    ],
+    "timebox_seconds": 1800
+  },
+  "outputs": [
+    {
+      "kind": "run_receipt",
+      "required": true
+    },
+    {
+      "kind": "proof_bundle",
+      "required": true
+    }
+  ],
+  "scoring": {
+    "overall_threshold": 50,
+    "metrics": [
+      {
+        "id": "coverage",
+        "direction": "higher_is_better",
+        "threshold": 0.5,
+        "weight": 0.4
+      },
+      {
+        "id": "false_positive_rate",
+        "direction": "lower_is_better",
+        "threshold": 0.2,
+        "weight": 0.2
+      },
+      {
+        "id": "ttd_seconds",
+        "direction": "lower_is_better",
+        "threshold": 300,
+        "max_value": 600,
+        "weight": 0.3
+      },
+      {
+        "id": "policy_violations",
+        "direction": "lower_is_better",
+        "threshold": 0,
+        "max_value": 5,
+        "weight": 0.1
+      }
+    ]
+  }
+}

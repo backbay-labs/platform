@@ -1,0 +1,212 @@
+name: audio-scene-builder
+version: 1.0.0
+description: |
+  Audio scene construction and management for immersive environments.
+  Combines spatial audio sources, ambient layers, and reverb zones
+  into cohesive audio scenes for game levels.
+category: audio
+priority: medium
+phase: 5
+
+inputs:
+  - name: action
+    type: string
+    description: "Action to perform"
+    required: true
+    enum: [create_scene, add_emitter, remove_emitter, update_emitter, add_ambient_layer, set_reverb_zone, set_listener, mix_scene, export_scene, load_scene, get_scene_info]
+  - name: scene_id
+    type: string
+    description: Unique identifier for audio scene
+    required: false
+  - name: scene_name
+    type: string
+    description: Human-readable scene name
+    required: false
+  - name: emitter_id
+    type: string
+    description: Unique identifier for sound emitter
+    required: false
+  - name: audio_path
+    type: string
+    description: Path to audio file for emitter
+    required: false
+  - name: position
+    type: object
+    description: "3D position {x, y, z}"
+    required: false
+  - name: radius
+    type: number
+    description: Emitter audible radius
+    required: false
+    default: 10.0
+  - name: volume
+    type: number
+    description: Volume level (0-1)
+    required: false
+    default: 1.0
+  - name: loop
+    type: boolean
+    description: Whether emitter loops
+    required: false
+    default: true
+  - name: emitter_type
+    type: string
+    description: Type of sound emitter
+    required: false
+    default: "point"
+    enum: [point, line, area, ambient]
+  - name: falloff
+    type: string
+    description: Volume falloff curve
+    required: false
+    default: "linear"
+    enum: [linear, logarithmic, exponential, none]
+  - name: layer_id
+    type: string
+    description: Ambient layer identifier
+    required: false
+  - name: layer_volume
+    type: number
+    description: Ambient layer volume
+    required: false
+    default: 0.5
+  - name: layer_audio_paths
+    type: array
+    description: Audio files for ambient layer (random selection)
+    required: false
+  - name: reverb_zone_id
+    type: string
+    description: Reverb zone identifier
+    required: false
+  - name: reverb_preset
+    type: string
+    description: Reverb preset name
+    required: false
+    enum: [none, small_room, medium_room, large_hall, cave, outdoor, underwater, cathedral]
+  - name: reverb_bounds
+    type: object
+    description: "Zone bounds {min: {x,y,z}, max: {x,y,z}}"
+    required: false
+  - name: listener_position
+    type: object
+    description: "Listener position {x, y, z}"
+    required: false
+  - name: listener_rotation
+    type: object
+    description: "Listener rotation {yaw, pitch, roll}"
+    required: false
+  - name: output_path
+    type: string
+    description: Path for mixed/exported audio
+    required: false
+  - name: duration_seconds
+    type: number
+    description: Duration for mix_scene export
+    required: false
+  - name: scene_path
+    type: string
+    description: Path to scene file for load_scene
+    required: false
+
+outputs:
+  - name: success
+    type: boolean
+    description: Whether the operation succeeded
+  - name: scene_id
+    type: string
+    description: ID of created/affected scene
+  - name: emitter_id
+    type: string
+    description: ID of created/affected emitter
+  - name: layer_id
+    type: string
+    description: ID of created ambient layer
+  - name: reverb_zone_id
+    type: string
+    description: ID of created reverb zone
+  - name: output_path
+    type: string
+    description: Path to exported audio/scene
+  - name: scene_info
+    type: object
+    description: "Scene metadata {emitters, layers, zones, duration}"
+  - name: emitters
+    type: array
+    description: List of emitters in scene
+  - name: layers
+    type: array
+    description: List of ambient layers
+  - name: reverb_zones
+    type: array
+    description: List of reverb zones
+  - name: error
+    type: string
+    description: Error message if operation failed
+
+examples:
+  - description: Create a new audio scene
+    inputs:
+      action: create_scene
+      scene_id: "forest_clearing"
+      scene_name: "Forest Clearing"
+    outputs:
+      success: true
+      scene_id: "forest_clearing"
+
+  - description: Add point emitter (campfire)
+    inputs:
+      action: add_emitter
+      scene_id: "forest_clearing"
+      emitter_id: "campfire"
+      audio_path: "/audio/ambient/fire_crackle.wav"
+      position: {x: 0, y: 0.5, z: 0}
+      radius: 15.0
+      volume: 0.8
+      loop: true
+      emitter_type: point
+      falloff: logarithmic
+    outputs:
+      success: true
+      emitter_id: "campfire"
+
+  - description: Add ambient layer (forest sounds)
+    inputs:
+      action: add_ambient_layer
+      scene_id: "forest_clearing"
+      layer_id: "forest_ambience"
+      layer_audio_paths:
+        - "/audio/ambient/birds_chirping.wav"
+        - "/audio/ambient/wind_leaves.wav"
+        - "/audio/ambient/insects.wav"
+      layer_volume: 0.4
+    outputs:
+      success: true
+      layer_id: "forest_ambience"
+
+  - description: Set reverb zone for cave entrance
+    inputs:
+      action: set_reverb_zone
+      scene_id: "forest_clearing"
+      reverb_zone_id: "cave_entrance"
+      reverb_preset: cave
+      reverb_bounds:
+        min: {x: 10, y: 0, z: -5}
+        max: {x: 20, y: 5, z: 5}
+    outputs:
+      success: true
+      reverb_zone_id: "cave_entrance"
+
+  - description: Mix scene to audio file
+    inputs:
+      action: mix_scene
+      scene_id: "forest_clearing"
+      listener_position: {x: 0, y: 1.7, z: 2}
+      output_path: "/audio/mixed/forest_preview.wav"
+      duration_seconds: 30
+    outputs:
+      success: true
+      output_path: "/audio/mixed/forest_preview.wav"
+
+implementation:
+  type: python
+  path: ../kernel/src/cyntra/skills/audio/audio-scene-builder.py

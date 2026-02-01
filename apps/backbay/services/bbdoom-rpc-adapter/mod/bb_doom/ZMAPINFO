@@ -1,0 +1,9 @@
+gameinfo
+{
+  EventHandlers = "BBCommandHandler"
+}
+
+map MAP01
+{
+  EventHandlers = "BBCommandHandler"
+}

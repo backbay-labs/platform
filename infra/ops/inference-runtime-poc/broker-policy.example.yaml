@@ -1,0 +1,19 @@
+version: 1
+defaults:
+  preferred_backend: ray
+  fallback_backends:
+    - dynamo
+    - ray
+constraints:
+  require_backend_support: true
+  allow_unverified: false
+  min_gpu: A100
+tenants:
+  tenant_example:
+    preferred_backend: dynamo
+models:
+  model_example:
+    preferred_backend: ray
+canary:
+  enabled: false
+  weight: 0.05

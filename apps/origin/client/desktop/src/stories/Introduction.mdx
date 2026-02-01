@@ -1,0 +1,85 @@
+{/* Introduction to Cyntra Mission Control Component Library */}
+import { Meta } from '@storybook/blocks';
+
+<Meta title="Getting Started/Introduction" />
+
+# Cyntra Mission Control
+
+Welcome to the component library for Cyntra Mission Control, the desktop application for orchestrating AI agents across isolated workcells.
+
+## Design Philosophy
+
+### Deep Space Observatory Aesthetic
+
+Our design language draws inspiration from deep space observatories and mission control centers:
+
+- **Dark-first**: The interface operates in a dark environment to reduce eye strain during long sessions
+- **OKLCH Color Space**: All colors use OKLCH for perceptual uniformity across the spectrum
+- **Signal Colors**: Clear semantic meaning through consistent status indicators
+- **The Signature Gold**: Our accent color provides warmth and draws attention to primary actions
+
+### Component Principles
+
+1. **Token-First**: All colors, spacing, and typography use design tokens
+2. **Accessibility**: Every component passes WCAG 2.1 AA standards
+3. **Animation**: Respects `prefers-reduced-motion` preferences
+4. **Performance**: Components are optimized for minimal re-renders
+
+## Quick Start
+
+```tsx
+import { Button, Badge, Modal } from "@/components/ui";
+
+function MyComponent() {
+  return (
+    <div className="bg-abyss p-4">
+      <Button variant="primary">Launch Workcell</Button>
+      <Badge status="running">GENERATING</Badge>
+    </div>
+  );
+}
+```
+
+## Component Categories
+
+### UI Primitives
+Base components for building interfaces:
+- **Button** - Actions and triggers
+- **Badge** - Status indicators
+- **Modal** - Dialogs and overlays
+- **TextInput** / **Textarea** - Form inputs
+
+### Layout Components
+Structural components for page layout:
+- **MainLayout** - App shell with navigation
+- **Panel** - Content containers
+- **SplitView** - Resizable panes
+
+### Feature Components
+Domain-specific components:
+- **IssueBoard** - Kanban-style issue management
+- **WorkcellGrid** - Agent workcell visualization
+- **HolodeckStage** - 3D asset viewer
+
+## Quality Gates
+
+All components in this library are subject to our UI Quality Gate system:
+
+| Check | Status |
+|-------|--------|
+| TypeScript | Required - strict mode |
+| ESLint | Required - design token enforcement |
+| Unit Tests | Required - behavior coverage |
+| A11y Tests | Required - vitest-axe |
+| Visual Tests | Optional - Playwright snapshots |
+| Bundle Impact | Monitored - size-limit |
+
+## Contributing
+
+When creating new components:
+
+1. Use design tokens - never hardcode colors, spacing, or typography
+2. Add Storybook stories with all variants
+3. Include unit tests with a11y checks
+4. Document props with JSDoc comments
+5. Export from the appropriate index file

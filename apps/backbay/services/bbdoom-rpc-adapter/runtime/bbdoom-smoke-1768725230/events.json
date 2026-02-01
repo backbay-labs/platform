@@ -1,0 +1,26 @@
+{
+  "events": [
+    {
+      "id": 0,
+      "type": "move",
+      "message": "Movement executed",
+      "tick": 1,
+      "timestamp": "2026-01-18T08:33:51.090Z",
+      "data": {
+        "direction": "forward",
+        "duration_ms": 500,
+        "speed": 1.2
+      }
+    },
+    {
+      "id": 1,
+      "type": "fire",
+      "message": "Weapon fired",
+      "tick": 2,
+      "timestamp": "2026-01-18T08:33:51.093Z",
+      "data": {
+        "duration_ms": 360
+      }
+    }
+  ]
+}

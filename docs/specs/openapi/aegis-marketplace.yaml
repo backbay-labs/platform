@@ -1,0 +1,565 @@
+openapi: 3.0.3
+info:
+  title: Aegis Marketplace API
+  version: 0.1.0
+servers:
+  - url: https://api.cyntra.example
+security:
+  - SASCredential: []
+    CyntraKeyId: []
+    CyntraTimestamp: []
+    CyntraSignature: []
+    CyntraContentHash: []
+paths:
+  /api/market/offers:
+    post:
+      tags: [offers]
+      summary: Create an offer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OfferCreateRequest"
+      responses:
+        "201":
+          description: Offer created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Offer"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+    get:
+      tags: [offers]
+      summary: List offers
+      parameters:
+        - name: type
+          in: query
+          schema:
+            type: string
+            enum: [builder, verifier, responder]
+      responses:
+        "200":
+          description: Offer list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Offer"
+  /api/market/offers/{offer_id}:
+    get:
+      tags: [offers]
+      summary: Get offer details
+      parameters:
+        - name: offer_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Offer details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Offer"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/market/tasks:
+    post:
+      tags: [tasks]
+      summary: Create a task
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskCreateRequest"
+      responses:
+        "201":
+          description: Task created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Task"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+  /api/market/tasks/{task_id}/claim:
+    post:
+      tags: [tasks]
+      summary: Claim a task
+      parameters:
+        - name: task_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskClaimRequest"
+      responses:
+        "200":
+          description: Task claimed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Task"
+  /api/market/tasks/{task_id}/complete:
+    post:
+      tags: [tasks]
+      summary: Complete a task
+      parameters:
+        - name: task_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskCompleteRequest"
+      responses:
+        "200":
+          description: Task completed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Task"
+  /api/market/tasks/{task_id}:
+    get:
+      tags: [tasks]
+      summary: Get task details
+      parameters:
+        - name: task_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Task details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Task"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/market/verifier/tasks:
+    get:
+      tags: [verifier]
+      summary: List verifier tasks
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [open, claimed, completed]
+      responses:
+        "200":
+          description: Verifier task list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Task"
+  /api/market/verifier/tasks/{task_id}/attest:
+    post:
+      tags: [verifier]
+      summary: Submit task attestation
+      parameters:
+        - name: task_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AttestationRequest"
+      responses:
+        "200":
+          description: Attestation accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Attestation"
+  /api/market/incidents:
+    post:
+      tags: [incidents]
+      summary: Report an incident
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IncidentCreateRequest"
+      responses:
+        "201":
+          description: Incident created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Incident"
+  /api/market/incidents/{incident_id}:
+    get:
+      tags: [incidents]
+      summary: Get incident details
+      parameters:
+        - name: incident_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Incident details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Incident"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/market/incidents/{incident_id}/verify:
+    post:
+      tags: [incidents]
+      summary: Verify an incident
+      parameters:
+        - name: incident_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IncidentVerifyRequest"
+      responses:
+        "200":
+          description: Incident verification recorded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Incident"
+  /api/market/incidents/{incident_id}/decrypt-grant:
+    post:
+      tags: [incidents]
+      summary: Grant decrypt access to an incident bundle
+      parameters:
+        - name: incident_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DecryptGrantRequest"
+      responses:
+        "200":
+          description: Decrypt grant recorded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Incident"
+components:
+  securitySchemes:
+    SASCredential:
+      type: http
+      scheme: bearer
+      bearerFormat: SAS-VC
+      description: SAS/VC bearer token proving verifier or builder credentials.
+    CyntraKeyId:
+      type: apiKey
+      in: header
+      name: X-Cyntra-KeyId
+      description: Key identifier or DID used for signature verification.
+    CyntraTimestamp:
+      type: apiKey
+      in: header
+      name: X-Cyntra-Timestamp
+      description: Unix epoch seconds or RFC3339 timestamp for replay protection.
+    CyntraSignature:
+      type: apiKey
+      in: header
+      name: X-Cyntra-Signature
+      description: Signature over canonical string "METHOD\nPATH\nQUERY\nTIMESTAMP\nCONTENT_SHA256".
+    CyntraContentHash:
+      type: apiKey
+      in: header
+      name: X-Cyntra-Content-SHA256
+      description: Base64 SHA-256 hash of the request body (empty for GET).
+  responses:
+    BadRequest:
+      description: Invalid request
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+  schemas:
+    OfferCreateRequest:
+      type: object
+      required: [offer_type, price_model, price, sla_latency_seconds]
+      properties:
+        offer_type:
+          type: string
+          enum: [builder, verifier, responder]
+        capabilities_hash:
+          type: string
+        price_model:
+          type: string
+          enum: [fixed, per_minute, per_artifact]
+        price:
+          type: integer
+          format: int64
+        min_stake:
+          type: integer
+          format: int64
+        sla_latency_seconds:
+          type: integer
+          format: int64
+        max_runtime_seconds:
+          type: integer
+          format: int64
+        policy_hashes_allowed:
+          type: array
+          items:
+            type: string
+    Offer:
+      type: object
+      properties:
+        offer_id:
+          type: string
+        owner:
+          type: string
+        offer_type:
+          type: string
+        capabilities_hash:
+          type: string
+        price_model:
+          type: string
+        price:
+          type: integer
+          format: int64
+        min_stake:
+          type: integer
+          format: int64
+        sla_latency_seconds:
+          type: integer
+          format: int64
+        max_runtime_seconds:
+          type: integer
+          format: int64
+        policy_hashes_allowed:
+          type: array
+          items:
+            type: string
+        status:
+          type: string
+    TaskCreateRequest:
+      type: object
+      required: [offer_id, manifest_hash, policy_hash, escrow_amount, deadline_ts]
+      properties:
+        offer_id:
+          type: string
+        manifest_hash:
+          type: string
+        policy_hash:
+          type: string
+        bundle_requirements_hash:
+          type: string
+        deadline_ts:
+          type: integer
+          format: int64
+        escrow_amount:
+          type: integer
+          format: int64
+        verifier_quorum:
+          type: integer
+    TaskClaimRequest:
+      type: object
+      required: [claimer]
+      properties:
+        claimer:
+          type: string
+        signature:
+          type: string
+    TaskCompleteRequest:
+      type: object
+      required: [receipt_hash]
+      properties:
+        receipt_hash:
+          type: string
+        bundle_uri:
+          type: string
+    Task:
+      type: object
+      properties:
+        task_id:
+          type: string
+        offer_id:
+          type: string
+        requester:
+          type: string
+        manifest_hash:
+          type: string
+        policy_hash:
+          type: string
+        status:
+          type: string
+        escrow_amount:
+          type: integer
+          format: int64
+        receipt_hash:
+          type: string
+    AttestationRequest:
+      type: object
+      required: [verdict, signature]
+      properties:
+        verdict:
+          type: string
+          enum: [approve, reject]
+        signature:
+          type: string
+        proof_pointer:
+          type: string
+    Attestation:
+      type: object
+      properties:
+        receipt_id:
+          type: string
+        verifier:
+          type: string
+        verdict:
+          type: string
+        proof_pointer:
+          type: string
+        timestamp:
+          type: integer
+          format: int64
+    IncidentCreateRequest:
+      type: object
+      required: [bundle_hash, bundle_uri, category, severity]
+      properties:
+        ioc_hashes:
+          type: array
+          items:
+            type: string
+        severity:
+          type: string
+          enum: [low, medium, high, critical]
+        category:
+          type: string
+          enum:
+            - data_exfil
+            - policy_violation
+            - malicious_patch
+            - supply_chain_compromise
+            - jailbreak_attempt
+        policy_hash:
+          type: string
+        bundle_hash:
+          type: string
+        bundle_uri:
+          type: string
+        bounty:
+          type: integer
+          format: int64
+        envelope:
+          $ref: "#/components/schemas/EncryptionEnvelope"
+    IncidentVerifyRequest:
+      type: object
+      required: [verdict]
+      properties:
+        verdict:
+          type: string
+          enum: [confirm, reject]
+        notes:
+          type: string
+    DecryptGrantRequest:
+      type: object
+      required: [recipient, expires_at]
+      properties:
+        recipient:
+          type: string
+        expires_at:
+          type: integer
+          format: int64
+    Incident:
+      type: object
+      properties:
+        incident_id:
+          type: string
+        reporter:
+          type: string
+        severity:
+          type: string
+        category:
+          type: string
+        bundle_hash:
+          type: string
+        bundle_uri:
+          type: string
+        bounty:
+          type: integer
+          format: int64
+        status:
+          type: string
+        envelope:
+          $ref: "#/components/schemas/EncryptionEnvelope"
+    EncryptionEnvelope:
+      type: object
+      properties:
+        version:
+          type: string
+        bundle_hash:
+          type: string
+        cipher:
+          type: string
+        nonce:
+          type: string
+        sealed_keys:
+          type: array
+          items:
+            type: object
+            properties:
+              recipient:
+                type: string
+              alg:
+                type: string
+              encrypted_key:
+                type: string
+              nonce:
+                type: string
+              ephemeral_pubkey:
+                type: string
+        metadata:
+          type: object
+          additionalProperties:
+            type: string
+    Error:
+      type: object
+      properties:
+        code:
+          type: string
+        message:
+          type: string

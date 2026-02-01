@@ -1,0 +1,269 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cyntra/schemas/cyntra/swarm_summary.schema.json",
+  "title": "Cyntra SwarmWaypointState",
+  "description": "Swarm execution waypoint state containing episodes, funnels, outliers, and exemplars for analysis and visualization",
+  "type": "object",
+  "required": ["episodes", "funnelGroups", "outlierBeacons", "exemplars", "currentTime", "isLive"],
+  "properties": {
+    "episodes": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/SwarmEpisode" },
+      "description": "Array of swarm episodes (cycles, dispatches, speculations, verifications)"
+    },
+    "funnelGroups": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/FunnelGroup" },
+      "description": "Array of funnel groups tracking convergence/divergence patterns"
+    },
+    "outlierBeacons": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/OutlierBeacon" },
+      "description": "Array of anomaly beacons (slow runs, retries, timeouts, stalls, failures)"
+    },
+    "exemplars": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/ExemplarTraceRef" },
+      "description": "Array of exemplar trace references representing canonical runs"
+    },
+    "currentTime": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Current time in milliseconds since epoch"
+    },
+    "isLive": {
+      "type": "boolean",
+      "description": "Whether this waypoint represents live ongoing execution"
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "SwarmEpisode": {
+      "type": "object",
+      "required": ["id", "kind", "startMs", "concurrency"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique episode identifier"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["cycle", "dispatch", "speculation", "verification"],
+          "description": "Type of episode"
+        },
+        "startMs": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Episode start time in milliseconds"
+        },
+        "endMs": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "description": "Episode end time in milliseconds, or null if ongoing"
+        },
+        "runId": {
+          "type": ["string", "null"],
+          "description": "Associated run ID, if any"
+        },
+        "cycleNumber": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "description": "Cycle number if this is a cycle episode"
+        },
+        "concurrency": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Number of concurrent tasks in this episode"
+        },
+        "latencyEnvelope": {
+          "$ref": "#/$defs/LatencyEnvelope",
+          "description": "Latency percentile metrics"
+        },
+        "workCategories": {
+          "$ref": "#/$defs/WorkCategories",
+          "description": "Work time breakdown by category"
+        },
+        "riskFlags": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Array of risk/warning flags for this episode"
+        }
+      },
+      "additionalProperties": false
+    },
+    "LatencyEnvelope": {
+      "type": "object",
+      "required": ["p50Ms", "p95Ms", "maxMs"],
+      "properties": {
+        "p50Ms": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Median latency in milliseconds"
+        },
+        "p95Ms": {
+          "type": "number",
+          "minimum": 0,
+          "description": "95th percentile latency in milliseconds"
+        },
+        "maxMs": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Maximum latency in milliseconds"
+        }
+      },
+      "additionalProperties": false
+    },
+    "WorkCategories": {
+      "type": "object",
+      "required": ["llm", "tools", "external", "gates"],
+      "properties": {
+        "llm": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Time spent in LLM inference (milliseconds)"
+        },
+        "tools": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Time spent executing tools (milliseconds)"
+        },
+        "external": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Time spent on external calls (milliseconds)"
+        },
+        "gates": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Time spent in quality gates (milliseconds)"
+        }
+      },
+      "additionalProperties": false
+    },
+    "FunnelGroup": {
+      "type": "object",
+      "required": ["id", "groupKey", "groupType", "memberCount", "startMs"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique funnel group identifier"
+        },
+        "groupKey": {
+          "type": "string",
+          "description": "Key identifying this funnel group (e.g., speculation tag, toolchain, role)"
+        },
+        "groupType": {
+          "type": "string",
+          "enum": ["speculation", "toolchain", "role"],
+          "description": "Type of grouping criterion"
+        },
+        "memberRunIds": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Run IDs that are members of this funnel"
+        },
+        "memberCount": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Number of members in this funnel group"
+        },
+        "mergeTarget": {
+          "type": ["string", "null"],
+          "description": "Run ID of the merge target (winner), if funnel has converged"
+        },
+        "exemplarIds": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Exemplar IDs representing canonical runs from this funnel"
+        },
+        "startMs": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Funnel group start time in milliseconds"
+        },
+        "endMs": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "description": "Funnel group end time in milliseconds, or null if ongoing"
+        }
+      },
+      "additionalProperties": false
+    },
+    "OutlierBeacon": {
+      "type": "object",
+      "required": ["id", "type", "severity", "episodeRef", "message"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique beacon identifier"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["slow_p95", "retry", "timeout", "policy_stall", "gate_failure"],
+          "description": "Type of anomaly detected"
+        },
+        "severity": {
+          "type": "string",
+          "enum": ["info", "warning", "critical"],
+          "description": "Severity level of the anomaly"
+        },
+        "episodeRef": {
+          "type": "string",
+          "description": "Reference to the episode where this anomaly occurred"
+        },
+        "exemplarRef": {
+          "type": ["string", "null"],
+          "description": "Reference to an exemplar trace if this beacon is tied to an exemplar"
+        },
+        "message": {
+          "type": "string",
+          "description": "Human-readable description of the anomaly"
+        },
+        "value": {
+          "type": ["number", "null"],
+          "description": "Observed value that triggered the beacon"
+        },
+        "threshold": {
+          "type": ["number", "null"],
+          "description": "Threshold that was exceeded or not met"
+        }
+      },
+      "additionalProperties": false
+    },
+    "ExemplarTraceRef": {
+      "type": "object",
+      "required": ["id", "runId", "workcellId", "toolchain", "issueId", "label", "artifactPath"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique exemplar identifier"
+        },
+        "runId": {
+          "type": "string",
+          "description": "Associated run ID"
+        },
+        "workcellId": {
+          "type": "string",
+          "description": "Associated workcell ID"
+        },
+        "toolchain": {
+          "type": "string",
+          "description": "Toolchain used for this exemplar (e.g., claude, codex, opencode)"
+        },
+        "issueId": {
+          "type": "string",
+          "description": "Associated issue ID from Beads"
+        },
+        "label": {
+          "type": "string",
+          "description": "Human-readable label for this exemplar"
+        },
+        "artifactPath": {
+          "type": "string",
+          "description": "Path to the artifact or proof associated with this exemplar"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

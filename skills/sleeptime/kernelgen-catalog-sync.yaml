@@ -1,0 +1,68 @@
+name: kernelgen-catalog-sync
+version: 1.0.0
+description: |
+  Sync and normalize the awesome-LLM-driven-kernel-generation catalog.
+  Fetches README, parses entries, and stores a structured catalog for
+  downstream distillation and policy updates.
+category: sleeptime
+priority: medium
+phase: 2
+
+inputs:
+  - name: source_url
+    type: string
+    description: Source repository URL
+    required: false
+    default: "https://github.com/flagos-ai/awesome-LLM-driven-kernel-generation"
+  - name: readme_url
+    type: string
+    description: Raw README URL to fetch
+    required: false
+    default: "https://raw.githubusercontent.com/flagos-ai/awesome-LLM-driven-kernel-generation/main/README.md"
+  - name: output_dir
+    type: string
+    description: Output directory for catalog assets
+    required: false
+    default: ".cyntra/learned_context/kernelgen"
+  - name: max_entries
+    type: integer
+    description: Maximum entries to retain
+    required: false
+    default: 500
+  - name: force_refresh
+    type: boolean
+    description: Force update even if content hash matches
+    required: false
+    default: false
+  - name: timeout_seconds
+    type: integer
+    description: Network timeout in seconds
+    required: false
+    default: 20
+
+outputs:
+  - name: updated
+    type: boolean
+    description: Whether catalog content changed
+  - name: entry_count
+    type: integer
+    description: Number of entries parsed
+  - name: sections
+    type: object
+    description: Section counts
+  - name: catalog_path
+    type: string
+    description: Path to catalog.json
+  - name: markdown_path
+    type: string
+    description: Path to catalog.md
+  - name: state_path
+    type: string
+    description: Path to catalog_state.json
+  - name: content_sha256
+    type: string
+    description: SHA256 of README content
+
+implementation:
+  type: python
+  path: kernelgen_catalog_sync.py

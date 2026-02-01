@@ -1,0 +1,23 @@
+# Workload: Backbay OpenRCT2 RPC Adapter (game adapter for OpenRCT2).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: backbay-openrct2-adapter
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/ConnorWhelan11/cyntra.git
+    targetRevision: main
+    path: apps/backbay/services/openrct2-rpc-adapter/k8s
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: backbay
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

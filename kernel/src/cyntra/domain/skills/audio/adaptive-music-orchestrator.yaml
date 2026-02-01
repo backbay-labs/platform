@@ -1,0 +1,97 @@
+name: adaptive-music-orchestrator
+version: 1.0.0
+description: |
+  Wraps StemOrchestrator for adaptive game music.
+  Provides vertical layering (intensity-based stem mixing),
+  horizontal resequencing (segment-based transitions),
+  and musical stinger triggering.
+category: audio
+priority: high
+phase: 2
+
+inputs:
+  - name: action
+    type: string
+    description: "Action: load_cue, set_intensity, set_state, transition_cue, trigger_stinger, get_status"
+    required: true
+    enum: [load_cue, set_intensity, set_state, transition_cue, trigger_stinger, get_status]
+  - name: cue_config
+    type: object
+    description: Cue configuration for load_cue action (id, name, bpm, stems, stingers, etc.)
+    required: false
+  - name: intensity
+    type: number
+    description: Music intensity (0.0-1.0) for set_intensity action
+    required: false
+  - name: state
+    type: string
+    description: "Music state for set_state: silent, ambient, exploration, tension, combat, boss, victory, defeat, cutscene, menu"
+    required: false
+    enum: [silent, ambient, exploration, tension, combat, boss, victory, defeat, cutscene, menu]
+  - name: stinger_id
+    type: string
+    description: Stinger ID for trigger_stinger action
+    required: false
+  - name: immediate
+    type: boolean
+    description: Trigger stinger immediately without beat/bar sync
+    required: false
+    default: false
+  - name: transition_type
+    type: string
+    description: "Transition type: immediate, crossfade, musical, stinger, fadeout_in"
+    required: false
+    default: crossfade
+    enum: [immediate, crossfade, musical, stinger, fadeout_in]
+  - name: force
+    type: boolean
+    description: Force state transition even if not normally allowed
+    required: false
+    default: false
+
+outputs:
+  - name: success
+    type: boolean
+    description: Whether the operation succeeded
+  - name: status
+    type: object
+    description: Current orchestrator status
+  - name: error
+    type: string
+    description: Error message if operation failed
+
+examples:
+  - description: Load a music cue
+    inputs:
+      action: load_cue
+      cue_config:
+        id: "combat_01"
+        name: "Combat Theme"
+        bpm: 140
+        stems:
+          - id: drums
+            category: drums
+            intensity_min: 0.0
+            intensity_max: 1.0
+          - id: strings
+            category: strings
+            intensity_min: 0.3
+            intensity_max: 1.0
+    outputs:
+      success: true
+      status:
+        music_state: silent
+        intensity: 0.0
+
+  - description: Set music intensity
+    inputs:
+      action: set_intensity
+      intensity: 0.7
+    outputs:
+      success: true
+      status:
+        intensity: 0.7
+
+implementation:
+  type: python
+  path: adaptive-music-orchestrator.py

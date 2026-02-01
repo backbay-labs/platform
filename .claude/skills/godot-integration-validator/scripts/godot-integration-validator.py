@@ -1,0 +1,1 @@
+../../../../skills/fab/godot-integration-validator.py

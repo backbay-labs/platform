@@ -1,0 +1,89 @@
+name: psn-skill-canary
+version: 1.0.0
+description: |
+  Scheduled canary for PSN: run skill example tests, persist InvocationTraces to MemoryDB,
+  and surface failures for backlog minting.
+category: sleeptime
+priority: high
+phase: 1
+
+inputs:
+  - name: min_interval_hours
+    type: integer
+    description: Minimum hours between canary runs (0 = always run)
+    required: false
+    default: 24
+  - name: backbone_skill_ids
+    type: array
+    description: Skill IDs treated as backbone (strict example tests)
+    required: false
+    default:
+      - development:analyze-diff
+      - development:explain-failure
+      - sleeptime:history-ingester
+      - sleeptime:pattern-distiller
+      - sleeptime:trap-detector
+      - sleeptime:memory-block-writer
+      - sleeptime:psn-backlog-builder
+  - name: include_non_backbone
+    type: boolean
+    description: If true, also run non-backbone skills (non-strict)
+    required: false
+    default: false
+  - name: max_non_backbone_skills
+    type: integer
+    description: Optional cap on non-backbone skills tested (0 = no cap)
+    required: false
+    default: 0
+  - name: exclude_skill_ids
+    type: array
+    description: Skill IDs to never execute in canary (unsafe/heavy examples)
+    required: false
+    default:
+      - development:visual-qa
+  - name: memory_db_path
+    type: string
+    description: MemoryDB path (relative to repo root)
+    required: false
+    default: .cyntra/memory/cyntra-mem.db
+
+outputs:
+  - name: success
+    type: boolean
+    description: True if canary completed (even if failures were found)
+  - name: skipped
+    type: boolean
+    description: True if canary skipped due to min_interval_hours
+  - name: run_id
+    type: string
+    description: Canary run identifier (workcell_id for MemoryDB session)
+  - name: session_id
+    type: string
+    description: MemoryDB session ID used for trace ingestion
+  - name: backbone_results
+    type: array
+    description: Per-backbone skill test results
+  - name: non_backbone_results
+    type: array
+    description: Per-non-backbone skill test results
+  - name: failures_total
+    type: integer
+    description: Total failed examples across tested skills
+  - name: traces_ingested
+    type: integer
+    description: Number of InvocationTrace rows ingested into MemoryDB
+  - name: synthetic_failures
+    type: integer
+    description: Synthetic failures recorded (e.g. no runnable examples in backbone)
+
+examples:
+  - description: Run backbone canary immediately
+    inputs:
+      min_interval_hours: 0
+      include_non_backbone: false
+    expected_outputs:
+      success: true
+
+implementation:
+  type: python
+  path: psn_skill_canary.py

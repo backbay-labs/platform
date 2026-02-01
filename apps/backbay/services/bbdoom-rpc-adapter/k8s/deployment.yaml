@@ -1,0 +1,84 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backbay-bbdoom-adapter
+  labels:
+    app: backbay-bbdoom-adapter
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: backbay-bbdoom-adapter
+  template:
+    metadata:
+      labels:
+        app: backbay-bbdoom-adapter
+    spec:
+      serviceAccountName: backbay-bbdoom-adapter
+      nodeSelector:
+        workload: cpu
+      containers:
+        - name: adapter
+          image: 419659069643.dkr.ecr.us-east-1.amazonaws.com/backbay-bbdoom-adapter:latest
+          imagePullPolicy: Always
+          env:
+            - name: PORT
+              value: "9888"
+            - name: BBDOOM_MODE
+              value: live
+            - name: BBDOOM_RUNTIME_ROOT
+              value: /sessions
+            - name: BBDOOM_RECEIPTS_ROOT
+              value: /receipts
+            - name: GZDOOM_BIN
+              value: /opt/gzdoom/gzdoom
+            - name: FREEDOOM_IWAD
+              value: /opt/iwads/freedoom2.wad
+            - name: BBDOOM_MOD
+              value: /app/mod/bb_doom.pk3
+            - name: BBDOOM_XVFB_BIN
+              value: /usr/bin/Xvfb
+            - name: BBDOOM_FFMPEG_BIN
+              value: /usr/bin/ffmpeg
+            - name: BBDOOM_STREAM_WIDTH
+              value: "1280"
+            - name: BBDOOM_STREAM_HEIGHT
+              value: "720"
+            - name: BBDOOM_STREAM_FPS
+              value: "30"
+            - name: BBDOOM_STREAM_VIDEO_KBPS
+              value: "2500"
+            - name: BBDOOM_DISPLAY_BASE
+              value: "100"
+          ports:
+            - name: http
+              containerPort: 9888
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "1Gi"
+            limits:
+              cpu: "2000m"
+              memory: "4Gi"
+          volumeMounts:
+            - name: sessions
+              mountPath: /sessions
+            - name: receipts
+              mountPath: /receipts
+      volumes:
+        - name: sessions
+          emptyDir: {}
+        - name: receipts
+          emptyDir: {}

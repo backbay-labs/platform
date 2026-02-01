@@ -1,0 +1,9 @@
+# Minimal Cyntra Configuration
+# Only specify what differs from defaults
+
+version: "1.0"
+
+quality_gates:
+  test_command: "npm test"
+  typecheck_command: "npm run typecheck"
+  lint_command: "npm run lint"

@@ -1,0 +1,30 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "cyntra.schema.pointworld_trajectory_frame.v1",
+  "title": "PointWorld Trajectory Frame",
+  "description": "Per-frame camera pose entry for PointWorld temporal rendering (JSONL).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["frame", "scene_frame", "timestamp_ms", "camera_pose"],
+  "properties": {
+    "frame": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "scene_frame": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "timestamp_ms": {
+      "type": "number",
+      "minimum": 0
+    },
+    "camera_pose": {
+      "type": "array",
+      "items": { "type": "number" },
+      "minItems": 7,
+      "maxItems": 7,
+      "description": "World-space pose [x, y, z, qx, qy, qz, qw] with w last."
+    }
+  }
+}

@@ -1,0 +1,551 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "fab.schema.theme.v1",
+  "title": "Fab Art Direction Theme",
+  "description": "Theme specification for art direction constraints, locked before asset generation",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "theme_id",
+    "theme_version",
+    "identity",
+    "shape_language",
+    "materials",
+    "palette",
+    "lighting",
+    "realism",
+    "style_laws"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0",
+      "description": "Schema version identifier"
+    },
+    "theme_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "description": "Unique theme identifier (snake_case)"
+    },
+    "theme_version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$",
+      "description": "Theme version (semantic versioning)"
+    },
+    "extends": {
+      "type": ["string", "null"],
+      "description": "Optional parent theme_id for inheritance"
+    },
+    "identity": {
+      "type": "object",
+      "description": "Theme identity and metadata",
+      "required": ["name", "tagline", "description", "tags", "era_signal", "myth_level"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Human-readable theme name"
+        },
+        "tagline": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "One-line description"
+        },
+        "description": {
+          "type": "string",
+          "description": "Detailed paragraph describing the theme"
+        },
+        "tags": {
+          "type": "array",
+          "items": { "type": "string" },
+          "minItems": 1,
+          "description": "Searchable tags"
+        },
+        "era_signal": {
+          "type": "string",
+          "enum": ["ancient", "medieval", "industrial", "modern", "near-future", "far-future", "timeless"],
+          "description": "Temporal era signal"
+        },
+        "myth_level": {
+          "type": "string",
+          "enum": ["mundane", "low_fantasy", "high_fantasy", "cosmic"],
+          "description": "Fantasy/realism level"
+        },
+        "culture_signal": {
+          "type": ["string", "null"],
+          "description": "Cultural aesthetic signal (e.g., gothic_european, minimalist_japanese)"
+        }
+      }
+    },
+    "shape_language": {
+      "type": "object",
+      "description": "Shape and form language constraints",
+      "required": ["geometry_softness", "ornamentation_level", "symmetry_preference", "silhouette_density", "edge_language", "motifs"],
+      "additionalProperties": false,
+      "properties": {
+        "geometry_softness": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.0,
+          "description": "0.0 = hard/angular, 1.0 = soft/organic"
+        },
+        "ornamentation_level": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.0,
+          "description": "0.0 = stripped/minimal, 1.0 = baroque/ornate"
+        },
+        "symmetry_preference": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.0,
+          "description": "0.0 = asymmetric, 1.0 = perfect symmetry"
+        },
+        "silhouette_density": {
+          "type": "string",
+          "enum": ["sparse", "balanced", "dense"],
+          "description": "Overall silhouette complexity"
+        },
+        "edge_language": {
+          "type": "string",
+          "enum": ["sharp_bevels", "soft_chamfers", "rounded", "mixed"],
+          "description": "Edge treatment style"
+        },
+        "motifs": {
+          "type": "object",
+          "required": ["primary"],
+          "additionalProperties": false,
+          "properties": {
+            "primary": {
+              "type": "string",
+              "description": "Primary recurring motif"
+            },
+            "secondary": {
+              "type": ["string", "null"],
+              "description": "Secondary motif"
+            },
+            "tertiary": {
+              "type": ["string", "null"],
+              "description": "Tertiary motif"
+            },
+            "avoid": {
+              "type": "array",
+              "items": { "type": "string" },
+              "description": "Motifs to never use"
+            }
+          }
+        }
+      }
+    },
+    "materials": {
+      "type": "object",
+      "description": "Material DNA and constraints",
+      "required": ["canonical_set", "finish_rules", "wear_level"],
+      "additionalProperties": false,
+      "properties": {
+        "canonical_set": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 24,
+          "items": {
+            "type": "object",
+            "required": ["id", "category", "description"],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]*$",
+                "description": "Material identifier"
+              },
+              "category": {
+                "type": "string",
+                "enum": ["stone", "metal", "wood", "fabric", "organic", "glass", "tech", "plastic"],
+                "description": "Material category"
+              },
+              "pbr_reference": {
+                "type": ["string", "null"],
+                "description": "Path to reference texture set"
+              },
+              "description": {
+                "type": "string",
+                "description": "Material description"
+              }
+            }
+          },
+          "description": "Canonical material library (12-24 recommended)"
+        },
+        "finish_rules": {
+          "type": "object",
+          "required": ["default_roughness", "gloss_allowance", "matte_preference"],
+          "additionalProperties": false,
+          "properties": {
+            "default_roughness": {
+              "type": "number",
+              "minimum": 0.0,
+              "maximum": 1.0,
+              "description": "Target roughness value"
+            },
+            "gloss_allowance": {
+              "type": "number",
+              "minimum": 0.0,
+              "maximum": 1.0,
+              "description": "Max % of surfaces allowed to be glossy"
+            },
+            "matte_preference": {
+              "type": "boolean",
+              "description": "Bias toward matte surfaces"
+            }
+          }
+        },
+        "wear_level": {
+          "type": "object",
+          "required": ["base", "variance"],
+          "additionalProperties": false,
+          "properties": {
+            "base": {
+              "type": "string",
+              "enum": ["pristine", "used", "weathered", "damaged", "ruined"],
+              "description": "Base wear level"
+            },
+            "variance": {
+              "type": "number",
+              "minimum": 0.0,
+              "maximum": 1.0,
+              "description": "How much wear can vary"
+            }
+          }
+        },
+        "microdetail_budget": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "max_height_cm": {
+              "type": "number",
+              "minimum": 0.0,
+              "description": "Max displacement height in cm"
+            },
+            "enable_parallax": {
+              "type": "boolean"
+            },
+            "enable_tessellation": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    },
+    "palette": {
+      "type": "object",
+      "description": "Color palette definition",
+      "required": ["dominant", "secondary", "accent", "danger", "neutral", "contrast_target", "saturation_band", "temperature"],
+      "additionalProperties": false,
+      "properties": {
+        "dominant": {
+          "$ref": "#/$defs/color_slot"
+        },
+        "secondary": {
+          "$ref": "#/$defs/color_slot"
+        },
+        "accent": {
+          "$ref": "#/$defs/color_slot"
+        },
+        "danger": {
+          "$ref": "#/$defs/color_slot"
+        },
+        "neutral": {
+          "$ref": "#/$defs/color_slot"
+        },
+        "contrast_target": {
+          "type": "string",
+          "enum": ["low", "medium", "high", "extreme"],
+          "description": "Target contrast level"
+        },
+        "saturation_band": {
+          "type": "array",
+          "items": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "[min, max] saturation range"
+        },
+        "temperature": {
+          "type": "string",
+          "enum": ["cool", "neutral", "warm"],
+          "description": "Overall color temperature"
+        }
+      }
+    },
+    "lighting": {
+      "type": "object",
+      "description": "Lighting constraints",
+      "required": ["rig_type", "key_light_intensity", "fill_ratio", "atmosphere"],
+      "additionalProperties": false,
+      "properties": {
+        "rig_type": {
+          "type": "string",
+          "enum": ["studio_3point", "natural_outdoor", "dramatic_chiaroscuro", "flat_ambient"],
+          "description": "Lighting rig template"
+        },
+        "key_light_intensity": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 3.0,
+          "description": "Relative key light intensity"
+        },
+        "fill_ratio": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.0,
+          "description": "Fill/key ratio"
+        },
+        "atmosphere": {
+          "type": "object",
+          "required": ["fog_density", "volumetrics", "god_rays"],
+          "additionalProperties": false,
+          "properties": {
+            "fog_density": {
+              "type": "number",
+              "minimum": 0.0,
+              "maximum": 1.0,
+              "description": "Atmospheric fog density"
+            },
+            "volumetrics": {
+              "type": "boolean"
+            },
+            "god_rays": {
+              "type": "boolean"
+            },
+            "haze_color": {
+              "type": "string",
+              "pattern": "^#[0-9A-Fa-f]{6}$",
+              "description": "Hex color for atmospheric haze"
+            }
+          }
+        }
+      }
+    },
+    "camera": {
+      "type": "object",
+      "description": "Camera language constraints",
+      "additionalProperties": false,
+      "properties": {
+        "lens_mm_default": {
+          "type": "integer",
+          "minimum": 10,
+          "maximum": 200,
+          "description": "Default lens focal length"
+        },
+        "lens_mm_range": {
+          "type": "array",
+          "items": { "type": "integer" },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "[min, max] lens range"
+        },
+        "dof_policy": {
+          "type": "string",
+          "enum": ["none", "subtle", "cinematic", "stylized"],
+          "description": "Depth of field policy"
+        },
+        "framing_rules": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "rule_of_thirds": { "type": "boolean" },
+            "centered_allowed": { "type": "boolean" },
+            "dutch_angle_allowed": { "type": "boolean" }
+          }
+        },
+        "motion_rules": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "dolly": { "type": "boolean" },
+            "orbit": { "type": "boolean" },
+            "crane": { "type": "boolean" },
+            "handheld": { "type": "boolean" }
+          }
+        }
+      }
+    },
+    "realism": {
+      "type": "object",
+      "description": "Realism and stylization settings",
+      "required": ["target"],
+      "additionalProperties": false,
+      "properties": {
+        "target": {
+          "type": "string",
+          "enum": ["photoreal", "stylized_pbr", "illustrated", "toon"],
+          "description": "Realism target"
+        },
+        "stylization_notes": {
+          "type": ["string", "null"],
+          "description": "Notes for non-photoreal styles"
+        }
+      }
+    },
+    "budgets": {
+      "type": "object",
+      "description": "Asset budgets by class",
+      "additionalProperties": false,
+      "properties": {
+        "by_asset_class": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "max_triangles": { "type": "integer" },
+              "texture_resolution": { "type": "integer" }
+            }
+          }
+        },
+        "lod_requirements": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "lod_count": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4
+            },
+            "lod_ratio": {
+              "type": "number",
+              "minimum": 0.1,
+              "maximum": 1.0
+            }
+          }
+        }
+      }
+    },
+    "style_laws": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "type", "rule"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]*$",
+            "description": "Law identifier (UPPER_SNAKE_CASE)"
+          },
+          "type": {
+            "type": "string",
+            "enum": ["always", "never", "prefer", "avoid"],
+            "description": "Rule type"
+          },
+          "rule": {
+            "type": "string",
+            "description": "Human-readable rule"
+          },
+          "check": {
+            "type": ["string", "null"],
+            "description": "Gate check ID that enforces this"
+          },
+          "enforcement": {
+            "type": "string",
+            "enum": ["gate", "prompt", "review"],
+            "default": "prompt"
+          },
+          "severity": {
+            "type": "string",
+            "enum": ["hard", "soft"],
+            "default": "soft"
+          },
+          "examples": {
+            "type": "array",
+            "items": { "type": "string" }
+          }
+        }
+      },
+      "description": "Style laws (enforceable rules)"
+    },
+    "gates": {
+      "type": "object",
+      "description": "Gate configuration for theme validation",
+      "additionalProperties": false,
+      "properties": {
+        "styleframe": {
+          "type": "object",
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "min_frames": { "type": "integer", "minimum": 1 },
+            "required_views": {
+              "type": "array",
+              "items": { "type": "string" }
+            }
+          }
+        },
+        "palette_adherence": {
+          "type": "object",
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "tolerance_pct": { "type": "number" },
+            "sample_method": {
+              "type": "string",
+              "enum": ["histogram", "dominant_colors", "both"]
+            }
+          }
+        },
+        "material_consistency": {
+          "type": "object",
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "check_pbr_ranges": { "type": "boolean" },
+            "check_material_library_usage": { "type": "boolean" }
+          }
+        },
+        "budget_compliance": {
+          "type": "object",
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "hard_fail_on_exceed": { "type": "boolean" }
+          }
+        }
+      }
+    },
+    "seeds": {
+      "type": "object",
+      "description": "Determinism seeds",
+      "additionalProperties": false,
+      "properties": {
+        "master_seed": {
+          "type": "integer",
+          "description": "Master seed for reproducibility"
+        },
+        "derived_seeds": {
+          "type": "object",
+          "additionalProperties": { "type": "integer" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "color_slot": {
+      "type": "object",
+      "required": ["hex", "name"],
+      "additionalProperties": false,
+      "properties": {
+        "hex": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$",
+          "description": "Hex color value"
+        },
+        "name": {
+          "type": "string",
+          "description": "Human-readable color name"
+        },
+        "usage_min_pct": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.0,
+          "description": "Min % of scene this should occupy"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "schema_version": "1.0",
+  "challenge_id": "arena_fixture_001",
+  "tournament_id": "season_fixture",
+  "artifact_bundle_ref": {
+    "kind": "artifact_bundle",
+    "hash": "0xbundle123"
+  },
+  "manifest": {
+    "schema_version": "2.0.0",
+    "toolchain": "workbench"
+  },
+  "timebox_seconds": 3600,
+  "tool_image": "ghidra:10.4"
+}

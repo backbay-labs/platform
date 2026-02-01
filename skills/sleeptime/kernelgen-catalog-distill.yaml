@@ -1,0 +1,39 @@
+name: kernelgen-catalog-distill
+version: 1.0.0
+description: |
+  Distill the KernelGen catalog into structured memory entries and summary stats.
+category: sleeptime
+priority: medium
+phase: 3
+
+inputs:
+  - name: catalog_path
+    type: string
+    description: Path to catalog.json
+    required: false
+    default: ".cyntra/learned_context/kernelgen/catalog.json"
+  - name: max_entries
+    type: integer
+    description: Maximum distilled entries to emit
+    required: false
+    default: 40
+  - name: max_sections
+    type: integer
+    description: Maximum sections to keep
+    required: false
+    default: 6
+
+outputs:
+  - name: summary
+    type: object
+    description: Summary stats for the catalog
+  - name: entries
+    type: array
+    description: Distilled entries for memory blocks
+  - name: section_counts
+    type: object
+    description: Section counts
+
+implementation:
+  type: python
+  path: kernelgen_catalog_distill.py

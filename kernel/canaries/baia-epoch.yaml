@@ -1,0 +1,92 @@
+# Canary Test: BAIA Epoch Features
+# This test verifies the Epoch Engine is integrated and functional
+
+name: baia-epoch-canary
+description: Verify Epoch Engine features are visible and functional in Baia
+
+trigger:
+  paths:
+    - "apps/backbay/client/web/src/lib/epoch/**"
+    - "apps/backbay/client/web/src/components/apps/Baia/**"
+    - "apps/backbay/client/web/src/hooks/useEpoch*"
+
+setup:
+  install_command: "cd apps/backbay/client/web && bun install"
+  start_command: "cd apps/backbay/client/web && bun dev"
+  wait_for_url: "http://localhost:3000"
+  wait_timeout_ms: 60000
+  env:
+    NODE_ENV: "development"
+
+steps:
+  # Step 1: Navigate to Baia
+  - name: "Open Baia app"
+    action: navigate
+    url: "http://localhost:3000"
+    timeout_ms: 10000
+
+  # Step 2: Open Sigil Forge (Baia)
+  - name: "Click Sigil Forge in taskbar"
+    action: click
+    selector: "[data-testid='taskbar-sigilforge'], [data-process='sigilforge']"
+    timeout_ms: 5000
+
+  # Step 3: Verify Epoch Indicator is visible
+  - name: "Epoch indicator should be visible"
+    action: assert_visible
+    selector: "[data-testid='epoch-indicator'], .epoch-indicator"
+    timeout_ms: 5000
+    critical: true
+
+  # Step 4: Verify Atmosphere Controls are visible
+  - name: "Atmosphere controls should be visible"
+    action: assert_visible
+    selector: "[data-testid='atmosphere-controls'], .atmosphere-controls"
+    timeout_ms: 5000
+    critical: true
+
+  # Step 5: Verify epoch name is displayed
+  - name: "Epoch name should be displayed"
+    action: assert_visible
+    selector: ".epoch-indicator [class*='epoch-name'], .epoch-indicator span"
+    timeout_ms: 3000
+
+  # Step 6: Click play on atmosphere
+  - name: "Click atmosphere play button"
+    action: click
+    selector: "[data-testid='atmosphere-play'], .atmosphere-controls button"
+    timeout_ms: 3000
+
+  # Step 7: Verify audio is playing (or at least no errors)
+  - name: "No console errors after audio interaction"
+    action: assert_no_console_errors
+    timeout_ms: 2000
+
+  # Step 8: Generate a sigil
+  - name: "Enter intention text"
+    action: type
+    selector: "input[placeholder*='intention'], input[type='text']"
+    text: "Test intention for canary"
+    timeout_ms: 3000
+
+  - name: "Click generate button"
+    action: click
+    selector: "button:has-text('Generate'), [data-testid='generate-sigil']"
+    timeout_ms: 3000
+
+  # Step 9: Wait for sigil to generate
+  - name: "Wait for sigil generation"
+    action: wait
+    timeout_ms: 5000
+
+  # Step 10: Screenshot the final state
+  - name: "Capture final state"
+    action: screenshot
+    screenshot_name: "baia-epoch-canary-final"
+    critical: false
+
+cleanup:
+  stop_command: "pkill -f 'next dev' || true"
+
+timeout_ms: 120000
+retries: 2

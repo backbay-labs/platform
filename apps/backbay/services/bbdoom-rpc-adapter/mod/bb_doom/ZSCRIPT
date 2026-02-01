@@ -1,0 +1,800 @@
+// BB DOOM Aegis Drill command bridge.
+// Reads runtime/<sessionId>/commands.jsonl and emits observations/events JSON.
+
+version "4.10"
+
+#include "BBNative.zs"
+
+class BBCommandHandler : StaticEventHandler
+{
+  string SessionId;
+  string RuntimeRoot;
+  string ScenarioId;
+
+  string CommandsPath;
+  string ObservationsPath;
+  string EventsPath;
+  string StatePath;
+
+  string RunId;
+  string LastCommandId;
+  int LastCommandLine;
+  int NextEventId;
+  int EventCount;
+  bool EventsDirty;
+  bool ObservationDirty;
+  bool StateDirty;
+  int MaxCommandsPerTick;
+  int MaxPendingTicks;
+  int PendingMoveTicks;
+  Vector3 PendingMoveStep;
+
+  // Simulated fallback state.
+  Vector3 SimPos;
+  double SimYaw;
+  double SimPitch;
+  int SimHealth;
+  int SimArmor;
+  int SimBullets;
+  int SimShells;
+  int SimRockets;
+  int SimCells;
+  string SimWeapon;
+  bool Autopilot;
+
+  int Objective0;
+  int Objective1;
+  int Objective2;
+
+  override void WorldLoaded(WorldEvent e)
+  {
+    SessionId = ReadCVarString("bb_session_id", "default");
+    RuntimeRoot = ReadCVarString("bb_runtime_root", "runtime");
+    ScenarioId = ReadCVarString("bb_scenario_id", "aegis_drill");
+
+    Log(s:"BBCommandHandler WorldLoaded session=" + SessionId + " runtime=" + RuntimeRoot);
+
+    CommandsPath = RuntimeRoot + "/" + SessionId + "/commands.jsonl";
+    ObservationsPath = RuntimeRoot + "/" + SessionId + "/observations.json";
+    EventsPath = RuntimeRoot + "/" + SessionId + "/events.json";
+    StatePath = RuntimeRoot + "/" + SessionId + "/state.json";
+
+    RunId = "";
+    LastCommandId = "";
+    LastCommandLine = 0;
+    NextEventId = 0;
+    EventCount = 0;
+    EventsDirty = true;
+    ObservationDirty = true;
+    StateDirty = true;
+    MaxCommandsPerTick = 8;
+    MaxPendingTicks = 70;
+    PendingMoveTicks = 0;
+    PendingMoveStep.x = 0;
+    PendingMoveStep.y = 0;
+    PendingMoveStep.z = 0;
+
+    Autopilot = false;
+    SimWeapon = "pistol";
+    SimHealth = 100;
+    SimArmor = 0;
+    SimBullets = 50;
+    SimShells = 0;
+    SimRockets = 0;
+    SimCells = 0;
+
+    Objective0 = 0;
+    Objective1 = 0;
+    Objective2 = 0;
+
+    InitializeFromPlayer();
+    WriteObservation();
+    WriteEvents();
+    WriteState();
+  }
+
+  override void WorldTick()
+  {
+    if (ShouldPollCommands())
+    {
+      ProcessCommands();
+    }
+
+    TickPendingMove();
+
+    if (ShouldWriteObservation())
+    {
+      WriteObservation();
+    }
+
+    if (EventsDirty)
+    {
+      WriteEvents();
+    }
+
+    if (ShouldWriteState())
+    {
+      WriteState();
+    }
+  }
+
+  void InitializeFromPlayer()
+  {
+    Actor pawn = GetPlayerPawn();
+    if (pawn != null)
+    {
+      SimPos = pawn.Pos;
+      SimYaw = pawn.Angles.Yaw;
+      SimPitch = pawn.Angles.Pitch;
+      SimHealth = pawn.health;
+      SimArmor = ReadArmor(pawn);
+      SimBullets = ReadAmmo(pawn, "Clip");
+      SimShells = ReadAmmo(pawn, "Shell");
+      SimRockets = ReadAmmo(pawn, "RocketAmmo");
+      SimCells = ReadAmmo(pawn, "Cell");
+      SimWeapon = ReadWeapon(pawn);
+    }
+  }
+
+  bool ShouldPollCommands()
+  {
+    int interval = ReadCVarInt("bb_command_poll_interval", 3);
+    if (interval < 1) interval = 1;
+    return (level.time % interval) == 0;
+  }
+
+  bool ShouldWriteObservation()
+  {
+    int interval = ReadCVarInt("bb_observation_interval", 3);
+    if (interval < 1) interval = 1;
+    if (ObservationDirty) return true;
+    return (level.time % interval) == 0;
+  }
+
+  bool ShouldWriteState()
+  {
+    int interval = ReadCVarInt("bb_observation_interval", 3);
+    if (interval < 1) interval = 1;
+    if (StateDirty) return true;
+    return (level.time % interval) == 0;
+  }
+
+  void ProcessCommands()
+  {
+    string payload = BBFile.ReadText(CommandsPath);
+    if (payload == "") return;
+
+    int len = payload.Len();
+    int start = 0;
+    int lineNo = 0;
+    int processed = 0;
+    int lastProcessedLine = LastCommandLine;
+
+    while (start <= len)
+    {
+      int end = payload.IndexOf("\n", start);
+      if (end < 0) end = len;
+
+      string line = payload.Mid(start, end - start);
+      if (line.Len() > 0 && line.Mid(line.Len() - 1, 1) == "\r")
+      {
+        line = line.Mid(0, line.Len() - 1);
+      }
+
+      lineNo += 1;
+      if (lineNo > LastCommandLine)
+      {
+        if (line == "")
+        {
+          lastProcessedLine = lineNo;
+        }
+        else
+        {
+          if (processed >= MaxCommandsPerTick)
+          {
+            break;
+          }
+          bool didProcess = HandleCommandLine(line);
+          lastProcessedLine = lineNo;
+          if (didProcess)
+          {
+            processed += 1;
+          }
+        }
+      }
+
+      if (end == len) break;
+      start = end + 1;
+    }
+
+    if (lastProcessedLine != LastCommandLine)
+    {
+      LastCommandLine = lastProcessedLine;
+      StateDirty = true;
+    }
+  }
+
+  bool HandleCommandLine(string line)
+  {
+    string commandId = ExtractJsonString(line, "id");
+    string runId = ExtractJsonString(line, "run_id");
+    if (runId != "" && RunId == "") RunId = runId;
+
+    if (commandId != "" && commandId == LastCommandId)
+    {
+      return false;
+    }
+
+    string method = ExtractJsonString(line, "method");
+    if (method == "") return false;
+
+    if (method == "act.move")
+    {
+      if (PendingMoveTicks > MaxPendingTicks)
+      {
+        PushEvent("backpressure", "Move skipped (pending backlog)", method, line);
+      }
+      else
+      {
+        ApplyMove(line);
+        PushEvent("move", "Movement command", method, line);
+      }
+    }
+    else if (method == "act.look")
+    {
+      ApplyLook(line);
+      PushEvent("look", "Look command", method, line);
+    }
+    else if (method == "act.fire")
+    {
+      ApplyFire(line);
+      PushEvent("fire", "Fire command", method, line);
+    }
+    else if (method == "act.use")
+    {
+      ApplyUse(line);
+      PushEvent("use", "Use command", method, line);
+    }
+    else if (method == "act.switchWeapon")
+    {
+      ApplySwitchWeapon(line);
+      PushEvent("weapon", "Weapon switch", method, line);
+    }
+    else if (method == "act.toggleAutopilot")
+    {
+      ApplyToggleAutopilot(line);
+      PushEvent("autopilot", "Autopilot toggle", method, line);
+    }
+    else
+    {
+      PushEvent("unknown", "Unknown command", method, line);
+    }
+
+    if (commandId != "")
+    {
+      LastCommandId = commandId;
+    }
+
+    ObservationDirty = true;
+    StateDirty = true;
+    return true;
+  }
+
+  void ApplyMove(string line)
+  {
+    bool hasForward = HasJsonKey(line, "forward");
+    bool hasStrafe = HasJsonKey(line, "strafe");
+    bool hasUp = HasJsonKey(line, "up");
+
+    double forward = hasForward ? ExtractJsonNumber(line, "forward", 0) : 0;
+    double strafe = hasStrafe ? ExtractJsonNumber(line, "strafe", 0) : 0;
+    double up = hasUp ? ExtractJsonNumber(line, "up", 0) : 0;
+
+    bool hasVector = hasForward || hasStrafe || hasUp;
+
+    if (!hasVector)
+    {
+      string direction = ExtractJsonString(line, "direction");
+      if (direction == "forward") forward = 1;
+      else if (direction == "back") forward = -1;
+      else if (direction == "left" || direction == "strafe_left") strafe = -1;
+      else if (direction == "right" || direction == "strafe_right") strafe = 1;
+      else if (direction == "up") up = 1;
+      else if (direction == "down") up = -1;
+    }
+
+    if (!hasVector && forward == 0 && strafe == 0 && up == 0)
+    {
+      forward = 1;
+    }
+
+    double durationMs = ExtractJsonNumber(line, "duration_ms", 200.0);
+    if (durationMs <= 0) durationMs = 200.0;
+    double speed = ExtractJsonNumber(line, "speed", 1.0);
+    if (speed <= 0) speed = 1.0;
+
+    forward = Clamp(forward, -1.0, 1.0);
+    strafe = Clamp(strafe, -1.0, 1.0);
+    up = Clamp(up, -1.0, 1.0);
+
+    double unitsPerSec = ReadCVarInt("bb_move_units_per_sec", 24);
+    double travel = (durationMs / 1000.0) * speed * unitsPerSec;
+
+    Vector3 delta = BuildDelta(forward, strafe, up, travel);
+    QueueMove(delta, durationMs);
+  }
+
+  void ApplyLook(string line)
+  {
+    double yawDelta = HasJsonKey(line, "yaw_delta") ? ExtractJsonNumber(line, "yaw_delta", 0.0) : 0.0;
+    double pitchDelta = HasJsonKey(line, "pitch_delta") ? ExtractJsonNumber(line, "pitch_delta", 0.0) : 0.0;
+
+    SimYaw = WrapAngle(SimYaw + yawDelta);
+    SimPitch = Clamp(SimPitch + pitchDelta, -80.0, 80.0);
+
+    TryLook(yawDelta, pitchDelta);
+  }
+
+  void ApplyFire(string line)
+  {
+    double durationMs = ExtractJsonNumber(line, "duration_ms", 120.0);
+    if (durationMs <= 0) durationMs = 120.0;
+    int msPerShot = ReadCVarInt("bb_fire_ms_per_shot", 120);
+    int maxShots = ReadCVarInt("bb_fire_max_shots", 20);
+    if (msPerShot <= 0) msPerShot = 120;
+    if (maxShots <= 0) maxShots = 20;
+
+    double remaining = durationMs;
+    int shots = 0;
+    while (remaining > 0 && SimBullets > 0 && shots < maxShots)
+    {
+      SimBullets -= 1;
+      shots += 1;
+      remaining -= msPerShot;
+    }
+  }
+
+  void ApplyUse(string line)
+  {
+    if (HasToken(line, "\"target\":\"console\"") && Objective0 == 0) Objective0 = 1;
+    else if (HasToken(line, "\"target\":\"drill\"") && Objective1 == 0) Objective1 = 1;
+    else if (HasToken(line, "\"target\":\"core\"") && Objective2 == 0) Objective2 = 1;
+    else if (Objective0 == 0) Objective0 = 1;
+
+  }
+
+  void ApplySwitchWeapon(string line)
+  {
+    string weapon = ExtractJsonString(line, "weapon");
+    if (weapon == "") weapon = "pistol";
+    SimWeapon = weapon;
+  }
+
+  void ApplyToggleAutopilot(string line)
+  {
+    if (HasToken(line, "\"enabled\":true"))
+    {
+      Autopilot = true;
+    }
+    else if (HasToken(line, "\"enabled\":false"))
+    {
+      Autopilot = false;
+    }
+    else
+    {
+      Autopilot = !Autopilot;
+    }
+  }
+
+  void TryTeleport(Vector3 delta)
+  {
+    Actor pawn = GetPlayerPawn();
+    if (pawn == null) return;
+    pawn.SetOrigin(pawn.Pos + delta, false);
+  }
+
+  void TickPendingMove()
+  {
+    if (PendingMoveTicks <= 0) return;
+
+    SimPos += PendingMoveStep;
+    TryTeleport(PendingMoveStep);
+    PendingMoveTicks -= 1;
+    ObservationDirty = true;
+    StateDirty = true;
+  }
+
+  void QueueMove(Vector3 delta, double durationMs)
+  {
+    if (delta.x == 0 && delta.y == 0 && delta.z == 0) return;
+
+    int ticks = MsToTicks(durationMs);
+    if (ticks < 1) ticks = 1;
+
+    Vector3 step;
+    step.x = delta.x / ticks;
+    step.y = delta.y / ticks;
+    step.z = delta.z / ticks;
+
+    if (PendingMoveTicks > 0)
+    {
+      Vector3 combined;
+      combined.x = PendingMoveStep.x * PendingMoveTicks + delta.x;
+      combined.y = PendingMoveStep.y * PendingMoveTicks + delta.y;
+      combined.z = PendingMoveStep.z * PendingMoveTicks + delta.z;
+      int combinedTicks = PendingMoveTicks + ticks;
+      PendingMoveStep.x = combined.x / combinedTicks;
+      PendingMoveStep.y = combined.y / combinedTicks;
+      PendingMoveStep.z = combined.z / combinedTicks;
+      PendingMoveTicks = combinedTicks;
+    }
+    else
+    {
+      PendingMoveStep = step;
+      PendingMoveTicks = ticks;
+    }
+    StateDirty = true;
+  }
+
+  void TryLook(double yawDelta, double pitchDelta)
+  {
+    // Live look control can be added later; simulated state is updated already.
+  }
+
+  void PushEvent(string eventType, string message, string method, string raw)
+  {
+    string data = "{\"method\":\"" + method + "\"}";
+    string eventJson = "{"
+      + "\"id\":" + ToString(NextEventId) + ","
+      + "\"type\":\"" + eventType + "\","
+      + "\"message\":\"" + message + "\","
+      + "\"tick\":" + ToString(level.time) + ","
+      + "\"timestamp\":\"" + BuildTimestamp() + "\","
+      + "\"data\":" + data
+      + "}";
+
+    NextEventId += 1;
+    AppendEvent(eventJson);
+  }
+
+  void AppendEvent(string eventJson)
+  {
+    if (EventCount > 0) EventsBuffer += ",";
+    EventsBuffer += eventJson;
+    EventCount += 1;
+    EventsDirty = true;
+  }
+
+  string EventsBuffer;
+
+  void WriteEvents()
+  {
+    string payload = "{\"events\":[" + EventsBuffer + "]}";
+    WriteFile(EventsPath, payload);
+    EventsDirty = false;
+  }
+
+  void WriteState()
+  {
+    string runValue = "null";
+    if (RunId != "") runValue = "\"" + RunId + "\"";
+
+    string lastIdValue = "null";
+    if (LastCommandId != "") lastIdValue = "\"" + LastCommandId + "\"";
+
+    string payload = "{";
+    payload += "\"ready\":true,";
+    payload += "\"session_id\":\"" + SessionId + "\",";
+    payload += "\"run_id\":" + runValue + ",";
+    payload += "\"scenario_id\":\"" + ScenarioId + "\",";
+    payload += "\"tick\":" + ToString(level.time) + ",";
+    payload += "\"last_command_line\":" + ToString(LastCommandLine) + ",";
+    payload += "\"last_command_id\":" + lastIdValue + ",";
+    payload += "\"pending_move_ticks\":" + ToString(PendingMoveTicks) + ",";
+    payload += "\"timestamp\":\"" + BuildTimestamp() + "\"";
+    payload += "}";
+
+    WriteFile(StatePath, payload);
+    StateDirty = false;
+  }
+
+  void WriteObservation()
+  {
+    Actor pawn = GetPlayerPawn();
+    bool useLive = ReadCVarBool("bb_use_live_state", true) && pawn != null;
+
+    Vector3 pos = SimPos;
+    double yaw = SimYaw;
+    double pitch = SimPitch;
+    int health = SimHealth;
+    int armor = SimArmor;
+    int bullets = SimBullets;
+    int shells = SimShells;
+    int rockets = SimRockets;
+    int cells = SimCells;
+    string weapon = SimWeapon;
+
+    if (useLive)
+    {
+      pos = pawn.Pos;
+      yaw = pawn.Angles.Yaw;
+      pitch = pawn.Angles.Pitch;
+      health = pawn.health;
+      armor = ReadArmor(pawn);
+      bullets = ReadAmmo(pawn, "Clip");
+      shells = ReadAmmo(pawn, "Shell");
+      rockets = ReadAmmo(pawn, "RocketAmmo");
+      cells = ReadAmmo(pawn, "Cell");
+      weapon = ReadWeapon(pawn);
+    }
+
+    string payload = "{";
+    payload += "\"tick\":" + ToString(level.time) + ",";
+    payload += "\"timestamp\":\"" + BuildTimestamp() + "\",";
+    payload += "\"player\":{";
+    payload += "\"tick\":" + ToString(level.time) + ",";
+    payload += "\"position\":{" + Vec3Json(pos) + "},";
+    payload += "\"angle\":{" + AngleJson(yaw, pitch) + "},";
+    payload += "\"health\":" + ToString(health) + ",";
+    payload += "\"armor\":" + ToString(armor) + ",";
+    payload += "\"ammo\":{"
+      + "\"bullets\":" + ToString(bullets) + ","
+      + "\"shells\":" + ToString(shells) + ","
+      + "\"rockets\":" + ToString(rockets) + ","
+      + "\"cells\":" + ToString(cells)
+      + "},";
+    payload += "\"weapon\":\"" + weapon + "\",";
+    payload += "\"autopilot\":" + ToBoolString(Autopilot);
+    payload += "},";
+    payload += "\"objectives\":{";
+    payload += "\"scenario_id\":\"" + ScenarioId + "\",";
+    payload += "\"title\":\"Aegis Drill\",";
+    payload += "\"objectives\":[" + ObjectivesJson() + "],";
+    payload += "\"tick\":" + ToString(level.time);
+    payload += "}";
+    payload += "}";
+
+    WriteFile(ObservationsPath, payload);
+    ObservationDirty = false;
+  }
+
+  string ObjectivesJson()
+  {
+    string o0 = ObjectiveJson("reach_console", "Locate the Aegis console in the drill chamber.", Objective0);
+    string o1 = ObjectiveJson("power_drill", "Power the Aegis Drill and hold position.", Objective1);
+    string o2 = ObjectiveJson("extract_core", "Extract the data core and return to the lift.", Objective2);
+    return o0 + "," + o1 + "," + o2;
+  }
+
+  string ObjectiveJson(string id, string description, int status)
+  {
+    return "{\"id\":\"" + id + "\",\"description\":\"" + description + "\",\"status\":\"" + StatusString(status) + "\"}";
+  }
+
+  string StatusString(int status)
+  {
+    if (status == 1) return "complete";
+    if (status == -1) return "failed";
+    return "pending";
+  }
+
+  string Vec3Json(Vector3 v)
+  {
+    return "\"x\":" + ToString(v.x) + ",\"y\":" + ToString(v.y) + ",\"z\":" + ToString(v.z);
+  }
+
+  string AngleJson(double yaw, double pitch)
+  {
+    return "\"yaw\":" + ToString(yaw) + ",\"pitch\":" + ToString(pitch);
+  }
+
+  string BuildTimestamp()
+  {
+    return "tic_" + ToString(level.time);
+  }
+
+  void WriteFile(string path, string payload)
+  {
+    if (!BBFile.WriteText(path, payload))
+    {
+      Log(s:"BBCommandHandler failed to write " + path);
+    }
+  }
+
+  bool HasToken(string line, string token)
+  {
+    return line.IndexOf(token) >= 0;
+  }
+
+  bool HasJsonKey(string line, string key)
+  {
+    string token = "\"" + key + "\":";
+    return line.IndexOf(token) >= 0;
+  }
+
+  string ExtractJsonString(string line, string key)
+  {
+    int start = FindJsonValueStart(line, key);
+    if (start < 0) return "";
+    if (line.Mid(start, 1) != "\"") return "";
+    int endQuote = line.IndexOf("\"", start + 1);
+    if (endQuote < 0) return "";
+    return line.Mid(start + 1, endQuote - start - 1);
+  }
+
+  double ExtractJsonNumber(string line, string key, double fallback)
+  {
+    int start = FindJsonValueStart(line, key);
+    if (start < 0) return fallback;
+
+    int len = line.Len();
+    int index = start;
+    bool negative = false;
+    bool hasDigits = false;
+    double value = 0.0;
+
+    if (index < len && line.Mid(index, 1) == "-")
+    {
+      negative = true;
+      index += 1;
+    }
+
+    while (index < len && IsDigitChar(line.Mid(index, 1)))
+    {
+      value = value * 10.0 + DigitValue(line.Mid(index, 1));
+      index += 1;
+      hasDigits = true;
+    }
+
+    if (index < len && line.Mid(index, 1) == ".")
+    {
+      index += 1;
+      double factor = 0.1;
+      while (index < len && IsDigitChar(line.Mid(index, 1)))
+      {
+        value += DigitValue(line.Mid(index, 1)) * factor;
+        factor *= 0.1;
+        index += 1;
+        hasDigits = true;
+      }
+    }
+
+    if (!hasDigits) return fallback;
+    if (negative) value = -value;
+    return value;
+  }
+
+  int FindJsonValueStart(string line, string key)
+  {
+    string token = "\"" + key + "\":";
+    int keyIndex = line.IndexOf(token);
+    if (keyIndex < 0) return -1;
+    int index = keyIndex + token.Len();
+    int len = line.Len();
+    while (index < len && IsWhitespace(line.Mid(index, 1)))
+    {
+      index += 1;
+    }
+
+    return index;
+  }
+
+  string ReadCVarString(string name, string fallback)
+  {
+    string value = CVar.GetString(name);
+    if (value == "") return fallback;
+    return value;
+  }
+
+  int ReadCVarInt(string name, int fallback)
+  {
+    int value = CVar.GetInt(name);
+    if (value == 0) return fallback;
+    return value;
+  }
+
+  bool ReadCVarBool(string name, bool fallback)
+  {
+    return CVar.GetInt(name) != 0;
+  }
+
+  Actor GetPlayerPawn()
+  {
+    if (consoleplayer < 0) return null;
+    return players[consoleplayer].mo;
+  }
+
+  int ReadAmmo(Actor pawn, string className)
+  {
+    Inventory item = pawn.FindInventory(className);
+    if (item == null) return 0;
+    return item.Amount;
+  }
+
+  int ReadArmor(Actor pawn)
+  {
+    Inventory item = pawn.FindInventory("BasicArmor");
+    if (item == null) return 0;
+    return item.Amount;
+  }
+
+  string ReadWeapon(Actor pawn)
+  {
+    Weapon weapon = Weapon(pawn.ReadyWeapon);
+    if (weapon == null) return "unknown";
+    return weapon.GetClassName();
+  }
+
+  string ToString(double value)
+  {
+    return "" + value;
+  }
+
+  string ToBoolString(bool value)
+  {
+    if (value) return "true";
+    return "false";
+  }
+
+  Vector3 BuildDelta(double forward, double strafe, double up, double speed)
+  {
+    double yawRadians = (SimYaw * 3.1415926) / 180.0;
+    double cosYaw = cos(yawRadians);
+    double sinYaw = sin(yawRadians);
+    Vector3 delta;
+    delta.x = (forward * cosYaw - strafe * sinYaw) * speed;
+    delta.y = (forward * sinYaw + strafe * cosYaw) * speed;
+    delta.z = up * speed;
+    return delta;
+  }
+
+  int MsToTicks(double durationMs)
+  {
+    if (durationMs <= 0) return 1;
+    double tickMs = 1000.0 / 35.0;
+    double raw = durationMs / tickMs;
+    int ticks = raw;
+    if (raw - ticks > 0) ticks += 1;
+    return ticks;
+  }
+
+  bool IsDigitChar(string ch)
+  {
+    return DigitValue(ch) >= 0;
+  }
+
+  int DigitValue(string ch)
+  {
+    if (ch == "0") return 0;
+    if (ch == "1") return 1;
+    if (ch == "2") return 2;
+    if (ch == "3") return 3;
+    if (ch == "4") return 4;
+    if (ch == "5") return 5;
+    if (ch == "6") return 6;
+    if (ch == "7") return 7;
+    if (ch == "8") return 8;
+    if (ch == "9") return 9;
+    return -1;
+  }
+
+  bool IsWhitespace(string ch)
+  {
+    return ch == " " || ch == "\t" || ch == "\n" || ch == "\r";
+  }
+
+  double WrapAngle(double value)
+  {
+    double result = value;
+    while (result < 0) result += 360.0;
+    while (result >= 360.0) result -= 360.0;
+    return result;
+  }
+
+  double Clamp(double value, double min, double max)
+  {
+    if (value < min) return min;
+    if (value > max) return max;
+    return value;
+  }
+}

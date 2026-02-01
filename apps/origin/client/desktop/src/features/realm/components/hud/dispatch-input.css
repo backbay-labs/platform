@@ -1,0 +1,433 @@
+/**
+ * Dispatch Input Styles
+ *
+ * Dark glass aesthetic for DispatchPopover and CommandBar.
+ * Matches realm sentinel hotbar visual language.
+ */
+
+/* =============================================================================
+   DISPATCH POPOVER
+   ============================================================================= */
+
+.dispatch-popover {
+  position: fixed;
+  z-index: 200;
+  pointer-events: auto;
+  transform-origin: center top;
+}
+
+.dispatch-popover__glass {
+  min-width: 280px;
+  max-width: 360px;
+  padding: 16px;
+  background: oklch(7% 0.015 250 / 0.92);
+  border: 1px solid oklch(28% 0.025 250 / 0.65);
+  border-radius: 16px;
+  backdrop-filter: blur(20px);
+  box-shadow:
+    0 12px 48px oklch(0% 0 0 / 0.55),
+    0 0 1px oklch(100% 0 0 / 0.08) inset,
+    0 1px 0 oklch(100% 0 0 / 0.04) inset;
+}
+
+/* Entry animation */
+.dispatch-popover--entering {
+  animation: dispatch-popover-enter 0.2s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+.dispatch-popover--exiting {
+  animation: dispatch-popover-exit 0.15s ease-out forwards;
+}
+
+@keyframes dispatch-popover-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.92) translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes dispatch-popover-exit {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.95) translateY(-4px);
+  }
+}
+
+/* Monument header */
+.dispatch-popover__header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid oklch(25% 0.02 250 / 0.4);
+}
+
+.dispatch-popover__monument-icon {
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  font-size: 16px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: -0.02em;
+}
+
+/* Monument-specific icon colors */
+.dispatch-popover__monument-icon--claude {
+  background: linear-gradient(135deg, oklch(60% 0.14 25), oklch(50% 0.12 20));
+  color: oklch(95% 0.02 25);
+  box-shadow: 0 2px 8px oklch(55% 0.12 25 / 0.35);
+}
+
+.dispatch-popover__monument-icon--codex {
+  background: linear-gradient(135deg, oklch(55% 0.12 145), oklch(45% 0.10 150));
+  color: oklch(95% 0.02 145);
+  box-shadow: 0 2px 8px oklch(50% 0.10 145 / 0.35);
+}
+
+.dispatch-popover__monument-icon--opencode {
+  background: linear-gradient(135deg, oklch(55% 0.10 220), oklch(45% 0.08 225));
+  color: oklch(95% 0.02 220);
+  box-shadow: 0 2px 8px oklch(50% 0.08 220 / 0.35);
+}
+
+.dispatch-popover__monument-icon--crush {
+  background: linear-gradient(135deg, oklch(55% 0.14 300), oklch(45% 0.12 295));
+  color: oklch(95% 0.02 300);
+  box-shadow: 0 2px 8px oklch(50% 0.12 300 / 0.35);
+}
+
+.dispatch-popover__monument-label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dispatch-popover__monument-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: oklch(90% 0 0);
+  letter-spacing: 0.01em;
+}
+
+.dispatch-popover__monument-hint {
+  font-size: 10px;
+  color: oklch(55% 0 0);
+  letter-spacing: 0.02em;
+}
+
+/* Input container */
+.dispatch-popover__input-wrap {
+  position: relative;
+}
+
+.dispatch-popover__input {
+  width: 100%;
+  padding: 12px 14px;
+  font-size: 13px;
+  font-family: inherit;
+  color: oklch(92% 0 0);
+  background: oklch(10% 0.01 250 / 0.7);
+  border: 1px solid oklch(30% 0.02 250 / 0.5);
+  border-radius: 10px;
+  outline: none;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    background 0.15s ease;
+}
+
+.dispatch-popover__input::placeholder {
+  color: oklch(45% 0 0);
+}
+
+.dispatch-popover__input:focus {
+  border-color: oklch(55% 0.08 65 / 0.7);
+  background: oklch(12% 0.015 250 / 0.8);
+  box-shadow: 0 0 0 3px oklch(55% 0.08 65 / 0.15);
+}
+
+/* Keyboard hints */
+.dispatch-popover__hints {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.dispatch-popover__hint {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
+  color: oklch(50% 0 0);
+}
+
+.dispatch-popover__hint kbd {
+  padding: 2px 6px;
+  font-size: 9px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-weight: 600;
+  color: oklch(65% 0 0);
+  background: oklch(15% 0 0 / 0.8);
+  border: 1px solid oklch(30% 0 0 / 0.6);
+  border-radius: 4px;
+}
+
+/* =============================================================================
+   SENTINEL COMMAND BAR
+   ============================================================================= */
+
+.sentinel-command-bar {
+  position: fixed;
+  bottom: 180px; /* Above hotbar */
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 150;
+  pointer-events: auto;
+}
+
+.sentinel-command-bar__glass {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px 8px 16px;
+  min-width: 340px;
+  max-width: 480px;
+  background: oklch(8% 0.012 250 / 0.9);
+  border: 1px solid oklch(28% 0.02 250 / 0.6);
+  border-radius: 14px;
+  backdrop-filter: blur(18px);
+  box-shadow:
+    0 8px 32px oklch(0% 0 0 / 0.45),
+    0 0 1px oklch(100% 0 0 / 0.06) inset;
+}
+
+/* Slide animation */
+.sentinel-command-bar--entering {
+  animation: sentinel-command-bar-enter 0.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.sentinel-command-bar--exiting {
+  animation: sentinel-command-bar-exit 0.15s ease-out forwards;
+}
+
+@keyframes sentinel-command-bar-enter {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+}
+
+@keyframes sentinel-command-bar-exit {
+  from {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(-50%) translateY(8px);
+  }
+}
+
+/* Target indicator */
+.sentinel-command-bar__target {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  background: oklch(14% 0.02 250 / 0.7);
+  border: 1px solid oklch(30% 0.02 250 / 0.4);
+  border-radius: 8px;
+  cursor: pointer;
+  transition:
+    background 0.12s ease,
+    border-color 0.12s ease;
+}
+
+.sentinel-command-bar__target:hover {
+  background: oklch(18% 0.025 250 / 0.8);
+  border-color: oklch(38% 0.03 250 / 0.5);
+}
+
+.sentinel-command-bar__target-icon {
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+/* Target monument colors (compact version) */
+.sentinel-command-bar__target-icon--claude {
+  background: oklch(55% 0.12 25 / 0.9);
+  color: oklch(95% 0.02 25);
+}
+
+.sentinel-command-bar__target-icon--codex {
+  background: oklch(50% 0.10 145 / 0.9);
+  color: oklch(95% 0.02 145);
+}
+
+.sentinel-command-bar__target-icon--opencode {
+  background: oklch(50% 0.08 220 / 0.9);
+  color: oklch(95% 0.02 220);
+}
+
+.sentinel-command-bar__target-icon--crush {
+  background: oklch(50% 0.12 300 / 0.9);
+  color: oklch(95% 0.02 300);
+}
+
+.sentinel-command-bar__target-name {
+  font-size: 11px;
+  font-weight: 500;
+  color: oklch(80% 0 0);
+  letter-spacing: 0.01em;
+}
+
+.sentinel-command-bar__target-hint {
+  font-size: 9px;
+  color: oklch(45% 0 0);
+  margin-left: 2px;
+}
+
+.sentinel-command-bar__target-hint kbd {
+  padding: 1px 4px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-weight: 600;
+  font-size: 8px;
+  color: oklch(55% 0 0);
+  background: oklch(12% 0 0 / 0.9);
+  border: 1px solid oklch(28% 0 0 / 0.6);
+  border-radius: 3px;
+}
+
+/* Divider */
+.sentinel-command-bar__divider {
+  width: 1px;
+  height: 24px;
+  background: oklch(30% 0.02 250 / 0.4);
+}
+
+/* Input */
+.sentinel-command-bar__input-wrap {
+  flex: 1;
+  position: relative;
+}
+
+.sentinel-command-bar__input {
+  width: 100%;
+  padding: 8px 10px;
+  font-size: 13px;
+  font-family: inherit;
+  color: oklch(92% 0 0);
+  background: transparent;
+  border: none;
+  outline: none;
+}
+
+.sentinel-command-bar__input::placeholder {
+  color: oklch(42% 0 0);
+}
+
+/* Submit hint */
+.sentinel-command-bar__submit-hint {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  font-size: 9px;
+  color: oklch(50% 0 0);
+  background: oklch(18% 0.01 250 / 0.6);
+  border-radius: 6px;
+  opacity: 0.7;
+  transition: opacity 0.12s ease;
+}
+
+.sentinel-command-bar__input:not(:placeholder-shown) ~ .sentinel-command-bar__submit-hint,
+.sentinel-command-bar__glass:focus-within .sentinel-command-bar__submit-hint {
+  opacity: 1;
+}
+
+.sentinel-command-bar__submit-hint kbd {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-weight: 600;
+  font-size: 9px;
+}
+
+/* =============================================================================
+   RESPONSIVE
+   ============================================================================= */
+
+@media (max-width: 480px) {
+  .dispatch-popover__glass {
+    min-width: 260px;
+    max-width: calc(100vw - 32px);
+    padding: 14px;
+  }
+
+  .sentinel-command-bar__glass {
+    min-width: 280px;
+    max-width: calc(100vw - 32px);
+    padding: 6px 10px 6px 12px;
+  }
+
+  .sentinel-command-bar__target-name {
+    display: none;
+  }
+
+  .sentinel-command-bar__target-hint {
+    display: none;
+  }
+}
+
+/* =============================================================================
+   REDUCED MOTION
+   ============================================================================= */
+
+@media (prefers-reduced-motion: reduce) {
+  .dispatch-popover--entering,
+  .dispatch-popover--exiting,
+  .sentinel-command-bar--entering,
+  .sentinel-command-bar--exiting {
+    animation: none;
+  }
+
+  .dispatch-popover--entering,
+  .sentinel-command-bar--entering {
+    opacity: 1;
+    transform: translateX(-50%);
+  }
+
+  .dispatch-popover--exiting,
+  .sentinel-command-bar--exiting {
+    opacity: 0;
+  }
+
+  .dispatch-popover__input,
+  .sentinel-command-bar__target,
+  .sentinel-command-bar__submit-hint {
+    transition: none;
+  }
+}

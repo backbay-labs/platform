@@ -1,0 +1,1066 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Backbay Industries - Theme E Derivatives</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700;900&family=Rajdhani:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      background: #050505;
+      color: #e0e0e0;
+      font-family: 'Rajdhani', sans-serif;
+      min-height: 100vh;
+      padding: 2rem;
+    }
+
+    h1 {
+      font-family: 'Cinzel', serif;
+      text-align: center;
+      font-size: 2.5rem;
+      letter-spacing: 0.3em;
+      margin-bottom: 0.5rem;
+      text-transform: uppercase;
+      color: #fff;
+    }
+
+    .subtitle {
+      text-align: center;
+      font-size: 1rem;
+      letter-spacing: 0.2em;
+      opacity: 0.4;
+      margin-bottom: 3rem;
+      text-transform: uppercase;
+    }
+
+    .themes-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+      gap: 2rem;
+      max-width: 1600px;
+      margin: 0 auto;
+    }
+
+    .theme-card {
+      background: #0a0a0a;
+      border: 1px solid #222;
+      border-radius: 4px;
+      padding: 1.5rem;
+      position: relative;
+    }
+
+    .theme-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      margin-bottom: 1rem;
+    }
+
+    .theme-title {
+      font-family: 'Cinzel', serif;
+      font-size: 1.1rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: #fff;
+    }
+
+    .theme-option {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.65rem;
+      padding: 0.2rem 0.5rem;
+      border-radius: 2px;
+      background: #ffffff11;
+      color: #666;
+    }
+
+    .theme-desc {
+      font-size: 0.85rem;
+      opacity: 0.5;
+      margin-bottom: 1.25rem;
+      letter-spacing: 0.03em;
+      line-height: 1.5;
+    }
+
+    .color-swatches {
+      display: flex;
+      gap: 0.5rem;
+      margin-bottom: 1.25rem;
+    }
+
+    .swatch {
+      width: 32px;
+      height: 32px;
+      border-radius: 2px;
+      border: 1px solid #333;
+      position: relative;
+    }
+
+    .swatch-label {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.6rem;
+      position: absolute;
+      bottom: -18px;
+      left: 50%;
+      transform: translateX(-50%);
+      opacity: 0.4;
+      white-space: nowrap;
+    }
+
+    /* Mini window component */
+    .mini-window {
+      border-radius: 4px;
+      overflow: hidden;
+      margin-bottom: 1.25rem;
+      border: 1px solid #222;
+      background: #000;
+    }
+
+    .window-titlebar {
+      padding: 0.5rem 0.75rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: 'Cinzel', serif;
+      font-size: 0.7rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      background: #0a0a0a;
+      border-bottom: 1px solid #222;
+      color: #555;
+    }
+
+    .window-controls {
+      display: flex;
+      gap: 0.5rem;
+    }
+
+    .window-control {
+      width: 10px;
+      height: 10px;
+      border-radius: 2px;
+      background: #333;
+    }
+
+    .window-content {
+      padding: 1rem;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.75rem;
+      line-height: 1.7;
+      color: #555;
+    }
+
+    .window-content .prompt {
+      opacity: 0.4;
+    }
+
+    /* Buttons */
+    .button-row {
+      display: flex;
+      gap: 0.75rem;
+      margin-bottom: 1.25rem;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      font-family: 'Cinzel', serif;
+      font-size: 0.7rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      padding: 0.6rem 1.1rem;
+      border: 1px solid #333;
+      background: transparent;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      color: #666;
+    }
+
+    .btn:hover {
+      background: #ffffff08;
+      border-color: #444;
+    }
+
+    /* Notification/Alert bar */
+    .alert-bar {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      padding: 0.6rem 0.9rem;
+      border-radius: 3px;
+      font-size: 0.75rem;
+      margin-bottom: 1.25rem;
+      border: 1px solid;
+    }
+
+    .alert-icon {
+      font-size: 1rem;
+    }
+
+    .alert-text {
+      flex: 1;
+    }
+
+    .alert-dismiss {
+      opacity: 0.5;
+      cursor: pointer;
+    }
+
+    /* Stats row */
+    .stats-row {
+      display: flex;
+      gap: 2rem;
+      margin-bottom: 1.25rem;
+    }
+
+    .stat {
+      text-align: center;
+    }
+
+    .stat-value {
+      font-family: 'Cinzel', serif;
+      font-size: 1.4rem;
+      font-weight: 700;
+      line-height: 1;
+      color: #fff;
+    }
+
+    .stat-label {
+      font-size: 0.6rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      opacity: 0.4;
+      margin-top: 0.3rem;
+    }
+
+    /* Icon bar / Taskbar preview */
+    .taskbar-preview {
+      display: flex;
+      align-items: center;
+      gap: 0.25rem;
+      padding: 0.4rem 0.5rem;
+      background: #0a0a0a;
+      border: 1px solid #1a1a1a;
+      border-radius: 3px;
+    }
+
+    .taskbar-btn {
+      width: 36px;
+      height: 32px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 2px;
+      font-size: 0.9rem;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      color: #555;
+    }
+
+    .taskbar-btn:hover {
+      background: #ffffff0a;
+    }
+
+    .taskbar-divider {
+      width: 1px;
+      height: 20px;
+      background: #222;
+      margin: 0 0.25rem;
+    }
+
+    .taskbar-clock {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.7rem;
+      color: #555;
+      margin-left: auto;
+      padding: 0 0.5rem;
+    }
+
+    /* Progress bar */
+    .progress-container {
+      margin-bottom: 1.25rem;
+    }
+
+    .progress-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.7rem;
+      margin-bottom: 0.4rem;
+      color: #555;
+    }
+
+    .progress-bar {
+      height: 4px;
+      background: #1a1a1a;
+      border-radius: 2px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      border-radius: 2px;
+      transition: width 0.3s ease;
+    }
+
+    /* ========== BASE MONOCHROME (shared) ========== */
+    .theme-card .window-control.primary {
+      /* Will be colored per theme */
+    }
+
+    /* ========== E1: Gold Only (Original) ========== */
+    .theme-e1 .primary { color: #d4a84b; }
+    .theme-e1 .primary-bg { background: #d4a84b; }
+    .theme-e1 .primary-border { border-color: #d4a84b; }
+
+    .theme-e1 .window-control.primary { background: #d4a84b; }
+    .theme-e1 .window-content .cmd { color: #d4a84b; }
+
+    .theme-e1 .btn-primary {
+      border-color: #d4a84b55;
+      color: #d4a84b;
+    }
+    .theme-e1 .btn-primary:hover {
+      background: #d4a84b1a;
+      border-color: #d4a84b;
+      box-shadow: 0 0 20px #d4a84b22;
+    }
+
+    .theme-e1 .stat-value.primary { color: #d4a84b; }
+    .theme-e1 .taskbar-btn.active { color: #d4a84b; background: #d4a84b15; }
+
+    .theme-e1 .progress-fill { background: #d4a84b; }
+
+    .theme-e1 .alert-bar {
+      background: #d4a84b0a;
+      border-color: #d4a84b33;
+      color: #d4a84b;
+    }
+
+    /* ========== E2: Gold + Crimson ========== */
+    .theme-e2 .primary { color: #d4a84b; }
+    .theme-e2 .secondary { color: #a83232; }
+    .theme-e2 .primary-bg { background: #d4a84b; }
+    .theme-e2 .secondary-bg { background: #a83232; }
+
+    .theme-e2 .window-control.primary { background: #d4a84b; }
+    .theme-e2 .window-control.secondary { background: #a83232; }
+    .theme-e2 .window-content .cmd { color: #d4a84b; }
+    .theme-e2 .window-content .error { color: #c44; }
+
+    .theme-e2 .btn-primary {
+      border-color: #d4a84b55;
+      color: #d4a84b;
+    }
+    .theme-e2 .btn-primary:hover {
+      background: #d4a84b1a;
+      border-color: #d4a84b;
+      box-shadow: 0 0 20px #d4a84b22;
+    }
+    .theme-e2 .btn-danger {
+      border-color: #a8323255;
+      color: #c44;
+    }
+    .theme-e2 .btn-danger:hover {
+      background: #a832321a;
+      border-color: #c44;
+      box-shadow: 0 0 20px #a8323222;
+    }
+
+    .theme-e2 .stat-value.primary { color: #d4a84b; }
+    .theme-e2 .stat-value.secondary { color: #c44; }
+    .theme-e2 .taskbar-btn.active { color: #d4a84b; background: #d4a84b15; }
+    .theme-e2 .taskbar-btn.alert { color: #c44; }
+
+    .theme-e2 .progress-fill { background: #d4a84b; }
+    .theme-e2 .progress-fill.danger { background: linear-gradient(90deg, #d4a84b, #a83232); }
+
+    .theme-e2 .alert-bar.warning {
+      background: #d4a84b0a;
+      border-color: #d4a84b33;
+      color: #d4a84b;
+    }
+    .theme-e2 .alert-bar.error {
+      background: #a832320a;
+      border-color: #a8323244;
+      color: #c44;
+    }
+
+    /* ========== E3: Gold + Teal ========== */
+    .theme-e3 .primary { color: #d4a84b; }
+    .theme-e3 .secondary { color: #2a9d8f; }
+    .theme-e3 .primary-bg { background: #d4a84b; }
+    .theme-e3 .secondary-bg { background: #2a9d8f; }
+
+    .theme-e3 .window-control.primary { background: #d4a84b; }
+    .theme-e3 .window-control.secondary { background: #2a9d8f; }
+    .theme-e3 .window-content .cmd { color: #2a9d8f; }
+    .theme-e3 .window-content .highlight { color: #d4a84b; }
+
+    .theme-e3 .btn-primary {
+      border-color: #d4a84b55;
+      color: #d4a84b;
+    }
+    .theme-e3 .btn-primary:hover {
+      background: #d4a84b1a;
+      border-color: #d4a84b;
+      box-shadow: 0 0 20px #d4a84b22;
+    }
+    .theme-e3 .btn-secondary {
+      border-color: #2a9d8f55;
+      color: #2a9d8f;
+    }
+    .theme-e3 .btn-secondary:hover {
+      background: #2a9d8f1a;
+      border-color: #2a9d8f;
+      box-shadow: 0 0 20px #2a9d8f22;
+    }
+
+    .theme-e3 .stat-value.primary { color: #d4a84b; }
+    .theme-e3 .stat-value.secondary { color: #2a9d8f; }
+    .theme-e3 .taskbar-btn.active { color: #d4a84b; background: #d4a84b15; }
+    .theme-e3 .taskbar-btn.system { color: #2a9d8f; }
+
+    .theme-e3 .progress-fill { background: linear-gradient(90deg, #2a9d8f, #d4a84b); }
+
+    .theme-e3 .alert-bar {
+      background: #2a9d8f0a;
+      border-color: #2a9d8f33;
+      color: #2a9d8f;
+    }
+
+    /* ========== E4: Gold + Deep Purple ========== */
+    .theme-e4 .primary { color: #d4a84b; }
+    .theme-e4 .secondary { color: #7c5cbf; }
+    .theme-e4 .primary-bg { background: #d4a84b; }
+    .theme-e4 .secondary-bg { background: #7c5cbf; }
+
+    .theme-e4 .window-control.primary { background: #d4a84b; }
+    .theme-e4 .window-control.secondary { background: #7c5cbf; }
+    .theme-e4 .window-content .cmd { color: #d4a84b; }
+    .theme-e4 .window-content .system { color: #9d7fea; }
+
+    .theme-e4 .btn-primary {
+      border-color: #d4a84b55;
+      color: #d4a84b;
+    }
+    .theme-e4 .btn-primary:hover {
+      background: #d4a84b1a;
+      border-color: #d4a84b;
+      box-shadow: 0 0 20px #d4a84b22;
+    }
+    .theme-e4 .btn-secondary {
+      border-color: #7c5cbf55;
+      color: #9d7fea;
+    }
+    .theme-e4 .btn-secondary:hover {
+      background: #7c5cbf1a;
+      border-color: #9d7fea;
+      box-shadow: 0 0 20px #7c5cbf22;
+    }
+
+    .theme-e4 .stat-value.primary { color: #d4a84b; }
+    .theme-e4 .stat-value.secondary { color: #9d7fea; }
+    .theme-e4 .taskbar-btn.active { color: #d4a84b; background: #d4a84b15; }
+    .theme-e4 .taskbar-btn.special { color: #9d7fea; }
+
+    .theme-e4 .progress-fill { background: linear-gradient(90deg, #7c5cbf, #d4a84b); }
+
+    .theme-e4 .alert-bar {
+      background: #7c5cbf0a;
+      border-color: #7c5cbf33;
+      color: #9d7fea;
+    }
+
+    /* ========== E5: Gold + Rust/Amber ========== */
+    .theme-e5 .primary { color: #d4a84b; }
+    .theme-e5 .secondary { color: #b45a2a; }
+    .theme-e5 .primary-bg { background: #d4a84b; }
+    .theme-e5 .secondary-bg { background: #b45a2a; }
+
+    .theme-e5 .window-control.primary { background: #d4a84b; }
+    .theme-e5 .window-control.secondary { background: #b45a2a; }
+    .theme-e5 .window-content .cmd { color: #d4a84b; }
+    .theme-e5 .window-content .warm { color: #d4712a; }
+
+    .theme-e5 .btn-primary {
+      border-color: #d4a84b55;
+      color: #d4a84b;
+    }
+    .theme-e5 .btn-primary:hover {
+      background: #d4a84b1a;
+      border-color: #d4a84b;
+      box-shadow: 0 0 20px #d4a84b22;
+    }
+    .theme-e5 .btn-secondary {
+      border-color: #b45a2a55;
+      color: #d4712a;
+    }
+    .theme-e5 .btn-secondary:hover {
+      background: #b45a2a1a;
+      border-color: #d4712a;
+      box-shadow: 0 0 20px #b45a2a22;
+    }
+
+    .theme-e5 .stat-value.primary { color: #d4a84b; }
+    .theme-e5 .stat-value.secondary { color: #d4712a; }
+    .theme-e5 .taskbar-btn.active { color: #d4a84b; background: #d4a84b15; }
+    .theme-e5 .taskbar-btn.warm { color: #d4712a; }
+
+    .theme-e5 .progress-fill { background: linear-gradient(90deg, #b45a2a, #d4a84b); }
+
+    .theme-e5 .alert-bar {
+      background: #b45a2a0a;
+      border-color: #b45a2a33;
+      color: #d4712a;
+    }
+
+    /* ========== E6: Gold + Steel Blue ========== */
+    .theme-e6 .primary { color: #d4a84b; }
+    .theme-e6 .secondary { color: #4a6fa5; }
+    .theme-e6 .primary-bg { background: #d4a84b; }
+    .theme-e6 .secondary-bg { background: #4a6fa5; }
+
+    .theme-e6 .window-control.primary { background: #d4a84b; }
+    .theme-e6 .window-control.secondary { background: #4a6fa5; }
+    .theme-e6 .window-content .cmd { color: #6b8cbe; }
+    .theme-e6 .window-content .highlight { color: #d4a84b; }
+
+    .theme-e6 .btn-primary {
+      border-color: #d4a84b55;
+      color: #d4a84b;
+    }
+    .theme-e6 .btn-primary:hover {
+      background: #d4a84b1a;
+      border-color: #d4a84b;
+      box-shadow: 0 0 20px #d4a84b22;
+    }
+    .theme-e6 .btn-secondary {
+      border-color: #4a6fa555;
+      color: #6b8cbe;
+    }
+    .theme-e6 .btn-secondary:hover {
+      background: #4a6fa51a;
+      border-color: #6b8cbe;
+      box-shadow: 0 0 20px #4a6fa522;
+    }
+
+    .theme-e6 .stat-value.primary { color: #d4a84b; }
+    .theme-e6 .stat-value.secondary { color: #6b8cbe; }
+    .theme-e6 .taskbar-btn.active { color: #d4a84b; background: #d4a84b15; }
+    .theme-e6 .taskbar-btn.system { color: #6b8cbe; }
+
+    .theme-e6 .progress-fill { background: linear-gradient(90deg, #4a6fa5, #d4a84b); }
+
+    .theme-e6 .alert-bar {
+      background: #4a6fa50a;
+      border-color: #4a6fa533;
+      color: #6b8cbe;
+    }
+
+    /* Responsive */
+    @media (max-width: 900px) {
+      .themes-grid {
+        grid-template-columns: 1fr;
+      }
+      h1 {
+        font-size: 1.5rem;
+        letter-spacing: 0.15em;
+      }
+    }
+  </style>
+</head>
+<body>
+  <h1>Backbay Industries</h1>
+  <p class="subtitle">Theme E Derivatives // Monochrome + Accent Variations</p>
+
+  <div class="themes-grid">
+
+    <!-- E1: Gold Only -->
+    <div class="theme-card theme-e1">
+      <div class="theme-header">
+        <div class="theme-title">Gold Only</div>
+        <span class="theme-option">E1</span>
+      </div>
+      <p class="theme-desc">Pure restraint. Single accent for maximum impact. Everything else fades to monochrome.</p>
+
+      <div class="color-swatches">
+        <div class="swatch" style="background: #050505;"><span class="swatch-label">base</span></div>
+        <div class="swatch" style="background: #1a1a1a;"><span class="swatch-label">surface</span></div>
+        <div class="swatch" style="background: #555;"><span class="swatch-label">muted</span></div>
+        <div class="swatch" style="background: #fff;"><span class="swatch-label">text</span></div>
+        <div class="swatch" style="background: #d4a84b;"><span class="swatch-label">gold</span></div>
+      </div>
+
+      <div class="mini-window">
+        <div class="window-titlebar">
+          <span>Terminal // Sanctum</span>
+          <div class="window-controls">
+            <div class="window-control primary"></div>
+            <div class="window-control"></div>
+            <div class="window-control"></div>
+          </div>
+        </div>
+        <div class="window-content">
+          <span class="prompt">sanctum:~$</span> <span class="cmd">initialize --sector=prime</span><br>
+          <span style="opacity:0.5">// SUBSYSTEMS AWAKENING...</span><br>
+          <span class="cmd">STATUS: OPERATIONAL</span>
+        </div>
+      </div>
+
+      <div class="button-row">
+        <button class="btn btn-primary">Initialize</button>
+        <button class="btn">Archives</button>
+        <button class="btn">Transmit</button>
+      </div>
+
+      <div class="alert-bar">
+        <span class="alert-icon">&#9670;</span>
+        <span class="alert-text">System notification: All sectors nominal</span>
+        <span class="alert-dismiss">&times;</span>
+      </div>
+
+      <div class="progress-container">
+        <div class="progress-label">
+          <span>INITIALIZATION</span>
+          <span class="primary">78%</span>
+        </div>
+        <div class="progress-bar">
+          <div class="progress-fill" style="width: 78%;"></div>
+        </div>
+      </div>
+
+      <div class="stats-row">
+        <div class="stat">
+          <div class="stat-value primary">IV</div>
+          <div class="stat-label">Projects</div>
+        </div>
+        <div class="stat">
+          <div class="stat-value">XII</div>
+          <div class="stat-label">Systems</div>
+        </div>
+        <div class="stat">
+          <div class="stat-value">M.XL</div>
+          <div class="stat-label">Founded</div>
+        </div>
+      </div>
+
+      <div class="taskbar-preview">
+        <div class="taskbar-btn active">&#9760;</div>
+        <div class="taskbar-btn">&#9881;</div>
+        <div class="taskbar-btn">&#8982;</div>
+        <div class="taskbar-divider"></div>
+        <div class="taskbar-btn">&#9654;</div>
+        <div class="taskbar-btn">&#128196;</div>
+        <div class="taskbar-clock">XIV:XXIII</div>
+      </div>
+    </div>
+
+    <!-- E2: Gold + Crimson -->
+    <div class="theme-card theme-e2">
+      <div class="theme-header">
+        <div class="theme-title">Gold + Crimson</div>
+        <span class="theme-option">E2</span>
+      </div>
+      <p class="theme-desc">Blood red for warnings, errors, destructive actions. Gold remains primary. Imperial duality.</p>
+
+      <div class="color-swatches">
+        <div class="swatch" style="background: #050505;"><span class="swatch-label">base</span></div>
+        <div class="swatch" style="background: #1a1a1a;"><span class="swatch-label">surface</span></div>
+        <div class="swatch" style="background: #555;"><span class="swatch-label">muted</span></div>
+        <div class="swatch" style="background: #d4a84b;"><span class="swatch-label">gold</span></div>
+        <div class="swatch" style="background: #a83232;"><span class="swatch-label">crimson</span></div>
+      </div>
+
+      <div class="mini-window">
+        <div class="window-titlebar">
+          <span>Terminal // Sanctum</span>
+          <div class="window-controls">
+            <div class="window-control primary"></div>
+            <div class="window-control secondary"></div>
+            <div class="window-control"></div>
+          </div>
+        </div>
+        <div class="window-content">
+          <span class="prompt">sanctum:~$</span> <span class="cmd">purge --sector=beta</span><br>
+          <span class="error">&#9888; WARNING: IRREVERSIBLE ACTION</span><br>
+          <span style="opacity:0.5">// AWAITING CONFIRMATION...</span>
+        </div>
+      </div>
+
+      <div class="button-row">
+        <button class="btn btn-primary">Initialize</button>
+        <button class="btn btn-danger">Purge</button>
+        <button class="btn">Cancel</button>
+      </div>
+
+      <div class="alert-bar error">
+        <span class="alert-icon">&#9888;</span>
+        <span class="alert-text">Critical: Sector breach detected</span>
+        <span class="alert-dismiss">&times;</span>
+      </div>
+
+      <div class="progress-container">
+        <div class="progress-label">
+          <span>PURGE SEQUENCE</span>
+          <span class="secondary">34%</span>
+        </div>
+        <div class="progress-bar">
+          <div class="progress-fill danger" style="width: 34%;"></div>
+        </div>
+      </div>
+
+      <div class="stats-row">
+        <div class="stat">
+          <div class="stat-value primary">IV</div>
+          <div class="stat-label">Active</div>
+        </div>
+        <div class="stat">
+          <div class="stat-value secondary">II</div>
+          <div class="stat-label">Critical</div>
+        </div>
+        <div class="stat">
+          <div class="stat-value">VI</div>
+          <div class="stat-label">Dormant</div>
+        </div>
+      </div>
+
+      <div class="taskbar-preview">
+        <div class="taskbar-btn active">&#9760;</div>
+        <div class="taskbar-btn alert">&#9888;</div>
+        <div class="taskbar-btn">&#8982;</div>
+        <div class="taskbar-divider"></div>
+        <div class="taskbar-btn">&#9654;</div>
+        <div class="taskbar-btn">&#128196;</div>
+        <div class="taskbar-clock">XIV:XXIII</div>
+      </div>
+    </div>
+
+    <!-- E3: Gold + Teal -->
+    <div class="theme-card theme-e3">
+      <div class="theme-header">
+        <div class="theme-title">Gold + Teal</div>
+        <span class="theme-option">E3</span>
+      </div>
+      <p class="theme-desc">Cold digital meets sacred light. Teal for system/tech elements, gold for user/primary actions. Cyber-gothic balance.</p>
+
+      <div class="color-swatches">
+        <div class="swatch" style="background: #050505;"><span class="swatch-label">base</span></div>
+        <div class="swatch" style="background: #1a1a1a;"><span class="swatch-label">surface</span></div>
+        <div class="swatch" style="background: #555;"><span class="swatch-label">muted</span></div>
+        <div class="swatch" style="background: #d4a84b;"><span class="swatch-label">gold</span></div>
+        <div class="swatch" style="background: #2a9d8f;"><span class="swatch-label">teal</span></div>
+      </div>
+
+      <div class="mini-window">
+        <div class="window-titlebar">
+          <span>Terminal // Sanctum</span>
+          <div class="window-controls">
+            <div class="window-control primary"></div>
+            <div class="window-control secondary"></div>
+            <div class="window-control"></div>
+          </div>
+        </div>
+        <div class="window-content">
+          <span class="prompt">sanctum:~$</span> <span class="cmd">interface --connect</span><br>
+          <span class="highlight">&#10003; MACHINE-SPIRIT: LINKED</span><br>
+          <span style="opacity:0.5">// NEURAL BRIDGE ACTIVE</span>
+        </div>
+      </div>
+
+      <div class="button-row">
+        <button class="btn btn-primary">Initialize</button>
+        <button class="btn btn-secondary">Interface</button>
+        <button class="btn">Archives</button>
+      </div>
+
+      <div class="alert-bar">
+        <span class="alert-icon">&#8982;</span>
+        <span class="alert-text">System: Neural link established</span>
+        <span class="alert-dismiss">&times;</span>
+      </div>
+
+      <div class="progress-container">
+        <div class="progress-label">
+          <span>SYNCHRONIZATION</span>
+          <span class="secondary">92%</span>
+        </div>
+        <div class="progress-bar">
+          <div class="progress-fill" style="width: 92%;"></div>
+        </div>
+      </div>
+
+      <div class="stats-row">
+        <div class="stat">
+          <div class="stat-value primary">IV</div>
+          <div class="stat-label">Projects</div>
+        </div>
+        <div class="stat">
+          <div class="stat-value secondary">XII</div>
+          <div class="stat-label">Systems</div>
+        </div>
+        <div class="stat">
+          <div class="stat-value">M.XL</div>
+          <div class="stat-label">Founded</div>
+        </div>
+      </div>
+
+      <div class="taskbar-preview">
+        <div class="taskbar-btn active">&#9760;</div>
+        <div class="taskbar-btn system">&#8982;</div>
+        <div class="taskbar-btn system">&#9881;</div>
+        <div class="taskbar-divider"></div>
+        <div class="taskbar-btn">&#9654;</div>
+        <div class="taskbar-btn">&#128196;</div>
+        <div class="taskbar-clock">XIV:XXIII</div>
+      </div>
+    </div>
+
+    <!-- E4: Gold + Deep Purple -->
+    <div class="theme-card theme-e4">
+      <div class="theme-header">
+        <div class="theme-title">Gold + Purple</div>
+        <span class="theme-option">E4</span>
+      </div>
+      <p class="theme-desc">Royal, mystical, arcane. Purple for special/rare elements, psyker energy. Gold for imperial authority.</p>
+
+      <div class="color-swatches">
+        <div class="swatch" style="background: #050505;"><span class="swatch-label">base</span></div>
+        <div class="swatch" style="background: #1a1a1a;"><span class="swatch-label">surface</span></div>
+        <div class="swatch" style="background: #555;"><span class="swatch-label">muted</span></div>
+        <div class="swatch" style="background: #d4a84b;"><span class="swatch-label">gold</span></div>
+        <div class="swatch" style="background: #7c5cbf;"><span class="swatch-label">purple</span></div>
+      </div>
+
+      <div class="mini-window">
+        <div class="window-titlebar">
+          <span>Terminal // Sanctum</span>
+          <div class="window-controls">
+            <div class="window-control primary"></div>
+            <div class="window-control secondary"></div>
+            <div class="window-control"></div>
+          </div>
+        </div>
+        <div class="window-content">
+          <span class="prompt">sanctum:~$</span> <span class="cmd">invoke --rite=genesis</span><br>
+          <span class="system">&#10038; ARCANE PROTOCOLS ENGAGED</span><br>
+          <span style="opacity:0.5">// THE WARP STIRS...</span>
+        </div>
+      </div>
+
+      <div class="button-row">
+        <button class="btn btn-primary">Initialize</button>
+        <button class="btn btn-secondary">Invoke</button>
+        <button class="btn">Archives</button>
+      </div>
+
+      <div class="alert-bar">
+        <span class="alert-icon">&#10038;</span>
+        <span class="alert-text">Arcane: Rite protocols available</span>
+        <span class="alert-dismiss">&times;</span>
+      </div>
+
+      <div class="progress-container">
+        <div class="progress-label">
+          <span>RITE INVOCATION</span>
+          <span class="secondary">56%</span>
+        </div>
+        <div class="progress-bar">
+          <div class="progress-fill" style="width: 56%;"></div>
+        </div>
+      </div>
+
+      <div class="stats-row">
+        <div class="stat">
+          <div class="stat-value primary">IV</div>
+          <div class="stat-label">Sanctioned</div>
+        </div>
+        <div class="stat">
+          <div class="stat-value secondary">III</div>
+          <div class="stat-label">Arcane</div>
+        </div>
+        <div class="stat">
+          <div class="stat-value">IX</div>
+          <div class="stat-label">Dormant</div>
+        </div>
+      </div>
+
+      <div class="taskbar-preview">
+        <div class="taskbar-btn active">&#9760;</div>
+        <div class="taskbar-btn special">&#10038;</div>
+        <div class="taskbar-btn">&#8982;</div>
+        <div class="taskbar-divider"></div>
+        <div class="taskbar-btn">&#9654;</div>
+        <div class="taskbar-btn">&#128196;</div>
+        <div class="taskbar-clock">XIV:XXIII</div>
+      </div>
+    </div>
+
+    <!-- E5: Gold + Rust -->
+    <div class="theme-card theme-e5">
+      <div class="theme-header">
+        <div class="theme-title">Gold + Rust</div>
+        <span class="theme-option">E5</span>
+      </div>
+      <p class="theme-desc">Warm industrial cohesion. Rust/amber as secondary keeps the palette unified. Forge-fire aesthetic.</p>
+
+      <div class="color-swatches">
+        <div class="swatch" style="background: #050505;"><span class="swatch-label">base</span></div>
+        <div class="swatch" style="background: #1a1a1a;"><span class="swatch-label">surface</span></div>
+        <div class="swatch" style="background: #555;"><span class="swatch-label">muted</span></div>
+        <div class="swatch" style="background: #d4a84b;"><span class="swatch-label">gold</span></div>
+        <div class="swatch" style="background: #b45a2a;"><span class="swatch-label">rust</span></div>
+      </div>
+
+      <div class="mini-window">
+        <div class="window-titlebar">
+          <span>Terminal // Sanctum</span>
+          <div class="window-controls">
+            <div class="window-control primary"></div>
+            <div class="window-control secondary"></div>
+            <div class="window-control"></div>
+          </div>
+        </div>
+        <div class="window-content">
+          <span class="prompt">sanctum:~$</span> <span class="cmd">forge --ignite</span><br>
+          <span class="warm">&#9632; FURNACE: ACTIVE</span><br>
+          <span style="opacity:0.5">// HEAT LEVELS OPTIMAL</span>
+        </div>
+      </div>
+
+      <div class="button-row">
+        <button class="btn btn-primary">Initialize</button>
+        <button class="btn btn-secondary">Ignite</button>
+        <button class="btn">Archives</button>
+      </div>
+
+      <div class="alert-bar">
+        <span class="alert-icon">&#9632;</span>
+        <span class="alert-text">Forge: Furnace temperature nominal</span>
+        <span class="alert-dismiss">&times;</span>
+      </div>
+
+      <div class="progress-container">
+        <div class="progress-label">
+          <span>FORGE HEAT</span>
+          <span class="secondary">88%</span>
+        </div>
+        <div class="progress-bar">
+          <div class="progress-fill" style="width: 88%;"></div>
+        </div>
+      </div>
+
+      <div class="stats-row">
+        <div class="stat">
+          <div class="stat-value primary">IV</div>
+          <div class="stat-label">Projects</div>
+        </div>
+        <div class="stat">
+          <div class="stat-value secondary">VII</div>
+          <div class="stat-label">Forging</div>
+        </div>
+        <div class="stat">
+          <div class="stat-value">V</div>
+          <div class="stat-label">Complete</div>
+        </div>
+      </div>
+
+      <div class="taskbar-preview">
+        <div class="taskbar-btn active">&#9760;</div>
+        <div class="taskbar-btn warm">&#9632;</div>
+        <div class="taskbar-btn">&#8982;</div>
+        <div class="taskbar-divider"></div>
+        <div class="taskbar-btn">&#9654;</div>
+        <div class="taskbar-btn">&#128196;</div>
+        <div class="taskbar-clock">XIV:XXIII</div>
+      </div>
+    </div>
+
+    <!-- E6: Gold + Steel Blue -->
+    <div class="theme-card theme-e6">
+      <div class="theme-header">
+        <div class="theme-title">Gold + Steel</div>
+        <span class="theme-option">E6</span>
+      </div>
+      <p class="theme-desc">Cold steel blue for system/neutral elements. Classic industrial contrast. Less vibrant than teal, more utilitarian.</p>
+
+      <div class="color-swatches">
+        <div class="swatch" style="background: #050505;"><span class="swatch-label">base</span></div>
+        <div class="swatch" style="background: #1a1a1a;"><span class="swatch-label">surface</span></div>
+        <div class="swatch" style="background: #555;"><span class="swatch-label">muted</span></div>
+        <div class="swatch" style="background: #d4a84b;"><span class="swatch-label">gold</span></div>
+        <div class="swatch" style="background: #4a6fa5;"><span class="swatch-label">steel</span></div>
+      </div>
+
+      <div class="mini-window">
+        <div class="window-titlebar">
+          <span>Terminal // Sanctum</span>
+          <div class="window-controls">
+            <div class="window-control primary"></div>
+            <div class="window-control secondary"></div>
+            <div class="window-control"></div>
+          </div>
+        </div>
+        <div class="window-content">
+          <span class="prompt">sanctum:~$</span> <span class="cmd">scan --deep</span><br>
+          <span class="highlight">&#10003; SCAN COMPLETE</span><br>
+          <span style="opacity:0.5">// 47 ENTITIES CATALOGUED</span>
+        </div>
+      </div>
+
+      <div class="button-row">
+        <button class="btn btn-primary">Initialize</button>
+        <button class="btn btn-secondary">Scan</button>
+        <button class="btn">Archives</button>
+      </div>
+
+      <div class="alert-bar">
+        <span class="alert-icon">&#8982;</span>
+        <span class="alert-text">System: Diagnostics complete</span>
+        <span class="alert-dismiss">&times;</span>
+      </div>
+
+      <div class="progress-container">
+        <div class="progress-label">
+          <span>SYSTEM SCAN</span>
+          <span class="secondary">100%</span>
+        </div>
+        <div class="progress-bar">
+          <div class="progress-fill" style="width: 100%;"></div>
+        </div>
+      </div>
+
+      <div class="stats-row">
+        <div class="stat">
+          <div class="stat-value primary">IV</div>
+          <div class="stat-label">Projects</div>
+        </div>
+        <div class="stat">
+          <div class="stat-value secondary">XII</div>
+          <div class="stat-label">Systems</div>
+        </div>
+        <div class="stat">
+          <div class="stat-value">XLVII</div>
+          <div class="stat-label">Entities</div>
+        </div>
+      </div>
+
+      <div class="taskbar-preview">
+        <div class="taskbar-btn active">&#9760;</div>
+        <div class="taskbar-btn system">&#8982;</div>
+        <div class="taskbar-btn system">&#9881;</div>
+        <div class="taskbar-divider"></div>
+        <div class="taskbar-btn">&#9654;</div>
+        <div class="taskbar-btn">&#128196;</div>
+        <div class="taskbar-clock">XIV:XXIII</div>
+      </div>
+    </div>
+
+  </div>
+</body>
+</html>

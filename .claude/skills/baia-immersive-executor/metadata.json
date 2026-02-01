@@ -1,0 +1,8 @@
+{
+  "name": "baia-immersive-executor",
+  "description": "Master skill for parallel execution of BAIA Immersive UI Redesign phases",
+  "version": "1.0.0",
+  "triggers": ["/baia-immersive", "/baia-immersive-executor"],
+  "category": "baia",
+  "workstream": true
+}

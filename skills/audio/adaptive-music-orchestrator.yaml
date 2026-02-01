@@ -1,0 +1,192 @@
+name: adaptive-music-orchestrator
+version: 1.0.0
+description: |
+  Adaptive music system for dynamic game audio.
+  Manages music intensity, track layering, and state-driven transitions.
+  Supports horizontal (track switching) and vertical (layer mixing) remixing.
+category: audio
+priority: high
+phase: 5
+
+inputs:
+  - name: action
+    type: string
+    description: "Action to perform"
+    required: true
+    enum: [add_track, remove_track, set_intensity, transition_to_section, add_layer, set_layer_volume, get_state, update_game_state, crossfade]
+  - name: track_id
+    type: string
+    description: Unique identifier for music track
+    required: false
+  - name: audio_path
+    type: string
+    description: Path to audio file for track/layer
+    required: false
+  - name: section
+    type: string
+    description: "Section name (e.g., intro, verse, chorus, combat, explore)"
+    required: false
+  - name: intensity
+    type: number
+    description: Music intensity level (0-1)
+    required: false
+  - name: layer_id
+    type: string
+    description: Identifier for music layer
+    required: false
+  - name: volume
+    type: number
+    description: Volume level (0-1)
+    required: false
+    default: 1.0
+  - name: transition_time
+    type: number
+    description: Transition duration in seconds
+    required: false
+    default: 2.0
+  - name: transition_type
+    type: string
+    description: Type of transition
+    required: false
+    default: "crossfade"
+    enum: [crossfade, cut, fade_out_in, musical_beat, musical_bar]
+  - name: loop
+    type: boolean
+    description: Whether track should loop
+    required: false
+    default: true
+  - name: sync_to_beat
+    type: boolean
+    description: Sync transitions to musical beat
+    required: false
+    default: true
+  - name: tempo_bpm
+    type: integer
+    description: Track tempo for beat-synced transitions
+    required: false
+  - name: beats_per_bar
+    type: integer
+    description: Time signature beats per bar
+    required: false
+    default: 4
+  - name: game_state
+    type: object
+    description: "Game state object {combat, health, location, time_of_day, etc.}"
+    required: false
+  - name: intensity_mapping
+    type: object
+    description: "Map game state to intensity {key: {min, max, intensity}}"
+    required: false
+  - name: from_track
+    type: string
+    description: Source track for crossfade
+    required: false
+  - name: to_track
+    type: string
+    description: Target track for crossfade
+    required: false
+  - name: quantize
+    type: string
+    description: Quantization for transitions
+    required: false
+    default: "bar"
+    enum: [none, beat, bar, phrase]
+
+outputs:
+  - name: success
+    type: boolean
+    description: Whether the operation succeeded
+  - name: track_id
+    type: string
+    description: ID of affected track
+  - name: layer_id
+    type: string
+    description: ID of affected layer
+  - name: current_intensity
+    type: number
+    description: Current intensity level
+  - name: current_section
+    type: string
+    description: Current playing section
+  - name: active_tracks
+    type: array
+    description: List of active track IDs
+  - name: active_layers
+    type: array
+    description: List of active layer IDs with volumes
+  - name: state
+    type: object
+    description: Full orchestrator state (for get_state)
+  - name: transition_scheduled
+    type: boolean
+    description: Whether a transition was scheduled
+  - name: transition_at_beat
+    type: integer
+    description: Beat number when transition will occur
+  - name: error
+    type: string
+    description: Error message if operation failed
+
+examples:
+  - description: Add combat music track
+    inputs:
+      action: add_track
+      track_id: "combat_intense"
+      audio_path: "/music/combat_intense.ogg"
+      section: combat
+      loop: true
+      tempo_bpm: 140
+    outputs:
+      success: true
+      track_id: "combat_intense"
+
+  - description: Set music intensity based on danger
+    inputs:
+      action: set_intensity
+      intensity: 0.8
+      transition_time: 1.5
+      sync_to_beat: true
+    outputs:
+      success: true
+      current_intensity: 0.8
+      transition_scheduled: true
+      transition_at_beat: 16
+
+  - description: Update based on game state
+    inputs:
+      action: update_game_state
+      game_state:
+        combat: true
+        enemy_count: 5
+        health_percent: 0.3
+        location: "dungeon"
+      intensity_mapping:
+        enemy_count:
+          min: 0
+          max: 10
+          intensity: 0.8
+        health_percent:
+          min: 0
+          max: 1
+          intensity: -0.2
+    outputs:
+      success: true
+      current_intensity: 0.7
+      current_section: combat
+      active_layers: ["drums", "bass", "melody", "strings"]
+
+  - description: Crossfade between tracks
+    inputs:
+      action: crossfade
+      from_track: "explore_calm"
+      to_track: "combat_intense"
+      transition_time: 2.0
+      quantize: bar
+    outputs:
+      success: true
+      transition_scheduled: true
+      transition_at_beat: 12
+
+implementation:
+  type: python
+  path: ../kernel/src/cyntra/skills/audio/adaptive-music-orchestrator.py

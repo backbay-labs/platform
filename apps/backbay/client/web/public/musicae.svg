@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <!-- subtle radial glow via stroke opacity only (keeps it pure SVG, no filters needed) -->
+  </defs>
+
+  <g stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Outer seal -->
+    <circle cx="256" cy="256" r="220"></circle>
+    <circle cx="256" cy="256" r="176" opacity="0.55"></circle>
+    <circle cx="256" cy="256" r="132" opacity="0.35"></circle>
+
+    <!-- Resonance rings (slightly offset arcs like phase) -->
+    <path d="M256 120 C338 120, 392 174, 392 256 C392 338, 338 392, 256 392" opacity="0.55"></path>
+    <path d="M256 120 C174 120, 120 174, 120 256 C120 338, 174 392, 256 392" opacity="0.25"></path>
+
+    <!-- Staff lines (5) -->
+    <path d="M120 214 H392" opacity="0.55"></path>
+    <path d="M120 234 H392" opacity="0.85"></path>
+    <path d="M120 254 H392" opacity="0.55"></path>
+    <path d="M120 274 H392" opacity="0.85"></path>
+    <path d="M120 294 H392" opacity="0.55"></path>
+
+    <!-- Central “M” sigil built from harmonics -->
+    <path d="M182 322 V182 L256 272 L330 182 V322"></path>
+
+    <!-- Note head + stem (generative music cue) -->
+    <ellipse cx="318" cy="236" rx="20" ry="16"></ellipse>
+    <path d="M334 236 V160"></path>
+
+    <!-- Two orbiting nodes (sequencer / polyrhythm feel) -->
+    <circle cx="256" cy="98" r="8"></circle>
+    <circle cx="414" cy="256" r="8"></circle>
+    <circle cx="256" cy="414" r="8"></circle>
+    <circle cx="98" cy="256" r="8"></circle>
+
+    <!-- Lissajous-like diamond (algorithmic / synth geometry) -->
+    <path d="M256 140 L350 256 L256 372 L162 256 Z" opacity="0.7"></path>
+    <path d="M256 168 L322 256 L256 344 L190 256 Z" opacity="0.45"></path>
+
+    <!-- Tiny “spark” dots (events) -->
+    <circle cx="206" cy="206" r="5" opacity="0.8"></circle>
+    <circle cx="306" cy="306" r="5" opacity="0.8"></circle>
+    <circle cx="206" cy="306" r="4" opacity="0.55"></circle>
+    <circle cx="306" cy="206" r="4" opacity="0.55"></circle>
+  </g>
+</svg>

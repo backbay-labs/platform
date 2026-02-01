@@ -1,0 +1,54 @@
+# Platform addon: cluster observability (Prometheus + Alertmanager + Grafana).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: monitoring
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  project: default
+  source:
+    repoURL: https://prometheus-community.github.io/helm-charts
+    chart: kube-prometheus-stack
+    targetRevision: 81.2.0
+    helm:
+      # Argo CD applies rendered CRDs via `kubectl apply`, which fails for Prometheus Operator CRDs
+      # due to the large `kubectl.kubernetes.io/last-applied-configuration` annotation.
+      # We skip rendering CRDs and instead install them once via:
+      #   infra/scripts/monitoring_install_prom_operator_crds.sh
+      skipCrds: true
+      values: |
+        crds:
+          enabled: false
+        prometheus:
+          prometheusSpec:
+            # Allow ServiceMonitors/PodMonitors/Rules from any namespace without requiring
+            # the chart's `release: ...` label (simplifies addon integration).
+            serviceMonitorSelectorNilUsesHelmValues: false
+            podMonitorSelectorNilUsesHelmValues: false
+            ruleSelectorNilUsesHelmValues: false
+            nodeSelector:
+              workload: cpu
+        alertmanager:
+          alertmanagerSpec:
+            nodeSelector:
+              workload: cpu
+        grafana:
+          nodeSelector:
+            workload: cpu
+        kube-state-metrics:
+          nodeSelector:
+            workload: cpu
+        prometheus-node-exporter:
+          nodeSelector:
+            workload: cpu
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

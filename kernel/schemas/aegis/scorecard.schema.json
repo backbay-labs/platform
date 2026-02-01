@@ -1,0 +1,230 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://cyntra/schemas/aegis/scorecard.schema.json",
+  "title": "Scorecard",
+  "description": "Signed scorecard for tournament matches and challenges.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "scorecard_id",
+    "arena",
+    "receipt_hash",
+    "score",
+    "metrics",
+    "attestations"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0",
+      "description": "Schema version identifier"
+    },
+    "scorecard_id": {
+      "type": "string",
+      "pattern": "^score_[a-z0-9][a-z0-9._-]{2,63}$",
+      "description": "Scorecard identifier"
+    },
+    "gate_id": {
+      "type": "string",
+      "description": "Gate identifier that produced the scorecard"
+    },
+    "run_id": {
+      "type": "string",
+      "description": "Run identifier"
+    },
+    "arena": { "$ref": "#/$defs/arena" },
+    "receipt_hash": {
+      "type": "string",
+      "description": "RunReceipt hash or commitment"
+    },
+    "score": { "$ref": "#/$defs/score" },
+    "metrics": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/metric_result" }
+    },
+    "attestations": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/attestation" }
+    },
+    "verifier_quorum": { "$ref": "#/$defs/quorum" },
+    "artifacts": { "$ref": "#/$defs/artifacts" },
+    "timing": { "$ref": "#/$defs/timing" },
+    "errors": {
+      "type": "array",
+      "items": { "type": "string" }
+    }
+  },
+  "$defs": {
+    "arena": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "id"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["range_raid", "artifact_arena", "mixed"],
+          "description": "Arena type"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Arena identifier (match or challenge)"
+        },
+        "tournament_id": {
+          "type": "string",
+          "description": "Tournament or season identifier"
+        },
+        "range_template_id": {
+          "type": "string",
+          "description": "Range template identifier"
+        },
+        "drill_id": {
+          "type": "string",
+          "description": "Drill identifier"
+        },
+        "challenge_id": {
+          "type": "string",
+          "description": "Challenge identifier"
+        },
+        "artifact_bundle_id": {
+          "type": "string",
+          "description": "Artifact bundle identifier"
+        }
+      }
+    },
+    "score": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["overall", "verdict"],
+      "properties": {
+        "overall": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Overall score"
+        },
+        "max": {
+          "type": "number",
+          "minimum": 1,
+          "description": "Optional max score for normalization"
+        },
+        "verdict": {
+          "type": "string",
+          "enum": ["pass", "fail", "escalate"],
+          "description": "Final verdict"
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional notes"
+        }
+      }
+    },
+    "metric_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value", "passed"],
+      "properties": {
+        "value": {
+          "type": ["number", "null"],
+          "description": "Metric value"
+        },
+        "threshold": {
+          "type": ["number", "null"],
+          "description": "Metric threshold"
+        },
+        "weight": {
+          "type": ["number", "null"],
+          "description": "Metric weight"
+        },
+        "unit": {
+          "type": "string",
+          "description": "Metric unit"
+        },
+        "passed": {
+          "type": "boolean",
+          "description": "Metric pass/fail"
+        },
+        "detail": {
+          "type": "object",
+          "description": "Metric-specific detail"
+        }
+      }
+    },
+    "attestation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["verifier_id", "signature"],
+      "properties": {
+        "verifier_id": {
+          "type": "string",
+          "description": "Verifier identifier"
+        },
+        "signature": {
+          "type": "string",
+          "description": "Verifier signature"
+        },
+        "signature_algo": {
+          "type": "string",
+          "description": "Signature algorithm"
+        },
+        "signed_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Signature timestamp"
+        }
+      }
+    },
+    "quorum": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["required", "achieved"],
+      "properties": {
+        "required": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Required verifier count"
+        },
+        "achieved": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Achieved verifier count"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "met", "failed"],
+          "description": "Quorum status"
+        },
+        "verifier_ids": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Verifier IDs included in quorum"
+        }
+      }
+    },
+    "artifacts": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "scorecard_path": { "type": "string" },
+        "ground_truth_path": { "type": "string" },
+        "detections_path": { "type": "string" },
+        "ledger_path": { "type": "string" },
+        "drill_spec_path": { "type": "string" },
+        "range_template_path": { "type": "string" },
+        "submission_path": { "type": "string" },
+        "writeup_path": { "type": "string" },
+        "artifact_bundle_path": { "type": "string" }
+      }
+    },
+    "timing": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "started_at": { "type": "string", "format": "date-time" },
+        "completed_at": { "type": "string", "format": "date-time" },
+        "duration_ms": { "type": "integer" }
+      }
+    }
+  }
+}

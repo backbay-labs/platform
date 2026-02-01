@@ -1,0 +1,419 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://cyntra/schemas/aegis/attack-defend-match.schema.json",
+  "title": "AttackDefendMatchManifest",
+  "description": "Envelope manifest for Attack/Defend CTF matches with two teams, rotating flags, and uptime scoring.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "match_id",
+    "tournament_id",
+    "mode",
+    "teams",
+    "range_template_ref",
+    "services",
+    "scoring"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0",
+      "description": "Schema version identifier"
+    },
+    "match_id": {
+      "type": "string",
+      "pattern": "^match_[a-z0-9][a-z0-9._-]{2,63}$",
+      "description": "Match identifier"
+    },
+    "tournament_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Tournament or season identifier"
+    },
+    "mode": {
+      "type": "string",
+      "const": "attack_defend",
+      "description": "Match mode - always attack_defend for this schema"
+    },
+    "name": {
+      "type": "string",
+      "description": "Display name"
+    },
+    "description": {
+      "type": "string",
+      "description": "Match description"
+    },
+    "duration_seconds": {
+      "type": "integer",
+      "minimum": 300,
+      "maximum": 10800,
+      "default": 2700,
+      "description": "Match duration in seconds (default 45 minutes)"
+    },
+    "flag_rotation_seconds": {
+      "type": "integer",
+      "minimum": 30,
+      "maximum": 600,
+      "default": 180,
+      "description": "How often rotating flags change (default 3 minutes)"
+    },
+    "uptime_tick_seconds": {
+      "type": "integer",
+      "minimum": 10,
+      "maximum": 120,
+      "default": 30,
+      "description": "Health check interval for uptime scoring"
+    },
+    "teams": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/team" },
+      "minItems": 2,
+      "maxItems": 2,
+      "description": "Two competing teams"
+    },
+    "range_template_ref": {
+      "$ref": "#/$defs/reference",
+      "description": "Shared range template (both teams get identical environment)"
+    },
+    "services": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/service_definition" },
+      "minItems": 1,
+      "description": "Services with health checks and flags"
+    },
+    "scoring": {
+      "$ref": "#/$defs/scoring_config",
+      "description": "Scoring weights and configuration"
+    },
+    "change_budget": {
+      "$ref": "#/$defs/change_budget",
+      "description": "Defense change limits"
+    },
+    "policy_envelope": { "$ref": "#/$defs/policy_envelope" },
+    "manifest": {
+      "type": "object",
+      "description": "Optional embedded ToolchainManifest payload",
+      "additionalProperties": true
+    },
+    "gates": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/gate" },
+      "description": "Scoring gates to run"
+    },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "venue_realm_id": { "type": "string" },
+        "bracket": { "type": "string" },
+        "team_size": { "type": "integer", "minimum": 1 },
+        "spectator_enabled": { "type": "boolean" }
+      }
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Creation timestamp"
+    }
+  },
+  "$defs": {
+    "team": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["team_id", "name"],
+      "properties": {
+        "team_id": {
+          "type": "string",
+          "pattern": "^team_[a-z0-9_]{2,32}$",
+          "description": "Team identifier"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Team display name"
+        },
+        "range_instance_id": {
+          "type": "string",
+          "description": "Assigned range instance (set by orchestrator)"
+        },
+        "players": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "player_id": { "type": "string" },
+              "handle": { "type": "string" },
+              "role": {
+                "type": "string",
+                "enum": ["captain", "operator_web", "operator_systems", "defender_uptime", "defender_detection", "analyst"]
+              }
+            }
+          }
+        }
+      }
+    },
+    "service_definition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["service_id", "health_check"],
+      "properties": {
+        "service_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{1,31}$",
+          "description": "Service identifier"
+        },
+        "name": {
+          "type": "string",
+          "description": "Display name"
+        },
+        "description": {
+          "type": "string",
+          "description": "Service description"
+        },
+        "network_zone": {
+          "type": "string",
+          "enum": ["dmz", "internal", "core"],
+          "default": "dmz",
+          "description": "Network segment"
+        },
+        "health_check": {
+          "$ref": "#/$defs/health_check",
+          "description": "How to verify service is alive"
+        },
+        "uptime_points": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 10,
+          "description": "Points awarded per successful health check"
+        },
+        "flag": {
+          "$ref": "#/$defs/flag_config",
+          "description": "Flag configuration for this service"
+        }
+      }
+    },
+    "health_check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["endpoint"],
+      "properties": {
+        "endpoint": {
+          "type": "string",
+          "description": "Health check URL or command"
+        },
+        "method": {
+          "type": "string",
+          "enum": ["GET", "POST", "HEAD", "TCP", "EXEC"],
+          "default": "GET",
+          "description": "Check method"
+        },
+        "expected_status": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 599,
+          "default": 200,
+          "description": "Expected HTTP status"
+        },
+        "expected_body_contains": {
+          "type": "string",
+          "description": "Optional substring that must appear in response"
+        },
+        "timeout_ms": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 30000,
+          "default": 5000,
+          "description": "Timeout in milliseconds"
+        }
+      }
+    },
+    "flag_config": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["rotating", "fixed", "none"],
+          "description": "Flag rotation behavior"
+        },
+        "rotation_seconds": {
+          "type": "integer",
+          "minimum": 30,
+          "description": "Override global rotation for this service"
+        },
+        "location": {
+          "type": "string",
+          "description": "Flag location hint (file path, database, etc.)"
+        },
+        "value_points": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 100,
+          "description": "Points for capturing this flag (fixed flags only)"
+        },
+        "format": {
+          "type": "string",
+          "enum": ["plain", "hash", "structured"],
+          "default": "plain",
+          "description": "Flag format"
+        }
+      }
+    },
+    "scoring_config": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "uptime_weight": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 0.4,
+          "description": "Weight for uptime score"
+        },
+        "flag_capture_weight": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 0.4,
+          "description": "Weight for flag capture score"
+        },
+        "defense_weight": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 0.2,
+          "description": "Weight for defense actions score"
+        },
+        "rotating_flag_points": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 100,
+          "description": "Points per rotating flag capture"
+        },
+        "defense_eviction_points": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 50,
+          "description": "Points for confirmed attacker eviction"
+        },
+        "defense_detection_points": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 25,
+          "description": "Points for first detection of intrusion"
+        },
+        "defense_recovery_points": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 25,
+          "description": "Points for successful service recovery"
+        }
+      }
+    },
+    "change_budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "major_deploys": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 3,
+          "description": "Number of major deploys allowed"
+        },
+        "deploy_cooldown_seconds": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 120,
+          "description": "Cooldown between major deploys"
+        },
+        "minor_changes": {
+          "type": "string",
+          "enum": ["unlimited", "limited"],
+          "default": "unlimited",
+          "description": "Minor change limit"
+        },
+        "minor_change_limit": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "If minor_changes is 'limited', the count"
+        }
+      }
+    },
+    "gate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "command"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Gate name"
+        },
+        "command": {
+          "type": "string",
+          "description": "Command to run"
+        },
+        "blocking": {
+          "type": "boolean",
+          "default": true,
+          "description": "Whether this gate blocks completion"
+        }
+      }
+    },
+    "reference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["hash"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "range_template",
+            "drill_spec",
+            "manifest",
+            "scorecard",
+            "bundle",
+            "run_receipt",
+            "match_scorecard"
+          ],
+          "description": "Reference type"
+        },
+        "hash": {
+          "type": "string",
+          "description": "Canonical hash of referenced object"
+        },
+        "uri": {
+          "type": "string",
+          "description": "Optional URI for referenced object"
+        }
+      }
+    },
+    "policy_envelope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["security_policy_hash"],
+      "properties": {
+        "security_policy_hash": {
+          "type": "string",
+          "description": "Hash of SecurityPolicy"
+        },
+        "trust_tier": {
+          "type": "string",
+          "enum": ["bronze", "silver", "gold", "black"],
+          "description": "Minimum trust tier"
+        },
+        "required_capabilities": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Required execution capabilities"
+        },
+        "overrides": {
+          "type": "object",
+          "description": "Policy override fields"
+        }
+      }
+    }
+  }
+}

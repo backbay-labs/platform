@@ -1,0 +1,51 @@
+{
+  "name": "@backbay/baychat-core",
+  "version": "0.1.0",
+  "description": "Core cryptographic primitives for BayChat - Ed25519 identity, signing, encryption",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./identity": {
+      "types": "./dist/identity.d.ts",
+      "import": "./dist/identity.js"
+    },
+    "./signing": {
+      "types": "./dist/signing.d.ts",
+      "import": "./dist/signing.js"
+    },
+    "./sigil": {
+      "types": "./dist/sigil.d.ts",
+      "import": "./dist/sigil.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "bunx tsc",
+    "test": "bun test",
+    "typecheck": "bunx tsc --noEmit"
+  },
+  "dependencies": {
+    "@noble/ed25519": "^2.2.3",
+    "@noble/hashes": "^1.7.2",
+    "@scure/bip39": "^1.5.4"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "^5.9.2"
+  },
+  "keywords": [
+    "baychat",
+    "ed25519",
+    "cryptography",
+    "identity",
+    "p2p"
+  ],
+  "license": "MIT"
+}

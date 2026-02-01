@@ -1,0 +1,335 @@
+/**
+ * Epoch Micro-Interactions
+ *
+ * Subtle CSS animations and transitions for BAIA controls.
+ * Uses --epoch-* CSS variables for consistent theming.
+ *
+ * Features:
+ * - Button press effects (scale + glow)
+ * - Focus ring animations
+ * - Slider thumb pulse
+ * - Toggle state transitions
+ * - Ripple effects on click
+ */
+
+/* ============================================
+ * Button Micro-interactions
+ * ============================================ */
+
+.epoch-button {
+  position: relative;
+  overflow: hidden;
+  transition:
+    transform var(--epoch-duration, 0.3s) var(--epoch-easing, ease-out),
+    box-shadow var(--epoch-duration, 0.3s) var(--epoch-easing, ease-out),
+    background-color var(--epoch-duration, 0.3s) var(--epoch-easing, ease-out);
+}
+
+.epoch-button:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px var(--epoch-glow, rgba(123, 44, 191, 0.3));
+}
+
+.epoch-button:active:not(:disabled) {
+  transform: scale(0.97) translateY(0);
+  box-shadow: 0 2px 4px var(--epoch-glow, rgba(123, 44, 191, 0.2));
+}
+
+.epoch-button:focus-visible {
+  outline: none;
+  box-shadow:
+    0 0 0 2px var(--epoch-void, #0a0a0f),
+    0 0 0 4px var(--epoch-accent, #9d4edd),
+    0 0 12px var(--epoch-glow, rgba(123, 44, 191, 0.5));
+}
+
+/* Ripple effect container */
+.epoch-button::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    circle at var(--ripple-x, 50%) var(--ripple-y, 50%),
+    var(--epoch-accent, #9d4edd) 0%,
+    transparent 60%
+  );
+  opacity: 0;
+  transform: scale(0);
+  transition: opacity 0.4s ease-out, transform 0.4s ease-out;
+  pointer-events: none;
+}
+
+.epoch-button.ripple::after {
+  opacity: 0.3;
+  transform: scale(2);
+}
+
+/* ============================================
+ * Icon Button (play/pause/mute)
+ * ============================================ */
+
+.epoch-icon-button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition:
+    transform var(--epoch-duration, 0.3s) cubic-bezier(0.34, 1.56, 0.64, 1),
+    background-color var(--epoch-duration, 0.3s) var(--epoch-easing, ease-out),
+    border-color var(--epoch-duration, 0.3s) var(--epoch-easing, ease-out);
+}
+
+.epoch-icon-button:hover:not(:disabled) {
+  transform: scale(1.08);
+}
+
+.epoch-icon-button:active:not(:disabled) {
+  transform: scale(0.92);
+}
+
+/* Icon rotation on state change */
+.epoch-icon-button[data-state="playing"] > span {
+  animation: epoch-icon-enter 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes epoch-icon-enter {
+  0% {
+    transform: scale(0) rotate(-180deg);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+    opacity: 1;
+  }
+}
+
+/* ============================================
+ * Slider/Range Micro-interactions
+ * ============================================ */
+
+.epoch-slider {
+  appearance: none;
+  height: 4px;
+  background: var(--epoch-secondary, #1a1a2e);
+  border-radius: 2px;
+  outline: none;
+  transition: background-color var(--epoch-duration, 0.3s) ease;
+}
+
+.epoch-slider:hover {
+  background: var(--epoch-void, #0a0a0f);
+}
+
+.epoch-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--epoch-primary, #7b2cbf);
+  cursor: pointer;
+  transition:
+    transform var(--epoch-duration, 0.3s) cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow var(--epoch-duration, 0.3s) ease;
+}
+
+.epoch-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.2);
+  box-shadow: 0 0 12px var(--epoch-glow, rgba(123, 44, 191, 0.6));
+}
+
+.epoch-slider::-webkit-slider-thumb:active {
+  transform: scale(1.1);
+  box-shadow: 0 0 8px var(--epoch-glow, rgba(123, 44, 191, 0.8));
+}
+
+.epoch-slider::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: none;
+  border-radius: 50%;
+  background: var(--epoch-primary, #7b2cbf);
+  cursor: pointer;
+  transition:
+    transform var(--epoch-duration, 0.3s) cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow var(--epoch-duration, 0.3s) ease;
+}
+
+.epoch-slider::-moz-range-thumb:hover {
+  transform: scale(1.2);
+  box-shadow: 0 0 12px var(--epoch-glow, rgba(123, 44, 191, 0.6));
+}
+
+/* Pulsing thumb when active */
+.epoch-slider[data-active="true"]::-webkit-slider-thumb {
+  animation: epoch-thumb-pulse 2s ease-in-out infinite;
+}
+
+@keyframes epoch-thumb-pulse {
+  0%, 100% {
+    box-shadow: 0 0 4px var(--epoch-glow, rgba(123, 44, 191, 0.4));
+  }
+  50% {
+    box-shadow: 0 0 12px var(--epoch-glow, rgba(123, 44, 191, 0.8));
+  }
+}
+
+/* ============================================
+ * Toggle States
+ * ============================================ */
+
+.epoch-toggle {
+  transition:
+    background-color var(--epoch-duration, 0.3s) var(--epoch-easing, ease-out),
+    border-color var(--epoch-duration, 0.3s) var(--epoch-easing, ease-out),
+    box-shadow var(--epoch-duration, 0.3s) var(--epoch-easing, ease-out);
+}
+
+.epoch-toggle[data-on="true"] {
+  box-shadow: 0 0 12px var(--epoch-glow, rgba(123, 44, 191, 0.5));
+}
+
+.epoch-toggle[data-on="false"] {
+  opacity: 0.7;
+}
+
+.epoch-toggle[data-on="false"]:hover {
+  opacity: 0.9;
+}
+
+/* ============================================
+ * Status Indicators
+ * ============================================ */
+
+.epoch-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.epoch-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  transition: background-color var(--epoch-duration, 0.3s) ease;
+}
+
+.epoch-status-dot[data-state="active"] {
+  background: var(--epoch-accent, #9d4edd);
+  animation: epoch-status-pulse 1.5s ease-in-out infinite;
+}
+
+.epoch-status-dot[data-state="inactive"] {
+  background: var(--epoch-secondary, #1a1a2e);
+}
+
+@keyframes epoch-status-pulse {
+  0%, 100% {
+    opacity: 0.6;
+    box-shadow: 0 0 4px var(--epoch-accent, #9d4edd);
+  }
+  50% {
+    opacity: 1;
+    box-shadow: 0 0 12px var(--epoch-accent, #9d4edd);
+  }
+}
+
+/* ============================================
+ * Visualizer Bars
+ * ============================================ */
+
+.epoch-viz-bar {
+  transition:
+    height 0.08s ease-out,
+    opacity 0.08s ease-out;
+}
+
+.epoch-viz-bar[data-glow="true"] {
+  box-shadow: 0 0 8px currentColor;
+}
+
+/* ============================================
+ * Loading States
+ * ============================================ */
+
+.epoch-loading {
+  animation: epoch-loading-spin 1s linear infinite;
+}
+
+@keyframes epoch-loading-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.epoch-loading-pulse {
+  animation: epoch-loading-pulse 1.5s ease-in-out infinite;
+}
+
+@keyframes epoch-loading-pulse {
+  0%, 100% {
+    opacity: 0.4;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* ============================================
+ * Entrance Animations
+ * ============================================ */
+
+.epoch-fade-in {
+  animation: epoch-fade-in 0.3s var(--epoch-easing, ease-out) forwards;
+}
+
+@keyframes epoch-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.epoch-scale-in {
+  animation: epoch-scale-in 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+@keyframes epoch-scale-in {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* ============================================
+ * Beat Sync Animation (for elements that pulse with tempo)
+ * ============================================ */
+
+.epoch-beat-sync {
+  animation: epoch-beat var(--epoch-beat-duration, 1s) ease-in-out infinite;
+}
+
+@keyframes epoch-beat {
+  0%, 100% {
+    opacity: 0.7;
+    transform: scale(1);
+  }
+  10% {
+    opacity: 1;
+    transform: scale(1.02);
+  }
+  20% {
+    opacity: 0.85;
+    transform: scale(1);
+  }
+}

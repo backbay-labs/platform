@@ -1,0 +1,516 @@
+/**
+ * AI Cost Dashboard Styles
+ */
+
+/* =============================================================================
+   Dashboard Layout
+   ============================================================================= */
+
+.cost-dashboard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  padding: var(--space-6);
+  height: 100%;
+  overflow-y: auto;
+}
+
+.cost-dashboard--loading {
+  justify-content: center;
+  align-items: center;
+}
+
+.cost-dashboard__loading {
+  color: var(--color-text-muted);
+}
+
+/* =============================================================================
+   Header
+   ============================================================================= */
+
+.cost-dashboard__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+
+.cost-dashboard__title h1 {
+  margin: 0;
+  font-size: var(--text-2xl);
+  font-weight: 600;
+}
+
+.cost-dashboard__subtitle {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.cost-dashboard__controls {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.cost-dashboard__period-select {
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-input);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+  color: var(--color-text-primary);
+}
+
+.cost-dashboard__btn {
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-accent);
+  border: none;
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+  color: white;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.cost-dashboard__btn:hover {
+  background: var(--color-accent-hover);
+}
+
+.cost-dashboard__btn--secondary {
+  background: var(--color-surface-elevated);
+  color: var(--color-text-primary);
+  border: 1px solid var(--color-border);
+}
+
+.cost-dashboard__btn--secondary:hover {
+  background: var(--color-hover);
+}
+
+/* =============================================================================
+   Alerts
+   ============================================================================= */
+
+.cost-dashboard__alerts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.cost-dashboard__alert {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+}
+
+.cost-dashboard__alert--warning {
+  background: var(--color-warning-subtle);
+  border: 1px solid var(--color-warning);
+  color: var(--color-warning);
+}
+
+.cost-dashboard__alert--critical {
+  background: var(--color-error-subtle);
+  border: 1px solid var(--color-error);
+  color: var(--color-error);
+}
+
+/* =============================================================================
+   Summary Cards
+   ============================================================================= */
+
+.cost-dashboard__summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--space-4);
+}
+
+.cost-dashboard__card {
+  padding: var(--space-4);
+  background: var(--color-surface-elevated);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+
+.cost-dashboard__card--primary {
+  background: var(--color-accent-subtle);
+  border-color: var(--color-accent);
+}
+
+.cost-dashboard__card-label {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+  margin-bottom: var(--space-1);
+}
+
+.cost-dashboard__card-value {
+  font-size: var(--text-2xl);
+  font-weight: 700;
+  font-family: var(--font-mono);
+  color: var(--color-text-primary);
+}
+
+.cost-dashboard__card--primary .cost-dashboard__card-value {
+  color: var(--color-accent);
+}
+
+.cost-dashboard__card-sub {
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+  margin-top: var(--space-1);
+}
+
+/* =============================================================================
+   Budget Progress Bar
+   ============================================================================= */
+
+.cost-dashboard__budget-bar {
+  padding: var(--space-4);
+  background: var(--color-surface-elevated);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+
+.cost-dashboard__budget-header {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.cost-dashboard__budget-track {
+  height: 8px;
+  background: var(--color-surface);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.cost-dashboard__budget-fill {
+  height: 100%;
+  background: var(--color-success);
+  border-radius: 4px;
+  transition: width 0.3s ease;
+}
+
+.cost-dashboard__budget-fill--warning {
+  background: var(--color-warning);
+}
+
+.cost-dashboard__budget-fill--danger {
+  background: var(--color-error);
+}
+
+/* =============================================================================
+   Charts Section
+   ============================================================================= */
+
+.cost-dashboard__charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: var(--space-4);
+}
+
+.cost-dashboard__section {
+  padding: var(--space-4);
+  background: var(--color-surface-elevated);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+
+.cost-dashboard__section h2 {
+  margin: 0 0 var(--space-4) 0;
+  font-size: var(--text-base);
+  font-weight: 600;
+}
+
+.cost-dashboard__empty {
+  padding: var(--space-8);
+  text-align: center;
+  color: var(--color-text-muted);
+}
+
+/* Provider Bars */
+.cost-dashboard__provider-bars {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.cost-dashboard__provider-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.cost-dashboard__provider-info {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 100px;
+}
+
+.cost-dashboard__provider-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.cost-dashboard__provider-name {
+  font-size: var(--text-sm);
+}
+
+.cost-dashboard__provider-bar-container {
+  flex: 1;
+  height: 20px;
+  background: var(--color-surface);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.cost-dashboard__provider-bar {
+  height: 100%;
+  border-radius: var(--radius-sm);
+  transition: width 0.3s ease;
+}
+
+.cost-dashboard__provider-cost {
+  min-width: 60px;
+  text-align: right;
+  font-size: var(--text-sm);
+  font-family: var(--font-mono);
+}
+
+/* Daily Spend Chart */
+.cost-dashboard__chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 100px;
+}
+
+.cost-dashboard__chart-bar {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  cursor: pointer;
+}
+
+.cost-dashboard__chart-bar-fill {
+  width: 100%;
+  background: var(--color-accent);
+  border-radius: 2px 2px 0 0;
+  transition: height 0.2s ease;
+  min-height: 2px;
+}
+
+.cost-dashboard__chart-bar:hover .cost-dashboard__chart-bar-fill {
+  background: var(--color-accent-hover);
+}
+
+.cost-dashboard__chart-labels {
+  display: flex;
+  justify-content: space-between;
+  margin-top: var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+/* =============================================================================
+   Details Section
+   ============================================================================= */
+
+.cost-dashboard__details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: var(--space-4);
+}
+
+.cost-dashboard__table {
+  font-size: var(--text-sm);
+}
+
+.cost-dashboard__table-header {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  font-weight: 500;
+  color: var(--color-text-muted);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.cost-dashboard__table-row {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.cost-dashboard__table-row:last-child {
+  border-bottom: none;
+}
+
+.cost-dashboard__model-name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cost-dashboard__source-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.cost-dashboard__source-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2);
+  background: var(--color-surface);
+  border-radius: var(--radius-sm);
+}
+
+.cost-dashboard__source-name {
+  flex: 1;
+  font-weight: 500;
+  text-transform: capitalize;
+}
+
+.cost-dashboard__source-requests {
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+.cost-dashboard__source-cost {
+  font-family: var(--font-mono);
+}
+
+/* =============================================================================
+   Budget Modal
+   ============================================================================= */
+
+.cost-budget-modal {
+  width: 100%;
+  max-width: 400px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-xl);
+}
+
+.cost-budget-modal__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.cost-budget-modal__header h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+.cost-budget-modal__close {
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-size: var(--text-xl);
+  color: var(--color-text-muted);
+}
+
+.cost-budget-modal__close:hover {
+  background: var(--color-hover);
+  color: var(--color-text-primary);
+}
+
+.cost-budget-modal__content {
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.cost-budget-modal__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.cost-budget-modal__field label {
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.cost-budget-modal__field input {
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-input);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+  color: var(--color-text-primary);
+}
+
+.cost-budget-modal__field input:focus {
+  outline: none;
+  border-color: var(--color-accent);
+}
+
+.cost-budget-modal__hint {
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+.cost-budget-modal__footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border-top: 1px solid var(--color-border);
+}
+
+.cost-budget-modal__btn {
+  padding: var(--space-2) var(--space-4);
+  border: none;
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.cost-budget-modal__btn--secondary {
+  background: var(--color-surface-elevated);
+  color: var(--color-text-primary);
+  border: 1px solid var(--color-border);
+}
+
+.cost-budget-modal__btn--secondary:hover {
+  background: var(--color-hover);
+}
+
+.cost-budget-modal__btn--primary {
+  background: var(--color-accent);
+  color: white;
+}
+
+.cost-budget-modal__btn--primary:hover {
+  background: var(--color-accent-hover);
+}

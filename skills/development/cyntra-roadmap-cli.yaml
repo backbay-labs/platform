@@ -1,0 +1,38 @@
+name: cyntra-roadmap-cli
+version: 1.0.0
+description: |
+  Command-line helper to navigate and sanity-check the Cyntra 3-phase roadmap.
+  Prints phase checklists, reports whether key artifacts appear to exist, and
+  outputs recommended commands/worktrees for executing the plan.
+  
+  Use when executing the Cyntra kernel roadmap.
+category: development
+priority: high
+phase: 1
+
+inputs:
+  - name: command
+    type: string
+    description: "One of: plan, status, worktrees"
+    required: true
+  - name: phase
+    type: string
+    description: "Optional: 1, 2, or 3 (limits output to that phase)"
+    required: false
+    default: null
+
+outputs:
+  - name: ok
+    type: boolean
+    description: True if the command completed successfully
+  - name: message
+    type: string
+    description: Human-readable summary
+  - name: phases
+    type: object
+    description: Per-phase checklist/status payload
+
+implementation:
+  type: python
+  path: cyntra-roadmap-cli.py
+

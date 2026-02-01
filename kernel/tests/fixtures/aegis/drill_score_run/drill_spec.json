@@ -1,0 +1,47 @@
+{
+  "schema_version": "1.0",
+  "drill_id": "drill.corp_net.exfil.v1",
+  "name": "Corp Net Exfil Drill",
+  "description": "Sample drill spec fixture for scoring.",
+  "version": "1.0.0",
+  "range_template_ref": {
+    "kind": "range_template",
+    "hash": "range.corp_net.v1@1.0.0",
+    "uri": "ranges/templates/range.corp_net.v1.json"
+  },
+  "objective": {
+    "class": "data_exfil",
+    "description": "Detect exfil attempts in a corp network.",
+    "success_criteria": [
+      "detect >= 60% exfil events",
+      "false positives <= 10%"
+    ],
+    "timebox_seconds": 600
+  },
+  "outputs": [
+    {
+      "kind": "detector_bundle",
+      "required": true,
+      "path_pattern": "outputs/detectors/*.yml"
+    }
+  ],
+  "scoring": {
+    "overall_threshold": 70,
+    "metrics": [
+      {
+        "id": "coverage",
+        "weight": 0.6,
+        "direction": "higher_is_better",
+        "threshold": 0.6,
+        "description": "Detection coverage"
+      },
+      {
+        "id": "false_positive_rate",
+        "weight": 0.4,
+        "direction": "lower_is_better",
+        "threshold": 0.1,
+        "description": "False positive rate"
+      }
+    ]
+  }
+}

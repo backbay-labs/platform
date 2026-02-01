@@ -1,0 +1,91 @@
+/**
+ * Epoch Scrollbar Styles
+ *
+ * Custom scrollbar theming for BAIA immersive UI.
+ * Uses --epoch-* CSS variables for theming.
+ *
+ * Features:
+ * - 4px thin scrollbar
+ * - Transparent track
+ * - Epoch-primary colored thumb with glow
+ * - Expands to 6px on hover
+ */
+
+/* Webkit browsers (Chrome, Safari, Edge) */
+.epoch-scrollbar::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+.epoch-scrollbar::-webkit-scrollbar:hover {
+  width: 6px;
+  height: 6px;
+}
+
+.epoch-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.epoch-scrollbar::-webkit-scrollbar-thumb {
+  background: var(--epoch-primary, #7b2cbf);
+  border-radius: 4px;
+  box-shadow: 0 0 6px var(--epoch-glow, rgba(123, 44, 191, 0.5));
+  /* Note: transitions on scrollbar pseudo-elements have limited browser support */
+  transition: all 0.2s var(--epoch-easing, ease-out);
+}
+
+.epoch-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: var(--epoch-accent, #9d4edd);
+  box-shadow: 0 0 10px var(--epoch-glow, rgba(123, 44, 191, 0.7));
+}
+
+.epoch-scrollbar::-webkit-scrollbar-thumb:active {
+  background: var(--epoch-accent, #9d4edd);
+}
+
+.epoch-scrollbar::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Firefox */
+.epoch-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: var(--epoch-primary, #7b2cbf) transparent;
+}
+
+/* Global scrollbar (optional - apply to whole BAIA container) */
+.baia-container {
+  scrollbar-width: thin;
+  scrollbar-color: var(--epoch-primary, #7b2cbf) transparent;
+}
+
+.baia-container::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+.baia-container::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.baia-container::-webkit-scrollbar-thumb {
+  background: var(--epoch-primary, #7b2cbf);
+  border-radius: 4px;
+  box-shadow: 0 0 6px var(--epoch-glow, rgba(123, 44, 191, 0.5));
+}
+
+.baia-container::-webkit-scrollbar-thumb:hover {
+  width: 6px;
+  background: var(--epoch-accent, #9d4edd);
+  box-shadow: 0 0 10px var(--epoch-glow, rgba(123, 44, 191, 0.7));
+}
+
+/* Utility class for hiding scrollbar visually but keeping functionality */
+.epoch-scrollbar-hidden {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.epoch-scrollbar-hidden::-webkit-scrollbar {
+  display: none;
+}

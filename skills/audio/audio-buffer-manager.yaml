@@ -1,0 +1,188 @@
+name: audio-buffer-manager
+version: 1.0.0
+description: |
+  Audio buffer lifecycle management for game audio systems.
+  Handles loading, unloading, caching, and memory optimization
+  for audio assets with streaming support.
+category: audio
+priority: medium
+phase: 5
+
+inputs:
+  - name: action
+    type: string
+    description: "Action to perform"
+    required: true
+    enum: [load, unload, get_info, list_buffers, cleanup, preload_group, set_cache_limit, stream_open, stream_close]
+  - name: buffer_id
+    type: string
+    description: Unique identifier for buffer
+    required: false
+  - name: audio_path
+    type: string
+    description: Path to audio file
+    required: false
+  - name: preload
+    type: boolean
+    description: Load entire file into memory
+    required: false
+    default: true
+  - name: streaming
+    type: boolean
+    description: Enable streaming playback (large files)
+    required: false
+    default: false
+  - name: cache_priority
+    type: string
+    description: Cache eviction priority
+    required: false
+    default: "normal"
+    enum: [low, normal, high, persistent]
+  - name: decode_on_load
+    type: boolean
+    description: Decode compressed audio on load
+    required: false
+    default: true
+  - name: target_sample_rate
+    type: integer
+    description: Target sample rate for resampling
+    required: false
+  - name: target_channels
+    type: integer
+    description: Target channel count (1=mono, 2=stereo)
+    required: false
+  - name: group_name
+    type: string
+    description: Group name for preload_group action
+    required: false
+  - name: group_paths
+    type: array
+    description: Array of audio paths for group preloading
+    required: false
+  - name: cache_limit_mb
+    type: integer
+    description: Maximum cache size in megabytes
+    required: false
+  - name: eviction_policy
+    type: string
+    description: Cache eviction policy
+    required: false
+    default: "lru"
+    enum: [lru, lfu, priority, size]
+  - name: filter_loaded
+    type: boolean
+    description: Filter to only loaded buffers (for list_buffers)
+    required: false
+  - name: filter_group
+    type: string
+    description: Filter by group name (for list_buffers)
+    required: false
+  - name: stream_id
+    type: string
+    description: Stream identifier for streaming operations
+    required: false
+  - name: stream_buffer_seconds
+    type: number
+    description: Stream buffer size in seconds
+    required: false
+    default: 2.0
+
+outputs:
+  - name: success
+    type: boolean
+    description: Whether the operation succeeded
+  - name: buffer_id
+    type: string
+    description: ID of affected buffer
+  - name: buffer_info
+    type: object
+    description: "Buffer metadata {duration, sample_rate, channels, size_bytes, format}"
+  - name: buffers
+    type: array
+    description: List of buffer info objects (for list_buffers)
+  - name: total_memory_mb
+    type: number
+    description: Total memory used by buffers
+  - name: cache_stats
+    type: object
+    description: "Cache statistics {used_mb, limit_mb, hit_rate, evictions}"
+  - name: loaded_count
+    type: integer
+    description: Number of loaded buffers
+  - name: group_loaded
+    type: boolean
+    description: Whether group was fully loaded
+  - name: stream_id
+    type: string
+    description: Stream identifier for streaming operations
+  - name: error
+    type: string
+    description: Error message if operation failed
+
+examples:
+  - description: Load audio buffer
+    inputs:
+      action: load
+      buffer_id: "footstep_wood"
+      audio_path: "/audio/sfx/footstep_wood.wav"
+      cache_priority: high
+      decode_on_load: true
+    outputs:
+      success: true
+      buffer_id: "footstep_wood"
+      buffer_info:
+        duration: 0.35
+        sample_rate: 44100
+        channels: 1
+        size_bytes: 30870
+        format: "pcm_s16le"
+
+  - description: Preload a group of sounds
+    inputs:
+      action: preload_group
+      group_name: "combat_sfx"
+      group_paths:
+        - "/audio/sfx/sword_swing.wav"
+        - "/audio/sfx/sword_hit.wav"
+        - "/audio/sfx/shield_block.wav"
+      cache_priority: high
+    outputs:
+      success: true
+      group_loaded: true
+      loaded_count: 3
+      total_memory_mb: 2.5
+
+  - description: List all loaded buffers
+    inputs:
+      action: list_buffers
+      filter_loaded: true
+    outputs:
+      success: true
+      buffers:
+        - buffer_id: "footstep_wood"
+          duration: 0.35
+          size_bytes: 30870
+        - buffer_id: "sword_swing"
+          duration: 0.8
+          size_bytes: 70560
+      total_memory_mb: 0.1
+      loaded_count: 2
+
+  - description: Open streaming buffer for music
+    inputs:
+      action: stream_open
+      stream_id: "background_music"
+      audio_path: "/audio/music/ambient_forest.ogg"
+      stream_buffer_seconds: 3.0
+    outputs:
+      success: true
+      stream_id: "background_music"
+      buffer_info:
+        duration: 180.0
+        sample_rate: 48000
+        channels: 2
+        format: "vorbis"
+
+implementation:
+  type: python
+  path: ../kernel/src/cyntra/skills/audio/audio-buffer-manager.py

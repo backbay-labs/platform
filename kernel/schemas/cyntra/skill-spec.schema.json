@@ -1,0 +1,132 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://cyntra/schemas/cyntra/skill-spec.schema.json",
+  "title": "Cyntra SkillSpec",
+  "description": "Extended skill YAML schema (PSN-compatible)",
+  "type": "object",
+  "required": ["name", "version", "description", "category", "priority", "inputs", "outputs", "implementation"],
+  "additionalProperties": false,
+  "properties": {
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+    },
+    "version": { "type": "string" },
+    "description": { "type": "string" },
+    "category": { "type": "string" },
+    "priority": { "type": "string" },
+    "phase": { "type": ["string", "integer", "null"] },
+    "trigger": { "type": ["object", "null"], "additionalProperties": true },
+    "state": { "type": ["object", "null"], "additionalProperties": true },
+    "inputs": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/input" }
+    },
+    "outputs": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/output" }
+    },
+    "examples": {
+      "type": ["array", "null"],
+      "items": { "$ref": "#/definitions/example" }
+    },
+    "implementation": { "$ref": "#/definitions/implementation" },
+
+    "preconditions": {
+      "type": ["array", "null"],
+      "items": { "$ref": "#/definitions/predicate" }
+    },
+    "postconditions": {
+      "type": ["array", "null"],
+      "items": { "$ref": "#/definitions/predicate" }
+    },
+    "calls": {
+      "type": ["array", "null"],
+      "items": { "$ref": "#/definitions/call_edge" }
+    },
+    "maturity": { "$ref": "#/definitions/maturity" },
+    "lineage": { "$ref": "#/definitions/lineage" }
+  },
+  "definitions": {
+    "input": {
+      "type": "object",
+      "required": ["name", "type"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "type": { "type": "string" },
+        "description": { "type": "string" },
+        "required": { "type": "boolean" },
+        "default": {},
+        "enum": { "type": ["array", "null"] }
+      }
+    },
+    "output": {
+      "type": "object",
+      "required": ["name", "type"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "type": { "type": "string" },
+        "description": { "type": "string" }
+      }
+    },
+    "example": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "name": { "type": ["string", "null"] },
+        "description": { "type": ["string", "null"] },
+        "inputs": { "type": ["object", "null"], "additionalProperties": true },
+        "outputs": { "type": ["object", "null"], "additionalProperties": true },
+        "expected_outputs": { "type": ["object", "null"], "additionalProperties": true }
+      }
+    },
+    "implementation": {
+      "type": "object",
+      "required": ["type", "path"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "type": "string", "enum": ["python"] },
+        "path": { "type": "string" }
+      }
+    },
+    "predicate": {
+      "type": "object",
+      "required": ["predicate"],
+      "additionalProperties": false,
+      "properties": {
+        "predicate": { "type": "string" },
+        "args": { "type": "array", "items": { "type": "string" } },
+        "when": { "type": ["string", "null"] }
+      }
+    },
+    "call_edge": {
+      "type": "object",
+      "required": ["skill_id"],
+      "additionalProperties": false,
+      "properties": {
+        "skill_id": { "type": "string" },
+        "condition": { "type": ["string", "null"] }
+      }
+    },
+    "maturity": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "successes": { "type": "integer", "minimum": 0 },
+        "failures": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "lineage": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "created_from": { "type": ["string", "null"] },
+        "refactored_at": { "type": ["string", "null"] },
+        "parent_version": { "type": ["string", "null"] }
+      }
+    }
+  }
+}
+

@@ -1,0 +1,256 @@
+name: brainstorm-design
+version: 1.0.0
+description: |
+  Socratic multi-turn design refinement before implementation.
+  Inspired by obra/superpowers brainstorming skill.
+
+  Process:
+  1. UNDERSTAND - Clarify requirements and constraints
+  2. EXPLORE - Generate multiple design options
+  3. CRITIQUE - Challenge each option with questions
+  4. SYNTHESIZE - Combine best elements into final design
+
+  Use this BEFORE implementing complex features to avoid false starts.
+  Progressive disclosure: Start simple, reveal complexity as design matures.
+category: development
+priority: high
+phase: 1
+
+# Progressive disclosure levels
+disclosure:
+  level_1:
+    description: Quick design sketch
+    context: |
+      Single design option with basic critique.
+      Good for well-understood problems.
+    exploration_depth: shallow
+    critique_rounds: 1
+  level_2:
+    description: Multi-option exploration
+    context: |
+      Multiple design options compared.
+      Deeper critique with trade-off analysis.
+    exploration_depth: moderate
+    critique_rounds: 2
+  level_3:
+    description: Full Socratic design
+    context: |
+      Comprehensive exploration with devil's advocate critique.
+      Architecture decisions documented with rationale.
+    exploration_depth: deep
+    critique_rounds: 3
+
+inputs:
+  - name: problem_statement
+    type: string
+    description: What problem are we solving?
+    required: true
+  - name: constraints
+    type: array
+    description: Technical or business constraints
+    required: false
+  - name: existing_patterns
+    type: array
+    description: Patterns already used in codebase (auto-injected)
+    required: false
+  - name: anti_patterns
+    type: array
+    description: Anti-patterns to avoid (from memory)
+    required: false
+  - name: disclosure_level
+    type: integer
+    description: "Disclosure level (1-3). Default: 2"
+    required: false
+    default: 2
+  - name: time_budget
+    type: string
+    description: "Time budget hint (quick/moderate/thorough)"
+    required: false
+    default: moderate
+
+outputs:
+  - name: understanding
+    type: object
+    description: Clarified requirements and constraints
+  - name: design_options
+    type: array
+    description: Generated design options
+  - name: critique_log
+    type: array
+    description: Questions and challenges for each option
+  - name: final_design
+    type: object
+    description: Synthesized final design
+  - name: implementation_plan
+    type: array
+    description: Ordered steps to implement the design
+  - name: decision_rationale
+    type: string
+    description: Why this design was chosen
+
+workflow:
+  phase_1_understand:
+    name: UNDERSTAND
+    instructions: |
+      1. Restate the problem in your own words
+      2. Ask clarifying questions (or note assumptions)
+      3. Identify explicit and implicit constraints
+      4. Note what success looks like
+      5. Check existing_patterns for relevant prior art
+
+      Key questions to answer:
+      - What MUST the solution do?
+      - What MUST it NOT do?
+      - What would make this solution excellent vs adequate?
+    outputs:
+      - problem_restatement: "Problem in clearer terms"
+      - clarifying_questions: "Questions that need answers"
+      - constraints_identified: "All constraints"
+      - success_criteria: "Definition of done"
+
+  phase_2_explore:
+    name: EXPLORE
+    instructions: |
+      1. Generate MULTIPLE design options (min 2 at level 1, min 3 at level 2+)
+      2. Each option should be DISTINCT (not minor variations)
+      3. Include at least one "boring" option (simplest possible)
+      4. Include at least one "interesting" option (more elegant/scalable)
+      5. For each option, note:
+         - Core approach
+         - Key trade-offs
+         - Implementation complexity
+         - Maintenance burden
+
+      At disclosure_level=3: Include one "radical" option that challenges assumptions.
+    outputs:
+      - options: "List of distinct design options"
+      - comparison_matrix: "Options compared on key dimensions"
+
+  phase_3_critique:
+    name: CRITIQUE
+    instructions: |
+      For each design option, act as devil's advocate:
+
+      1. "What could go wrong with this approach?"
+      2. "What happens at scale?"
+      3. "What happens when requirements change?"
+      4. "How does this interact with existing code?"
+      5. "Does this violate any anti_patterns?"
+
+      At disclosure_level=3: Also ask:
+      6. "What are we assuming that might not be true?"
+      7. "What would a skeptical senior engineer challenge?"
+
+      Record questions AND attempt to answer them.
+    critique_rounds_by_level:
+      1: 1
+      2: 2
+      3: 3
+    outputs:
+      - critique_per_option: "Questions and answers for each option"
+      - vulnerabilities: "Weaknesses identified"
+      - mitigations: "How to address weaknesses"
+
+  phase_4_synthesize:
+    name: SYNTHESIZE
+    instructions: |
+      1. Based on critique, select the best option OR
+      2. Combine elements from multiple options
+      3. Document the decision rationale:
+         - Why this approach?
+         - What was rejected and why?
+         - What are the known limitations?
+      4. Create implementation plan:
+         - Ordered steps
+         - Dependencies between steps
+         - Risk points to watch
+
+      The goal is a design that's defensible to a skeptical reviewer.
+    outputs:
+      - final_design: "The chosen design with details"
+      - rationale: "Why this design"
+      - implementation_plan: "How to implement"
+      - watch_points: "Where things might go wrong"
+
+examples:
+  - description: Adding a caching layer (level 2)
+    inputs:
+      problem_statement: "API responses are slow due to repeated DB queries"
+      constraints:
+        - "Must be invalidated on data changes"
+        - "Cannot use Redis (no infra)"
+      disclosure_level: 2
+    outputs:
+      understanding:
+        problem: "Need to cache query results while keeping them fresh"
+        constraints: ["In-process cache only", "Invalidation required"]
+      design_options:
+        - name: "Simple TTL cache"
+          approach: "functools.lru_cache with time-based expiry"
+          complexity: low
+          trade_offs: "Simple but stale data possible"
+        - name: "Event-driven invalidation"
+          approach: "In-memory cache with pub/sub invalidation"
+          complexity: medium
+          trade_offs: "Fresh data but more complex"
+        - name: "Read-through with versioning"
+          approach: "Cache with version numbers, check on read"
+          complexity: high
+          trade_offs: "Always fresh but performance overhead"
+      critique_log:
+        - option: "Simple TTL cache"
+          questions:
+            - "What if TTL is too long/short?"
+            - "How to handle cache stampede?"
+          answers:
+            - "Need to tune TTL per query type"
+            - "Add jitter to prevent stampede"
+      final_design:
+        approach: "Simple TTL cache with per-query TTL"
+        rationale: "Lowest complexity, good enough for current scale"
+      implementation_plan:
+        - "Add cache decorator with TTL parameter"
+        - "Apply to slowest queries first"
+        - "Add metrics to monitor hit rate"
+        - "Tune TTLs based on metrics"
+
+  - description: Async task system (level 3, complex)
+    inputs:
+      problem_statement: "Need to run background jobs without blocking requests"
+      constraints:
+        - "Must survive process restarts"
+        - "Must handle failures gracefully"
+        - "No external queue systems"
+      disclosure_level: 3
+    outputs:
+      design_options:
+        - name: "SQLite-backed queue"
+          approach: "Jobs as rows, workers poll"
+        - name: "File-based queue"
+          approach: "Jobs as files, workers watch directory"
+        - name: "In-memory with WAL"
+          approach: "In-memory queue with write-ahead log"
+        - name: "Radical: No queue, idempotent retry"
+          approach: "Jobs retry on next request if not done"
+      final_design:
+        approach: "SQLite-backed queue with polling"
+        rationale: |
+          - Survives restarts (SQLite persistence)
+          - Battle-tested (SQLite reliability)
+          - Simple mental model (jobs are rows)
+          - Rejected file-based: too many edge cases
+          - Rejected WAL: complexity not justified
+
+implementation:
+  type: prompt
+  model_preference: opus  # Needs reasoning capability
+  temperature: 0.5  # Some creativity for exploration
+  max_tokens: 5000
+  system_context: |
+    You are a Socratic design partner. Your goal is to help think through
+    designs BEFORE implementation.
+
+    Be genuinely critical. Challenge assumptions. Ask hard questions.
+    But also be practical - perfect is the enemy of done.
+
+    At the end, produce a DEFENSIBLE design with clear rationale.

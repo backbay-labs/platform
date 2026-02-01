@@ -1,0 +1,25 @@
+{
+  "network": "devnet",
+  "deployed_at": "2026-01-12T12:23:00Z",
+  "platform_tools_version": "v1.52",
+  "anchor_version": "0.30",
+  "programs": {
+    "aegis_registry": {
+      "program_id": "5612LDBwkX4voFX4PP3mwHnrVigveTEXDxH7tAaxN5P8",
+      "status": "deployed"
+    },
+    "aegis_staking": {
+      "program_id": null,
+      "status": "pending - need more devnet SOL"
+    },
+    "aegis_fee_market": {
+      "program_id": null,
+      "status": "pending - need more devnet SOL"
+    }
+  },
+  "notes": [
+    "Use platform-tools v1.52 for builds: cargo build-sbf --tools-version v1.52",
+    "Devnet faucet rate limited - request SOL from https://faucet.solana.com/",
+    "Recovery needed for staking buffer: solana program close 4erJkeP3q55hzxhbxHn764zXrJPP4etaUb69vZQEnnt3"
+  ]
+}

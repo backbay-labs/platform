@@ -1,0 +1,63 @@
+name: psn-backlog-builder
+version: 1.0.0
+description: |
+  Scan MemoryDB InvocationTraces for failures and mint Beads issues that
+  represent PSN repair tasks.
+category: sleeptime
+priority: high
+phase: 2
+
+trigger:
+  type: frequency
+  on_idle_seconds: 7200
+
+inputs:
+  - name: limit
+    type: integer
+    description: Max failing traces to scan
+    required: false
+    default: 500
+  - name: max_issues
+    type: integer
+    description: Max issues to create per run
+    required: false
+    default: 10
+  - name: min_cluster_size
+    type: integer
+    description: Minimum failures per issue cluster
+    required: false
+    default: 1
+  - name: dry_run
+    type: boolean
+    description: If true, do not create issues; return planned issues
+    required: false
+    default: true
+  - name: bootstrap_from_latest
+    type: boolean
+    description: If true and watermark is empty, set watermark to latest trace id and do nothing (prevents stale issue floods)
+    required: false
+    default: true
+  - name: memory_db_path
+    type: string
+    description: Path to MemoryDB sqlite file
+    required: false
+    default: .cyntra/memory/cyntra-mem.db
+  - name: watermark_path
+    type: string
+    description: Watermark JSON path
+    required: false
+    default: .cyntra/sleeptime/psn_backlog_watermark.json
+
+outputs:
+  - name: success
+    type: boolean
+  - name: issues_created
+    type: array
+  - name: issues_planned
+    type: array
+  - name: failures_processed
+    type: integer
+
+implementation:
+  type: python
+  path: psn_backlog_builder.py

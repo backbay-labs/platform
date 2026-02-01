@@ -1,0 +1,74 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backbay-bff
+  labels:
+    app: backbay-bff
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: backbay-bff
+  template:
+    metadata:
+      labels:
+        app: backbay-bff
+    spec:
+      serviceAccountName: backbay-bff
+      nodeSelector:
+        workload: cpu
+      containers:
+        - name: bff
+          image: 419659069643.dkr.ecr.us-east-1.amazonaws.com/backbay-bff:latest
+          imagePullPolicy: Always
+          env:
+            - name: PORT
+              value: "8081"
+            - name: NODE_ENV
+              value: production
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: backbay-bff-secrets
+                  key: database-url
+                  optional: true
+            - name: DIRECT_URL
+              valueFrom:
+                secretKeyRef:
+                  name: backbay-bff-secrets
+                  key: direct-url
+                  optional: true
+            - name: SUPABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: backbay-bff-secrets
+                  key: supabase-url
+                  optional: true
+            - name: SUPABASE_ANON_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: backbay-bff-secrets
+                  key: supabase-anon-key
+                  optional: true
+          ports:
+            - name: http
+              containerPort: 8081
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "256Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"

@@ -1,0 +1,219 @@
+/* ═══════════════════════════════════════════════════════════════
+   VAULT VIEW STYLES
+   ═══════════════════════════════════════════════════════════════ */
+
+.vault-view {
+  min-height: 100%;
+  padding: var(--space-6);
+  background:
+    radial-gradient(circle at 15% 5%, oklch(22% 0.03 65 / 0.8), transparent 50%),
+    radial-gradient(circle at 85% 20%, oklch(18% 0.02 210 / 0.7), transparent 45%),
+    var(--abyss);
+  color: var(--text-primary);
+}
+
+.vault-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: var(--space-6);
+  margin-bottom: var(--space-6);
+}
+
+.vault-header h1 {
+  font-family: var(--font-sans);
+  font-size: var(--text-2xl);
+  margin: 0;
+}
+
+.vault-header .subtitle {
+  color: var(--text-tertiary);
+  margin-top: var(--space-2);
+}
+
+.vault-header-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.vault-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-5);
+}
+
+.vault-card {
+  background: var(--obsidian);
+  border: 1px solid var(--slate);
+  border-radius: var(--radius-lg);
+  padding: var(--space-5);
+  box-shadow: var(--shadow-md);
+  display: grid;
+  gap: var(--space-3);
+}
+
+.vault-card .card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.vault-card .card-header h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.vault-card .card-tag {
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-wider);
+  padding: 4px 10px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--slate);
+  color: var(--text-secondary);
+}
+
+.vault-card .card-value {
+  font-size: var(--text-2xl);
+  font-family: var(--font-mono);
+}
+
+.vault-card .card-subtitle,
+.vault-card .card-footnote {
+  color: var(--text-tertiary);
+  font-size: var(--text-sm);
+}
+
+.vault-btn {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  border: none;
+  background: var(--accent-primary);
+  color: var(--void);
+  font-family: var(--font-sans);
+  font-weight: var(--font-semibold);
+  cursor: pointer;
+  transition: all var(--transition-normal);
+}
+
+.vault-btn:hover {
+  background: var(--accent-glow);
+  box-shadow: var(--glow-accent);
+}
+
+.vault-btn.ghost {
+  background: transparent;
+  border: 1px solid var(--slate);
+  color: var(--text-secondary);
+}
+
+.vault-btn.ghost:hover {
+  color: var(--text-primary);
+  border-color: var(--accent-primary);
+}
+
+.card-actions,
+.card-input {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.card-input input {
+  flex: 1;
+  min-width: 120px;
+  padding: var(--space-2) var(--space-3);
+  background: var(--input-bg);
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+}
+
+.credits-metrics,
+.risk-metrics,
+.escrow-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.credits-metrics span,
+.risk-metrics span,
+.escrow-metrics span {
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-wider);
+  color: var(--text-tertiary);
+}
+
+.credits-metrics strong,
+.risk-metrics strong,
+.escrow-metrics strong {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: var(--text-lg);
+  margin-top: 4px;
+}
+
+.usage-bar {
+  width: 100%;
+  height: 8px;
+  background: oklch(25% 0 0);
+  border-radius: var(--radius-full);
+  overflow: hidden;
+}
+
+.usage-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent-primary), var(--signal-success));
+}
+
+.vault-ledger {
+  margin-top: var(--space-6);
+  background: var(--obsidian);
+  border: 1px solid var(--slate);
+  border-radius: var(--radius-lg);
+  padding: var(--space-5);
+}
+
+.vault-ledger .panel-header {
+  margin-bottom: var(--space-3);
+}
+
+.vault-ledger .panel-subtitle {
+  color: var(--text-tertiary);
+  font-size: var(--text-sm);
+}
+
+.ledger-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.ledger-grid span {
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-wider);
+  color: var(--text-tertiary);
+}
+
+.ledger-grid strong {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: var(--text-xl);
+  margin-top: var(--space-1);
+}
+
+@media (max-width: 1100px) {
+  .vault-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .credits-metrics,
+  .risk-metrics,
+  .escrow-metrics,
+  .ledger-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

@@ -1,0 +1,189 @@
+name: music-generator
+version: 1.0.0
+description: |
+  Generate music tracks using AI music generation models.
+  Supports Suno for high-quality full productions and MusicGen for local generation.
+  Creates adaptive music stems, loops, and complete compositions.
+category: audio
+priority: high
+phase: generation
+
+inputs:
+  - name: action
+    type: string
+    description: Action to perform
+    required: true
+    enum: [generate, generate_stems, extend, create_variation, inpaint, list_styles]
+  - name: prompt
+    type: string
+    description: Text description of desired music
+    required: false
+  - name: provider
+    type: string
+    description: Music generation provider
+    required: false
+    enum: [suno, musicgen, local]
+    default: musicgen
+  - name: output_path
+    type: string
+    description: Path for output audio file
+    required: false
+  - name: duration_seconds
+    type: integer
+    description: Target duration in seconds
+    required: false
+    default: 30
+  - name: style
+    type: string
+    description: Musical style/genre
+    required: false
+    enum: [ambient, orchestral, electronic, rock, jazz, folk, cinematic, chiptune, lo-fi, epic, horror, fantasy]
+  - name: mood
+    type: string
+    description: Emotional mood
+    required: false
+    enum: [happy, sad, tense, peaceful, energetic, mysterious, triumphant, melancholic, aggressive, dreamy]
+  - name: tempo_bpm
+    type: integer
+    description: Target tempo in BPM
+    required: false
+  - name: key
+    type: string
+    description: Musical key (C, Am, F#m, etc.)
+    required: false
+  - name: reference_audio
+    type: string
+    description: Path to reference audio for style matching
+    required: false
+  - name: continuation_audio
+    type: string
+    description: Path to audio to extend/continue
+    required: false
+  - name: stem_types
+    type: array
+    description: Stem types to generate (drums, bass, melody, pads, etc.)
+    required: false
+    default: [drums, bass, melody, pads]
+  - name: loop_compatible
+    type: boolean
+    description: Generate seamless loop
+    required: false
+    default: false
+  - name: model_size
+    type: string
+    description: Model size for local generation
+    required: false
+    enum: [small, medium, large]
+    default: medium
+  - name: seed
+    type: integer
+    description: Random seed for reproducibility
+    required: false
+  - name: guidance_scale
+    type: number
+    description: Prompt adherence strength
+    required: false
+    default: 3.0
+  - name: top_k
+    type: integer
+    description: Top-k sampling parameter
+    required: false
+    default: 250
+  - name: sample_rate
+    type: integer
+    description: Output sample rate
+    required: false
+    default: 44100
+
+outputs:
+  - name: output_path
+    type: string
+    description: Path to generated music file
+  - name: stem_paths
+    type: object
+    description: Paths to individual stems (for generate_stems)
+  - name: duration_seconds
+    type: number
+    description: Actual duration of generated music
+  - name: detected_bpm
+    type: number
+    description: Detected tempo of generated music
+  - name: detected_key
+    type: string
+    description: Detected musical key
+  - name: loop_point_ms
+    type: integer
+    description: Optimal loop point (for loop_compatible)
+  - name: credits_used
+    type: integer
+    description: API credits consumed (for cloud providers)
+  - name: generation_params
+    type: object
+    description: Parameters used for generation
+
+preconditions:
+  - condition: api_key_configured
+    description: API key must be set for cloud providers
+    skip_for_providers: [local, musicgen]
+  - condition: prompt_or_reference
+    description: Either prompt or reference audio must be provided
+    skip_for_actions: [list_styles]
+  - condition: model_available
+    description: Requested model must be available locally
+    skip_for_providers: [suno]
+
+postconditions:
+  - condition: audio_generated
+    description: Output audio file exists and is valid
+  - condition: duration_met
+    description: Duration within 10% of target
+  - condition: seamless_loop
+    description: Loop point has no audible discontinuity (for loop_compatible)
+
+calls:
+  - skill: audio-buffer-manager
+    reason: Save generated music to buffer system
+  - skill: loudness-master
+    reason: Normalize music output levels
+  - skill: music-theory-composer
+    reason: Generate structured musical ideas for prompting
+
+examples:
+  - name: Generate battle music
+    inputs:
+      action: generate
+      prompt: "Epic orchestral battle music with brass fanfares, thundering drums, and heroic strings"
+      style: orchestral
+      mood: aggressive
+      tempo_bpm: 150
+      duration_seconds: 60
+      provider: musicgen
+      output_path: audio/music/battle_theme.wav
+  - name: Generate ambient loop
+    inputs:
+      action: generate
+      prompt: "Peaceful forest ambience with soft wind instruments and gentle harp"
+      style: ambient
+      mood: peaceful
+      duration_seconds: 30
+      loop_compatible: true
+      output_path: audio/music/forest_loop.wav
+  - name: Generate stems for adaptive music
+    inputs:
+      action: generate_stems
+      prompt: "Tense exploration music for dungeon crawling"
+      style: cinematic
+      mood: mysterious
+      stem_types: [drums, bass, pads, melody, tension_layer]
+      duration_seconds: 45
+      output_path: audio/music/dungeon/
+  - name: Extend existing track
+    inputs:
+      action: extend
+      continuation_audio: audio/music/theme_intro.wav
+      duration_seconds: 30
+      output_path: audio/music/theme_extended.wav
+
+implementation:
+  type: python
+  path: music-generator.py

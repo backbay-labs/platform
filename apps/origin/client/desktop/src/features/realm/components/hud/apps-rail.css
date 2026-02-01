@@ -1,0 +1,91 @@
+/**
+ * AppsRail Styles
+ *
+ * Right-side navigation rail for Realm app access.
+ * Glass aesthetic matching realm HUD components.
+ */
+
+.apps-rail {
+  position: fixed;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 12px 8px;
+  background: oklch(8% 0.01 250 / 0.85);
+  border: 1px solid oklch(25% 0.02 250 / 0.6);
+  border-right: none;
+  border-radius: 16px 0 0 16px;
+  backdrop-filter: blur(16px);
+  box-shadow:
+    -4px 0 24px oklch(0% 0 0 / 0.3),
+    0 0 1px oklch(100% 0 0 / 0.08) inset;
+  pointer-events: auto;
+}
+
+.apps-rail__inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+.apps-rail__item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.apps-rail__label {
+  font-size: 9px;
+  font-weight: 500;
+  color: oklch(55% 0 0);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  opacity: 0.8;
+  transition: opacity 0.15s ease, color 0.15s ease;
+}
+
+.apps-rail__item:hover .apps-rail__label {
+  opacity: 1;
+  color: oklch(70% 0 0);
+}
+
+/* Active state label */
+.apps-rail__item .nav-tile--active + .apps-rail__label {
+  color: oklch(78% 0.12 65);
+  opacity: 1;
+}
+
+/* Responsive - hide on small screens */
+@media (max-width: 768px) {
+  .apps-rail {
+    top: auto;
+    bottom: 200px;
+    right: 8px;
+    transform: none;
+    border-radius: 12px;
+    border: 1px solid oklch(25% 0.02 250 / 0.6);
+    padding: 8px;
+  }
+
+  .apps-rail__inner {
+    flex-direction: row;
+    gap: 8px;
+  }
+
+  .apps-rail__label {
+    display: none;
+  }
+}
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .apps-rail__label {
+    transition: none;
+  }
+}

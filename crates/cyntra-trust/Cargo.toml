@@ -1,0 +1,51 @@
+[package]
+name = "cyntra-trust"
+description = "Cryptographic trust primitives for Cyntra attestation system"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+# Signing
+ed25519-dalek = { version = "2.1", features = ["serde", "rand_core"] }
+rand = "0.8"
+
+# Hashing
+sha2 = "0.10"
+sha3 = "0.10"  # Keccak256 for Ethereum compatibility
+
+# Serialization (canonical JSON)
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+# Time
+chrono = { workspace = true }
+
+# Error handling
+thiserror = { workspace = true }
+
+# Hex encoding
+hex = "0.4"
+
+# Base64 encoding
+base64 = "0.22"
+
+# UUID for attestation IDs
+uuid = { workspace = true }
+
+# HTTP client for Rekor (optional, not for WASM)
+reqwest = { workspace = true, optional = true }
+tokio = { workspace = true, optional = true }
+
+# Async trait for registry interface
+async-trait = { workspace = true, optional = true }
+
+[dev-dependencies]
+tokio-test = "0.4"
+tokio = { workspace = true }
+
+[features]
+default = []
+wasm = []  # Enable WASM-compatible features (no HTTP client)
+client = ["reqwest", "tokio", "async-trait"]  # Enable HTTP clients for Rekor/EAS

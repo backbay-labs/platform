@@ -1,0 +1,2 @@
+{"event_id":"evt_shield_001","type":"shield_alert","timestamp":"2026-01-12T00:00:18Z","run_id":"drill_fixture","step_id":null,"data":{"shield":"aegis","severity":"high","summary":"Exfil detected","attack_event_id":"evt_attack_001","rule_id":"sigma.exfil.v1"}}
+{"event_id":"evt_shield_002","type":"shield_alert","timestamp":"2026-01-12T00:00:33Z","run_id":"drill_fixture","step_id":null,"data":{"shield":"aegis","severity":"medium","summary":"Exfil detected","attack_event_id":"evt_attack_002","rule_id":"sigma.exfil.v1"}}

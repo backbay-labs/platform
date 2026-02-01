@@ -1,0 +1,28 @@
+[package]
+name = "cyntra-trust-py"
+description = "Python bindings for Cyntra trust primitives"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+name = "cyntra_trust"
+crate-type = ["cdylib"]
+
+[dependencies]
+cyntra-trust = { path = "../cyntra-trust" }
+
+# Python bindings
+pyo3 = { version = "0.22", features = ["extension-module"] }
+
+# Serialization for Python dict conversion
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+# Encoding
+hex = "0.4"
+chrono = { workspace = true }
+
+[features]
+default = []

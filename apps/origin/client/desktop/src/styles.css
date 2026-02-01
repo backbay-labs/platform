@@ -1,0 +1,114 @@
+/* Cyntra Mission Control UI
+   Deep Space Observatory Design System */
+
+/* Explicit layer ordering - later layers have HIGHER priority */
+@layer bb-ui, base, legacy, components;
+
+/* Import shared base styles (wrapped in layer for proper cascade) */
+@import "@backbay/bb-ui/styles" layer(bb-ui);
+
+/* Import Mission Control design system */
+@import "./styles/tokens.css";
+@import "./styles/animations.css";
+@import "./styles/components.css";
+@import "./styles/home.css";
+@import "./styles/projects.css";
+@import "./styles/runs.css";
+@import "./styles/search.css";
+@import "./styles/archive.css";
+@import "./styles/building.css";
+@import "./styles/nav-sigils.css";
+@import "./styles/stage.css";
+@import "./styles/gameplay.css";
+@import "./styles/shell.css";
+@import "./styles/dock.css";
+@import "./styles/ripple.css";
+@import "./styles/theme-switcher.css";
+@import "./styles/command-palette.css";
+@import "./styles/toast.css";
+@import "./styles/workflows.css";
+@import "./styles/playtest.css";
+@import "./styles/forge.css";
+@import "./styles/mission-control.css";
+@import "./styles/kernel-chat.css";
+@import "./styles/integrations.css";
+@import "./styles/season-pass.css";
+@import "./styles/cost.css";
+@import "./styles/sync.css";
+@import "./styles/onboarding.css";
+@import "./styles/studio.css";
+
+/* Legacy styles for gradual migration */
+@import "./app.css" layer(legacy);
+
+@layer base {
+  :root {
+    color-scheme: dark;
+
+    /* Legacy CSS variable bridge for gradual migration */
+    --bg: var(--void);
+    --panel: var(--abyss);
+    --border: var(--slate);
+    --text: var(--text-primary);
+    --muted: var(--text-secondary);
+    --accent: var(--accent-primary);
+  }
+
+  /* Prevent elastic overscroll/bounce on macOS */
+  html,
+  body {
+    overscroll-behavior: none;
+    overflow: hidden;
+    position: fixed;
+    inset: 0;
+  }
+
+  body {
+    display: flex;
+    flex-direction: column;
+  }
+
+  #root {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+}
+
+@layer components {
+  /* Terminal styling */
+  .terminal {
+    height: 100%;
+    width: 100%;
+  }
+
+  /* iframe for viewer */
+  .iframe {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    background: #000;
+  }
+
+  /* Status badge colors matching old design */
+  .badge-ready,
+  .badge-done,
+  .badge-success {
+    border-color: rgba(34, 197, 94, 0.35);
+    background-color: rgba(34, 197, 94, 0.12);
+  }
+
+  .badge-failed,
+  .badge-fail,
+  .badge-blocked,
+  .badge-escalated {
+    border-color: rgba(239, 68, 68, 0.35);
+    background-color: rgba(239, 68, 68, 0.12);
+  }
+
+  .badge-running {
+    border-color: rgba(212, 165, 116, 0.35);
+    background-color: rgba(212, 165, 116, 0.12);
+  }
+}

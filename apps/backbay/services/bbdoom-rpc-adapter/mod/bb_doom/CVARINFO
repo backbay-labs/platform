@@ -1,0 +1,9 @@
+user string bb_session_id = ""
+user string bb_runtime_root = "runtime"
+user string bb_scenario_id = "aegis_drill"
+user int bb_command_poll_interval = 3
+user int bb_observation_interval = 3
+user bool bb_use_live_state = true
+user int bb_move_units_per_sec = 24
+user int bb_fire_ms_per_shot = 120
+user int bb_fire_max_shots = 20

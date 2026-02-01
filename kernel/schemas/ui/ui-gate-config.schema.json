@@ -1,0 +1,149 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cyntra.dev/schemas/ui/ui-gate-config.schema.json",
+  "title": "UI Gate Configuration",
+  "description": "Configuration for multi-signal UI quality gates",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Gate identifier",
+      "default": "ui-fab-gate"
+    },
+    "version": {
+      "type": "string",
+      "description": "Gate version (semver)",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$",
+      "default": "1.0.0"
+    },
+    "passThreshold": {
+      "type": "number",
+      "description": "Minimum weighted score to pass (0.0 - 1.0)",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0.75
+    },
+    "critics": {
+      "type": "array",
+      "description": "Configured critics",
+      "items": {
+        "$ref": "#/$defs/CriticConfig"
+      },
+      "minItems": 1
+    }
+  },
+  "required": ["critics"],
+  "$defs": {
+    "CriticConfig": {
+      "type": "object",
+      "description": "Configuration for a single critic",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Critic identifier",
+          "enum": [
+            "functional",
+            "accessibility",
+            "visual",
+            "performance",
+            "aesthetic",
+            "consistency"
+          ]
+        },
+        "weight": {
+          "type": "number",
+          "description": "Weighting for score aggregation",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 0.15
+        },
+        "required": {
+          "type": "boolean",
+          "description": "If true, critic failure blocks verdict",
+          "default": false
+        },
+        "options": {
+          "type": "object",
+          "description": "Critic-specific options",
+          "additionalProperties": true
+        }
+      },
+      "required": ["name"]
+    },
+    "FunctionalCriticOptions": {
+      "type": "object",
+      "description": "Options for functional critic",
+      "properties": {
+        "runTests": {
+          "type": "boolean",
+          "description": "Run unit tests",
+          "default": true
+        }
+      }
+    },
+    "AccessibilityCriticOptions": {
+      "type": "object",
+      "description": "Options for accessibility critic",
+      "properties": {
+        "storybookUrl": {
+          "type": "string",
+          "format": "uri",
+          "description": "Storybook server URL",
+          "default": "http://localhost:6006"
+        },
+        "axeCorePath": {
+          "type": "string",
+          "description": "Path to axe-core library"
+        }
+      }
+    },
+    "VisualCriticOptions": {
+      "type": "object",
+      "description": "Options for visual critic",
+      "properties": {
+        "storybookUrl": {
+          "type": "string",
+          "format": "uri",
+          "description": "Storybook server URL",
+          "default": "http://localhost:6006"
+        },
+        "tolerance": {
+          "type": "number",
+          "description": "Color matching tolerance (0.0 - 1.0)",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 0.1
+        },
+        "tokens": {
+          "type": "object",
+          "description": "Custom design tokens",
+          "properties": {
+            "colors": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "array",
+                "items": { "type": "string" }
+              }
+            },
+            "spacing": {
+              "type": "array",
+              "items": { "type": "number" }
+            },
+            "borderRadius": {
+              "type": "array",
+              "items": { "type": "number" }
+            },
+            "fontSizes": {
+              "type": "array",
+              "items": { "type": "number" }
+            },
+            "fontFamilies": {
+              "type": "array",
+              "items": { "type": "string" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

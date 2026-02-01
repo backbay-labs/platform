@@ -1,0 +1,8 @@
+{
+  "name": "baia-phase1-epoch",
+  "description": "Phase 1: Living World - Epoch Engine, UI theming, atmosphere",
+  "version": "1.0.0",
+  "triggers": ["/baia-phase1", "/baia-epoch"],
+  "category": "baia",
+  "workstream": true
+}

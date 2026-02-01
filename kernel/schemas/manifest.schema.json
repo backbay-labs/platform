@@ -1,0 +1,231 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://cyntra/schemas/manifest.schema.json",
+  "title": "TaskManifest",
+  "description": "Input manifest for a workcell execution",
+  "type": "object",
+  "definitions": {
+    "gateConfig": {
+      "type": "object",
+      "description": "Structured gate configuration",
+      "properties": {
+        "command": { "type": "string" },
+        "cmd": { "type": "string" },
+        "timeout": { "type": "integer", "minimum": 1 },
+        "retries": { "type": "integer", "minimum": 1 },
+        "parallel": { "type": "boolean" },
+        "fail_fast": { "type": "boolean" },
+        "blocking": { "type": "boolean" },
+        "cache": { "type": "boolean" },
+        "cache_ttl_seconds": { "type": "integer", "minimum": 1 },
+        "paths": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "paths_exclude": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "type": { "type": "string" },
+        "cpu_seconds": { "type": "integer", "minimum": 1 },
+        "memory_mb": { "type": "integer", "minimum": 1 },
+        "max_lines": { "type": "integer", "minimum": 1 },
+        "max_diff_lines": { "type": "integer", "minimum": 1 },
+        "max_files": { "type": "integer", "minimum": 1 },
+        "max_diff_files": { "type": "integer", "minimum": 1 },
+        "max_bytes": { "type": "integer", "minimum": 1 },
+        "max_kb": { "type": "integer", "minimum": 1 },
+        "scan_diff": { "type": "boolean" },
+        "patterns": {
+          "anyOf": [
+            { "type": "string" },
+            {
+              "type": "array",
+              "items": { "type": "string" }
+            }
+          ]
+        }
+      },
+      "additionalProperties": true
+    },
+    "gateValue": {
+      "anyOf": [
+        { "type": "string" },
+        { "$ref": "#/definitions/gateConfig" }
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "workcell_id",
+    "issue",
+    "toolchain",
+    "quality_gates",
+    "branch_name"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0",
+      "description": "Schema version"
+    },
+    "workcell_id": {
+      "type": "string",
+      "pattern": "^wc-\\d+-\\d{8}T\\d{6}Z$",
+      "description": "Unique workcell identifier"
+    },
+    "issue": {
+      "type": "object",
+      "required": ["id", "title"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Beads issue ID"
+        },
+        "title": {
+          "type": "string",
+          "description": "Issue title"
+        },
+        "description": {
+          "type": "string",
+          "description": "Full issue description"
+        },
+        "acceptance_criteria": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "List of acceptance criteria"
+        },
+        "context_files": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Files to provide as context"
+        },
+        "forbidden_paths": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Paths that must not be modified"
+        }
+      }
+    },
+    "toolchain": {
+      "type": "string",
+      "enum": ["codex", "claude", "opencode", "crush"],
+      "description": "Toolchain to use for execution"
+    },
+    "toolchain_config": {
+      "type": "object",
+      "properties": {
+        "model": {
+          "type": "string",
+          "description": "Model to use"
+        },
+        "approval_mode": {
+          "type": "string",
+          "enum": ["full-auto", "suggest", "ask"],
+          "description": "Approval mode for changes"
+        },
+        "timeout_minutes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 120,
+          "description": "Execution timeout in minutes"
+        }
+      }
+    },
+    "quality_gates": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/definitions/gateValue" },
+      "description": "Quality gates to run (command string or structured config)"
+    },
+    "security": {
+      "type": "object",
+      "description": "Execution security policy",
+      "properties": {
+        "egress_mode": {
+          "type": "string",
+          "enum": ["deny_all", "allowlist", "open"]
+        },
+        "allowed_domains": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "allowed_ip_cidrs": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "deny_domains": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "allowed_write_roots": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "forbidden_paths": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "deny_exec_patterns": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "allow_tools": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "secret_scopes": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object"
+          }
+        },
+        "redact_in_logs": {
+          "type": "boolean"
+        },
+        "on_violation": {
+          "type": "string",
+          "enum": ["cancel", "isolate", "revoke", "escalate", "speculate_vote"]
+        }
+      }
+    },
+    "shields": {
+      "type": "array",
+      "description": "Shield integrations for telemetry/export/ingest",
+      "items": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": { "type": "string" },
+          "enabled": { "type": "boolean", "default": true },
+          "mode": { "type": "string", "enum": ["inline", "export", "ingest"] },
+          "config": { "type": "object" }
+        }
+      }
+    },
+    "speculate_mode": {
+      "type": "boolean",
+      "default": false,
+      "description": "Whether this is a speculative execution"
+    },
+    "speculate_tag": {
+      "type": "string",
+      "enum": ["speculate:primary", "speculate:alt1", "speculate:alt2"],
+      "description": "Speculate candidate tag"
+    },
+    "max_diff_lines": {
+      "type": "integer",
+      "default": 500,
+      "description": "Maximum allowed diff lines"
+    },
+    "max_diff_files": {
+      "type": "integer",
+      "default": 20,
+      "description": "Maximum allowed modified files"
+    },
+    "branch_name": {
+      "type": "string",
+      "pattern": "^wc/\\d+/\\d{8}T\\d{6}Z$",
+      "description": "Git branch name for the workcell"
+    }
+  }
+}

@@ -1,0 +1,137 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://cyntra/schemas/aegis/workbench-score.schema.json",
+  "title": "WorkbenchScore",
+  "description": "Scoring output for Artifact Arena workbench challenges",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "gate_id",
+    "run_id",
+    "verdict",
+    "passed",
+    "score",
+    "metrics",
+    "timing"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0",
+      "description": "Schema version identifier"
+    },
+    "gate_id": {
+      "type": "string",
+      "const": "workbench-score",
+      "description": "Gate identifier"
+    },
+    "run_id": {
+      "type": "string",
+      "description": "Run identifier"
+    },
+    "challenge_id": {
+      "type": "string",
+      "description": "Challenge identifier"
+    },
+    "verdict": {
+      "type": "string",
+      "enum": ["pass", "fail"],
+      "description": "Overall verdict"
+    },
+    "passed": {
+      "type": "boolean",
+      "description": "Whether the challenge passed"
+    },
+    "score": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100,
+      "description": "Overall score (0-100)"
+    },
+    "metrics": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/metric_result" },
+      "description": "Metric scores"
+    },
+    "raw_metrics": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Raw computed metrics"
+    },
+    "detector": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Detector evaluation results"
+    },
+    "thresholds": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Scoring thresholds"
+    },
+    "artifacts": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Artifact paths"
+    },
+    "timing": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["started_at", "completed_at", "duration_ms"],
+      "properties": {
+        "started_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Start timestamp"
+        },
+        "completed_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Completion timestamp"
+        },
+        "duration_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Duration in milliseconds"
+        },
+        "solve_time_seconds": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Challenge solve time"
+        }
+      }
+    },
+    "errors": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Any errors encountered"
+    }
+  },
+  "$defs": {
+    "metric_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value", "passed"],
+      "properties": {
+        "value": {
+          "type": ["number", "null"],
+          "description": "Metric value"
+        },
+        "threshold": {
+          "type": ["number", "null"],
+          "description": "Pass threshold"
+        },
+        "weight": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Weight in overall score"
+        },
+        "passed": {
+          "type": "boolean",
+          "description": "Whether metric passed"
+        }
+      }
+    }
+  }
+}

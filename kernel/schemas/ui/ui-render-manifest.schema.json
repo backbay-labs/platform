@@ -1,0 +1,204 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cyntra.dev/schemas/ui-render-manifest.json",
+  "title": "UI Render Manifest",
+  "description": "Manifest for UI screenshot captures from the fab-ui-render pipeline",
+  "type": "object",
+  "required": ["version", "created", "config", "stats", "captures"],
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "const": "https://cyntra.dev/schemas/ui-render-manifest.json"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$",
+      "description": "Schema version"
+    },
+    "created": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Timestamp when captures were created"
+    },
+    "config": {
+      "type": "object",
+      "description": "Capture configuration used",
+      "required": ["mode", "viewports"],
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": ["storybook", "app", "interaction", "diff"],
+          "description": "Capture mode"
+        },
+        "storybookUrl": {
+          "type": "string",
+          "format": "uri",
+          "description": "Storybook server URL"
+        },
+        "appUrl": {
+          "type": "string",
+          "format": "uri",
+          "description": "Application URL (for app mode)"
+        },
+        "viewports": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": ["mobile", "tablet", "desktop", "ultrawide"]
+          },
+          "description": "Viewports captured"
+        },
+        "interactions": {
+          "type": "boolean",
+          "description": "Whether interaction states were captured"
+        },
+        "storyPattern": {
+          "type": "string",
+          "description": "Pattern used to filter stories"
+        },
+        "baseline": {
+          "type": "string",
+          "description": "Baseline directory for diff mode"
+        }
+      }
+    },
+    "stats": {
+      "type": "object",
+      "required": ["totalStories", "totalCaptures", "totalErrors", "durationMs"],
+      "properties": {
+        "totalStories": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Number of stories captured"
+        },
+        "totalCaptures": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Total number of screenshots"
+        },
+        "totalErrors": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Number of capture failures"
+        },
+        "durationMs": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Total capture duration in milliseconds"
+        }
+      }
+    },
+    "stories": {
+      "type": "array",
+      "description": "Summary of stories captured",
+      "items": {
+        "type": "object",
+        "required": ["id", "component", "story", "captures"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Storybook story ID"
+          },
+          "component": {
+            "type": "string",
+            "description": "Component path"
+          },
+          "story": {
+            "type": "string",
+            "description": "Story name"
+          },
+          "captures": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Number of successful captures"
+          },
+          "errors": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Number of failed captures"
+          }
+        }
+      }
+    },
+    "captures": {
+      "type": "array",
+      "description": "All successful captures",
+      "items": {
+        "type": "object",
+        "required": ["component", "story", "viewport", "state", "path", "hash"],
+        "properties": {
+          "component": {
+            "type": "string",
+            "description": "Component path"
+          },
+          "story": {
+            "type": "string",
+            "description": "Story name"
+          },
+          "viewport": {
+            "type": "string",
+            "enum": ["mobile", "tablet", "desktop", "ultrawide"],
+            "description": "Viewport used"
+          },
+          "state": {
+            "type": "string",
+            "enum": ["default", "hover", "focus", "active", "empty", "loading", "error", "minimal", "typical", "stress"],
+            "description": "Component state"
+          },
+          "path": {
+            "type": "string",
+            "description": "Relative path to screenshot file"
+          },
+          "hash": {
+            "type": "string",
+            "pattern": "^sha256:[a-f0-9]{64}$",
+            "description": "SHA256 hash of screenshot for determinism"
+          },
+          "dimensions": {
+            "type": "object",
+            "properties": {
+              "width": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "height": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "scale": {
+                "type": "number",
+                "minimum": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    "errors": {
+      "type": "array",
+      "description": "Capture failures",
+      "items": {
+        "type": "object",
+        "required": ["component", "story", "viewport", "state", "error"],
+        "properties": {
+          "component": {
+            "type": "string"
+          },
+          "story": {
+            "type": "string"
+          },
+          "viewport": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string",
+            "description": "Error message"
+          }
+        }
+      }
+    }
+  }
+}

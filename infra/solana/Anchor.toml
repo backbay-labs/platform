@@ -1,0 +1,25 @@
+[features]
+seeds = false
+skip-lint = false
+
+[programs.localnet]
+aegis_registry = "BHSQshFJE2rL99ekisK62RWkqZ8foDNCbf1vwBPHWYEh"
+aegis_staking = "J2BBFH7VGJuDf87AFVBzNFCpHLcqJGNmgScUKVbnZfUJ"
+aegis_fee_market = "HjgMjcD5HmcGft1UFGtarvgQun9NHN7NYaJjJYxFqaNd"
+aegis_incident = "PdGnxDPJVz439bE7AUy4BL7v9snbgE7Mb958kJgXqeT"
+
+[programs.devnet]
+aegis_registry = "Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS"
+aegis_staking = "Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnT"
+aegis_fee_market = "Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnU"
+aegis_incident = "Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnV"
+
+[registry]
+url = "https://api.apr.dev"
+
+[provider]
+cluster = "Localnet"
+wallet = "~/.config/solana/id.json"
+
+[scripts]
+test = "yarn run ts-mocha -p ./tsconfig.json -t 1000000 tests/**/*.ts"

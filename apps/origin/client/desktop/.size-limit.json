@@ -1,0 +1,20 @@
+[
+  {
+    "name": "Main JS Bundle",
+    "path": "dist/assets/*.js",
+    "limit": "1.5 MB",
+    "gzip": true
+  },
+  {
+    "name": "Main CSS Bundle",
+    "path": "dist/assets/*.css",
+    "limit": "150 kB",
+    "gzip": true
+  },
+  {
+    "name": "Total Assets",
+    "path": "dist/assets/*",
+    "limit": "2 MB",
+    "gzip": true
+  }
+]

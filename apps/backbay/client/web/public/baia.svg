@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none" aria-label="Baia cluster sigil">
+  <defs>
+    <style>
+      @keyframes outerPulse {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.7; }
+      }
+      @keyframes innerPulse {
+        0%, 100% { opacity: 0.45; }
+        50% { opacity: 0.65; }
+      }
+      @keyframes eyeBlink {
+        0%, 90%, 100% { opacity: 1; }
+        95% { opacity: 0.3; }
+      }
+      @keyframes diamondRotate {
+        0%, 100% { opacity: 0.7; }
+        50% { opacity: 0.5; }
+      }
+      @keyframes nodeGlow {
+        0%, 100% { opacity: 0.8; r: 8; }
+        50% { opacity: 1; r: 9; }
+      }
+      @keyframes sparkle {
+        0%, 100% { opacity: 0.8; }
+        50% { opacity: 0.5; }
+      }
+      .outer-seal { animation: outerPulse 3s ease-in-out infinite; }
+      .inner-seal { animation: innerPulse 3s ease-in-out infinite; animation-delay: -0.5s; }
+      .diamond { animation: diamondRotate 4s ease-in-out infinite; }
+      .eye-outer { animation: eyeBlink 4s ease-in-out infinite; }
+      .eye-inner { animation: eyeBlink 4s ease-in-out infinite; animation-delay: -0.1s; }
+      .cardinal-node { animation: nodeGlow 2s ease-in-out infinite; }
+      .cardinal-node-2 { animation-delay: -0.5s; }
+      .cardinal-node-3 { animation-delay: -1s; }
+      .cardinal-node-4 { animation-delay: -1.5s; }
+      .corner-spark { animation: sparkle 2.5s ease-in-out infinite; }
+      .corner-spark-2 { animation-delay: -0.6s; }
+      .corner-spark-3 { animation-delay: -1.2s; }
+      .corner-spark-4 { animation-delay: -1.8s; }
+    </style>
+  </defs>
+
+  <!-- Outer seal - unified base gold -->
+  <g stroke="#c9a55a" stroke-width="18" stroke-linecap="round" stroke-linejoin="round">
+    <circle class="outer-seal" cx="256" cy="256" r="220"></circle>
+    <circle class="inner-seal" cx="256" cy="256" r="168" opacity="0.45" stroke="#a6884a"></circle>
+  </g>
+
+  <!-- Diamond frame - base gold -->
+  <g stroke="#c9a55a" stroke-width="18" stroke-linecap="round" stroke-linejoin="round">
+    <path class="diamond" d="M256 98 L414 256 L256 414 L98 256 Z" opacity="0.70"></path>
+  </g>
+
+  <!-- Sigil spine + cross - base gold -->
+  <g stroke="#c9a55a" stroke-width="18" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M256 122 V390" opacity="0.75"></path>
+    <path d="M122 256 H390" opacity="0.50"></path>
+  </g>
+
+  <!-- Diagonal weave - muted base -->
+  <g stroke="#a6884a" stroke-width="18" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M164 164 L348 348" opacity="0.40"></path>
+    <path d="M348 164 L164 348" opacity="0.40"></path>
+  </g>
+
+  <!-- Central "eye" (BAIA mark) - ACCENT: magenta (animated) -->
+  <g stroke="#e879f9" stroke-width="18" stroke-linecap="round" stroke-linejoin="round">
+    <path class="eye-outer" d="M176 256 C206 214, 306 214, 336 256 C306 298, 206 298, 176 256 Z"></path>
+    <circle class="eye-inner" cx="256" cy="256" r="22" stroke="#c084fc"></circle>
+  </g>
+
+  <!-- Four cardinal glyph "teeth" - base gold -->
+  <g stroke="#c9a55a" stroke-width="18" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M256 56 L256 92"></path>
+    <path d="M456 256 L420 256"></path>
+    <path d="M256 456 L256 420"></path>
+    <path d="M56 256 L92 256"></path>
+  </g>
+
+  <!-- Node dots - ACCENT: pink (animated) -->
+  <g stroke="#f472b6" stroke-width="18" stroke-linecap="round" stroke-linejoin="round">
+    <circle class="cardinal-node" cx="256" cy="98" r="8"></circle>
+    <circle class="cardinal-node cardinal-node-2" cx="414" cy="256" r="8"></circle>
+    <circle class="cardinal-node cardinal-node-3" cx="256" cy="414" r="8"></circle>
+    <circle class="cardinal-node cardinal-node-4" cx="98" cy="256" r="8"></circle>
+  </g>
+
+  <!-- Corner sparks - ACCENT: violet (animated) -->
+  <g stroke="#c084fc" stroke-width="18" stroke-linecap="round" stroke-linejoin="round">
+    <circle class="corner-spark" cx="164" cy="164" r="6" opacity="0.8"></circle>
+    <circle class="corner-spark corner-spark-2" cx="348" cy="164" r="6" opacity="0.8"></circle>
+    <circle class="corner-spark corner-spark-3" cx="348" cy="348" r="6" opacity="0.8"></circle>
+    <circle class="corner-spark corner-spark-4" cx="164" cy="348" r="6" opacity="0.8"></circle>
+  </g>
+</svg>

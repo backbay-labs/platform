@@ -1,0 +1,138 @@
+name: Desktop App Quality Gate
+
+on:
+  push:
+    paths:
+      - 'apps/desktop/**'
+      - '.github/workflows/desktop-quality.yml'
+  pull_request:
+    paths:
+      - 'apps/desktop/**'
+
+defaults:
+  run:
+    working-directory: apps/desktop
+
+jobs:
+  # Quick gate check - runs all critics with weighted scoring
+  ui-gate:
+    name: UI Quality Gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v1
+        with:
+          bun-version: latest
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Run UI Quality Gate
+        run: bun run ui-gate
+      - name: Upload gate report
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-gate-report
+          path: apps/desktop/.ui-gate-report.json
+        if: always()
+
+  # Individual checks for detailed feedback
+  typecheck:
+    name: TypeScript Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v1
+        with:
+          bun-version: latest
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Type check
+        run: bun run typecheck
+
+  lint:
+    name: ESLint (Design Tokens)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v1
+        with:
+          bun-version: latest
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Lint (with design token enforcement)
+        run: bun run lint
+
+  test:
+    name: Unit Tests (A11y + Behavior)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v1
+        with:
+          bun-version: latest
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Run tests
+        run: bun run test -- --run
+      - name: Generate coverage report
+        run: bun run test:coverage -- --run
+        if: always()
+
+  bundle-size:
+    name: Bundle Size Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v1
+        with:
+          bun-version: latest
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Build
+        run: bun run build
+      - name: Check bundle size
+        run: node scripts/bundle-report.js
+      - name: Upload bundle report
+        uses: actions/upload-artifact@v4
+        with:
+          name: bundle-report
+          path: apps/desktop/.bundle-report.json
+        if: always()
+
+  quality-summary:
+    name: Quality Summary
+    runs-on: ubuntu-latest
+    needs: [typecheck, lint, test, bundle-size]
+    if: always()
+    steps:
+      - name: Check job results
+        run: |
+          echo "## Quality Gate Summary" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+
+          if [ "${{ needs.typecheck.result }}" == "success" ]; then
+            echo "- ✅ TypeScript Check: Passed" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "- ❌ TypeScript Check: Failed" >> $GITHUB_STEP_SUMMARY
+          fi
+
+          if [ "${{ needs.lint.result }}" == "success" ]; then
+            echo "- ✅ ESLint (Design Tokens): Passed" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "- ❌ ESLint (Design Tokens): Failed" >> $GITHUB_STEP_SUMMARY
+          fi
+
+          if [ "${{ needs.test.result }}" == "success" ]; then
+            echo "- ✅ Unit Tests (A11y + Behavior): Passed" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "- ❌ Unit Tests (A11y + Behavior): Failed" >> $GITHUB_STEP_SUMMARY
+          fi
+
+          if [ "${{ needs.bundle-size.result }}" == "success" ]; then
+            echo "- ✅ Bundle Size: Within limits" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "- ❌ Bundle Size: Exceeded limits" >> $GITHUB_STEP_SUMMARY
+          fi
+
+      - name: Fail if any check failed
+        if: needs.typecheck.result != 'success' || needs.lint.result != 'success' || needs.test.result != 'success' || needs.bundle-size.result != 'success'
+        run: exit 1

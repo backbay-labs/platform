@@ -1,0 +1,14 @@
+# Nix build outputs
+result
+result-*
+
+# Secrets (encrypted files can be committed, but be careful)
+secrets/*.key
+secrets/*.pem
+
+# Editor
+.direnv/
+.envrc
+
+# macOS
+.DS_Store

@@ -1,0 +1,1 @@
+../../../../skills/fab/asset-repair-playbook.py

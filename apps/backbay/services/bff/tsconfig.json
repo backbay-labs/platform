@@ -1,0 +1,21 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "declaration": true,
+    "noEmitOnError": false,
+    "outDir": "dist",
+    "baseUrl": ".",
+    "types": ["bun-types"],
+    "paths": {
+      "@/*": ["./src/*"],
+      "@backbay/contract": ["../../../../packages/backbay-contract/src/index.ts"]
+    }
+  },
+  "include": ["src/**/*.ts", "../../../../packages/backbay-contract/src/**/*.ts"],
+  "exclude": ["node_modules", "dist"]
+}

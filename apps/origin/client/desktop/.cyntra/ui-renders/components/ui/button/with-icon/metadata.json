@@ -1,0 +1,28 @@
+{
+  "storyId": "ui-button--with-icon",
+  "component": "ui/button",
+  "story": "with-icon",
+  "name": "With Icon",
+  "captures": [
+    {
+      "viewport": "desktop",
+      "state": "default",
+      "path": "/Users/connor/Medica/glia-fab/apps/desktop/.cyntra/ui-renders/components/ui/button/with-icon/desktop-default.png",
+      "fileName": "desktop-default.png",
+      "hash": "sha256:fc2d06fbca4d8a589db1ae10374fd8dcf9881b55abc3132d6b003b96c6b38992",
+      "dimensions": {
+        "width": 1440,
+        "height": 900,
+        "scale": 1
+      }
+    }
+  ],
+  "errors": [
+    {
+      "viewport": "mobile",
+      "state": "default",
+      "error": "page.goto: net::ERR_ABORTED at http://localhost:6006/iframe.html?id=ui-button--with-icon&viewMode=story\nCall log:\n\u001b[2m  - navigating to \"http://localhost:6006/iframe.html?id=ui-button--with-icon&viewMode=story\", waiting until \"domcontentloaded\"\u001b[22m\n"
+    }
+  ],
+  "capturedAt": "2026-01-11T06:18:16.990Z"
+}

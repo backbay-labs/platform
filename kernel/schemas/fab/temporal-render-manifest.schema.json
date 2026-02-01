@@ -1,0 +1,55 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "fab.schema.temporal_render_manifest.v1",
+  "title": "Temporal Render Manifest",
+  "description": "Metadata for temporal render sequences used in PointWorld training.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "mode",
+    "fps",
+    "frame_start",
+    "frame_end",
+    "frame_step",
+    "frames_rendered"
+  ],
+  "properties": {
+    "mode": {
+      "type": "string",
+      "enum": ["turntable", "scene", "trajectory"]
+    },
+    "fps": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "frame_start": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "frame_end": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "frame_step": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "frames_rendered": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "trajectory_space": {
+      "type": ["string", "null"],
+      "enum": ["blender", "godot", null],
+      "description": "Coordinate space of the source trajectory when mode=trajectory."
+    },
+    "intrinsics_applied": {
+      "type": "boolean",
+      "description": "True when render-temporal applied provided camera intrinsics before rendering."
+    },
+    "intrinsics": {
+      "type": ["object", "null"],
+      "description": "Camera intrinsics used for this render (see metadata/intrinsics.json)."
+    }
+  }
+}

@@ -1,0 +1,340 @@
+/**
+ * FilePreview Styles
+ * Dark theme with gold accent, matching Baia aesthetic
+ */
+
+/* Full Card */
+.card {
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-elevated, #1a1a1a);
+  border: 1px solid var(--border-subtle, #333);
+  border-radius: 12px;
+  overflow: hidden;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.card.active {
+  border-color: var(--accent-gold, #d4a84b);
+  box-shadow: 0 0 0 1px rgba(212, 168, 75, 0.3);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border-subtle, #333);
+  background: rgba(0, 0, 0, 0.2);
+}
+
+.fileInfo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
+}
+
+.typeIcon {
+  color: var(--accent-gold, #d4a84b);
+  flex-shrink: 0;
+}
+
+.fileDetails {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.fileName {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-primary, #eee);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fileMeta {
+  font-size: 12px;
+  color: var(--text-tertiary, #666);
+}
+
+.removeBtn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary, #888);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.removeBtn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--text-primary, #eee);
+}
+
+.previewArea {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 160px;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.3);
+}
+
+.previewImage {
+  max-width: 100%;
+  max-height: 200px;
+  object-fit: contain;
+  border-radius: 8px;
+}
+
+.textContent {
+  width: 100%;
+  max-height: 150px;
+  padding: 12px;
+  font-family: var(--font-mono, monospace);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary, #888);
+  background: rgba(0, 0, 0, 0.2);
+  border-radius: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 120px;
+  color: var(--text-tertiary, #666);
+}
+
+.processing,
+.error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  color: var(--text-secondary, #888);
+  font-size: 13px;
+}
+
+.error {
+  color: var(--error, #e74c3c);
+}
+
+.spinner {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* Analysis Section */
+.analysisSection {
+  padding: 16px;
+  border-top: 1px solid var(--border-subtle, #333);
+}
+
+.analysisGrid {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.analysisItem {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.itemLabel {
+  font-size: 12px;
+  color: var(--text-tertiary, #666);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.itemValue {
+  font-size: 13px;
+  color: var(--text-primary, #eee);
+  font-weight: 500;
+}
+
+.itemValue.highlight {
+  color: var(--accent-gold, #d4a84b);
+  text-transform: capitalize;
+}
+
+.colorRow,
+.keywordRow,
+.intentionRow {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.colorLabel,
+.keywordLabel,
+.intentionLabel {
+  font-size: 12px;
+  color: var(--text-tertiary, #666);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.colorSwatches {
+  display: flex;
+  gap: 6px;
+}
+
+.colorSwatch {
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  cursor: help;
+}
+
+.keywords {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.keyword {
+  padding: 4px 8px;
+  font-size: 11px;
+  color: var(--text-secondary, #888);
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 4px;
+}
+
+.intentionChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.intentionChip {
+  padding: 4px 10px;
+  font-size: 12px;
+  color: var(--accent-gold, #d4a84b);
+  background: rgba(212, 168, 75, 0.1);
+  border: 1px solid rgba(212, 168, 75, 0.3);
+  border-radius: 12px;
+  text-transform: capitalize;
+}
+
+/* Compact Card */
+.compactCard {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  background: var(--surface-elevated, #1a1a1a);
+  border: 1px solid var(--border-subtle, #333);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.compactCard:hover {
+  background: rgba(255, 255, 255, 0.03);
+  border-color: var(--border-default, #444);
+}
+
+.compactCard.active {
+  border-color: var(--accent-gold, #d4a84b);
+  background: rgba(212, 168, 75, 0.05);
+}
+
+.compactPreview {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: rgba(0, 0, 0, 0.3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.compactPreview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.compactPreview .textPreview {
+  width: 100%;
+  height: 100%;
+  padding: 4px;
+  font-size: 6px;
+  line-height: 1.2;
+  color: var(--text-tertiary, #666);
+  overflow: hidden;
+}
+
+.processingOverlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.7);
+}
+
+.processingOverlay .spinner {
+  width: 16px;
+  height: 16px;
+}
+
+.compactInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.compactName {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-primary, #eee);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.compactSize {
+  font-size: 11px;
+  color: var(--text-tertiary, #666);
+}
+
+.compactCard .removeBtn {
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.compactCard:hover .removeBtn {
+  opacity: 1;
+}

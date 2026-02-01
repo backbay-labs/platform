@@ -1,0 +1,175 @@
+name: spatial-audio-mixer
+version: 1.0.0
+description: |
+  3D spatial audio positioning and mixing with HRTF support.
+  Features distance attenuation models, room acoustics simulation,
+  and real-time source management for immersive audio.
+category: audio
+priority: high
+phase: 5
+
+inputs:
+  - name: action
+    type: string
+    description: "Action to perform"
+    required: true
+    enum: [add_source, update_source, remove_source, set_listener, set_room, process_audio, get_status]
+  - name: source_id
+    type: string
+    description: Unique identifier for audio source
+    required: false
+  - name: audio_path
+    type: string
+    description: Path to audio file for source
+    required: false
+  - name: position
+    type: object
+    description: "3D position {x, y, z} in world units"
+    required: false
+  - name: velocity
+    type: object
+    description: "3D velocity {x, y, z} for Doppler effect"
+    required: false
+  - name: orientation
+    type: object
+    description: "Source orientation {yaw, pitch, roll} in degrees"
+    required: false
+  - name: gain
+    type: number
+    description: Volume gain (0-1)
+    required: false
+    default: 1.0
+  - name: distance_model
+    type: string
+    description: Distance attenuation model
+    required: false
+    default: "inverse"
+    enum: [linear, inverse, exponential, none]
+  - name: max_distance
+    type: number
+    description: Maximum audible distance
+    required: false
+    default: 100.0
+  - name: reference_distance
+    type: number
+    description: Reference distance for attenuation
+    required: false
+    default: 1.0
+  - name: rolloff_factor
+    type: number
+    description: How quickly volume decreases with distance
+    required: false
+    default: 1.0
+  - name: cone_inner_angle
+    type: number
+    description: Inner cone angle in degrees
+    required: false
+  - name: cone_outer_angle
+    type: number
+    description: Outer cone angle in degrees
+    required: false
+  - name: cone_outer_gain
+    type: number
+    description: Gain outside outer cone (0-1)
+    required: false
+  - name: listener_position
+    type: object
+    description: "Listener 3D position {x, y, z}"
+    required: false
+  - name: listener_orientation
+    type: object
+    description: "Listener orientation {forward: {x,y,z}, up: {x,y,z}}"
+    required: false
+  - name: room_preset
+    type: string
+    description: Room acoustics preset
+    required: false
+    enum: [small_room, medium_room, large_hall, cathedral, outdoor, cave, bathroom, studio]
+  - name: room_size
+    type: object
+    description: "Custom room dimensions {width, height, depth}"
+    required: false
+  - name: reverb_time
+    type: number
+    description: Reverb decay time in seconds
+    required: false
+  - name: absorption
+    type: number
+    description: Wall absorption coefficient (0-1)
+    required: false
+  - name: output_path
+    type: string
+    description: Path to write processed audio
+    required: false
+  - name: use_hrtf
+    type: boolean
+    description: Enable HRTF processing for headphone output
+    required: false
+    default: true
+
+outputs:
+  - name: success
+    type: boolean
+    description: Whether the operation succeeded
+  - name: source_id
+    type: string
+    description: ID of added/updated source
+  - name: output_path
+    type: string
+    description: Path to processed audio file
+  - name: sources
+    type: array
+    description: List of active source IDs
+  - name: listener
+    type: object
+    description: Current listener state
+  - name: room
+    type: object
+    description: Current room settings
+  - name: status
+    type: object
+    description: Full mixer status (for get_status)
+  - name: error
+    type: string
+    description: Error message if operation failed
+
+examples:
+  - description: Add 3D positioned audio source
+    inputs:
+      action: add_source
+      source_id: "enemy_footsteps"
+      audio_path: "/audio/footsteps.wav"
+      position: {x: 10.0, y: 0.0, z: -5.0}
+      gain: 0.8
+      distance_model: inverse
+      max_distance: 50.0
+    outputs:
+      success: true
+      source_id: "enemy_footsteps"
+
+  - description: Configure listener position
+    inputs:
+      action: set_listener
+      listener_position: {x: 0.0, y: 1.7, z: 0.0}
+      listener_orientation:
+        forward: {x: 0.0, y: 0.0, z: -1.0}
+        up: {x: 0.0, y: 1.0, z: 0.0}
+    outputs:
+      success: true
+      listener:
+        position: {x: 0.0, y: 1.7, z: 0.0}
+
+  - description: Set room acoustics
+    inputs:
+      action: set_room
+      room_preset: cathedral
+      reverb_time: 3.5
+    outputs:
+      success: true
+      room:
+        preset: cathedral
+        reverb_time: 3.5
+
+implementation:
+  type: python
+  path: ../kernel/src/cyntra/skills/audio/spatial-audio-mixer.py

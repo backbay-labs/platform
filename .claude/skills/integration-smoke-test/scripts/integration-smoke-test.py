@@ -1,0 +1,1 @@
+../../../../skills/development/integration-smoke-test.py

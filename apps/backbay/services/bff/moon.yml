@@ -1,0 +1,63 @@
+$schema: "https://moonrepo.dev/schemas/project.json"
+
+type: "application"
+language: "javascript"
+platform: "bun"
+
+tasks:
+  dev:
+    command: "bun --hot src/server.ts"
+    local: true
+    options:
+      envFile: true
+
+  build:
+    command: "bun run build"
+    outputs:
+      - "dist/**"
+
+  install:
+    command: "bun install"
+    outputs:
+      - "node_modules"
+
+  start:
+    command: "bun run start"
+    deps: ["build"]
+
+  typecheck:
+    command: "bun run typecheck"
+
+  test:
+    command: "bun run test"
+
+  db-generate:
+    command: "bun run db:generate"
+    options:
+      envFile: true
+
+  db-migrate:
+    command: "bun run db:migrate"
+    options:
+      envFile: true
+
+  db-deploy:
+    command: "bun run db:deploy"
+    options:
+      envFile: true
+
+  db-push:
+    command: "bun run db:push"
+    options:
+      envFile: true
+
+  db-reset:
+    command: "bun run db:reset"
+    options:
+      envFile: true
+
+  db-studio:
+    command: "bun run db:studio"
+    options:
+      envFile: true
+

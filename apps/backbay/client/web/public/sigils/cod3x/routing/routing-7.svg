@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none" aria-label="cod3x sigil routing frame 6">
+  <g stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <!-- outer rings -->
+    <circle cx="256" cy="256" r="220"></circle>
+    <circle cx="256" cy="256" r="172" opacity="0.55" stroke-dasharray="22 18" stroke-dashoffset="90"></circle>
+    <circle cx="256" cy="256" r="124" opacity="0.30" stroke-dasharray="10 14" stroke-dashoffset="60"></circle>
+
+    <!-- hexagons -->
+    <path d="M256 92 L370 158 L370 354 L256 420 L142 354 L142 158 Z" opacity="0.85"></path>
+    <path d="M256 130 L336 176 L336 336 L256 382 L176 336 L176 176 Z" opacity="0.45"></path>
+
+    <!-- cross lines -->
+    <path d="M256 104 V408" opacity="0.35"></path>
+    <path d="M104 256 H408" opacity="0.35"></path>
+
+    <!-- weave arcs -->
+    <path d="M256 156 C300 172, 340 212, 356 256 C340 300, 300 340, 256 356" opacity="0.70"></path>
+    <path d="M256 156 C212 172, 172 212, 156 256 C172 300, 212 340, 256 356" opacity="0.35"></path>
+
+    <!-- cardinal nodes -->
+    <circle cx="256" cy="142" r="10"></circle>
+    <circle cx="356" cy="256" r="10"></circle>
+    <circle cx="156" cy="256" r="10"></circle>
+
+    <!-- vote triangle -->
+    <path d="M256 178 L318 286 L194 286 Z" opacity="0.82"></path>
+    <circle cx="256" cy="250" r="8"></circle>
+
+    <!-- gates -->
+    <path d="M210 330 H302" opacity="0.75"></path>
+    <path d="M224 356 H288" opacity="0.55"></path>
+    <path d="M238 382 H274" opacity="0.40"></path>
+
+    <!-- central C + 3 + X mark -->
+    <path d="M286 224 C268 206, 244 206, 226 224 C208 242, 208 270, 226 288 C244 306, 268 306, 286 288"></path>
+    <path d="M304 232 C322 232, 334 244, 334 256 C334 268, 322 280, 304 280" opacity="0.85"></path>
+    <path d="M304 200 C330 200, 352 218, 352 240" opacity="0.40"></path>
+    <path d="M304 312 C330 312, 352 294, 352 272" opacity="0.40"></path>
+    <path d="M372 196 L420 244" opacity="0.55"></path>
+    <path d="M420 196 L372 244" opacity="0.55"></path>
+
+    <!-- scan arc -->
+    <path d="M116 256 A140 140 0 0 1 186 135" opacity="0.30"></path>
+
+    <!-- cardinal ticks -->
+    <path d="M256 56 V86"></path>
+    <path d="M456 256 H426"></path>
+    <path d="M256 456 V426"></path>
+    <path d="M56 256 H86"></path>
+
+    <!-- sparks -->
+    <circle cx="192" cy="194" r="5" opacity="-0.10"></circle>
+    <circle cx="325" cy="188" r="5" opacity="0.40"></circle>
+    <circle cx="318" cy="322" r="5" opacity="0.90"></circle>
+    <circle cx="186" cy="328" r="5" opacity="0.40"></circle>
+  </g>
+</svg>

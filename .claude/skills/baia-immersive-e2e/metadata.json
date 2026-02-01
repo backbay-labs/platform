@@ -1,0 +1,8 @@
+{
+  "name": "baia-immersive-e2e",
+  "description": "E2E validation for BAIA Immersive UI - visual regression, performance, full flow testing",
+  "version": "1.0.0",
+  "triggers": ["/baia-immersive-e2e", "/baia-e2e"],
+  "category": "baia",
+  "workstream": false
+}

@@ -1,0 +1,51 @@
+{
+  "name": "@backbay/bff",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "types": "src/index.ts",
+  "scripts": {
+    "dev": "BUN_PTY_LIB=\"$HOME/.bun/install/cache/bun-pty@0.4.8@@@1/rust-pty/target/release/librust_pty_arm64.dylib\" bun --hot src/server.ts",
+    "build": "bunx tsc -p tsconfig.json || true",
+    "start": "bun run dist/server.js",
+    "typecheck": "bunx tsc --noEmit",
+    "test": "bun test",
+    "db:generate": "bunx prisma generate --config prisma/prisma.config.ts",
+    "db:migrate": "DATABASE_URL=$DIRECT_URL bunx prisma migrate dev --config prisma/prisma.config.ts",
+    "db:deploy": "DATABASE_URL=$DIRECT_URL bunx prisma migrate deploy --config prisma/prisma.config.ts",
+    "db:push": "DATABASE_URL=$DIRECT_URL bunx prisma db push --config prisma/prisma.config.ts",
+    "db:studio": "DATABASE_URL=$DIRECT_URL bunx prisma studio --config prisma/prisma.config.ts",
+    "db:reset": "DATABASE_URL=$DIRECT_URL bunx prisma migrate reset --config prisma/prisma.config.ts",
+    "db:seed": "DATABASE_URL=$DIRECT_URL bunx prisma db seed --config prisma/prisma.config.ts",
+    "perf:api": "bun scripts/perf/api-load.mjs",
+    "perf:baseline": "bash scripts/perf/run-baseline.sh"
+  },
+  "dependencies": {
+    "@bogeychan/elysia-logger": "^0.0.4",
+    "@elysiajs/cors": "^1.3.3",
+    "@elysiajs/swagger": "^1.3.1",
+    "@noble/ed25519": "^1.7.5",
+    "@noble/hashes": "1.7.1",
+    "@noble/secp256k1": "^3.0.0",
+    "@prisma/adapter-pg": "^7.2.0",
+    "@prisma/client": "7",
+    "@supabase/supabase-js": "^2.49.4",
+    "bun-pty": "^0.4.8",
+    "dotenv": "^17.2.3",
+    "elysia": "^1.0.27",
+    "elysia-prometheus-metrics": "^1.3.0",
+    "elysia-rate-limit": "^1.0.0",
+    "jose": "^5.1.3",
+    "multiformats": "^13.4.2",
+    "pg": "^8.14.1",
+    "prisma": "7",
+    "yahoo-finance2": "^3.11.2",
+    "zod": "^4.1.5"
+  },
+  "devDependencies": {
+    "autocannon": "^7.12.0",
+    "@types/node": "^24.3.0",
+    "bun-types": "^1.3.3",
+    "typescript": "^5.6.3"
+  }
+}

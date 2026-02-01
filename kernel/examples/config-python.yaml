@@ -1,0 +1,40 @@
+# Cyntra Configuration for Python Projects
+
+version: "1.0"
+
+scheduling:
+  max_concurrent_workcells: 4
+  max_concurrent_tokens: 500000
+
+toolchains:
+  codex:
+    enabled: true
+    default_model: "o3"
+    timeout_minutes: 30
+
+  claude:
+    enabled: true
+    timeout_minutes: 45
+
+quality_gates:
+  test_command: "pytest -v"
+  typecheck_command: "mypy ."
+  lint_command: "ruff check ."
+  build_command: ""
+  timeout_seconds: 300
+  retry_flaky: 2
+  parallel: true
+
+# Additional per-task gates (coverage, bandit, format-check) can be set in
+# the workcell manifest under "quality_gates".
+
+security:
+  forbidden_paths:
+    - ".env*"
+    - "**/secrets/**"
+    - ".git/**"
+    - "alembic/versions/**"
+
+observability:
+  log_level: "info"
+  beads_viewer_integration: true

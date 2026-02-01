@@ -1,0 +1,344 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cyntra.dev/schemas/playtest/episode_trace.schema.json",
+  "title": "EpisodeTrace",
+  "description": "Complete trace of a playtest episode for autonomous agent training and gate validation",
+  "type": "object",
+  "required": ["schema_version", "episode", "world", "agent", "timeline", "gates"],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "episode": {
+      "type": "object",
+      "required": ["id", "started_at", "ended_at", "duration_s", "outcome"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^ep_[0-9]{8}_[0-9]{6}_[a-f0-9]{8}$",
+          "description": "Episode ID: ep_YYYYMMDD_HHMMSS_<hash8>"
+        },
+        "started_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "ended_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "duration_s": {
+          "type": "number",
+          "minimum": 0
+        },
+        "outcome": {
+          "type": "string",
+          "enum": ["completed", "timeout", "crashed", "aborted"]
+        },
+        "exit_reason": {
+          "type": "string"
+        }
+      }
+    },
+    "world": {
+      "type": "object",
+      "required": ["world_id", "manifest_hash"],
+      "properties": {
+        "world_id": {
+          "type": "string"
+        },
+        "manifest_hash": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        },
+        "build_id": {
+          "type": "string"
+        },
+        "terraform_seed": {
+          "type": "integer"
+        },
+        "scene_path": {
+          "type": "string",
+          "description": "Godot scene path (res://...)"
+        }
+      }
+    },
+    "agent": {
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["human", "scripted", "nitrogen", "gamevla", "random"]
+        },
+        "config": {
+          "type": "object",
+          "description": "Agent-specific configuration"
+        },
+        "checkpoint": {
+          "type": "string",
+          "description": "Path to model checkpoint (for ML agents)"
+        },
+        "seed": {
+          "type": "integer"
+        }
+      }
+    },
+    "capture": {
+      "type": "object",
+      "description": "Capture settings for frame data",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": true
+        },
+        "fps": {
+          "type": "number",
+          "default": 10
+        },
+        "resolution": {
+          "type": "array",
+          "items": {"type": "integer"},
+          "minItems": 2,
+          "maxItems": 2,
+          "default": [640, 480]
+        },
+        "rgb": {
+          "type": "boolean",
+          "default": true
+        },
+        "depth": {
+          "type": "boolean",
+          "default": true
+        },
+        "segmentation": {
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
+    "timeline": {
+      "type": "array",
+      "description": "Time-ordered sequence of observations/actions",
+      "items": {
+        "type": "object",
+        "required": ["t", "frame_id"],
+        "properties": {
+          "t": {
+            "type": "number",
+            "description": "Time in seconds since episode start"
+          },
+          "frame_id": {
+            "type": "integer"
+          },
+          "observation": {
+            "type": "object",
+            "properties": {
+              "rgb": {
+                "type": "string",
+                "description": "Relative path to RGB frame"
+              },
+              "depth": {
+                "type": "string",
+                "description": "Relative path to depth frame"
+              },
+              "segmentation": {
+                "type": "string",
+                "description": "Relative path to segmentation mask"
+              },
+              "pose": {
+                "type": "object",
+                "properties": {
+                  "position": {
+                    "type": "array",
+                    "items": {"type": "number"},
+                    "minItems": 3,
+                    "maxItems": 3
+                  },
+                  "rotation": {
+                    "type": "array",
+                    "items": {"type": "number"},
+                    "minItems": 4,
+                    "maxItems": 4,
+                    "description": "Quaternion [w, x, y, z]"
+                  },
+                  "velocity": {
+                    "type": "array",
+                    "items": {"type": "number"},
+                    "minItems": 3,
+                    "maxItems": 3
+                  },
+                  "angular_velocity": {
+                    "type": "array",
+                    "items": {"type": "number"},
+                    "minItems": 3,
+                    "maxItems": 3
+                  }
+                }
+              }
+            }
+          },
+          "action": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": ["move", "look", "interact", "jump", "noop"]
+              },
+              "params": {
+                "type": "object"
+              },
+              "source": {
+                "type": "string",
+                "enum": ["agent", "human", "scripted"]
+              }
+            }
+          },
+          "physics": {
+            "type": "object",
+            "properties": {
+              "contacts": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "body_a": {"type": "string"},
+                    "body_b": {"type": "string"},
+                    "position": {
+                      "type": "array",
+                      "items": {"type": "number"},
+                      "minItems": 3,
+                      "maxItems": 3
+                    },
+                    "normal": {
+                      "type": "array",
+                      "items": {"type": "number"},
+                      "minItems": 3,
+                      "maxItems": 3
+                    },
+                    "impulse": {"type": "number"}
+                  }
+                }
+              },
+              "active_bodies": {
+                "type": "integer",
+                "description": "Number of non-sleeping physics bodies"
+              },
+              "penetrations": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "body_a": {"type": "string"},
+                    "body_b": {"type": "string"},
+                    "depth_m": {"type": "number"}
+                  }
+                }
+              }
+            }
+          },
+          "events": {
+            "type": "array",
+            "description": "Game events that occurred this frame",
+            "items": {
+              "type": "object",
+              "required": ["type"],
+              "properties": {
+                "type": {"type": "string"},
+                "data": {"type": "object"}
+              }
+            }
+          },
+          "reward": {
+            "type": "number",
+            "description": "Reward signal for RL training"
+          }
+        }
+      }
+    },
+    "gates": {
+      "type": "array",
+      "description": "Quality gate results for this episode",
+      "items": {
+        "type": "object",
+        "required": ["gate_id", "result"],
+        "properties": {
+          "gate_id": {
+            "type": "string"
+          },
+          "result": {
+            "type": "string",
+            "enum": ["pass", "fail", "skip", "error"]
+          },
+          "score": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "metrics": {
+            "type": "object"
+          },
+          "errors": {
+            "type": "array",
+            "items": {"type": "string"}
+          },
+          "warnings": {
+            "type": "array",
+            "items": {"type": "string"}
+          }
+        }
+      }
+    },
+    "scene_models": {
+      "type": "object",
+      "description": "Optional reconstructed scene models (NeoVerse, etc.)",
+      "properties": {
+        "neoverse": {
+          "type": "object",
+          "properties": {
+            "enabled": {"type": "boolean"},
+            "output_dir": {"type": "string"},
+            "artifacts": {
+              "type": "array",
+              "items": {"type": "string"}
+            },
+            "quality": {"type": "object"}
+          }
+        },
+        "pointworld": {
+          "type": "object",
+          "properties": {
+            "enabled": {"type": "boolean"},
+            "checkpoint": {"type": "string"}
+          }
+        }
+      }
+    },
+    "statistics": {
+      "type": "object",
+      "description": "Aggregated statistics for the episode",
+      "properties": {
+        "total_frames": {"type": "integer"},
+        "total_actions": {"type": "integer"},
+        "total_contacts": {"type": "integer"},
+        "distance_traveled_m": {"type": "number"},
+        "area_explored_m2": {"type": "number"},
+        "unique_objects_seen": {"type": "integer"},
+        "physics_anomalies": {"type": "integer"},
+        "reward_total": {"type": "number"},
+        "reward_mean": {"type": "number"}
+      }
+    },
+    "metadata": {
+      "type": "object",
+      "description": "Additional metadata",
+      "properties": {
+        "godot_version": {"type": "string"},
+        "cyntra_version": {"type": "string"},
+        "platform": {"type": "string"},
+        "gpu": {"type": "string"},
+        "notes": {"type": "string"}
+      }
+    }
+  }
+}

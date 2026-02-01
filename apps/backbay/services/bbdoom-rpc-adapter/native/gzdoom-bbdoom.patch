@@ -1,0 +1,80 @@
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index 4e9b37cb1d..c2ec2b0e9d 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -956,6 +956,7 @@ set(SOURCES
+ 	scripting/vmiterators.cpp
+ 	scripting/vmthunks.cpp
+ 	scripting/vmthunks_actors.cpp
++	scripting/bbdoom_fileio.cpp
+ 	scripting/thingdef.cpp
+ 	scripting/thingdef_data.cpp
+ 	scripting/thingdef_properties.cpp
+diff --git a/src/scripting/bbdoom_fileio.cpp b/src/scripting/bbdoom_fileio.cpp
+new file mode 100644
+index 0000000000..51b11e9a19
+--- /dev/null
++++ b/src/scripting/bbdoom_fileio.cpp
+@@ -0,0 +1,60 @@
++#include "vm.h"
++#include "files.h"
++#include "zstring.h"
++
++static FString BB_ReadText(const FString &path)
++{
++	FileReader reader;
++	if (!reader.OpenFile(path.GetChars()))
++	{
++		return FString();
++	}
++
++	auto length = reader.GetLength();
++	if (length <= 0)
++	{
++		return FString();
++	}
++
++	// Cap reads to avoid runaway memory usage.
++	const ptrdiff_t kMaxBytes = 8 * 1024 * 1024;
++	if (length > kMaxBytes)
++	{
++		length = kMaxBytes;
++	}
++
++	auto data = reader.Read(static_cast<size_t>(length));
++	FString result;
++	result.CopyCStrPart(reinterpret_cast<const char *>(data.data()), data.size());
++	return result;
++}
++
++static bool BB_WriteText(const FString &path, const FString &payload)
++{
++	auto writer = FileWriter::Open(path.GetChars());
++	if (!writer)
++	{
++		return false;
++	}
++
++	if (payload.Len() > 0)
++	{
++		writer->Write(payload.GetChars(), payload.Len());
++	}
++	delete writer;
++	return true;
++}
++
++DEFINE_ACTION_FUNCTION(BBFile, ReadText)
++{
++	PARAM_PROLOGUE;
++	PARAM_STRING(path);
++	auto result = BB_ReadText(path);
++	ACTION_RETURN_STRING(result);
++}
++
++DEFINE_ACTION_FUNCTION(BBFile, WriteText)
++{
++	PARAM_PROLOGUE;
++	PARAM_STRING(path);
++	PARAM_STRING(payload);
++	ACTION_RETURN_BOOL(BB_WriteText(path, payload));
++}

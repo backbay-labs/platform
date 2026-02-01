@@ -1,0 +1,185 @@
+name: music-theory-composer
+version: 1.0.0
+description: |
+  Music theory engine for procedural composition.
+  Creates chords, progressions, leitmotifs, and tension curves.
+  Supports voice leading, harmony analysis, and MIDI output.
+category: audio
+priority: medium
+phase: 5
+
+inputs:
+  - name: action
+    type: string
+    description: "Action to perform"
+    required: true
+    enum: [create_chord, create_progression, create_leitmotif, create_tension_curve, harmonize_melody, analyze_harmony]
+  - name: root
+    type: string
+    description: Root note (e.g., C, F#, Bb)
+    required: false
+    default: "C"
+  - name: chord_type
+    type: string
+    description: Type of chord to create
+    required: false
+    default: "major"
+    enum: [major, minor, diminished, augmented, dominant7, major7, minor7, sus2, sus4, add9, power]
+  - name: key
+    type: string
+    description: Musical key for progressions (e.g., C, Am)
+    required: false
+    default: "C"
+  - name: scale_type
+    type: string
+    description: Scale type
+    required: false
+    default: "major"
+    enum: [major, minor, harmonic_minor, melodic_minor, dorian, phrygian, lydian, mixolydian, pentatonic, blues]
+  - name: progression_type
+    type: string
+    description: Common progression preset
+    required: false
+    enum: [pop, jazz, blues, classical, epic, sad, uplifting, tension, custom]
+  - name: chord_numerals
+    type: array
+    description: "Custom chord numerals (e.g., ['I', 'V', 'vi', 'IV'])"
+    required: false
+  - name: length_bars
+    type: integer
+    description: Length in bars
+    required: false
+    default: 4
+  - name: tempo_bpm
+    type: integer
+    description: Tempo in beats per minute
+    required: false
+    default: 120
+  - name: character_name
+    type: string
+    description: Name for leitmotif association
+    required: false
+  - name: emotion
+    type: string
+    description: Emotional character for leitmotif
+    required: false
+    enum: [heroic, mysterious, romantic, tragic, playful, menacing, noble, whimsical]
+  - name: motif_length
+    type: integer
+    description: Number of notes in leitmotif
+    required: false
+    default: 4
+  - name: tension_start
+    type: number
+    description: Starting tension level (0-1)
+    required: false
+    default: 0.3
+  - name: tension_end
+    type: number
+    description: Ending tension level (0-1)
+    required: false
+    default: 0.8
+  - name: tension_shape
+    type: string
+    description: Shape of tension curve
+    required: false
+    default: "linear"
+    enum: [linear, exponential, logarithmic, wave, sudden, gradual]
+  - name: melody
+    type: array
+    description: "MIDI note numbers or note names for harmonization"
+    required: false
+  - name: harmony_style
+    type: string
+    description: Harmonization style
+    required: false
+    default: "triads"
+    enum: [triads, seventh_chords, counterpoint, parallel, contrary]
+  - name: audio_path
+    type: string
+    description: Path to audio for harmony analysis
+    required: false
+  - name: output_format
+    type: string
+    description: Output format for generated content
+    required: false
+    default: "midi"
+    enum: [midi, json, musicxml, abc]
+  - name: output_path
+    type: string
+    description: Path to write output file
+    required: false
+
+outputs:
+  - name: success
+    type: boolean
+    description: Whether the operation succeeded
+  - name: chord
+    type: object
+    description: "Chord data {notes, intervals, name}"
+  - name: progression
+    type: array
+    description: Array of chords in progression
+  - name: leitmotif
+    type: object
+    description: "Leitmotif data {notes, rhythm, character}"
+  - name: tension_curve
+    type: array
+    description: Tension values over time
+  - name: harmonization
+    type: array
+    description: Harmonized melody with chords
+  - name: analysis
+    type: object
+    description: Harmony analysis results
+  - name: output_path
+    type: string
+    description: Path to output file if written
+  - name: error
+    type: string
+    description: Error message if operation failed
+
+examples:
+  - description: Create a chord
+    inputs:
+      action: create_chord
+      root: "G"
+      chord_type: major7
+    outputs:
+      success: true
+      chord:
+        notes: ["G", "B", "D", "F#"]
+        intervals: [0, 4, 7, 11]
+        name: "Gmaj7"
+
+  - description: Create a chord progression
+    inputs:
+      action: create_progression
+      key: "Am"
+      progression_type: sad
+      length_bars: 8
+    outputs:
+      success: true
+      progression:
+        - {numeral: "i", chord: "Am"}
+        - {numeral: "VI", chord: "F"}
+        - {numeral: "III", chord: "C"}
+        - {numeral: "VII", chord: "G"}
+
+  - description: Create character leitmotif
+    inputs:
+      action: create_leitmotif
+      character_name: "villain"
+      emotion: menacing
+      key: "Dm"
+      motif_length: 5
+    outputs:
+      success: true
+      leitmotif:
+        character: "villain"
+        notes: ["D", "F", "A", "Bb", "A"]
+        rhythm: [0.5, 0.25, 0.25, 0.5, 0.5]
+
+implementation:
+  type: python
+  path: ../kernel/src/cyntra/skills/audio/music-theory-composer.py

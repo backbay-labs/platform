@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none" aria-label="Alexandria cluster sigil">
+  <defs>
+    <style>
+      @keyframes outerPulse {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.7; }
+      }
+      @keyframes innerPulse {
+        0%, 100% { opacity: 0.35; }
+        50% { opacity: 0.55; }
+      }
+      @keyframes rayGlow {
+        0%, 100% { opacity: 0.9; }
+        50% { opacity: 0.5; }
+      }
+      @keyframes sparkle {
+        0%, 100% { opacity: 0.75; r: 5; }
+        50% { opacity: 1; r: 6; }
+      }
+      @keyframes lampGlow {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.6; }
+      }
+      .outer-seal { animation: outerPulse 3s ease-in-out infinite; }
+      .inner-seal { animation: innerPulse 3s ease-in-out infinite; animation-delay: -0.5s; stroke-dasharray: 28 14; }
+      .ray { animation: rayGlow 2s ease-in-out infinite; }
+      .ray-2 { animation-delay: -0.3s; }
+      .ray-3 { animation-delay: -0.6s; }
+      .ray-4 { animation-delay: -0.9s; }
+      .ray-5 { animation-delay: -1.2s; }
+      .wisdom-node { animation: sparkle 2.5s ease-in-out infinite; }
+      .wisdom-node-2 { animation-delay: -0.8s; }
+      .lamp { animation: lampGlow 2s ease-in-out infinite; }
+    </style>
+  </defs>
+
+  <!-- Outer seals - unified base gold -->
+  <g stroke="#c9a55a" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <circle class="outer-seal" cx="256" cy="256" r="220"></circle>
+    <circle class="inner-seal" cx="256" cy="256" r="176" stroke="#a6884a"></circle>
+  </g>
+
+  <!-- Central scroll/tome - unified base -->
+  <g stroke="#c9a55a" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M176 160 C176 140, 196 120, 256 120 C316 120, 336 140, 336 160 L336 360 C336 380, 316 400, 256 400 C196 400, 176 380, 176 360 Z" opacity="0.75"></path>
+    <path d="M176 160 C196 180, 316 180, 336 160" opacity="0.55"></path>
+    <path d="M256 120 V400" opacity="0.30" stroke="#a6884a"></path>
+  </g>
+
+  <!-- Knowledge rays - ACCENT: warm amber (animated) -->
+  <g stroke="#f5d78e" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <path class="ray" d="M256 76 V108"></path>
+    <path class="ray ray-2" d="M320 92 L300 118" opacity="0.70"></path>
+    <path class="ray ray-3" d="M192 92 L212 118" opacity="0.70"></path>
+    <path class="ray ray-4" d="M372 132 L340 152" opacity="0.50"></path>
+    <path class="ray ray-5" d="M140 132 L172 152" opacity="0.50"></path>
+  </g>
+
+  <!-- Text lines on scroll - muted base -->
+  <g stroke="#a6884a" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M200 210 H312" opacity="0.45"></path>
+    <path d="M200 250 H312" opacity="0.45"></path>
+    <path d="M200 290 H312" opacity="0.45"></path>
+    <path d="M200 330 H280" opacity="0.35"></path>
+  </g>
+
+  <!-- Lamp of knowledge - ACCENT: bright amber glow (animated) -->
+  <g stroke="#fbbf24" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <path class="lamp" d="M232 168 L256 148 L280 168" opacity="0.85"></path>
+    <circle class="lamp" cx="256" cy="168" r="12"></circle>
+  </g>
+
+  <!-- Column pillars - deep bronze base -->
+  <g stroke="#8b7340" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M124 180 V340" opacity="0.50"></path>
+    <path d="M388 180 V340" opacity="0.50"></path>
+    <path d="M112 180 H136" opacity="0.50"></path>
+    <path d="M376 180 H400" opacity="0.50"></path>
+    <path d="M112 340 H136" opacity="0.50"></path>
+    <path d="M376 340 H400" opacity="0.50"></path>
+  </g>
+
+  <!-- Cardinal anchors - base gold -->
+  <g stroke="#c9a55a" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="256" cy="76" r="8"></circle>
+    <circle cx="124" cy="256" r="6" opacity="0.60"></circle>
+    <circle cx="388" cy="256" r="6" opacity="0.60"></circle>
+    <circle cx="256" cy="436" r="6" opacity="0.50"></circle>
+  </g>
+
+  <!-- Wisdom nodes - ACCENT: bright amber sparkle (animated) -->
+  <g stroke="#fbbf24" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <circle class="wisdom-node" cx="192" cy="92" r="5"></circle>
+    <circle class="wisdom-node wisdom-node-2" cx="320" cy="92" r="5"></circle>
+  </g>
+</svg>

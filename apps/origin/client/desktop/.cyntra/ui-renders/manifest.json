@@ -1,0 +1,516 @@
+{
+  "$schema": "https://cyntra.dev/schemas/ui-render-manifest.json",
+  "version": "1.0.0",
+  "created": "2026-01-11T06:18:18.598Z",
+  "config": {
+    "mode": "storybook",
+    "storybookUrl": "http://localhost:6006",
+    "viewports": [
+      "mobile",
+      "desktop"
+    ],
+    "interactions": false,
+    "storyPattern": "*"
+  },
+  "stats": {
+    "totalStories": 15,
+    "totalCaptures": 29,
+    "totalErrors": 1,
+    "durationMs": 25723
+  },
+  "stories": [
+    {
+      "id": "ui-badge--default",
+      "component": "ui/badge",
+      "story": "default",
+      "captures": 2,
+      "errors": 0
+    },
+    {
+      "id": "ui-badge--success",
+      "component": "ui/badge",
+      "story": "success",
+      "captures": 2,
+      "errors": 0
+    },
+    {
+      "id": "ui-badge--done",
+      "component": "ui/badge",
+      "story": "done",
+      "captures": 2,
+      "errors": 0
+    },
+    {
+      "id": "ui-badge--running",
+      "component": "ui/badge",
+      "story": "running",
+      "captures": 2,
+      "errors": 0
+    },
+    {
+      "id": "ui-badge--failed",
+      "component": "ui/badge",
+      "story": "failed",
+      "captures": 2,
+      "errors": 0
+    },
+    {
+      "id": "ui-badge--blocked",
+      "component": "ui/badge",
+      "story": "blocked",
+      "captures": 2,
+      "errors": 0
+    },
+    {
+      "id": "ui-badge--all-statuses",
+      "component": "ui/badge",
+      "story": "all-statuses",
+      "captures": 2,
+      "errors": 0
+    },
+    {
+      "id": "ui-badge--kernel-statuses",
+      "component": "ui/badge",
+      "story": "kernel-statuses",
+      "captures": 2,
+      "errors": 0
+    },
+    {
+      "id": "ui-button--default",
+      "component": "ui/button",
+      "story": "default",
+      "captures": 2,
+      "errors": 0
+    },
+    {
+      "id": "ui-button--primary",
+      "component": "ui/button",
+      "story": "primary",
+      "captures": 2,
+      "errors": 0
+    },
+    {
+      "id": "ui-button--ghost",
+      "component": "ui/button",
+      "story": "ghost",
+      "captures": 2,
+      "errors": 0
+    },
+    {
+      "id": "ui-button--destructive",
+      "component": "ui/button",
+      "story": "destructive",
+      "captures": 2,
+      "errors": 0
+    },
+    {
+      "id": "ui-button--disabled",
+      "component": "ui/button",
+      "story": "disabled",
+      "captures": 2,
+      "errors": 0
+    },
+    {
+      "id": "ui-button--with-icon",
+      "component": "ui/button",
+      "story": "with-icon",
+      "captures": 1,
+      "errors": 1
+    },
+    {
+      "id": "ui-button--all-variants",
+      "component": "ui/button",
+      "story": "all-variants",
+      "captures": 2,
+      "errors": 0
+    }
+  ],
+  "captures": [
+    {
+      "component": "ui/badge",
+      "story": "default",
+      "viewport": "mobile",
+      "state": "default",
+      "path": "/Users/connor/Medica/glia-fab/apps/desktop/.cyntra/ui-renders/components/ui/badge/default/mobile-default.png",
+      "hash": "sha256:295353fa5501bae562490f093c45c53f807c566f956f1ac10d3bdedcbd7b0e1c",
+      "dimensions": {
+        "width": 375,
+        "height": 667,
+        "scale": 2
+      }
+    },
+    {
+      "component": "ui/badge",
+      "story": "default",
+      "viewport": "desktop",
+      "state": "default",
+      "path": "/Users/connor/Medica/glia-fab/apps/desktop/.cyntra/ui-renders/components/ui/badge/default/desktop-default.png",
+      "hash": "sha256:34929c802600ec1ce4ff54da26c57a22d68031cdb9fcf754f8373cbe02388261",
+      "dimensions": {
+        "width": 1440,
+        "height": 900,
+        "scale": 1
+      }
+    },
+    {
+      "component": "ui/badge",
+      "story": "success",
+      "viewport": "mobile",
+      "state": "default",
+      "path": "/Users/connor/Medica/glia-fab/apps/desktop/.cyntra/ui-renders/components/ui/badge/success/mobile-default.png",
+      "hash": "sha256:d5aaaec1dc223c9fdc354476b17009682f18be1871e202f7b8a3fc8ec80a3bf0",
+      "dimensions": {
+        "width": 375,
+        "height": 667,
+        "scale": 2
+      }
+    },
+    {
+      "component": "ui/badge",
+      "story": "success",
+      "viewport": "desktop",
+      "state": "default",
+      "path": "/Users/connor/Medica/glia-fab/apps/desktop/.cyntra/ui-renders/components/ui/badge/success/desktop-default.png",
+      "hash": "sha256:34929c802600ec1ce4ff54da26c57a22d68031cdb9fcf754f8373cbe02388261",
+      "dimensions": {
+        "width": 1440,
+        "height": 900,
+        "scale": 1
+      }
+    },
+    {
+      "component": "ui/badge",
+      "story": "done",
+      "viewport": "mobile",
+      "state": "default",
+      "path": "/Users/connor/Medica/glia-fab/apps/desktop/.cyntra/ui-renders/components/ui/badge/done/mobile-default.png",
+      "hash": "sha256:668fd0fbd79d7aa31a1d41b963cfadde8b9d1984c97e135d9712bb6c4aa7e02c",
+      "dimensions": {
+        "width": 375,
+        "height": 667,
+        "scale": 2
+      }
+    },
+    {
+      "component": "ui/badge",
+      "story": "done",
+      "viewport": "desktop",
+      "state": "default",
+      "path": "/Users/connor/Medica/glia-fab/apps/desktop/.cyntra/ui-renders/components/ui/badge/done/desktop-default.png",
+      "hash": "sha256:34929c802600ec1ce4ff54da26c57a22d68031cdb9fcf754f8373cbe02388261",
+      "dimensions": {
+        "width": 1440,
+        "height": 900,
+        "scale": 1
+      }
+    },
+    {
+      "component": "ui/badge",
+      "story": "running",
+      "viewport": "mobile",
+      "state": "default",
+      "path": "/Users/connor/Medica/glia-fab/apps/desktop/.cyntra/ui-renders/components/ui/badge/running/mobile-default.png",
+      "hash": "sha256:d5aaaec1dc223c9fdc354476b17009682f18be1871e202f7b8a3fc8ec80a3bf0",
+      "dimensions": {
+        "width": 375,
+        "height": 667,
+        "scale": 2
+      }
+    },
+    {
+      "component": "ui/badge",
+      "story": "running",
+      "viewport": "desktop",
+      "state": "default",
+      "path": "/Users/connor/Medica/glia-fab/apps/desktop/.cyntra/ui-renders/components/ui/badge/running/desktop-default.png",
+      "hash": "sha256:34929c802600ec1ce4ff54da26c57a22d68031cdb9fcf754f8373cbe02388261",
+      "dimensions": {
+        "width": 1440,
+        "height": 900,
+        "scale": 1
+      }
+    },
+    {
+      "component": "ui/badge",
+      "story": "failed",
+      "viewport": "mobile",
+      "state": "default",
+      "path": "/Users/connor/Medica/glia-fab/apps/desktop/.cyntra/ui-renders/components/ui/badge/failed/mobile-default.png",
+      "hash": "sha256:d5aaaec1dc223c9fdc354476b17009682f18be1871e202f7b8a3fc8ec80a3bf0",
+      "dimensions": {
+        "width": 375,
+        "height": 667,
+        "scale": 2
+      }
+    },
+    {
+      "component": "ui/badge",
+      "story": "failed",
+      "viewport": "desktop",
+      "state": "default",
+      "path": "/Users/connor/Medica/glia-fab/apps/desktop/.cyntra/ui-renders/components/ui/badge/failed/desktop-default.png",
+      "hash": "sha256:34929c802600ec1ce4ff54da26c57a22d68031cdb9fcf754f8373cbe02388261",
+      "dimensions": {
+        "width": 1440,
+        "height": 900,
+        "scale": 1
+      }
+    },
+    {
+      "component": "ui/badge",
+      "story": "blocked",
+      "viewport": "mobile",
+      "state": "default",
+      "path": "/Users/connor/Medica/glia-fab/apps/desktop/.cyntra/ui-renders/components/ui/badge/blocked/mobile-default.png",
+      "hash": "sha256:d5aaaec1dc223c9fdc354476b17009682f18be1871e202f7b8a3fc8ec80a3bf0",
+      "dimensions": {
+        "width": 375,
+        "height": 667,
+        "scale": 2
+      }
+    },
+    {
+      "component": "ui/badge",
+      "story": "blocked",
+      "viewport": "desktop",
+      "state": "default",
+      "path": "/Users/connor/Medica/glia-fab/apps/desktop/.cyntra/ui-renders/components/ui/badge/blocked/desktop-default.png",
+      "hash": "sha256:34929c802600ec1ce4ff54da26c57a22d68031cdb9fcf754f8373cbe02388261",
+      "dimensions": {
+        "width": 1440,
+        "height": 900,
+        "scale": 1
+      }
+    },
+    {
+      "component": "ui/badge",
+      "story": "all-statuses",
+      "viewport": "mobile",
+      "state": "default",
+      "path": "/Users/connor/Medica/glia-fab/apps/desktop/.cyntra/ui-renders/components/ui/badge/all-statuses/mobile-default.png",
+      "hash": "sha256:e83c677ec8d9e3419ef6a66106233c5be775ac9b34626fc917b601fa8ac695d7",
+      "dimensions": {
+        "width": 375,
+        "height": 667,
+        "scale": 2
+      }
+    },
+    {
+      "component": "ui/badge",
+      "story": "all-statuses",
+      "viewport": "desktop",
+      "state": "default",
+      "path": "/Users/connor/Medica/glia-fab/apps/desktop/.cyntra/ui-renders/components/ui/badge/all-statuses/desktop-default.png",
+      "hash": "sha256:34929c802600ec1ce4ff54da26c57a22d68031cdb9fcf754f8373cbe02388261",
+      "dimensions": {
+        "width": 1440,
+        "height": 900,
+        "scale": 1
+      }
+    },
+    {
+      "component": "ui/badge",
+      "story": "kernel-statuses",
+      "viewport": "mobile",
+      "state": "default",
+      "path": "/Users/connor/Medica/glia-fab/apps/desktop/.cyntra/ui-renders/components/ui/badge/kernel-statuses/mobile-default.png",
+      "hash": "sha256:3d47018008da28a710538b22a8da91f4c09c93b4b8116d0d03e77b68eab773f2",
+      "dimensions": {
+        "width": 375,
+        "height": 667,
+        "scale": 2
+      }
+    },
+    {
+      "component": "ui/badge",
+      "story": "kernel-statuses",
+      "viewport": "desktop",
+      "state": "default",
+      "path": "/Users/connor/Medica/glia-fab/apps/desktop/.cyntra/ui-renders/components/ui/badge/kernel-statuses/desktop-default.png",
+      "hash": "sha256:34929c802600ec1ce4ff54da26c57a22d68031cdb9fcf754f8373cbe02388261",
+      "dimensions": {
+        "width": 1440,
+        "height": 900,
+        "scale": 1
+      }
+    },
+    {
+      "component": "ui/button",
+      "story": "default",
+      "viewport": "mobile",
+      "state": "default",
+      "path": "/Users/connor/Medica/glia-fab/apps/desktop/.cyntra/ui-renders/components/ui/button/default/mobile-default.png",
+      "hash": "sha256:d5aaaec1dc223c9fdc354476b17009682f18be1871e202f7b8a3fc8ec80a3bf0",
+      "dimensions": {
+        "width": 375,
+        "height": 667,
+        "scale": 2
+      }
+    },
+    {
+      "component": "ui/button",
+      "story": "default",
+      "viewport": "desktop",
+      "state": "default",
+      "path": "/Users/connor/Medica/glia-fab/apps/desktop/.cyntra/ui-renders/components/ui/button/default/desktop-default.png",
+      "hash": "sha256:34929c802600ec1ce4ff54da26c57a22d68031cdb9fcf754f8373cbe02388261",
+      "dimensions": {
+        "width": 1440,
+        "height": 900,
+        "scale": 1
+      }
+    },
+    {
+      "component": "ui/button",
+      "story": "primary",
+      "viewport": "mobile",
+      "state": "default",
+      "path": "/Users/connor/Medica/glia-fab/apps/desktop/.cyntra/ui-renders/components/ui/button/primary/mobile-default.png",
+      "hash": "sha256:d5aaaec1dc223c9fdc354476b17009682f18be1871e202f7b8a3fc8ec80a3bf0",
+      "dimensions": {
+        "width": 375,
+        "height": 667,
+        "scale": 2
+      }
+    },
+    {
+      "component": "ui/button",
+      "story": "primary",
+      "viewport": "desktop",
+      "state": "default",
+      "path": "/Users/connor/Medica/glia-fab/apps/desktop/.cyntra/ui-renders/components/ui/button/primary/desktop-default.png",
+      "hash": "sha256:34929c802600ec1ce4ff54da26c57a22d68031cdb9fcf754f8373cbe02388261",
+      "dimensions": {
+        "width": 1440,
+        "height": 900,
+        "scale": 1
+      }
+    },
+    {
+      "component": "ui/button",
+      "story": "ghost",
+      "viewport": "mobile",
+      "state": "default",
+      "path": "/Users/connor/Medica/glia-fab/apps/desktop/.cyntra/ui-renders/components/ui/button/ghost/mobile-default.png",
+      "hash": "sha256:d5aaaec1dc223c9fdc354476b17009682f18be1871e202f7b8a3fc8ec80a3bf0",
+      "dimensions": {
+        "width": 375,
+        "height": 667,
+        "scale": 2
+      }
+    },
+    {
+      "component": "ui/button",
+      "story": "ghost",
+      "viewport": "desktop",
+      "state": "default",
+      "path": "/Users/connor/Medica/glia-fab/apps/desktop/.cyntra/ui-renders/components/ui/button/ghost/desktop-default.png",
+      "hash": "sha256:34929c802600ec1ce4ff54da26c57a22d68031cdb9fcf754f8373cbe02388261",
+      "dimensions": {
+        "width": 1440,
+        "height": 900,
+        "scale": 1
+      }
+    },
+    {
+      "component": "ui/button",
+      "story": "destructive",
+      "viewport": "mobile",
+      "state": "default",
+      "path": "/Users/connor/Medica/glia-fab/apps/desktop/.cyntra/ui-renders/components/ui/button/destructive/mobile-default.png",
+      "hash": "sha256:d5aaaec1dc223c9fdc354476b17009682f18be1871e202f7b8a3fc8ec80a3bf0",
+      "dimensions": {
+        "width": 375,
+        "height": 667,
+        "scale": 2
+      }
+    },
+    {
+      "component": "ui/button",
+      "story": "destructive",
+      "viewport": "desktop",
+      "state": "default",
+      "path": "/Users/connor/Medica/glia-fab/apps/desktop/.cyntra/ui-renders/components/ui/button/destructive/desktop-default.png",
+      "hash": "sha256:34929c802600ec1ce4ff54da26c57a22d68031cdb9fcf754f8373cbe02388261",
+      "dimensions": {
+        "width": 1440,
+        "height": 900,
+        "scale": 1
+      }
+    },
+    {
+      "component": "ui/button",
+      "story": "disabled",
+      "viewport": "mobile",
+      "state": "default",
+      "path": "/Users/connor/Medica/glia-fab/apps/desktop/.cyntra/ui-renders/components/ui/button/disabled/mobile-default.png",
+      "hash": "sha256:d5aaaec1dc223c9fdc354476b17009682f18be1871e202f7b8a3fc8ec80a3bf0",
+      "dimensions": {
+        "width": 375,
+        "height": 667,
+        "scale": 2
+      }
+    },
+    {
+      "component": "ui/button",
+      "story": "disabled",
+      "viewport": "desktop",
+      "state": "default",
+      "path": "/Users/connor/Medica/glia-fab/apps/desktop/.cyntra/ui-renders/components/ui/button/disabled/desktop-default.png",
+      "hash": "sha256:34929c802600ec1ce4ff54da26c57a22d68031cdb9fcf754f8373cbe02388261",
+      "dimensions": {
+        "width": 1440,
+        "height": 900,
+        "scale": 1
+      }
+    },
+    {
+      "component": "ui/button",
+      "story": "with-icon",
+      "viewport": "desktop",
+      "state": "default",
+      "path": "/Users/connor/Medica/glia-fab/apps/desktop/.cyntra/ui-renders/components/ui/button/with-icon/desktop-default.png",
+      "hash": "sha256:fc2d06fbca4d8a589db1ae10374fd8dcf9881b55abc3132d6b003b96c6b38992",
+      "dimensions": {
+        "width": 1440,
+        "height": 900,
+        "scale": 1
+      }
+    },
+    {
+      "component": "ui/button",
+      "story": "all-variants",
+      "viewport": "mobile",
+      "state": "default",
+      "path": "/Users/connor/Medica/glia-fab/apps/desktop/.cyntra/ui-renders/components/ui/button/all-variants/mobile-default.png",
+      "hash": "sha256:ccc1b2c774c5d6152db9ce0d8b3e281ee2016dea2debf635250802be7beb2714",
+      "dimensions": {
+        "width": 375,
+        "height": 667,
+        "scale": 2
+      }
+    },
+    {
+      "component": "ui/button",
+      "story": "all-variants",
+      "viewport": "desktop",
+      "state": "default",
+      "path": "/Users/connor/Medica/glia-fab/apps/desktop/.cyntra/ui-renders/components/ui/button/all-variants/desktop-default.png",
+      "hash": "sha256:b6fa4d93f6d0c14a6d9dfb869987791b2405bb2add8bb590dcfb05b99fc8e3be",
+      "dimensions": {
+        "width": 1440,
+        "height": 900,
+        "scale": 1
+      }
+    }
+  ],
+  "errors": [
+    {
+      "component": "ui/button",
+      "story": "with-icon",
+      "viewport": "mobile",
+      "state": "default",
+      "error": "page.goto: net::ERR_ABORTED at http://localhost:6006/iframe.html?id=ui-button--with-icon&viewMode=story\nCall log:\n\u001b[2m  - navigating to \"http://localhost:6006/iframe.html?id=ui-button--with-icon&viewMode=story\", waiting until \"domcontentloaded\"\u001b[22m\n"
+    }
+  ]
+}

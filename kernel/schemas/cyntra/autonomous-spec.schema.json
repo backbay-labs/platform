@@ -1,0 +1,348 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://cyntra/schemas/cyntra/autonomous-spec.schema.json",
+  "title": "Cyntra Autonomous Spec",
+  "description": "Outcome-based spec schema for fully autonomous agent execution. Requires observable outcomes, integration points, and acceptance criteria.",
+  "type": "object",
+  "required": ["name", "version", "goal", "outcomes", "workstreams", "integrations", "acceptance", "verification"],
+  "additionalProperties": false,
+  "properties": {
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+      "description": "Unique identifier for this spec"
+    },
+    "version": {
+      "type": "string",
+      "description": "Semantic version"
+    },
+    "goal": {
+      "type": "string",
+      "description": "Single sentence describing the user-observable goal. Must start with 'User can' or describe observable behavior.",
+      "minLength": 20
+    },
+    "context": {
+      "type": "object",
+      "description": "Background context for agents",
+      "properties": {
+        "codebase_areas": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Directories/files relevant to this spec"
+        },
+        "dependencies": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Other specs or features this depends on"
+        },
+        "constraints": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Technical or business constraints"
+        }
+      }
+    },
+    "outcomes": {
+      "type": "array",
+      "minItems": 1,
+      "description": "REQUIRED: Observable outcomes that define success. Each outcome must be verifiable.",
+      "items": { "$ref": "#/definitions/outcome" }
+    },
+    "workstreams": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Implementation workstreams. Must include at least one integration workstream.",
+      "items": { "$ref": "#/definitions/workstream" }
+    },
+    "integrations": {
+      "type": "array",
+      "minItems": 1,
+      "description": "REQUIRED: Explicit integration points. New code must be wired into existing code.",
+      "items": { "$ref": "#/definitions/integration" }
+    },
+    "acceptance": {
+      "type": "object",
+      "description": "REQUIRED: Acceptance criteria organized by completion level",
+      "required": ["L3_integrated", "L4_functional"],
+      "properties": {
+        "L1_compiles": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Build/compile criteria"
+        },
+        "L2_tested": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Test coverage criteria"
+        },
+        "L3_integrated": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string" },
+          "description": "REQUIRED: Integration criteria - new code is actually used"
+        },
+        "L4_functional": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string" },
+          "description": "REQUIRED: Functional criteria - feature works end-to-end"
+        },
+        "L5_accepted": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "User acceptance criteria"
+        }
+      }
+    },
+    "verification": {
+      "type": "object",
+      "description": "REQUIRED: How to verify the spec is complete",
+      "required": ["method", "steps"],
+      "properties": {
+        "method": {
+          "type": "string",
+          "enum": ["manual", "canary", "e2e", "visual", "api"],
+          "description": "Primary verification method"
+        },
+        "steps": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/definitions/verification_step" },
+          "description": "Ordered verification steps"
+        },
+        "canary_config": {
+          "$ref": "#/definitions/canary_config",
+          "description": "Canary test configuration if method is 'canary'"
+        }
+      }
+    },
+    "gates": {
+      "type": "array",
+      "description": "Additional quality gates beyond defaults",
+      "items": { "$ref": "#/definitions/gate" }
+    },
+    "review_config": {
+      "type": "object",
+      "description": "Configuration for multi-perspective review",
+      "properties": {
+        "require_integration_review": {
+          "type": "boolean",
+          "default": true,
+          "description": "Require separate integration review agent"
+        },
+        "require_adversarial_review": {
+          "type": "boolean",
+          "default": false,
+          "description": "Require adversarial 'break it' agent"
+        },
+        "require_visual_evidence": {
+          "type": "boolean",
+          "default": false,
+          "description": "Require screenshots for UI changes"
+        }
+      }
+    }
+  },
+  "definitions": {
+    "outcome": {
+      "type": "object",
+      "required": ["description", "verification"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for this outcome"
+        },
+        "description": {
+          "type": "string",
+          "description": "User-observable behavior. Should describe what the user sees/experiences.",
+          "minLength": 10
+        },
+        "verification": {
+          "type": "string",
+          "enum": ["screenshot", "console_check", "api_call", "manual", "canary", "unit_test"],
+          "description": "How this outcome is verified"
+        },
+        "critical": {
+          "type": "boolean",
+          "default": true,
+          "description": "If true, spec fails if this outcome is not achieved"
+        }
+      }
+    },
+    "workstream": {
+      "type": "object",
+      "required": ["id", "name", "type", "tasks"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Workstream identifier (e.g., '1A', '2B')"
+        },
+        "name": {
+          "type": "string",
+          "description": "Human-readable name"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["library", "integration", "test", "documentation"],
+          "description": "Workstream type. At least one 'integration' type required per spec."
+        },
+        "location": {
+          "type": "string",
+          "description": "Primary directory/file for this workstream"
+        },
+        "depends_on": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Workstream IDs this depends on"
+        },
+        "tasks": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/definitions/task" }
+        },
+        "outputs": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Files/exports created by this workstream"
+        }
+      }
+    },
+    "task": {
+      "type": "object",
+      "required": ["description"],
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "type": "string",
+          "description": "What to do"
+        },
+        "file": {
+          "type": "string",
+          "description": "Target file path"
+        },
+        "verification": {
+          "type": "string",
+          "description": "How to verify this task is complete"
+        }
+      }
+    },
+    "integration": {
+      "type": "object",
+      "required": ["new_export", "target_file", "usage"],
+      "additionalProperties": false,
+      "properties": {
+        "new_export": {
+          "type": "string",
+          "description": "Name of the new export (component, hook, function, class)"
+        },
+        "source_file": {
+          "type": "string",
+          "description": "File where the export is defined"
+        },
+        "target_file": {
+          "type": "string",
+          "description": "File where the export must be imported and used"
+        },
+        "usage": {
+          "type": "string",
+          "description": "Description of how to use/integrate (e.g., 'Wrap Container in <EpochThemeProvider>')"
+        },
+        "required": {
+          "type": "boolean",
+          "default": true,
+          "description": "If true, spec fails if this integration is missing"
+        }
+      }
+    },
+    "verification_step": {
+      "type": "object",
+      "required": ["action", "expected"],
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "type": "string",
+          "description": "What to do (e.g., 'Open Baia app', 'Click Generate button')"
+        },
+        "expected": {
+          "type": "string",
+          "description": "What should happen (e.g., 'Epoch indicator visible', 'Audio plays')"
+        },
+        "selector": {
+          "type": "string",
+          "description": "CSS selector for automated verification"
+        },
+        "timeout_ms": {
+          "type": "integer",
+          "default": 5000,
+          "description": "Timeout for this step"
+        }
+      }
+    },
+    "canary_config": {
+      "type": "object",
+      "required": ["start_command", "url", "assertions"],
+      "additionalProperties": false,
+      "properties": {
+        "start_command": {
+          "type": "string",
+          "description": "Command to start the app"
+        },
+        "url": {
+          "type": "string",
+          "description": "URL to test"
+        },
+        "wait_for_selector": {
+          "type": "string",
+          "description": "CSS selector to wait for before assertions"
+        },
+        "assertions": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/canary_assertion" }
+        }
+      }
+    },
+    "canary_assertion": {
+      "type": "object",
+      "required": ["type"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["visible", "text_contains", "click", "audio_playing", "no_console_errors", "screenshot"]
+        },
+        "selector": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        }
+      }
+    },
+    "gate": {
+      "type": "object",
+      "required": ["name", "command"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "command": {
+          "type": "string"
+        },
+        "blocking": {
+          "type": "boolean",
+          "default": true
+        },
+        "timeout": {
+          "type": "integer",
+          "default": 300
+        }
+      }
+    }
+  }
+}
