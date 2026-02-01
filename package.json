@@ -26,7 +26,7 @@
     "@storybook/addon-docs": "^10.1.11",
     "@storybook/addon-onboarding": "^10.1.11",
     "@storybook/addon-vitest": "^10.1.11",
-    "@storybook/react-vite": "10.1.4",
+    "@storybook/react-vite": "10.2.3",
     "@vitest/browser-playwright": "^4.0.15",
     "@vitest/coverage-v8": "^4.0.15",
     "esbuild": "0.27.2",
@@ -37,7 +37,7 @@
     "prettier": "^3",
     "react": "^19.1.1",
     "react-dom": "^19.1.1",
-    "storybook": "10.1.4",
+    "storybook": "10.2.3",
     "typescript": "^5.9.3",
     "vite": "^7.3.0"
   },
