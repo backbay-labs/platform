@@ -638,11 +638,30 @@ class KernelRunner:
                 "issue_tags": issue.tags or [],
             }
 
-            topology_result = await self.topology_integration.execute_topology(
-                topology,
-                issue,
-                initial_context=initial_context,
-            )
+            try:
+                topology_result = await self.topology_integration.execute_topology(
+                    topology,
+                    issue,
+                    initial_context=initial_context,
+                )
+            except Exception:
+                logger.exception(
+                    "Topology execution failed unexpectedly",
+                    issue_id=issue.id,
+                    topology=topology.name,
+                    workcell_id=topology_workcell_id,
+                )
+                # Create a failure result so normal failure handling runs
+                from types import SimpleNamespace
+
+                topology_result = SimpleNamespace(
+                    success=False,
+                    error=f"Unexpected exception in topology execution",
+                    total_duration_ms=0,
+                    total_tokens=0,
+                    final_output=None,
+                    all_files_written=[],
+                )
 
             duration_ms = int(getattr(topology_result, "total_duration_ms", 0) or 0)
             tokens_used = int(getattr(topology_result, "total_tokens", 0) or 0)
@@ -967,7 +986,7 @@ class KernelRunner:
                     # Get state_id and session_id for dynamics/memory integration
                     from_state = self._workcell_from_states.get(workcell_id, {})
                     state_id = from_state.get("state_id")
-                    session_id = self.memory_bridge._active_sessions.get(workcell_id)
+                    session_id = self.memory_bridge.get_session_id(workcell_id)
                     self.ralph.after_dispatch(
                         issue=issue,
                         toolchain=result.toolchain,
@@ -1009,7 +1028,7 @@ class KernelRunner:
                     # Get state_id and session_id for dynamics/memory integration
                     from_state = self._workcell_from_states.get(workcell_id, {})
                     state_id = from_state.get("state_id")
-                    session_id = self.memory_bridge._active_sessions.get(workcell_id)
+                    session_id = self.memory_bridge.get_session_id(workcell_id)
                     self.ralph.after_dispatch(
                         issue=issue,
                         toolchain=result.toolchain,

@@ -589,6 +589,18 @@ class KernelMemoryBridge:
 
         return "## Learned Context\n\n" + "\n".join(lines)
 
+    def get_session_id(self, workcell_id: str) -> str | None:
+        """
+        Get the active memory session ID for a workcell.
+
+        Args:
+            workcell_id: The workcell identifier
+
+        Returns:
+            Session ID if active, None otherwise
+        """
+        return self._active_sessions.get(workcell_id)
+
     def close(self) -> None:
         """Close database connection."""
         self.hooks.close()

@@ -1507,6 +1507,11 @@ class Verifier:
             }
         except Exception as exc:
             duration_ms = int((time.perf_counter() - started) * 1000)
+            logger.exception(
+                "PSN skill tests gate failed unexpectedly",
+                workcell_id=workcell_path.name,
+                skill_count=len(skill_ids),
+            )
             return {
                 "passed": False,
                 "duration_ms": duration_ms,
@@ -1668,8 +1673,14 @@ class Verifier:
                     if verdict in ("pass", "fail", "escalate"):
                         passed = verdict == "pass"
                         gate_result["passed"] = passed
-                except json.JSONDecodeError:
-                    pass
+                except json.JSONDecodeError as e:
+                    logger.warning(
+                        "Fab gate output is not valid JSON",
+                        gate=gate_name,
+                        workcell_id=workcell_path.name,
+                        error=str(e),
+                        stdout_preview=result.stdout[:200] if result.stdout else None,
+                    )
 
             if result.stderr:
                 gate_result["stderr"] = result.stderr[:1000]

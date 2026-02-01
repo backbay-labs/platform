@@ -201,15 +201,31 @@ class ToolchainRouter:
             mtime = self._overrides_path.stat().st_mtime
             if mtime <= self._overrides_mtime:
                 return
-            data = json.loads(self._overrides_path.read_text(encoding=\"utf-8\"))
+            data = json.loads(self._overrides_path.read_text(encoding="utf-8"))
             if isinstance(data, dict):
                 self._overrides = data
                 self._overrides_mtime = mtime
         except Exception as exc:
-            logger.warning(\"Failed to load routing overrides\", error=str(exc))
+            logger.warning("Failed to load routing overrides", error=str(exc))
 
     def _get_bias(self, name: str, issue: Issue) -> float:
-        \"\"\"Return bias adjustment for a toolchain based on overrides.\"\"\"\n+        if not self._overrides:\n+            return 0.0\n+\n+        bias = 0.0\n+        toolchain_bias = self._overrides.get(\"toolchain_bias\", {})\n+        if isinstance(toolchain_bias, dict):\n+            bias += float(toolchain_bias.get(name, 0.0) or 0.0)\n+\n+        tag_bias = self._overrides.get(\"tag_bias\", {})\n+        if isinstance(tag_bias, dict):\n+            for tag in issue.tags or []:\n+                per_tag = tag_bias.get(tag)\n+                if isinstance(per_tag, dict):\n+                    bias += float(per_tag.get(name, 0.0) or 0.0)\n+\n+        return bias
+        """Return bias adjustment for a toolchain based on overrides."""
+        if not self._overrides:
+            return 0.0
+
+        bias = 0.0
+        toolchain_bias = self._overrides.get("toolchain_bias", {})
+        if isinstance(toolchain_bias, dict):
+            bias += float(toolchain_bias.get(name, 0.0) or 0.0)
+
+        tag_bias = self._overrides.get("tag_bias", {})
+        if isinstance(tag_bias, dict):
+            for tag in issue.tags or []:
+                per_tag = tag_bias.get(tag)
+                if isinstance(per_tag, dict):
+                    bias += float(per_tag.get(name, 0.0) or 0.0)
+
+        return bias
 
     def _score_toolchain(self, name: str, issue: Issue) -> tuple[float, str]:
         """
@@ -246,9 +262,9 @@ class ToolchainRouter:
         # Apply dynamic bias overrides (from sleeptime policy updates)
         bias = self._get_bias(name, issue)
         if bias:
-            bias_scale = float(self._overrides.get(\"bias_scale\", 12.0)) if self._overrides else 12.0
+            bias_scale = float(self._overrides.get("bias_scale", 12.0)) if self._overrides else 12.0
             score += bias * bias_scale
-            reason = f\"{reason}+bias({bias:+.2f})\"
+            reason = f"{reason}+bias({bias:+.2f})"
 
         # Risk matching (0-15 points)
         # High-risk tasks should go to high-reliability toolchains
