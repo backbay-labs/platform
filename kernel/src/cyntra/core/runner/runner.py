@@ -46,6 +46,7 @@ from cyntra.core.verifier import Verifier
 from cyntra.cognition.sleeptime import SleeptimeConfig, SleeptimeOrchestrator
 from cyntra.core.state.manager import StateManager
 from cyntra.core.workcell.manager import WorkcellManager
+from cyntra.core.providers.e2b.provider import E2BProvider, E2B_AVAILABLE
 from cyntra.infra.observability.events import EventEmitter
 from cyntra.infra.observability.swarm_summary import (
     LatencyEnvelope,
@@ -170,6 +171,25 @@ class KernelRunner:
         self.planner_integration = KernelPlannerIntegration(self.config)
         self.workcell_manager = WorkcellManager(self.config, self.config.repo_root)
 
+        # E2B cloud sandbox provider (optional)
+        self.e2b_provider: E2BProvider | None = None
+        if E2B_AVAILABLE:
+            e2b_config = getattr(self.config, "e2b", None)
+            if e2b_config is not None:
+                # Convert E2BConfig dataclass to dict for provider
+                if hasattr(e2b_config, "template"):
+                    e2b_dict = {
+                        "template": e2b_config.template,
+                        "timeout": e2b_config.timeout,
+                    }
+                else:
+                    e2b_dict = dict(e2b_config) if isinstance(e2b_config, dict) else {}
+                try:
+                    self.e2b_provider = E2BProvider(e2b_dict)
+                    logger.info("E2B provider initialized", available=True)
+                except Exception as e:
+                    logger.warning("E2B provider initialization failed", error=str(e))
+
         # Sleeptime orchestrator for background consolidation
         sleeptime_config = SleeptimeConfig()
         if hasattr(self.config, "sleeptime") and self.config.sleeptime:
@@ -213,6 +233,30 @@ class KernelRunner:
             "issues_failed": 0,
             "total_duration_ms": 0,
         }
+
+    def _should_use_e2b(self, issue: Issue) -> bool:
+        """
+        Determine if an issue should be executed in an E2B cloud sandbox.
+
+        Checks (in order):
+        1. E2B provider must be available
+        2. Issue has 'e2b' or 'cloud' tag
+        3. Config has workcell_provider='e2b'
+        """
+        if not self.e2b_provider:
+            return False
+
+        # Check issue tags for e2b hint
+        tags = issue.tags or []
+        if "e2b" in tags or "cloud" in tags or "dk_provider:e2b" in tags:
+            return True
+
+        # Check config for default provider
+        workcell_provider = getattr(self.config, "workcell_provider", "local")
+        if workcell_provider == "e2b":
+            return True
+
+        return False
 
     def run(self) -> None:
         """Run the kernel loop (synchronous entry point)."""
@@ -546,6 +590,118 @@ class KernelRunner:
             console.print(f"\n[cyan]Dispatching {len(tasks)} task(s) in parallel...[/cyan]")
             await asyncio.gather(*tasks)
 
+    async def _dispatch_e2b_async(
+        self,
+        issue: Issue,
+        history_candidates: list[dict[str, Any]],
+        signals: SchedulingSignals | None = None,
+    ) -> None:
+        """Dispatch an issue to E2B cloud sandbox."""
+        if not self.e2b_provider:
+            logger.error("E2B provider not available", issue_id=issue.id)
+            return
+
+        e2b_workcell_id = f"e2b-{issue.id}-{int(time.time() * 1000)}"
+        toolchain = self.dispatcher._route_toolchain(issue)
+
+        self._dispatch_start_times[e2b_workcell_id] = time.time()
+        self._running_tasks.add(issue.id)
+
+        try:
+            self.state_manager.update_issue_status(
+                issue.id, "running", workcell_id=e2b_workcell_id, toolchain=f"e2b:{toolchain}"
+            )
+            self.state_manager.add_event(
+                issue.id,
+                "issue.started",
+                {"provider": "e2b", "toolchain": toolchain},
+            )
+
+            # Build manifest for E2B execution
+            from cyntra.core.manifests.schema import ToolchainManifest, TaskSpec, RuntimeConfig
+            from cyntra.core.providers.base import ExecutionContext
+            from datetime import timedelta
+
+            task_spec = TaskSpec(
+                issue_id=issue.id,
+                title=issue.title,
+                description=issue.description or "",
+                repo_url=None,  # E2B will clone from current repo
+                branch=None,
+            )
+
+            runtime_config = RuntimeConfig(
+                timeout=timedelta(seconds=1800),
+                max_retries=1,
+            )
+
+            manifest = ToolchainManifest(
+                manifest_id=e2b_workcell_id,
+                task=task_spec,
+                runtime=runtime_config,
+                toolchain=toolchain,
+                provider_hint="e2b",
+            )
+
+            # Create execution context
+            context = ExecutionContext(
+                run_id=e2b_workcell_id,
+                step_id="main",
+                artifact_store=None,
+            )
+
+            # Execute in E2B sandbox
+            logger.info(
+                "Executing in E2B sandbox",
+                issue_id=issue.id,
+                workcell_id=e2b_workcell_id,
+            )
+
+            result = await self.e2b_provider.execute(manifest, context)
+
+            # Handle result
+            if result.status == "completed":
+                console.print(f"  [green]✓[/green] #{issue.id} completed in E2B")
+                self.state_manager.update_issue_status(issue.id, "done")
+                self.state_manager.add_event(
+                    issue.id,
+                    "issue.completed",
+                    {"provider": "e2b", "exit_code": result.exit_code},
+                )
+                self._stats["issues_completed"] += 1
+            else:
+                console.print(f"  [red]✗[/red] #{issue.id} failed in E2B: {result.status}")
+                self.state_manager.update_issue_status(issue.id, "ready")
+                self.state_manager.add_event(
+                    issue.id,
+                    "issue.failed",
+                    {"provider": "e2b", "status": result.status, "logs": result.logs},
+                )
+                self._stats["issues_failed"] += 1
+
+                # Record failure in Ralph
+                self.ralph.after_execution(
+                    issue,
+                    success=False,
+                    duration_seconds=result.metrics.get("duration_seconds", 0),
+                    error_signature=f"E2B:{result.status}",
+                )
+
+        except Exception as e:
+            logger.exception("E2B dispatch failed", issue_id=issue.id, error=str(e))
+            console.print(f"  [red]✗[/red] #{issue.id} E2B error: {e}")
+            self.state_manager.update_issue_status(issue.id, "ready")
+            self.state_manager.add_event(
+                issue.id,
+                "issue.failed",
+                {"provider": "e2b", "error": str(e)},
+            )
+            self._stats["issues_failed"] += 1
+
+        finally:
+            self._running_tasks.discard(issue.id)
+            self._dispatch_start_times.pop(e2b_workcell_id, None)
+
     async def _dispatch_topology_async(
         self,
         issue: Issue,
@@ -779,6 +935,12 @@ class KernelRunner:
                 return
 
         console.print(f"\n[cyan]Dispatching[/cyan] #{issue.id}: {issue.title}")
+
+        # Check if this issue should use E2B cloud sandbox
+        if self._should_use_e2b(issue):
+            console.print(f"  [dim]Provider:[/dim] E2B cloud sandbox")
+            await self._dispatch_e2b_async(issue, history_candidates, signals)
+            return
 
         workcell_path = None
         workcell_id = None

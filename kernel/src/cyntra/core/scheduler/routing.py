@@ -233,6 +233,14 @@ class TreasuryConfig:
 
 
 @dataclass
+class E2BConfig:
+    """E2B cloud sandbox provider configuration."""
+
+    template: str = "base"
+    timeout: int = 1800  # 30 minutes
+
+
+@dataclass
 class CCIPConfig:
     """Chainlink CCIP configuration."""
 
@@ -336,6 +344,10 @@ class KernelConfig:
     max_concurrent_workcells: int = 3
     max_concurrent_tokens: int = 200_000
     starvation_threshold_hours: float = 4.0
+
+    # Workcell provider: "local" (git worktrees) or "e2b" (cloud sandboxes)
+    workcell_provider: str = "local"
+    e2b: E2BConfig = field(default_factory=E2BConfig)
 
     # Paths
     repo_root: Path = field(default_factory=Path.cwd)
@@ -684,6 +696,16 @@ class KernelConfig:
         if isinstance(data.get("federation"), dict):
             federation_cfg = dict(data.get("federation") or {})
 
+        # E2B cloud sandbox provider config
+        workcell_provider = str(data.get("workcell_provider", "local"))
+        e2b_data = data.get("e2b")
+        e2b_cfg = E2BConfig()
+        if isinstance(e2b_data, dict):
+            e2b_cfg = E2BConfig(
+                template=str(e2b_data.get("template", "base")),
+                timeout=int(e2b_data.get("timeout", 1800)),
+            )
+
         gpu_pool_cfg = GpuPoolConfig()
         if isinstance(gpu_pool_data, dict):
             manager_url = gpu_pool_data.get("manager_url")
@@ -774,6 +796,8 @@ class KernelConfig:
             max_concurrent_workcells=int(max_concurrent_workcells),
             max_concurrent_tokens=int(max_concurrent_tokens),
             starvation_threshold_hours=float(starvation_threshold_hours),
+            workcell_provider=workcell_provider,
+            e2b=e2b_cfg,
             toolchain_priority=data.get("toolchain_priority", ["codex", "claude", "crush"]),
             toolchains=toolchains,
             gates=GatesConfig(**gates_kwargs) if gates_kwargs else GatesConfig(),
@@ -987,6 +1011,11 @@ class KernelConfig:
             "max_concurrent_workcells": self.max_concurrent_workcells,
             "max_concurrent_tokens": self.max_concurrent_tokens,
             "starvation_threshold_hours": self.starvation_threshold_hours,
+            "workcell_provider": self.workcell_provider,
+            "e2b": {
+                "template": self.e2b.template,
+                "timeout": self.e2b.timeout,
+            },
             "toolchain_priority": self.toolchain_priority,
             "toolchains": {
                 name: {

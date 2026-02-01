@@ -8,6 +8,13 @@ scheduling:
   max_concurrent_tokens: 500000
   starvation_threshold_hours: 4
 
+# E2B cloud sandbox provider (optional)
+workcell_provider: "local"  # "local" or "e2b"
+e2b:
+  # api_key loaded from E2B_API_KEY env var
+  template: "base"
+  timeout: 1800  # 30 minutes
+
 quality_gates:
   # Default gates for dev-kernel workcells in this repo.
   # Commands run from repo root inside a workcell.

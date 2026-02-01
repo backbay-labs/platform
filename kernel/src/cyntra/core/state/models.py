@@ -109,7 +109,8 @@ class Issue:
         if data.get("ready_since"):
             ready_since = cls._parse_timestamp(data["ready_since"])
 
-        raw_tags = data.get("tags", []) or []
+        # Support both 'tags' and 'labels' fields (some beads use 'labels')
+        raw_tags = data.get("tags") or data.get("labels") or []
         tags = [t for t in raw_tags if isinstance(t, str) and t.strip()]
 
         return cls(

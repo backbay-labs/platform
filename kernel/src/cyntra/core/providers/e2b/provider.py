@@ -38,7 +38,7 @@ logger = logging.getLogger(__name__)
 
 # Check if e2b is available
 try:
-    from e2b_code_interpreter import Sandbox
+    from e2b import Sandbox
     E2B_AVAILABLE = True
 except ImportError:
     E2B_AVAILABLE = False
@@ -234,10 +234,11 @@ class E2BProvider(SandboxProvider):
         loop = asyncio.get_event_loop()
 
         def create():
-            return Sandbox(
-                template=self.template,
-                api_key=self.api_key,
+            # Use Sandbox.create() (constructor is deprecated)
+            return Sandbox.create(
+                template=self.template if self.template != "base" else None,
                 timeout=int(manifest.runtime.timeout.total_seconds()),
+                api_key=self.api_key,
             )
 
         sandbox = await loop.run_in_executor(None, create)
@@ -250,7 +251,7 @@ class E2BProvider(SandboxProvider):
         sandbox = self._sandboxes.pop(sandbox_id, None)
         if sandbox:
             loop = asyncio.get_event_loop()
-            await loop.run_in_executor(None, sandbox.close)
+            await loop.run_in_executor(None, sandbox.kill)
             logger.info(f"Destroyed E2B sandbox: {sandbox_id}")
 
     async def _setup_environment(
@@ -261,6 +262,21 @@ class E2BProvider(SandboxProvider):
     ) -> None:
         """Set up environment variables in sandbox."""
         loop = asyncio.get_event_loop()
+
+        # Create workspace directory (E2B sandboxes use /home/user as home)
+        working_dir = manifest.runtime.working_dir
+        if working_dir and working_dir.startswith("/workspace"):
+            # Remap /workspace to /home/user/workspace for E2B compatibility
+            working_dir = working_dir.replace("/workspace", "/home/user/workspace", 1)
+        else:
+            working_dir = working_dir or "/home/user/workspace"
+
+        await loop.run_in_executor(
+            None,
+            lambda wd=working_dir: sandbox.commands.run(f"mkdir -p {wd}")
+        )
+        # Store the remapped working_dir for later use
+        manifest.runtime.working_dir = working_dir
 
         # Combine env vars
         env_vars = {**manifest.runtime.env_vars}
@@ -277,7 +293,7 @@ class E2BProvider(SandboxProvider):
         for key, value in env_vars.items():
             await loop.run_in_executor(
                 None,
-                lambda k=key, v=value: sandbox.process.start_and_wait(f"export {k}='{v}'")
+                lambda k=key, v=value: sandbox.commands.run(f"export {k}='{v}'")
             )
 
     async def _clone_repo(self, sandbox: Any, manifest: ToolchainManifest) -> None:
@@ -286,19 +302,20 @@ class E2BProvider(SandboxProvider):
 
         repo_url = manifest.task.repo_url
         branch = manifest.task.branch
+        working_dir = manifest.runtime.working_dir or "/home/user/workspace"
 
-        cmd = f"git clone --depth 1 --branch {branch} {repo_url} /workspace"
+        cmd = f"git clone --depth 1 --branch {branch} {repo_url} {working_dir}"
 
         await loop.run_in_executor(
             None,
-            lambda: sandbox.process.start_and_wait(cmd)
+            lambda c=cmd: sandbox.commands.run(c)
         )
 
         # Checkout specific commit if specified
         if manifest.task.commit:
             await loop.run_in_executor(
                 None,
-                lambda: sandbox.process.start_and_wait(f"cd /workspace && git checkout {manifest.task.commit}")
+                lambda wd=working_dir, c=manifest.task.commit: sandbox.commands.run(f"cd {wd} && git checkout {c}")
             )
 
     async def _execute_toolchain(
@@ -325,7 +342,7 @@ class E2BProvider(SandboxProvider):
             result = await asyncio.wait_for(
                 loop.run_in_executor(
                     None,
-                    lambda: sandbox.process.start_and_wait(f"cd {working_dir} && {cmd}")
+                    lambda: sandbox.commands.run(f"cd {working_dir} && {cmd}")
                 ),
                 timeout=manifest.runtime.timeout.total_seconds(),
             )
@@ -370,7 +387,7 @@ class E2BProvider(SandboxProvider):
                 result = await asyncio.wait_for(
                     loop.run_in_executor(
                         None,
-                        lambda c=cmd: sandbox.process.start_and_wait(c)
+                        lambda c=cmd: sandbox.commands.run(c)
                     ),
                     timeout=gate.timeout.total_seconds(),
                 )
@@ -453,7 +470,7 @@ class E2BProvider(SandboxProvider):
         try:
             result = await loop.run_in_executor(
                 None,
-                lambda: sandbox.process.start_and_wait("ls -la /workspace/output 2>/dev/null || echo 'No output dir'")
+                lambda: sandbox.commands.run("ls -la /workspace/output 2>/dev/null || echo 'No output dir'")
             )
 
             # For now, just record that artifacts exist
@@ -492,9 +509,9 @@ class E2BProvider(SandboxProvider):
             loop = asyncio.get_event_loop()
 
             def test():
-                sandbox = Sandbox(api_key=self.api_key, timeout=30)
-                result = sandbox.process.start_and_wait("echo ok")
-                sandbox.close()
+                sandbox = Sandbox.create(timeout=30, api_key=self.api_key)
+                result = sandbox.commands.run("echo ok")
+                sandbox.kill()
                 return result.exit_code == 0
 
             return await loop.run_in_executor(None, test)
@@ -536,7 +553,7 @@ class E2BProvider(SandboxProvider):
             # For now, create a git commit as snapshot
             result = await loop.run_in_executor(
                 None,
-                lambda: sandbox.process.start_and_wait(
+                lambda: sandbox.commands.run(
                     f"cd /workspace && git add -A && git commit -m 'Snapshot {snapshot_id}' --allow-empty && git rev-parse HEAD"
                 )
             )
@@ -558,7 +575,7 @@ class E2BProvider(SandboxProvider):
 
         await loop.run_in_executor(
             None,
-            lambda: sandbox.process.start_and_wait(f"cd /workspace && git checkout {snapshot_id}")
+            lambda: sandbox.commands.run(f"cd /workspace && git checkout {snapshot_id}")
         )
 
     async def install_packages(
@@ -585,5 +602,5 @@ class E2BProvider(SandboxProvider):
 
         await loop.run_in_executor(
             None,
-            lambda: sandbox.process.start_and_wait(cmd)
+            lambda: sandbox.commands.run(cmd)
         )
