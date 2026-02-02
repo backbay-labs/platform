@@ -21,7 +21,7 @@
     "perf:baseline": "bash scripts/perf/run-baseline.sh"
   },
   "dependencies": {
-    "@bogeychan/elysia-logger": "^0.0.4",
+    "@bogeychan/elysia-logger": "^0.1.10",
     "@elysiajs/cors": "^1.3.3",
     "@elysiajs/swagger": "^1.3.1",
     "@noble/ed25519": "^1.7.5",
