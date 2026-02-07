@@ -987,9 +987,10 @@ class ClaudeAdapter(ToolchainAdapter):
         return cmd
 
     def _resolve_effort_level(self, manifest: dict) -> str:
-        """Resolve effort level from issue labels or config defaults."""
+        """Resolve effort level from issue tags/labels or config defaults."""
         issue = manifest.get("issue", {})
-        labels = issue.get("labels", [])
+        # Manifest uses "tags" (from dispatcher), Issue objects use "labels"
+        labels = issue.get("tags", []) or issue.get("labels", [])
         dk_risk = None
         dk_size = None
         for label in labels:

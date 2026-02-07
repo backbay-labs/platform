@@ -60,9 +60,14 @@ class CodexAdapter(ToolchainAdapter):
         self.config = config or {}
         self.executable = str(self.config.get("path") or "codex")
         self.env = dict(self.config.get("env") or {})
-        self.default_model = self.config.get("model", "gpt-5.2")
-        self.model_reasoning_effort = self.config.get(
-            "model_reasoning_effort", self.config.get("reasoning_effort")
+        self.default_model = self.config.get("model", "gpt-5.3-codex")
+        self.default_reasoning_effort = self.config.get(
+            "default_reasoning_effort",
+            self.config.get("model_reasoning_effort",
+                           self.config.get("reasoning_effort", "xhigh")),
+        )
+        self.reasoning_effort_map: dict[str, str] = self.config.get(
+            "reasoning_effort_map", {}
         )
         # Codex CLI v0.77+ uses `--sandbox` and `--full-auto`. Keep `approval_mode` as a
         # backward-compatible alias for config.
@@ -118,7 +123,7 @@ class CodexAdapter(ToolchainAdapter):
         sampling = toolchain_config.get("sampling") if isinstance(toolchain_config, dict) else None
 
         # Build command
-        cmd = self._build_command(model, sampling=sampling)
+        cmd = self._build_command(model, sampling=sampling, manifest=manifest)
 
         logger.info(
             "Executing Codex",
@@ -236,7 +241,7 @@ class CodexAdapter(ToolchainAdapter):
         )
 
         # Build command
-        cmd = self._build_command(model, sampling=sampling)
+        cmd = self._build_command(model, sampling=sampling, manifest=manifest)
 
         logger.info(
             "Executing Codex (async)",
@@ -362,14 +367,15 @@ class CodexAdapter(ToolchainAdapter):
         model = manifest.get("toolchain_config", {}).get("model", self.default_model)
         estimated_tokens = manifest.get("issue", {}).get("dk_estimated_tokens", 50000)
 
-        # Cost per 1M tokens (approximate, varies by model)
+        # Cost per 1M tokens (approximate, blended input + output)
+        # Codex uses subscription pricing, costs here are for budget estimation
         cost_per_1m = {
+            "gpt-5.3-codex": 10.0,
+            "gpt-5.2-codex": 10.0,
+            "gpt-5.2": 10.0,
+            "gpt-5-nano": 1.0,
             "o3": 20.0,
             "o3-mini": 5.0,
-            "o1": 15.0,
-            "o1-mini": 3.0,
-            "gpt-4o": 5.0,
-            "gpt-4": 10.0,
         }.get(model, 10.0)
 
         estimated_cost = (estimated_tokens / 1_000_000) * cost_per_1m
@@ -380,7 +386,38 @@ class CodexAdapter(ToolchainAdapter):
             model=model,
         )
 
-    def _build_command(self, model: str, sampling: dict | None = None) -> list[str]:
+    def _resolve_reasoning_effort(self, manifest: dict) -> str:
+        """Resolve reasoning effort from issue tags/labels or config defaults."""
+        issue = manifest.get("issue", {})
+        # Manifest uses "tags" (from dispatcher), Issue objects use "labels"
+        labels = issue.get("tags", []) or issue.get("labels", [])
+        dk_risk = None
+        dk_size = None
+        for label in labels:
+            if isinstance(label, str):
+                if label.startswith("dk_risk:"):
+                    dk_risk = label.split(":", 1)[1]
+                elif label.startswith("dk_size:"):
+                    dk_size = label.split(":", 1)[1]
+
+        # Check explicit effort in toolchain_config
+        tc_config = manifest.get("toolchain_config", {}) or {}
+        if tc_config.get("reasoning_effort"):
+            return str(tc_config["reasoning_effort"])
+
+        # Map from reasoning_effort_map config
+        if dk_risk and f"dk_risk_{dk_risk}" in self.reasoning_effort_map:
+            return self.reasoning_effort_map[f"dk_risk_{dk_risk}"]
+        if dk_size and f"dk_size_{dk_size}" in self.reasoning_effort_map:
+            return self.reasoning_effort_map[f"dk_size_{dk_size}"]
+
+        # Smart defaults: medium for easy tasks, xhigh for anything non-trivial
+        if dk_risk == "low" and dk_size in ("XS", "S"):
+            return "medium"
+
+        return self.default_reasoning_effort
+
+    def _build_command(self, model: str, sampling: dict | None = None, manifest: dict | None = None) -> list[str]:
         """Build the codex command."""
         cmd = [
             self.executable,
@@ -390,18 +427,13 @@ class CodexAdapter(ToolchainAdapter):
             str(self.sandbox_mode),
         ]
 
-        # Handle approval mode - Codex CLI v0.77+ removed --ask-for-approval
-        # Use --full-auto for automatic execution with sandbox
-        # Use --dangerously-bypass-approvals-and-sandbox for no prompts and no sandbox
         if self.ask_for_approval == "never":
             if self.sandbox_mode == "danger-full-access":
                 cmd.append("--dangerously-bypass-approvals-and-sandbox")
             else:
                 cmd.append("--full-auto")
 
-        reasoning_effort = self.model_reasoning_effort
-        if reasoning_effort is None and isinstance(model, str) and model.startswith("gpt-5"):
-            reasoning_effort = "xhigh"
+        reasoning_effort = self._resolve_reasoning_effort(manifest or {})
         if reasoning_effort:
             cmd.extend(
                 [
