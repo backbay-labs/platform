@@ -286,6 +286,38 @@ class CircuitBreaker:
             self._transition(CircuitState.OPEN, "half_open_failure", issue_id)
             self.opened_at = time.time()
 
+    def record_pty_hang(self, issue_id: str) -> None:
+        """
+        Record a PTY hang as a failure for circuit breaker tracking.
+
+        PTY hangs (unresponsive interactive sessions) are treated as failures
+        that count toward the consecutive failure threshold.
+        """
+        logger.warning(
+            "circuit_breaker.pty_hang",
+            issue_id=issue_id,
+            state=self.state.value,
+        )
+
+        self.metrics.consecutive_failures += 1
+
+        # Track as a specific error signature so repeated hangs are detected
+        hang_signature = "pty_hang"
+        if hang_signature == self.metrics.last_error_signature:
+            self.metrics.same_error_count += 1
+        else:
+            self.metrics.same_error_count = 1
+            self.metrics.last_error_signature = hang_signature
+
+        # Check thresholds
+        if self.metrics.consecutive_failures >= self.config.consecutive_failure_threshold:
+            self._trip("pty_hang_consecutive_failures", issue_id)
+        elif self.metrics.same_error_count >= self.config.same_error_threshold:
+            self._trip("pty_hang_repeated", issue_id)
+        elif self.state == CircuitState.HALF_OPEN:
+            self._transition(CircuitState.OPEN, "pty_hang_half_open", issue_id)
+            self.opened_at = time.time()
+
     def _trip(self, reason: str, issue_id: str | None = None) -> None:
         """Trip the circuit breaker (open it)."""
         if self.state != CircuitState.OPEN:

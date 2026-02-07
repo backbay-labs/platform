@@ -1,4 +1,4 @@
-version: "1.0"
+version: "1.1"
 
 # Minimal repo-level Cyntra config required for repo-root discovery.
 # Keep this file small; prefer local overrides in .cyntra/config.local.yaml (gitignored).
@@ -29,18 +29,72 @@ speculation:
   vote_threshold: 0.7
 
 routing:
-  # Keep routing conservative by default; let issue tags/hints override.
+  # Routing rules evaluated in order; first match wins.
+  # dk_tool_hint on an issue always overrides these rules.
   rules:
-    - match: {}
-      use: codex
+    # Large-scale projects / first-pass implementations: Claude interactive with teams
+    - match:
+        dk_size: ["L", "XL"]
+        dk_risk: ["low", "medium"]
+      use: [claude]
+      execution_mode: "interactive"
 
-# Toolchains are discovered by CLI name; override locally if needed.
+    # High-risk or ambiguous tasks: Codex xhigh for maximum reasoning
+    - match:
+        dk_risk: high
+      use: [codex]
+
+    # Simple/low-risk tasks: Codex medium (faster, cheaper)
+    - match:
+        dk_risk: low
+        dk_size: ["XS", "S"]
+      use: [codex]
+
+    # Default: Codex xhigh for anything not otherwise matched
+    - match: {}
+      use: [codex]
+
+# Toolchain configurations
 toolchains:
   codex:
     enabled: true
     path: "codex"
-    timeout_minutes: 45
+    model: "gpt-5.3-codex"
+    timeout_minutes: 60
+    default_reasoning_effort: "xhigh"
+    reasoning_effort_map:
+      dk_risk_low: "medium"
+      dk_risk_medium: "xhigh"
+      dk_risk_high: "xhigh"
   claude:
     enabled: true
     path: "claude"
-    timeout_minutes: 45
+    model: "opus"  # resolves to claude-opus-4-6
+    timeout_minutes: 60
+    default_effort_level: "high"
+    effort_level_map:
+      dk_risk_low: "medium"
+      dk_risk_medium: "high"
+      dk_risk_high: "high"
+    # Interactive PTY execution (for agent teams)
+    interactive:
+      enabled: true
+      # When to use interactive mode instead of --print
+      # "auto" = L/XL beads with topology match
+      # "always" = all Claude dispatches use PTY
+      # "never" = disable (same as current behavior)
+      mode: "auto"
+      # Turn completion detection
+      quiescence_timeout_seconds: 10
+      max_turn_duration_seconds: 1800
+      # Stream raw PTY output to log
+      log_raw_output: true
+    # Agent teams (requires interactive.enabled = true)
+    teams:
+      enabled: true
+      env:
+        CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: "1"
+      # Max teammates Claude can spawn per workcell
+      max_teammates: 4
+      # Teammate display mode (in-process for headless)
+      teammate_mode: "in-process"

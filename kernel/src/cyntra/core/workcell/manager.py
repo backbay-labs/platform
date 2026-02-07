@@ -12,9 +12,12 @@ Responsibilities:
 from __future__ import annotations
 
 import json
+import os
 import re
+import signal
 import shutil
 import subprocess
+import time
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -200,10 +203,14 @@ class WorkcellManager:
         Safely remove a workcell.
 
         Optionally archives logs before removal.
+        Kills any orphaned PTY processes before removing the worktree.
         """
         workcell_name = workcell_path.name
 
         logger.info("Cleaning up workcell", workcell_id=workcell_name, keep_logs=keep_logs)
+
+        # Kill orphaned PTY processes before removing worktree
+        self._kill_orphaned_pty(workcell_path)
 
         # Archive logs if requested
         if keep_logs:
@@ -332,6 +339,82 @@ class WorkcellManager:
                     error=result.stderr,
                 )
 
+    def _kill_orphaned_pty(self, workcell_path: Path) -> None:
+        """
+        Kill any orphaned PTY processes associated with this workcell.
+
+        Reads the .workcell marker to find PID info stored by the PTY adapter.
+        Falls back to scanning for a pty_pid file in the logs directory.
+        Uses SIGTERM -> wait 5s -> SIGKILL escalation.
+        """
+        pid = None
+
+        # Try reading PID from .workcell marker
+        info = self.get_workcell_info(workcell_path)
+        if info:
+            pid = info.get("pty_pid")
+
+        # Try reading PID from logs/pty_pid file (written by PTY adapter)
+        if pid is None:
+            pid_file = workcell_path / "logs" / "pty_pid"
+            if pid_file.exists():
+                try:
+                    pid = int(pid_file.read_text().strip())
+                except (ValueError, OSError):
+                    pass
+
+        if pid is None:
+            return
+
+        # Check if process is alive
+        try:
+            os.kill(pid, 0)
+        except (OSError, ProcessLookupError):
+            return  # Already dead
+
+        logger.warning(
+            "Killing orphaned PTY process",
+            workcell_id=workcell_path.name,
+            pid=pid,
+        )
+
+        # SIGTERM first
+        try:
+            os.killpg(os.getpgid(pid), signal.SIGTERM)
+        except (OSError, ProcessLookupError):
+            try:
+                os.kill(pid, signal.SIGTERM)
+            except (OSError, ProcessLookupError):
+                return
+
+        # Wait up to 5 seconds for graceful termination
+        deadline = time.monotonic() + 5.0
+        while time.monotonic() < deadline:
+            try:
+                os.kill(pid, 0)
+                time.sleep(0.2)
+            except (OSError, ProcessLookupError):
+                logger.info(
+                    "Orphaned PTY process terminated gracefully",
+                    workcell_id=workcell_path.name,
+                    pid=pid,
+                )
+                return
+
+        # Escalate to SIGKILL
+        logger.warning(
+            "Sending SIGKILL to orphaned PTY process",
+            workcell_id=workcell_path.name,
+            pid=pid,
+        )
+        try:
+            os.killpg(os.getpgid(pid), signal.SIGKILL)
+        except (OSError, ProcessLookupError):
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except (OSError, ProcessLookupError):
+                pass
+
     def _archive_logs(self, workcell_path: Path) -> None:
         """
         Archive workcell logs recursively.
@@ -363,6 +446,7 @@ class WorkcellManager:
             "strategy_profile.json",
             "prompt.md",
             ".workcell",
+            "claude-pty.log",
         ]:
             src = workcell_path / filename
             if src.exists():

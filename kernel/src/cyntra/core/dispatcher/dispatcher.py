@@ -26,7 +26,7 @@ from cyntra.core.adapters import get_adapter
 from cyntra.core.adapters.base import PatchProof
 from cyntra.core.control.exploration_controller import ExplorationController
 from cyntra.infra.hooks import HookContext, HookRunner, HookTrigger
-from cyntra.core.routing import ordered_toolchain_candidates
+from cyntra.core.routing import first_matching_rule, ordered_toolchain_candidates
 from cyntra.core.manifests.schema import SecurityPolicy
 from cyntra.core.state.manager import FileLock
 
@@ -691,6 +691,11 @@ class Dispatcher:
                 "lease_hash": lease_hash,
             },
         }
+
+        # Propagate execution_mode hint from the matched routing rule.
+        matched_rule = first_matching_rule(self.config, issue)
+        if matched_rule and matched_rule.execution_mode:
+            manifest["toolchain_config"]["execution_mode"] = matched_rule.execution_mode
 
         strategy_cfg = self._build_strategy_config(issue=issue, toolchain=toolchain)
         if strategy_cfg:

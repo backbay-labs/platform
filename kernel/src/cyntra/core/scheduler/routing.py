@@ -297,6 +297,7 @@ class RoutingRule:
     use: list[str] = field(default_factory=list)
     speculate: bool = False
     parallelism: int | None = None
+    execution_mode: str | None = None  # "interactive" | "print" | None (adapter decides)
 
 
 @dataclass
@@ -500,6 +501,12 @@ class KernelConfig:
                     "provider",
                     "auto_approve",
                     "agent",
+                    "interactive",
+                    "teams",
+                    "effort_level_map",
+                    "default_effort_level",
+                    "default_reasoning_effort",
+                    "reasoning_effort_map",
                 ):
                     if key in tc_data and key not in adapter_config:
                         adapter_config[key] = tc_data[key]
@@ -559,12 +566,18 @@ class KernelConfig:
                     except (TypeError, ValueError):
                         parallelism_int = None
 
+                execution_mode_value = rule.get("execution_mode")
+                execution_mode: str | None = None
+                if isinstance(execution_mode_value, str) and execution_mode_value.strip():
+                    execution_mode = execution_mode_value.strip()
+
                 routing_rules.append(
                     RoutingRule(
                         match=dict(match),
                         use=use_list,
                         speculate=bool(rule.get("speculate", False)),
                         parallelism=parallelism_int,
+                        execution_mode=execution_mode,
                     )
                 )
 
@@ -1063,6 +1076,7 @@ class KernelConfig:
                         "use": r.use,
                         "speculate": r.speculate,
                         "parallelism": r.parallelism,
+                        "execution_mode": r.execution_mode,
                     }
                     for r in self.routing.rules
                 ],

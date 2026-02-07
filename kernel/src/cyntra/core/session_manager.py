@@ -6,12 +6,14 @@ Implements session continuity across loop iterations:
 - Tracks session lifecycle (start, pause, resume, end)
 - Auto-resets sessions on circuit breaker trips
 - Maintains session history for debugging
+- Tracks PTY sessions for health monitoring
 
 Inspired by: https://github.com/frankbria/ralph-claude-code
 """
 
 from __future__ import annotations
 
+import os
 import time
 from dataclasses import dataclass, field
 from enum import Enum
@@ -102,6 +104,9 @@ class SessionManager:
 
         # Active sessions by issue_id
         self._sessions: dict[str, SessionInfo] = {}
+
+        # PTY session tracking (issue_id -> session info dict)
+        self._pty_sessions: dict[str, dict] = {}
 
         # Session history
         self._history: list[SessionTransition] = []
@@ -273,6 +278,111 @@ class SessionManager:
                 for t in self._history[-10:]
             ],
         }
+
+    # -----------------------------------------------------------------
+    # PTY Session Tracking
+    # -----------------------------------------------------------------
+
+    def register_pty_session(self, issue_id: str, session_info: dict) -> None:
+        """
+        Track an active PTY session for health monitoring.
+
+        Args:
+            issue_id: The issue this PTY session is executing.
+            session_info: Must contain at minimum:
+                - pid (int): Process ID of the PTY child
+                - start_time (float): Monotonic start time
+                - workcell_path (str): Path to the workcell directory
+                Optionally:
+                - quiescence_timeout (float): Seconds before declaring hang
+        """
+        required = {"pid", "start_time", "workcell_path"}
+        missing = required - set(session_info.keys())
+        if missing:
+            raise ValueError(f"session_info missing required keys: {missing}")
+
+        self._pty_sessions[issue_id] = {
+            **session_info,
+            "registered_at": time.time(),
+        }
+        logger.info(
+            "session.pty_registered",
+            issue_id=issue_id,
+            pid=session_info["pid"],
+            workcell_path=session_info["workcell_path"],
+        )
+
+    def unregister_pty_session(self, issue_id: str) -> None:
+        """Remove PTY session tracking on completion/cleanup."""
+        removed = self._pty_sessions.pop(issue_id, None)
+        if removed:
+            logger.info(
+                "session.pty_unregistered",
+                issue_id=issue_id,
+                pid=removed.get("pid"),
+            )
+
+    def check_pty_health(self, issue_id: str) -> dict:
+        """
+        Check if a tracked PTY session is still responsive.
+
+        Returns:
+            dict with keys:
+                - healthy (bool): Overall health assessment
+                - pid_alive (bool): Whether the process is still running
+                - reason (str | None): Explanation if unhealthy
+        """
+        info = self._pty_sessions.get(issue_id)
+        if info is None:
+            return {
+                "healthy": False,
+                "pid_alive": False,
+                "reason": "no_pty_session_registered",
+            }
+
+        pid = info["pid"]
+
+        # Check if process is alive via signal 0
+        pid_alive = False
+        try:
+            os.kill(pid, 0)
+            pid_alive = True
+        except (OSError, ProcessLookupError):
+            pid_alive = False
+
+        if not pid_alive:
+            return {
+                "healthy": False,
+                "pid_alive": False,
+                "reason": "process_dead",
+            }
+
+        # Check if session has exceeded a reasonable wall-clock time
+        # (2x quiescence_timeout is the hang threshold per the spec)
+        quiescence_timeout = info.get("quiescence_timeout", 10.0)
+        registered_at = info.get("registered_at", 0.0)
+        age = time.time() - registered_at
+
+        # Only flag as unhealthy for age if it's been an absurdly long time
+        # (the actual quiescence/hang detection is done by the adapter;
+        #  here we just check process liveness)
+        max_session_age = info.get("max_session_age", 7200)  # 2 hours default
+        if age > max_session_age:
+            return {
+                "healthy": False,
+                "pid_alive": True,
+                "reason": f"session_exceeded_max_age ({int(age)}s > {max_session_age}s)",
+            }
+
+        return {
+            "healthy": True,
+            "pid_alive": True,
+            "reason": None,
+        }
+
+    def get_pty_session_info(self, issue_id: str) -> dict | None:
+        """Get stored PTY session info for an issue, or None."""
+        return self._pty_sessions.get(issue_id)
 
     def _create_session(self, issue_id: str, toolchain: str) -> SessionInfo:
         """Create a new session."""

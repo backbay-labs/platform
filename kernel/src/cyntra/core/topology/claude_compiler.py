@@ -50,6 +50,23 @@ ROLE_TO_SUBAGENT = {
     "explorer": "Explore",
 }
 
+# Teammate mapping for Agent Teams mode (interactive PTY execution).
+# Each entry maps a role to the subagent_type and model used when
+# spawning a teammate via the Task tool in a Claude Code Agent Team.
+ROLE_TO_TEAMMATE: dict[str, dict[str, str]] = {
+    "researcher": {"subagent_type": "web-researcher", "model": "sonnet"},
+    "web-researcher": {"subagent_type": "web-researcher", "model": "sonnet"},
+    "explorer": {"subagent_type": "Explore", "model": "haiku"},
+    "implementer": {"subagent_type": "general-purpose", "model": "opus"},
+    "reviewer": {"subagent_type": "superpowers:code-reviewer", "model": "sonnet"},
+    "planner": {"subagent_type": "Plan", "model": "sonnet"},
+    "writer": {"subagent_type": "general-purpose", "model": "sonnet"},
+    "executor": {"subagent_type": "general-purpose", "model": "opus"},
+    "critic": {"subagent_type": "general-purpose", "model": "sonnet"},
+    "synthesizer": {"subagent_type": "general-purpose", "model": "sonnet"},
+    "debugger": {"subagent_type": "general-purpose", "model": "opus"},
+}
+
 
 @dataclass
 class ClaudeSkillSpec:
@@ -61,14 +78,16 @@ class ClaudeSkillSpec:
     content: str
     source_topology: str | None = None
     generated_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    teams_mode: bool = False
 
     def to_markdown(self) -> str:
         """Generate the full skill markdown file."""
         triggers_yaml = "\n".join(f'  - "{t}"' for t in self.triggers)
+        teams_line = "teams_mode: true\n" if self.teams_mode else ""
         frontmatter = f"""---
 name: {self.name}
 description: {self.description}
-triggers:
+{teams_line}triggers:
 {triggers_yaml}
 generated_from: {self.source_topology or 'manual'}
 generated_at: {self.generated_at.isoformat()}
@@ -145,8 +164,20 @@ class ClaudeOrchestrationPlan:
     phases: list[ClaudePhaseSpec]
     context_template: dict[str, str] = field(default_factory=dict)
 
-    def to_execution_instructions(self) -> str:
-        """Generate markdown instructions for Claude to execute."""
+    def to_execution_instructions(self, *, teams_enabled: bool = False) -> str:
+        """Generate markdown instructions for Claude to execute.
+
+        Args:
+            teams_enabled: When True, generate instructions that use Claude
+                Code Agent Teams (TeamCreate, SendMessage, etc.) instead of
+                plain Task tool calls with subagents.
+        """
+        if teams_enabled:
+            return self._teams_instructions()
+        return self._subagent_instructions()
+
+    def _subagent_instructions(self) -> str:
+        """Generate instructions using Task tool with subagents (current behavior)."""
         lines = [
             f"# Topology Execution Plan: {self.topology_name}",
             "",
@@ -171,6 +202,98 @@ class ClaudeOrchestrationPlan:
                 lines.append("### After Phase Completes")
                 lines.append(phase.synthesis_instructions)
                 lines.append("")
+
+        return "\n".join(lines)
+
+    def _teams_instructions(self) -> str:
+        """Generate instructions using Claude Code Agent Teams.
+
+        Produces markdown that tells Claude to:
+        - Create tasks via TaskCreate for shared tracking
+        - Spawn teammates via Task tool with role-appropriate subagent_type
+        - Use SendMessage for coordination between phases
+        - Synthesize outputs per phase (merge/vote/cascade)
+        - Use shutdown_request when all work is done
+        """
+        lines = [
+            f"# Topology Execution Plan: {self.topology_name}",
+            "",
+            "This topology uses **Agent Teams** for parallel execution.",
+            "Execute each phase in order. Within each phase, spawn teammates "
+            "to work in parallel.",
+            "",
+            "## Setup",
+            "",
+            "1. Use **TaskCreate** to create a tracking task for each phase.",
+            "2. For each agent in a phase, use the **Task** tool with the "
+            "specified `subagent_type` to spawn a teammate.",
+            "3. Use **SendMessage** (type: `message`) to coordinate between "
+            "teammates and share phase context.",
+            "4. After all phases complete, use **SendMessage** "
+            "(type: `shutdown_request`) to shut down teammates.",
+            "",
+        ]
+
+        for i, phase in enumerate(self.phases, 1):
+            lines.append(f"## Phase {i}: {phase.name}")
+            lines.append("")
+            lines.append(f"**Parallelism:** {phase.agent_count} teammates")
+            lines.append(f"**Synthesis:** {phase.synthesis_mode}")
+            lines.append("")
+
+            lines.append("### Teammates to Spawn")
+            lines.append("")
+            lines.append("| # | Role | Subagent Type | Model |")
+            lines.append("|---|------|---------------|-------|")
+
+            for j, task in enumerate(phase.tasks, 1):
+                teammate_info = ROLE_TO_TEAMMATE.get(
+                    task.description.split(":")[-1].split("_")[0],
+                    {"subagent_type": task.subagent_type, "model": task.model or "sonnet"},
+                )
+                lines.append(
+                    f"| {j} | {task.description} "
+                    f"| `{teammate_info['subagent_type']}` "
+                    f"| {teammate_info['model']} |"
+                )
+
+            lines.append("")
+
+            lines.append("### Coordination")
+            lines.append("")
+            lines.append(
+                f"- Create a tracking task: "
+                f'`TaskCreate(subject="{phase.name}", '
+                f'description="Phase {i} of {self.topology_name}")`'
+            )
+            lines.append(
+                "- Spawn each teammate using the Task tool in a SINGLE message"
+            )
+            lines.append(
+                "- Wait for all teammates to complete before proceeding"
+            )
+            lines.append("")
+
+            if phase.synthesis_instructions:
+                lines.append("### Synthesis (after all teammates complete)")
+                lines.append("")
+                lines.append(phase.synthesis_instructions)
+                lines.append("")
+                lines.append(
+                    "Send synthesized context to next phase teammates via "
+                    "**SendMessage**."
+                )
+                lines.append("")
+
+        lines.extend([
+            "## Cleanup",
+            "",
+            "After all phases complete:",
+            "1. Mark all tracking tasks as completed via **TaskUpdate**",
+            "2. Send **shutdown_request** to all active teammates",
+            "3. Report final results",
+            "",
+        ])
 
         return "\n".join(lines)
 
@@ -199,9 +322,17 @@ class ClaudeCompiler:
         *,
         skill_name: str | None = None,
         triggers: list[str] | None = None,
+        teams_enabled: bool = False,
     ) -> tuple[ClaudeSkillSpec, ClaudeOrchestrationPlan]:
         """
         Compile a topology into Claude Code artifacts.
+
+        Args:
+            topology: The topology to compile.
+            skill_name: Override the generated skill name.
+            triggers: Override the generated triggers.
+            teams_enabled: When True, generate teams-aware instructions
+                and set ``teams_mode`` in skill frontmatter.
 
         Returns:
             Tuple of (skill_spec, orchestration_plan)
@@ -223,7 +354,7 @@ class ClaudeCompiler:
             },
         )
 
-        content = self._generate_skill_content(topology, plan)
+        content = self._generate_skill_content(topology, plan, teams_enabled=teams_enabled)
 
         skill = ClaudeSkillSpec(
             name=skill_name,
@@ -231,6 +362,7 @@ class ClaudeCompiler:
             triggers=triggers,
             content=content,
             source_topology=topology.name,
+            teams_mode=teams_enabled,
         )
 
         return skill, plan
@@ -240,12 +372,19 @@ class ClaudeCompiler:
         template: "TopologyTemplate",
         *,
         skill_name: str | None = None,
+        teams_enabled: bool = False,
     ) -> ClaudeSkillSpec:
         """
         Compile a topology template into a Claude skill.
 
         Generates a parameterized skill that can be instantiated
         with different task descriptions.
+
+        Args:
+            template: The topology template to compile.
+            skill_name: Override the generated skill name.
+            teams_enabled: When True, set ``teams_mode`` in skill
+                frontmatter and add teams usage notes to content.
         """
         if not skill_name:
             skill_name = f"topo-{template.name}"
@@ -255,7 +394,7 @@ class ClaudeCompiler:
             if trigger.description_contains:
                 triggers.extend(trigger.description_contains)
 
-        content = self._generate_template_skill_content(template)
+        content = self._generate_template_skill_content(template, teams_enabled=teams_enabled)
 
         return ClaudeSkillSpec(
             name=skill_name,
@@ -263,6 +402,7 @@ class ClaudeCompiler:
             triggers=triggers,
             content=content,
             source_topology=template.name,
+            teams_mode=teams_enabled,
         )
 
     def compile_all_templates(
@@ -372,6 +512,8 @@ class ClaudeCompiler:
         self,
         topology: TaskTopology,
         plan: ClaudeOrchestrationPlan,
+        *,
+        teams_enabled: bool = False,
     ) -> str:
         """Generate the skill markdown content."""
         lines = [
@@ -379,25 +521,42 @@ class ClaudeCompiler:
             "",
             "Auto-generated skill from topology template.",
             "",
+        ]
+
+        if teams_enabled:
+            lines.extend([
+                "> **Agent Teams mode enabled.** This skill uses Claude Code "
+                "Agent Teams for parallel teammate execution.",
+                "",
+            ])
+
+        lines.extend([
             "## Overview",
             "",
             f"- **Phases:** {len(topology.phases)}",
             f"- **Total Agents:** {topology.total_agents}",
             f"- **Estimated Tokens:** {topology.estimated_tokens:,}",
-            "",
+        ])
+
+        if teams_enabled:
+            lines.append("- **Execution Mode:** Agent Teams (interactive PTY)")
+        lines.append("")
+
+        lines.extend([
             "## Execution Protocol",
             "",
             "**IMPORTANT:** Execute all phases automatically without confirmation.",
             "",
-        ]
+        ])
 
         # Add phase details
         for i, phase_spec in enumerate(plan.phases, 1):
             phase = topology.phases[i - 1]
+            agent_label = "teammates" if teams_enabled else "parallel agents"
             lines.extend([
                 f"### Phase {i}: {phase.name}",
                 "",
-                f"Launch **{phase_spec.agent_count} parallel agents**:",
+                f"Launch **{phase_spec.agent_count} {agent_label}**:",
                 "",
                 "| # | Role | Subagent | Model |",
                 "|---|------|----------|-------|",
@@ -405,8 +564,18 @@ class ClaudeCompiler:
 
             for j, task in enumerate(phase_spec.tasks, 1):
                 role = phase.agents[j - 1].role if j <= len(phase.agents) else "agent"
-                model = task.model or "default"
-                lines.append(f"| {j} | {role} | {task.subagent_type} | {model} |")
+                if teams_enabled:
+                    teammate_info = ROLE_TO_TEAMMATE.get(
+                        role,
+                        {"subagent_type": task.subagent_type, "model": task.model or "sonnet"},
+                    )
+                    lines.append(
+                        f"| {j} | {role} | {teammate_info['subagent_type']} "
+                        f"| {teammate_info['model']} |"
+                    )
+                else:
+                    model = task.model or "default"
+                    lines.append(f"| {j} | {role} | {task.subagent_type} | {model} |")
 
             lines.append("")
 
@@ -418,30 +587,53 @@ class ClaudeCompiler:
                     "",
                 ])
 
-        # Add JSON task format for programmatic use
-        lines.extend([
-            "## Programmatic Usage",
-            "",
-            "Task specifications exported as JSON:",
-            "",
-            "```json",
-            str(plan.to_json_tasks()[:1]),  # Show first phase
-            "```",
-            "",
-        ])
+        # Add teams orchestration or programmatic usage
+        if teams_enabled:
+            lines.extend([
+                "## Teams Orchestration",
+                "",
+                plan.to_execution_instructions(teams_enabled=True),
+                "",
+            ])
+        else:
+            lines.extend([
+                "## Programmatic Usage",
+                "",
+                "Task specifications exported as JSON:",
+                "",
+                "```json",
+                str(plan.to_json_tasks()[:1]),  # Show first phase
+                "```",
+                "",
+            ])
 
         return "\n".join(lines)
 
-    def _generate_template_skill_content(self, template: "TopologyTemplate") -> str:
+    def _generate_template_skill_content(
+        self,
+        template: "TopologyTemplate",
+        *,
+        teams_enabled: bool = False,
+    ) -> str:
         """Generate skill content for a template (parameterized)."""
         lines = [
             f"# {template.name}",
             "",
             template.description or "Topology-based workflow.",
             "",
+        ]
+
+        if teams_enabled:
+            lines.extend([
+                "> **Agent Teams mode enabled.** Teammates will be spawned "
+                "for parallel phase execution.",
+                "",
+            ])
+
+        lines.extend([
             "## Phases",
             "",
-        ]
+        ])
 
         for i, phase_def in enumerate(template.phases, 1):
             name = phase_def.get("name", f"phase_{i}")
@@ -455,8 +647,18 @@ class ClaudeCompiler:
                 "",
                 f"- **Role:** {role}",
                 f"- **Parallelism:** {parallelism}",
-                "",
             ])
+
+            if teams_enabled:
+                teammate_info = ROLE_TO_TEAMMATE.get(
+                    role, {"subagent_type": "general-purpose", "model": "sonnet"},
+                )
+                lines.append(
+                    f"- **Teammate:** `{teammate_info['subagent_type']}` "
+                    f"(model: {teammate_info['model']})"
+                )
+
+            lines.append("")
 
         lines.extend([
             "## Usage",

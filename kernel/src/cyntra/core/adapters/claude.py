@@ -3,6 +3,10 @@ Claude Code Adapter - Anthropic Claude Code toolchain integration.
 
 https://github.com/anthropics/claude-code
 
+Supports two execution modes:
+- **print** (default): ``claude --print`` subprocess, one-shot non-interactive.
+- **interactive**: PTY-based session with Agent Teams support for L/XL tasks.
+
 Topology Integration:
 When dispatching tasks to Claude workcells, this adapter can compile
 topology templates into Claude-native skills and copy them to the
@@ -19,7 +23,7 @@ import shutil
 import subprocess
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import structlog
 
@@ -27,6 +31,7 @@ from cyntra.core.adapters.base import CostEstimate, PatchProof, ToolchainAdapter
 from cyntra.core.adapters.telemetry import TelemetryWriter, resolve_kernel_events_path
 
 if TYPE_CHECKING:
+    from cyntra.core.adapters.pty_output_parser import TurnResult
     from cyntra.core.topology.claude_compiler import ClaudeCompiler, ClaudeOrchestrationPlan
     from cyntra.core.topology.planner import TopologyPlanner
 
@@ -34,6 +39,7 @@ logger = structlog.get_logger()
 
 CLAUDE_SONNET_4_5 = "claude-sonnet-4-5-20250929"
 CLAUDE_OPUS_4_5 = "claude-opus-4-5-20251101"
+CLAUDE_OPUS_4_6 = "claude-opus-4-6"
 CLAUDE_HAIKU_4_5 = "claude-haiku-4-5-20251001"
 
 
@@ -76,13 +82,32 @@ class ClaudeAdapter(ToolchainAdapter):
         self.executable = str(self.config.get("path") or "claude")
         self.env = dict(self.config.get("env") or {})
         # Keep a stable default ("opus") and allow pinning via config.
+        # "opus" alias resolves to claude-opus-4-6 in the CLI.
         self.default_model = self.config.get("model", "opus")
-        ultrathink = self.config.get("ultrathink")
-        if ultrathink is None:
-            ultrathink = self.config.get("extended_thinking")
-        self.ultrathink = True if ultrathink is None else bool(ultrathink)
+        # Effort level controls thinking depth. Values: low, medium, high.
+        # "high" is default in Claude Code; use "medium" for simple tasks.
+        self.default_effort_level = self.config.get("default_effort_level", "high")
+        self.effort_level_map: dict[str, str] = self.config.get("effort_level_map", {})
         self.skip_permissions = self.config.get("skip_permissions", True)
         self._available: bool | None = None
+
+        # Teams integration (experimental, requires interactive mode)
+        self.teams_enabled = self.config.get("teams", {}).get("enabled", False)
+        self.teams_env: dict[str, str] = self.config.get("teams", {}).get("env", {})
+        self.teams_teammate_mode: str = self.config.get("teams", {}).get(
+            "teammate_mode", "in-process"
+        )
+
+        # Interactive PTY execution (for agent teams)
+        self.interactive_config: dict[str, Any] = self.config.get("interactive", {})
+        self.interactive_enabled: bool = self.interactive_config.get("enabled", False)
+        self.interactive_mode: str = self.interactive_config.get("mode", "never")
+        self.quiescence_seconds: float = self.interactive_config.get(
+            "quiescence_timeout_seconds", 10.0
+        )
+        self.max_turn_seconds: int = self.interactive_config.get(
+            "max_turn_duration_seconds", 1800
+        )
 
         # Topology integration
         self.enable_topology = self.config.get("enable_topology", True)
@@ -171,9 +196,10 @@ class ClaudeAdapter(ToolchainAdapter):
         skills_dir.mkdir(parents=True, exist_ok=True)
 
         # Compile all templates to skills (so they're available for invocation)
+        teams_active = self.teams_enabled and self.interactive_enabled
         for template in planner.templates:
             try:
-                skill = compiler.compile_template(template)
+                skill = compiler.compile_template(template, teams_enabled=teams_active)
                 filepath = skill.save(skills_dir)
                 generated.append(filepath)
                 logger.debug(
@@ -229,7 +255,10 @@ class ClaudeAdapter(ToolchainAdapter):
 
             if matching_template:
                 # Use the template skill name (not task-specific)
-                skill = compiler.compile_template(matching_template)
+                teams_active = self.teams_enabled and self.interactive_enabled
+                skill = compiler.compile_template(
+                    matching_template, teams_enabled=teams_active,
+                )
                 # Get phase/agent counts from template
                 total_phases = len(matching_template.phases)
                 total_agents = 0
@@ -294,16 +323,67 @@ class ClaudeAdapter(ToolchainAdapter):
                 self._available = shutil.which(self.executable) is not None
         return self._available
 
-    def execute_sync(
+    # ------------------------------------------------------------------
+    # Execution mode resolution
+    # ------------------------------------------------------------------
+
+    def _resolve_execution_mode(self, manifest: dict) -> str:
+        """Determine whether to use interactive PTY or --print mode.
+
+        Returns:
+            ``"interactive"`` or ``"print"``.
+        """
+        # Explicit override from routing / manifest
+        toolchain_config = manifest.get("toolchain_config", {}) or {}
+        explicit_mode = toolchain_config.get("execution_mode")
+        if explicit_mode in ("interactive", "print"):
+            # Still gated on interactive being enabled for "interactive"
+            if explicit_mode == "interactive" and not self.interactive_enabled:
+                return "print"
+            return explicit_mode
+
+        # Interactive must be enabled in config
+        if not self.interactive_enabled:
+            return "print"
+
+        # Config-level mode knob
+        if self.interactive_mode == "never":
+            return "print"
+        if self.interactive_mode == "always":
+            return "interactive"
+
+        # "auto": use interactive for L/XL tasks or when topology_hint present
+        issue = manifest.get("issue", {})
+        # Manifest uses "tags" (from dispatcher), but Issue objects use "labels"
+        tags = issue.get("tags", []) or issue.get("labels", [])
+        dk_size = None
+        for tag in tags:
+            if isinstance(tag, str) and tag.startswith("dk_size:"):
+                dk_size = tag.split(":", 1)[1]
+
+        if dk_size in ("L", "XL"):
+            return "interactive"
+
+        if manifest.get("topology_hint"):
+            return "interactive"
+
+        return "print"
+
+    # ------------------------------------------------------------------
+    # Shared execution context
+    # ------------------------------------------------------------------
+
+    def _prepare_execution_context(
         self,
         manifest: dict,
         workcell_path: Path,
-        timeout_seconds: int = 1800,
-    ) -> PatchProof:
+    ) -> dict[str, Any]:
+        """Prepare shared context used by both print and interactive paths.
+
+        Returns a dict with: ``prompt``, ``prompt_file``, ``model``,
+        ``logs_dir``, ``topology_skills``, ``workcell_id``, ``issue_id``,
+        ``toolchain_config``.
         """
-        Execute task synchronously using Claude CLI.
-        """
-        started_at = _utc_now()
         workcell_id = manifest.get("workcell_id", "unknown")
         issue_id = manifest.get("issue", {}).get("id", "unknown")
 
@@ -312,7 +392,7 @@ class ClaudeAdapter(ToolchainAdapter):
         logs_dir.mkdir(parents=True, exist_ok=True)
 
         # Prepare topology skills for the workcell
-        self._prepare_topology_skills(manifest, workcell_path)
+        topology_skills = self._prepare_topology_skills(manifest, workcell_path)
 
         # Build and write prompt
         prompt = self._build_prompt(manifest, workcell_path)
@@ -323,13 +403,37 @@ class ClaudeAdapter(ToolchainAdapter):
         toolchain_config = manifest.get("toolchain_config", {}) or {}
         model = toolchain_config.get("model", self.default_model)
 
+        return {
+            "workcell_id": workcell_id,
+            "issue_id": issue_id,
+            "prompt": prompt,
+            "prompt_file": prompt_file,
+            "model": model,
+            "logs_dir": logs_dir,
+            "topology_skills": topology_skills,
+            "toolchain_config": toolchain_config,
+        }
+
+    def execute_sync(
+        self,
+        manifest: dict,
+        workcell_path: Path,
+        timeout_seconds: int = 1800,
+    ) -> PatchProof:
+        """Execute task synchronously using Claude CLI (always --print mode)."""
+        started_at = _utc_now()
+        ctx = self._prepare_execution_context(manifest, workcell_path)
+        workcell_id = ctx["workcell_id"]
+        logs_dir = ctx["logs_dir"]
+        model = ctx["model"]
+
         # Build command
-        cmd = self._build_command(prompt_file, model)
+        cmd = self._build_command(ctx["prompt_file"], model)
 
         logger.info(
             "Executing Claude",
             workcell_id=workcell_id,
-            issue_id=issue_id,
+            issue_id=ctx["issue_id"],
             model=model,
         )
 
@@ -405,26 +509,31 @@ class ClaudeAdapter(ToolchainAdapter):
         workcell_path: Path,
         timeout: timedelta,
     ) -> PatchProof:
-        """Execute task asynchronously using Claude CLI."""
+        """Execute task asynchronously, dispatching to print or interactive path."""
+        mode = self._resolve_execution_mode(manifest)
+        if mode == "interactive":
+            return await self._execute_interactive(manifest, workcell_path, timeout)
+        return await self._execute_print(manifest, workcell_path, timeout)
+
+    # ------------------------------------------------------------------
+    # --print execution path (existing behavior, moved from execute())
+    # ------------------------------------------------------------------
+
+    async def _execute_print(
+        self,
+        manifest: dict,
+        workcell_path: Path,
+        timeout: timedelta,
+    ) -> PatchProof:
+        """Execute task via ``claude --print`` subprocess (non-interactive)."""
         started_at = _utc_now()
-        workcell_id = manifest.get("workcell_id", "unknown")
-        issue_id = manifest.get("issue", {}).get("id", "unknown")
-
-        # Ensure logs directory exists
-        logs_dir = workcell_path / "logs"
-        logs_dir.mkdir(parents=True, exist_ok=True)
-
-        # Prepare topology skills for the workcell
-        self._prepare_topology_skills(manifest, workcell_path)
-
-        # Build and write prompt
-        prompt = self._build_prompt(manifest, workcell_path)
-        prompt_file = workcell_path / "prompt.md"
-        prompt_file.write_text(prompt)
-
-        # Get configuration
-        toolchain_config = manifest.get("toolchain_config", {}) or {}
-        model = toolchain_config.get("model", self.default_model)
+        ctx = self._prepare_execution_context(manifest, workcell_path)
+        workcell_id = ctx["workcell_id"]
+        issue_id = ctx["issue_id"]
+        logs_dir = ctx["logs_dir"]
+        model = ctx["model"]
+        prompt = ctx["prompt"]
+        toolchain_config = ctx["toolchain_config"]
 
         aegis_run = await self._start_aegis_run(manifest, workcell_path)
         proof: PatchProof | None = None
@@ -444,10 +553,10 @@ class ClaudeAdapter(ToolchainAdapter):
         )
 
         # Build command
-        cmd = self._build_command(prompt_file, model)
+        cmd = self._build_command(ctx["prompt_file"], model)
 
         logger.info(
-            "Executing Claude (async)",
+            "Executing Claude (async/print)",
             workcell_id=workcell_id,
             model=model,
         )
@@ -530,6 +639,226 @@ class ClaudeAdapter(ToolchainAdapter):
         telemetry.close()
         return proof
 
+    # ------------------------------------------------------------------
+    # Interactive PTY execution path (new)
+    # ------------------------------------------------------------------
+
+    async def _execute_interactive(
+        self,
+        manifest: dict,
+        workcell_path: Path,
+        timeout: timedelta,
+    ) -> PatchProof:
+        """Execute task via interactive PTY session with Agent Teams support."""
+        from cyntra.core.adapters.pty_session import PTYSession
+
+        started_at = _utc_now()
+        ctx = self._prepare_execution_context(manifest, workcell_path)
+        workcell_id = ctx["workcell_id"]
+        issue_id = ctx["issue_id"]
+        logs_dir = ctx["logs_dir"]
+        model = ctx["model"]
+        prompt = ctx["prompt"]
+        toolchain_config = ctx["toolchain_config"]
+
+        aegis_run = await self._start_aegis_run(manifest, workcell_path)
+        proof: PatchProof | None = None
+
+        # Initialize telemetry
+        telemetry_path = workcell_path / "telemetry.jsonl"
+        telemetry = TelemetryWriter(
+            telemetry_path,
+            context={
+                "issue_id": issue_id,
+                "workcell_id": workcell_id,
+                "toolchain": self.name,
+                "model": model,
+                "execution_mode": "interactive",
+            },
+            mirror_path=resolve_kernel_events_path(workcell_path),
+            mirror_event_types=self._mirror_event_types,
+        )
+
+        logger.info(
+            "Executing Claude (async/interactive)",
+            workcell_id=workcell_id,
+            model=model,
+        )
+
+        telemetry.started(
+            toolchain=self.name,
+            model=model,
+            issue_id=issue_id,
+            workcell_id=workcell_id,
+            execution_mode="interactive",
+            prompt_genome_id=toolchain_config.get("prompt_genome_id")
+            if isinstance(toolchain_config, dict)
+            else None,
+        )
+
+        log_path = logs_dir / "claude-pty.log" if self.interactive_config.get(
+            "log_raw_output", True
+        ) else None
+
+        session = PTYSession(
+            executable=self.executable,
+            cwd=workcell_path,
+            env=self._build_env(manifest, workcell_path, interactive=True),
+            model=model,
+            timeout=int(timeout.total_seconds()),
+            log_path=log_path,
+            quiescence_seconds=self.quiescence_seconds,
+            max_turn_seconds=self.max_turn_seconds,
+        )
+
+        try:
+            async with session:
+                telemetry.prompt_sent(prompt=prompt)
+
+                turn_result = await session.send_prompt(prompt)
+
+                completed_at = _utc_now()
+                duration_ms = int((completed_at - started_at).total_seconds() * 1000)
+
+                # Emit response data
+                if turn_result.clean_output:
+                    telemetry.response_complete(
+                        content=turn_result.clean_output,
+                        tokens=None,
+                    )
+
+                proof = self._build_proof_from_interactive(
+                    turn_result=turn_result,
+                    manifest=manifest,
+                    workcell_path=workcell_path,
+                    started_at=started_at,
+                    completed_at=completed_at,
+                    duration_ms=duration_ms,
+                )
+
+                telemetry.completed(
+                    status=proof.status,
+                    exit_code=0 if proof.status == "success" else 1,
+                    duration_ms=duration_ms,
+                )
+
+                logger.info(
+                    "Claude interactive execution completed",
+                    workcell_id=workcell_id,
+                    status=proof.status,
+                    duration_ms=duration_ms,
+                    files_modified=len(turn_result.files_modified),
+                )
+
+        except TimeoutError:
+            logger.error(
+                "Claude interactive execution timed out",
+                workcell_id=workcell_id,
+            )
+            telemetry.error("Interactive execution timed out")
+            proof = self._create_timeout_proof(manifest, started_at)
+
+        except Exception as e:
+            logger.error(
+                "Claude interactive execution failed",
+                workcell_id=workcell_id,
+                error=str(e),
+            )
+            telemetry.error(str(e))
+            proof = self._create_error_proof(manifest, started_at, str(e))
+
+        if proof is None:
+            proof = self._create_error_proof(manifest, started_at, "missing_proof")
+
+        aegis_metadata = await self._finalize_aegis_run(aegis_run, proof.status)
+        self._refresh_proof_metadata(proof, manifest, workcell_path, aegis_metadata)
+
+        # Write proof to file
+        proof_path = workcell_path / "proof.json"
+        proof_path.write_text(json.dumps(proof.to_dict(), indent=2))
+
+        telemetry.close()
+        return proof
+
+    def _build_proof_from_interactive(
+        self,
+        turn_result: TurnResult,
+        manifest: dict,
+        workcell_path: Path,
+        started_at: datetime,
+        completed_at: datetime,
+        duration_ms: int,
+    ) -> PatchProof:
+        """Convert a PTY TurnResult into a PatchProof."""
+        workcell_id = manifest.get("workcell_id", "unknown")
+        issue_id = manifest.get("issue", {}).get("id", "unknown")
+
+        # Get git patch info
+        patch_info = self._get_patch_info(workcell_path, manifest)
+
+        # Map turn_result.status to PatchProof status
+        status_map = {
+            "completed": "success",
+            "error": "failed",
+            "timeout": "timeout",
+            "waiting": "partial",
+        }
+        status = status_map.get(turn_result.status, "failed")
+
+        # Confidence based on status
+        confidence_map = {
+            "success": 0.8,
+            "partial": 0.5,
+            "failed": 0.2,
+            "timeout": 0.0,
+        }
+        confidence = confidence_map.get(status, 0.2)
+
+        metadata: dict[str, Any] = {
+            "toolchain": self.name,
+            "model": manifest.get("toolchain_config", {}).get("model", self.default_model),
+            "execution_mode": "interactive",
+            "prompt_genome_id": (manifest.get("toolchain_config") or {}).get(
+                "prompt_genome_id"
+            ),
+            "started_at": started_at.isoformat().replace("+00:00", "Z"),
+            "completed_at": completed_at.isoformat().replace("+00:00", "Z"),
+            "duration_ms": duration_ms,
+            "files_modified_pty": turn_result.files_modified,
+            "tool_calls_pty": turn_result.tool_calls,
+        }
+
+        if turn_result.teams_activity:
+            metadata["teams_activity"] = turn_result.teams_activity
+
+        if turn_result.error:
+            metadata["error"] = turn_result.error
+
+        metadata = self._augment_metadata(metadata, manifest, workcell_path)
+
+        return PatchProof(
+            schema_version="1.0.0",
+            workcell_id=workcell_id,
+            issue_id=issue_id,
+            status=status,
+            patch=patch_info,
+            verification={
+                "gates": {},
+                "all_passed": False,
+                "blocking_failures": [],
+            },
+            metadata=metadata,
+            commands_executed=[
+                {
+                    "command": "claude (interactive/pty)",
+                    "duration_ms": duration_ms,
+                    "pty_log_path": str(workcell_path / "logs" / "claude-pty.log"),
+                }
+            ],
+            confidence=confidence,
+            risk_classification=self._classify_risk(patch_info),
+        )
+
     async def health_check(self) -> bool:
         """Check if Claude CLI is available."""
         if not self.available:
@@ -567,28 +896,20 @@ class ClaudeAdapter(ToolchainAdapter):
         model = manifest.get("toolchain_config", {}).get("model", self.default_model)
         estimated_tokens = manifest.get("issue", {}).get("dk_estimated_tokens", 50000)
 
-        # Cost per 1M tokens (input + output combined estimate)
+        # Cost per 1M tokens (blended input + output estimate)
+        # Opus 4.6: $5/M input, $25/M output (~$15/M blended)
+        # Sonnet 4.5: $3/M input, $15/M output (~$9/M blended)
         cost_per_1m = {
             # Model aliases (Claude Code CLI)
             "sonnet": 9.0,
-            "opus": 45.0,
+            "opus": 15.0,  # Opus 4.6 pricing
             "haiku": 0.75,
-            # Claude 4.5 (latest)
+            # Claude 4.6
+            CLAUDE_OPUS_4_6: 15.0,
+            # Claude 4.5
             CLAUDE_SONNET_4_5: 9.0,
             CLAUDE_OPUS_4_5: 45.0,
             CLAUDE_HAIKU_4_5: 0.75,
-            # Claude 4.5 aliases (if supported by the CLI)
-            "claude-sonnet-4-5": 9.0,
-            "claude-opus-4-5": 45.0,
-            "claude-haiku-4-5": 0.75,
-            # Claude 4.0
-            "claude-sonnet-4-20250514": 9.0,
-            "claude-opus-4-20250514": 45.0,
-            # Claude 3.x
-            "claude-3-5-sonnet-20241022": 9.0,
-            "claude-3-opus-20240229": 45.0,
-            "claude-3-sonnet-20240229": 9.0,
-            "claude-3-haiku-20240307": 0.75,
         }.get(model, 9.0)
 
         estimated_cost = (estimated_tokens / 1_000_000) * cost_per_1m
@@ -629,24 +950,81 @@ class ClaudeAdapter(ToolchainAdapter):
 
         return cmd
 
+    def _resolve_effort_level(self, manifest: dict) -> str:
+        """Resolve effort level from issue labels or config defaults."""
+        issue = manifest.get("issue", {})
+        labels = issue.get("labels", [])
+        dk_risk = None
+        dk_size = None
+        for label in labels:
+            if isinstance(label, str):
+                if label.startswith("dk_risk:"):
+                    dk_risk = label.split(":", 1)[1]
+                elif label.startswith("dk_size:"):
+                    dk_size = label.split(":", 1)[1]
+
+        # Check explicit effort in toolchain_config
+        tc_config = manifest.get("toolchain_config", {}) or {}
+        if tc_config.get("effort_level"):
+            return str(tc_config["effort_level"])
+
+        # Map from effort_level_map config
+        if dk_risk and f"dk_risk_{dk_risk}" in self.effort_level_map:
+            return self.effort_level_map[f"dk_risk_{dk_risk}"]
+        if dk_size and f"dk_size_{dk_size}" in self.effort_level_map:
+            return self.effort_level_map[f"dk_size_{dk_size}"]
+
+        # Defaults based on risk/size
+        if dk_risk == "low" and dk_size in ("XS", "S"):
+            return "medium"
+        if dk_risk == "high" or dk_size in ("L", "XL"):
+            return "high"
+
+        return self.default_effort_level
+
+    def _build_env(
+        self,
+        manifest: dict,
+        workcell_path: Path | None,
+        interactive: bool = False,
+    ) -> dict[str, str]:
+        """Build env with Claude-specific effort level and teams config.
+
+        Args:
+            manifest: Task manifest.
+            workcell_path: Path to workcell directory.
+            interactive: When True, always inject Agent Teams env vars
+                regardless of ``teams_enabled`` config.
+        """
+        env = super()._build_env(manifest, workcell_path)
+
+        # Inject effort level
+        effort = self._resolve_effort_level(manifest)
+        env["CLAUDE_CODE_EFFORT_LEVEL"] = effort
+
+        # Inject teams env vars if enabled or in interactive mode
+        if self.teams_enabled or interactive:
+            env.update(self.teams_env)
+            # Ensure the agent teams flag is always set for interactive
+            if interactive:
+                env["CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS"] = "1"
+                env["CLAUDE_CODE_TEAMMATE_MODE"] = self.teams_teammate_mode
+
+        return env
+
     def _build_prompt(self, manifest: dict, workcell_path: Path | None = None) -> str:
         prompt = super()._build_prompt(manifest, workcell_path)
 
         # Add topology orchestration hint if task matches a topology
         topology_hint = self._get_topology_orchestration_hint(manifest, workcell_path)
         if topology_hint:
-            # Insert topology hint before the execution guidelines
-            # Find a good insertion point (after context, before guidelines)
             insertion_marker = "## Execution Guidelines"
             if insertion_marker in prompt:
                 parts = prompt.split(insertion_marker, 1)
                 prompt = f"{parts[0]}{topology_hint}\n{insertion_marker}{parts[1]}"
             else:
-                # Fallback: append before the prompt
                 prompt = f"{topology_hint}\n\n{prompt}"
 
-        if self.ultrathink and "ultrathink" not in prompt:
-            return f"ultrathink\n\n{prompt}"
         return prompt
 
     async def _stream_output_with_telemetry(
