@@ -24,6 +24,10 @@ resources:
   - ../../../../apps/platform/keda.yaml
   - ../../../../apps/platform/velero.yaml
   - ../../../../apps/platform/reloader.yaml
+  # --- Workloads: wave 3 (config) ---
+  - ../../../../apps/workloads/karpenter-config.yaml
+  - ../../../../apps/workloads/cert-manager-config.yaml
+  - ../../../../apps/workloads/gateway-config.yaml
   # --- Workloads ---
   - ../../../../apps/workloads/ray-verl.yaml
   - ../../../../apps/workloads/aegisnet-witness.yaml

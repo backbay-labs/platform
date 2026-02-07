@@ -1,0 +1,8 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Karpenter NodePools and EC2NodeClass for platform-dev.
+resources:
+  - ec2nodeclass.yaml
+  - nodepool-cpu.yaml
+  - nodepool-gpu.yaml
