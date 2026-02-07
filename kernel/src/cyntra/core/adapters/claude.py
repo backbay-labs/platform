@@ -195,8 +195,9 @@ class ClaudeAdapter(ToolchainAdapter):
         skills_dir = workcell_path / ".claude" / "skills"
         skills_dir.mkdir(parents=True, exist_ok=True)
 
-        # Compile all templates to skills (so they're available for invocation)
-        teams_active = self.teams_enabled and self.interactive_enabled
+        # Only compile with teams instructions when this task will actually
+        # run in interactive mode (teams are unsupported in --print mode).
+        teams_active = self._resolve_execution_mode(manifest) == "interactive"
         for template in planner.templates:
             try:
                 skill = compiler.compile_template(template, teams_enabled=teams_active)
@@ -255,7 +256,7 @@ class ClaudeAdapter(ToolchainAdapter):
 
             if matching_template:
                 # Use the template skill name (not task-specific)
-                teams_active = self.teams_enabled and self.interactive_enabled
+                teams_active = self._resolve_execution_mode(manifest) == "interactive"
                 skill = compiler.compile_template(
                     matching_template, teams_enabled=teams_active,
                 )
