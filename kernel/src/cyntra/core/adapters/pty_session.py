@@ -275,11 +275,18 @@ class PTYSession:
         loop = asyncio.get_running_loop()
         start_time = time.monotonic()
 
-        # Sentinel: tracks how the read loop terminated
-        exit_reason: list[str] = []  # mutable so the closure can write it
-
         def _read_until_turn_complete() -> str:
-            """Blocking read loop dispatched to executor."""
+            """Blocking read loop dispatched to executor.
+
+            Only exits on:
+            1. Prompt pattern detected (turn complete)
+            2. EOF (process exited)
+            3. Hard timeout (max_turn_seconds exceeded)
+
+            Quiescence alone is NOT enough — Claude may be running a long
+            silent tool (e.g. Bash build, test suite). Breaking early would
+            kill the PTY and lose in-flight work.
+            """
             assert self._child is not None
             buffer = ""
             last_output_time = time.monotonic()
@@ -292,11 +299,10 @@ class PTYSession:
                         elapsed_s=int(elapsed),
                         max_s=self.max_turn_seconds,
                     )
-                    exit_reason.append("timeout")
                     break
 
                 try:
-                    # Read with a short timeout to check quiescence
+                    # Read with a short timeout to check for prompt patterns
                     chunk = self._child.read_nonblocking(
                         size=4096,
                         timeout=min(self.quiescence_seconds, 2.0),
@@ -305,30 +311,22 @@ class PTYSession:
                         buffer += chunk
                         last_output_time = time.monotonic()
                 except pexpect.TIMEOUT:
-                    # Check quiescence: no output for N seconds after some output
+                    # Check if Claude is waiting for input (prompt detected)
                     idle_seconds = time.monotonic() - last_output_time
                     if buffer.strip() and idle_seconds >= self.quiescence_seconds:
-                        # Check if the last line looks like a prompt
                         clean = strip_ansi(buffer)
                         if self._detect_turn_boundary(clean):
                             logger.debug("Turn boundary detected via prompt pattern")
-                            exit_reason.append("prompt")
                             break
-                        # Quiescence without a prompt pattern — the process may
-                        # still be running a long tool (e.g. Bash).  Treat this
-                        # as a partial/waiting result rather than a clean
-                        # completion to avoid corrupting file-change detection.
-                        if len(clean.strip()) > 50:
-                            logger.debug(
-                                "Turn boundary detected via quiescence (no prompt)",
-                                idle_s=round(idle_seconds, 1),
-                            )
-                            exit_reason.append("quiescence")
-                            break
+                        # No prompt pattern — log but keep waiting for
+                        # prompt/EOF/timeout rather than breaking early.
+                        logger.debug(
+                            "Quiescent but no prompt detected, continuing",
+                            idle_s=round(idle_seconds, 1),
+                        )
                     continue
                 except pexpect.EOF:
                     logger.info("PTY process exited (EOF)")
-                    exit_reason.append("eof")
                     break
 
             return buffer
@@ -344,12 +342,7 @@ class PTYSession:
             duration_ms=duration_ms,
         )
 
-        # Override status based on how the read loop exited
-        reason = exit_reason[0] if exit_reason else "unknown"
-
-        if reason == "quiescence" and result.status == "completed":
-            result.status = "waiting"
-
+        # Override status to timeout if we hit the max
         elapsed = time.monotonic() - start_time
         if elapsed >= self.max_turn_seconds:
             result.status = "timeout"
