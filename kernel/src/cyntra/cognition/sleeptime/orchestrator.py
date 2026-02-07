@@ -538,12 +538,19 @@ class SleeptimeOrchestrator:
                 counts=counts,
                 state_ids=set(states.keys()),
             )
-            logger.info(
-                "Fitted potentials for %d states (rmse=%.4f, edges=%d)",
-                len(potentials),
-                fit_info.get("rmse_logratio") or 0.0,
-                fit_info.get("edges_used", 0),
-            )
+            if potentials:
+                persisted = db.set_potentials(potentials)
+                logger.info(
+                    "Fitted and persisted potentials for %d states (rmse=%.4f, edges=%d)",
+                    persisted,
+                    fit_info.get("rmse_logratio") or 0.0,
+                    fit_info.get("edges_used", 0),
+                )
+            else:
+                logger.info(
+                    "Potential fitting returned empty (edges=%d)",
+                    fit_info.get("edges_used", 0),
+                )
         except Exception:
             logger.warning("Potential fitting failed", exc_info=True)
 

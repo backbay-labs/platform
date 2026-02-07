@@ -130,6 +130,13 @@ class TransitionDB:
                 ON trap_warnings(severity);
             CREATE INDEX IF NOT EXISTS idx_trap_warnings_detected
                 ON trap_warnings(detected_at);
+
+            -- Fitted V(state) potentials from Laplacian solver
+            CREATE TABLE IF NOT EXISTS potentials (
+                state_id TEXT PRIMARY KEY,
+                value REAL NOT NULL,
+                fitted_at TEXT NOT NULL
+            );
             """
         )
         self.conn.commit()
@@ -260,6 +267,37 @@ class TransitionDB:
         if limit:
             return results[:limit]
         return results
+
+    # =========================================================================
+    # Potential Methods
+    # =========================================================================
+
+    def set_potential(self, state_id: str, value: float) -> None:
+        """Persist V(state) for a state ID."""
+        now = datetime.now(UTC).isoformat()
+        self.conn.execute(
+            "INSERT OR REPLACE INTO potentials (state_id, value, fitted_at) VALUES (?, ?, ?)",
+            (state_id, value, now),
+        )
+
+    def set_potentials(self, potentials: dict[str, float]) -> int:
+        """Bulk-persist V(state) values. Returns count written."""
+        now = datetime.now(UTC).isoformat()
+        with self.conn:
+            for state_id, value in potentials.items():
+                self.conn.execute(
+                    "INSERT OR REPLACE INTO potentials (state_id, value, fitted_at) VALUES (?, ?, ?)",
+                    (state_id, value, now),
+                )
+        return len(potentials)
+
+    def get_potential(self, state_id: str) -> float | None:
+        """Get V(state) for a state ID, or None if not fitted."""
+        row = self.conn.execute(
+            "SELECT value FROM potentials WHERE state_id = ?",
+            (state_id,),
+        ).fetchone()
+        return row["value"] if row else None
 
     # =========================================================================
     # Strategy Profile Methods
