@@ -120,6 +120,7 @@ class PTYSession:
         log_path: Path | None = None,
         quiescence_seconds: float = 10.0,
         max_turn_seconds: int = 1800,
+        skip_permissions: bool = True,
     ) -> None:
         self.executable = executable
         self.cwd = cwd or Path.cwd()
@@ -128,7 +129,9 @@ class PTYSession:
         self.timeout = timeout
         self.log_path = log_path
         self.quiescence_seconds = quiescence_seconds
-        self.max_turn_seconds = max_turn_seconds
+        # Cap per-turn duration to overall session timeout
+        self.max_turn_seconds = min(max_turn_seconds, timeout)
+        self.skip_permissions = skip_permissions
 
         # Internal state
         self._child: Any | None = None  # pexpect.spawn instance
@@ -160,10 +163,9 @@ class PTYSession:
         import pexpect
 
         # Build the command arguments (no --print flag!)
-        args = [
-            "--model", self.model,
-            "--dangerously-skip-permissions",
-        ]
+        args = ["--model", self.model]
+        if self.skip_permissions:
+            args.append("--dangerously-skip-permissions")
 
         # Build environment
         child_env = os.environ.copy()

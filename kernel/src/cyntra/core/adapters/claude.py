@@ -709,6 +709,7 @@ class ClaudeAdapter(ToolchainAdapter):
             log_path=log_path,
             quiescence_seconds=self.quiescence_seconds,
             max_turn_seconds=self.max_turn_seconds,
+            skip_permissions=self.skip_permissions,
         )
 
         try:

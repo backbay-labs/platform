@@ -415,6 +415,33 @@ class TestPTYSessionLifecycle:
         mock_child.isalive.return_value = False
         assert session.is_alive is False
 
+    @pytest.mark.asyncio
+    async def test_skip_permissions_true_adds_flag(self) -> None:
+        session = PTYSession(skip_permissions=True)
+        mock_child = self._make_mock_child()
+        with patch("pexpect.spawn", return_value=mock_child) as mock_spawn:
+            await session.start()
+        args = mock_spawn.call_args[1].get("args", mock_spawn.call_args[0][1] if len(mock_spawn.call_args[0]) > 1 else [])
+        assert "--dangerously-skip-permissions" in args
+
+    @pytest.mark.asyncio
+    async def test_skip_permissions_false_omits_flag(self) -> None:
+        session = PTYSession(skip_permissions=False)
+        mock_child = self._make_mock_child()
+        with patch("pexpect.spawn", return_value=mock_child) as mock_spawn:
+            await session.start()
+        args = mock_spawn.call_args[1].get("args", mock_spawn.call_args[0][1] if len(mock_spawn.call_args[0]) > 1 else [])
+        assert "--dangerously-skip-permissions" not in args
+
+    def test_max_turn_seconds_capped_to_timeout(self) -> None:
+        """max_turn_seconds should never exceed the session timeout."""
+        session = PTYSession(timeout=300, max_turn_seconds=1800)
+        assert session.max_turn_seconds == 300
+
+    def test_max_turn_seconds_unchanged_when_within_timeout(self) -> None:
+        session = PTYSession(timeout=3600, max_turn_seconds=600)
+        assert session.max_turn_seconds == 600
+
 
 # ---------------------------------------------------------------------------
 # Turn boundary detection tests
