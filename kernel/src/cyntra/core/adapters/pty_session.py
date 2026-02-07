@@ -275,6 +275,9 @@ class PTYSession:
         loop = asyncio.get_running_loop()
         start_time = time.monotonic()
 
+        # Sentinel: tracks how the read loop terminated
+        exit_reason: list[str] = []  # mutable so the closure can write it
+
         def _read_until_turn_complete() -> str:
             """Blocking read loop dispatched to executor."""
             assert self._child is not None
@@ -289,6 +292,7 @@ class PTYSession:
                         elapsed_s=int(elapsed),
                         max_s=self.max_turn_seconds,
                     )
+                    exit_reason.append("timeout")
                     break
 
                 try:
@@ -308,18 +312,23 @@ class PTYSession:
                         clean = strip_ansi(buffer)
                         if self._detect_turn_boundary(clean):
                             logger.debug("Turn boundary detected via prompt pattern")
+                            exit_reason.append("prompt")
                             break
-                        # Even without a prompt pattern, quiescence after
-                        # substantial output means the turn is likely done
+                        # Quiescence without a prompt pattern — the process may
+                        # still be running a long tool (e.g. Bash).  Treat this
+                        # as a partial/waiting result rather than a clean
+                        # completion to avoid corrupting file-change detection.
                         if len(clean.strip()) > 50:
                             logger.debug(
-                                "Turn boundary detected via quiescence",
+                                "Turn boundary detected via quiescence (no prompt)",
                                 idle_s=round(idle_seconds, 1),
                             )
+                            exit_reason.append("quiescence")
                             break
                     continue
                 except pexpect.EOF:
                     logger.info("PTY process exited (EOF)")
+                    exit_reason.append("eof")
                     break
 
             return buffer
@@ -335,7 +344,12 @@ class PTYSession:
             duration_ms=duration_ms,
         )
 
-        # Override status to timeout if we hit the max
+        # Override status based on how the read loop exited
+        reason = exit_reason[0] if exit_reason else "unknown"
+
+        if reason == "quiescence" and result.status == "completed":
+            result.status = "waiting"
+
         elapsed = time.monotonic() - start_time
         if elapsed >= self.max_turn_seconds:
             result.status = "timeout"
