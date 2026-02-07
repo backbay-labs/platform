@@ -100,6 +100,7 @@ class TopologyIntegration:
         kernel_config: "KernelConfig",
         topology_config: TopologyConfig | None = None,
         dispatcher: "Dispatcher | None" = None,
+        transition_db: Any = None,
     ) -> None:
         self.kernel_config = kernel_config
         self.dispatcher = dispatcher
@@ -138,6 +139,7 @@ class TopologyIntegration:
                 use_hsm=True,
                 orchestrator_config=orch_config,
                 enable_dynamics_logging=True,
+                transition_db=transition_db,
                 on_state_transition=self._on_hsm_transition,
                 kernel_config=kernel_config,
                 dispatcher=dispatcher,
@@ -151,27 +153,31 @@ class TopologyIntegration:
         """
         Determine if an issue should use topology-based execution.
 
-        Checks:
+        Checks (in priority order):
         1. Topology is enabled
-        2. Issue has topology-triggering tags
-        3. Issue description matches topology triggers
-        4. Issue complexity is high enough
+        2. Explicit topology: tag prefix (e.g., topology:research-implement)
+        3. Category tags that always trigger topology
+        4. Description + complexity heuristic
         """
         if not self.config.enabled:
             return False
 
-        # Check explicit topology tag
         tags = issue.tags or []
+
+        # Primary: explicit topology tag (e.g., "topology:research-implement")
+        if any(tag.startswith("topology:") for tag in tags):
+            return True
+
+        # Secondary: category tags that always trigger topology
         if any(tag in self.config.tags_require_topology for tag in tags):
             return True
 
-        # Check description triggers
+        # Tertiary: description + complexity heuristic
         desc_lower = (issue.description or "").lower()
         title_lower = (issue.title or "").lower()
         combined = f"{title_lower} {desc_lower}"
 
         if any(trigger in combined for trigger in self.config.description_triggers):
-            # Also check complexity
             size_order = ["XS", "S", "M", "L", "XL"]
             issue_size = issue.dk_size or "S"
             min_size = self.config.min_complexity_for_topology
@@ -326,6 +332,7 @@ class TopologyIntegration:
 def create_topology_integration(
     kernel_config: "KernelConfig",
     dispatcher: "Dispatcher | None" = None,
+    transition_db: Any = None,
 ) -> TopologyIntegration | None:
     """
     Create topology integration if enabled in config.
@@ -343,6 +350,7 @@ def create_topology_integration(
                 kernel_config=kernel_config,
                 topology_config=TopologyConfig(enabled=True, templates_dir=templates_dir),
                 dispatcher=dispatcher,
+                transition_db=transition_db,
             )
         return None
 
@@ -354,4 +362,5 @@ def create_topology_integration(
         kernel_config=kernel_config,
         topology_config=config,
         dispatcher=dispatcher,
+        transition_db=transition_db,
     )

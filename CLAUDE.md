@@ -157,21 +157,40 @@ speculation:
 
 routing:
   rules:
-    - match: {}                      # Default: route everything to codex
-      use: codex
+    - match:
+        dk_size: ["L", "XL"]
+        dk_risk: ["low", "medium"]
+      use: [claude]                  # Large projects → Claude Opus 4.6
+    - match:
+        dk_risk: high
+      use: [codex]                   # High risk → Codex xhigh
+    - match:
+        dk_risk: low
+        dk_size: ["XS", "S"]
+      use: [codex]                   # Simple tasks → Codex medium
+    - match: {}
+      use: [codex]                   # Default → Codex xhigh
 
 toolchains:
   codex:
     enabled: true
-    path: "codex"                    # CLI binary name
-    timeout_minutes: 45
+    path: "codex"
+    model: "gpt-5.3-codex"
+    timeout_minutes: 60
+    default_reasoning_effort: "xhigh"
   claude:
     enabled: true
     path: "claude"
-    timeout_minutes: 45
+    model: "opus"                    # claude-opus-4-6
+    timeout_minutes: 60
+    default_effort_level: "high"
 ```
 
-**Task routing**: Issues are routed by matching `routing.rules` against issue labels/tags. The `dk_tool_hint` label on an issue forces a specific toolchain. `dk_risk` and `dk_size` labels affect scheduling priority and speculation decisions.
+**Task routing**: Issues are routed by matching `routing.rules` against issue labels/tags. The `dk_tool_hint` label on an issue forces a specific toolchain. `dk_risk` and `dk_size` labels affect routing, effort levels, and speculation decisions:
+- **L/XL + low/medium risk** → Claude Opus 4.6 (fast, broad capability, future teams support)
+- **High risk** → Codex GPT-5.3 xhigh (maximum reasoning depth)
+- **XS/S + low risk** → Codex GPT-5.3 medium (fast, cost-effective)
+- **Default** → Codex GPT-5.3 xhigh
 
 ### Beads Work Graph (`.beads/issues.jsonl`)
 
@@ -422,7 +441,7 @@ fab-critics --config <critic-config> --renders <dir>
 │  Local: git worktrees | Cloud: E2B VMs (~150ms startup)           │
 │  ┌─────────┐ ┌─────────┐ ┌──────────┐ ┌─────────┐              │
 │  │ Claude  │ │ Codex   │ │ OpenCode │ │ Crush   │              │
-│  │ Opus 4  │ │ GPT-5.2 │ │ GPT-nano │ │ Multi   │              │
+│  │ Opus4.6 │ │ GPT-5.3 │ │ GPT-nano │ │ Multi   │              │
 │  └─────────┘ └─────────┘ └──────────┘ └─────────┘              │
 └────────────────────────────┬─────────────────────────────────────┘
                              │ PatchProof
@@ -560,8 +579,8 @@ MCP config for Codex is at `.codex/mcp.json`.
 
 | Toolchain | CLI | Model | Best For | Cost |
 |-----------|-----|-------|----------|------|
-| codex | `codex` | GPT-5.2 | Complex architecture, deep reasoning | Subscription |
-| claude | `claude` | Claude Opus 4 | General purpose, fast execution | Subscription |
+| codex | `codex` | GPT-5.3-Codex | Complex architecture, deep reasoning (xhigh) | Subscription |
+| claude | `claude` | Claude Opus 4.6 | Large projects, first-pass implementations | Subscription |
 | opencode | `opencode` | GPT-5-nano | Simple tasks, cost-effective | Subscription |
 | crush | multi | Multi-provider | Fallback with retries | Varies |
 

@@ -144,8 +144,13 @@ class Scheduler:
     7. Deprioritizes issues in known trap states
     """
 
-    def __init__(self, config: KernelConfig) -> None:
+    def __init__(
+        self,
+        config: KernelConfig,
+        transition_db: TransitionDB | None = None,
+    ) -> None:
         self.config = config
+        self._transition_db = transition_db
 
     def schedule(self, graph: BeadsGraph, signals: SchedulingSignals) -> SchedulePlan:
         """
@@ -224,10 +229,37 @@ class Scheduler:
 
             # Check blocking deps
             blockers = graph.get_blocking_deps(issue.id)
-            if all(b.status == "done" for b in blockers):
-                ready.append(issue)
+            if not all(b.status == "done" for b in blockers):
+                continue
+
+            # Filter out issues trapped in known bad states
+            if self._is_issue_trapped(issue.id):
+                logger.info("Skipping trapped issue %s", issue.id)
+                continue
+
+            ready.append(issue)
 
         return ready
+
+    def _is_issue_trapped(self, issue_id: str) -> bool:
+        """Check if an issue has recent transitions ending in known trap states."""
+        if not self._transition_db:
+            return False
+        try:
+            trapped_states = self._transition_db.get_trap_state_ids()
+            if not trapped_states:
+                return False
+            placeholders = ",".join("?" for _ in trapped_states)
+            sql = (
+                "SELECT 1 FROM transitions "
+                f"WHERE issue_id = ? AND to_state IN ({placeholders}) LIMIT 1"
+            )
+            row = self._transition_db.conn.execute(
+                sql, (issue_id, *trapped_states),
+            ).fetchone()
+            return row is not None
+        except Exception:
+            return False
 
     def compute_critical_path(self, graph: BeadsGraph) -> list[Issue]:
         """
