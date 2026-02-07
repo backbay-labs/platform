@@ -26,6 +26,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 if TYPE_CHECKING:
     from cyntra.core.topology.hsm_dynamics import DynamicsDBProtocol
+    from cyntra.core.topology.policy_learner import PolicyLearner
     from cyntra.core.topology.schema import TaskTopology, TopologyPhase
 
 
@@ -623,10 +624,14 @@ class HeuristicCyclePolicy(CyclePolicy):
 
 class LearnedCyclePolicy(CyclePolicy):
     """
-    Policy that learns from dynamics data.
+    Policy that learns from dynamics data and online weight updates.
 
-    Uses accumulated transition data to make better decisions.
-    Starts with heuristics and refines based on outcomes.
+    Uses a PolicyLearner (contextual bandit) to score decisions from
+    feature vectors extracted from PolicySignals. Falls back to the
+    heuristic base policy during cold start (< 20 observations).
+
+    Dynamics DB adjustments (V(state), success rates) are applied on
+    top of the learned scores as overrides for extreme situations.
     """
 
     def __init__(
@@ -634,11 +639,18 @@ class LearnedCyclePolicy(CyclePolicy):
         base_policy: CyclePolicy | None = None,
         dynamics_db_path: Path | None = None,
         dynamics_db: "DynamicsDBProtocol | None" = None,
+        policy_learner: "PolicyLearner | None" = None,
     ) -> None:
+        from cyntra.core.topology.policy_learner import PolicyLearner
+
         self.base_policy = base_policy or HeuristicCyclePolicy()
         self.dynamics_db_path = dynamics_db_path
         self.dynamics_db = dynamics_db
         self._transition_cache: dict[str, list[dict]] = {}
+        self._learner = policy_learner or PolicyLearner()
+
+        # Track (features, decision) pairs for the current cycle batch
+        self._pending_records: list[Any] = []
 
     def evaluate(
         self,
@@ -647,19 +659,94 @@ class LearnedCyclePolicy(CyclePolicy):
         signals: PolicySignals,
         history: list[AttemptSummary],
     ) -> PolicyAction:
-        """Evaluate using learned adjustments on top of base policy."""
+        """Evaluate using learned weights or heuristic fallback."""
+        from cyntra.core.topology.policy_learner import DecisionRecord
 
-        # Get base policy decision
+        # Cold start: delegate to heuristic base policy
+        if self._learner.is_cold:
+            base_action = self.base_policy.evaluate(
+                topology, current_phase, signals, history
+            )
+            # Still record the decision for future learning
+            features = self._learner.extract_features(
+                signals,
+                budget_fraction=self._budget_fraction(topology, history),
+                cycle_count=len(history),
+                max_cycles=10,
+            )
+            self._pending_records.append(
+                DecisionRecord(decision=base_action.decision, features=features)
+            )
+
+            # Apply dynamics overrides even in cold start
+            if signals.current_state_id:
+                adjustments = self._get_learned_adjustments(signals.current_state_id)
+                base_action = self._apply_adjustments(base_action, adjustments)
+
+            return base_action
+
+        # Warm: use learned policy
+        budget_frac = self._budget_fraction(topology, history)
+        features = self._learner.extract_features(
+            signals,
+            budget_fraction=budget_frac,
+            cycle_count=len(history),
+            max_cycles=10,
+        )
+        scores = self._learner.predict(features)
+        scores = self._learner.apply_safety_constraints(
+            scores, signals, budget_fraction=budget_frac,
+        )
+        decision = self._learner.select_decision(scores)
+
+        # Record for later credit assignment
+        self._pending_records.append(
+            DecisionRecord(decision=decision, features=features)
+        )
+
+        # Build the action using the base policy's context-building logic
+        # but with the learned decision
         base_action = self.base_policy.evaluate(
             topology, current_phase, signals, history
         )
 
-        # Apply learned adjustments
+        # Apply dynamics overrides for extreme states
         if signals.current_state_id:
             adjustments = self._get_learned_adjustments(signals.current_state_id)
-            base_action = self._apply_adjustments(base_action, adjustments)
+            override = self._check_dynamics_override(adjustments)
+            if override is not None:
+                decision = override
 
-        return base_action
+        # Build final action with the learned decision
+        action = PolicyAction(
+            decision=decision,
+            cycle_context=base_action.cycle_context,
+            parallelism_override=base_action.parallelism_override,
+            model_tier_override=base_action.model_tier_override,
+            timeout_override_ms=base_action.timeout_override_ms,
+            speculation_count=base_action.speculation_count if decision == CycleDecision.SPECULATE else 1,
+            speculation_strategies=base_action.speculation_strategies if decision == CycleDecision.SPECULATE else [],
+            escalation_type=base_action.escalation_type if decision == CycleDecision.ESCALATE else None,
+            escalation_reason=base_action.escalation_reason if decision == CycleDecision.ESCALATE else "",
+            strategy_patterns=base_action.strategy_patterns,
+            reasoning=f"Learned policy (obs={self._learner.observation_count}, score={scores.get(decision, 0):.3f})",
+            confidence=min(0.5 + self._learner.observation_count / 200.0, 0.95),
+        )
+
+        return action
+
+    def _budget_fraction(
+        self,
+        topology: "TaskTopology",
+        history: list[AttemptSummary],
+    ) -> float:
+        """Estimate remaining budget fraction from history."""
+        if not history:
+            return 1.0
+        total_tokens = sum(a.tokens_used for a in history)
+        # Rough estimate: 200k tokens per cycle * 10 max cycles
+        budget = 2_000_000
+        return max(0.0, 1.0 - total_tokens / budget)
 
     def _get_learned_adjustments(self, state_id: str) -> dict[str, Any]:
         """Look up learned adjustments for this state from dynamics DB."""
@@ -673,10 +760,7 @@ class LearnedCyclePolicy(CyclePolicy):
         if potential is not None:
             result["potential"] = potential
 
-        # Compute success rate from transition history:
-        # success = transitions to states containing "COMPLETE" or "DONE"
-        # We approximate by checking transitions from this state
-        # and counting those that went to positive-outcome states.
+        # Compute success rate from transition history
         success_count = 0
         total_count = 0
         for suffix in ["COMPLETE", "DONE", "FAILED", "ABORTED", "RUN", "ASSESS", "PREPARE"]:
@@ -692,6 +776,27 @@ class LearnedCyclePolicy(CyclePolicy):
             result["success_rate"] = 0.5  # unknown -> neutral
 
         return result
+
+    def _check_dynamics_override(
+        self,
+        adjustments: dict[str, Any],
+    ) -> CycleDecision | None:
+        """Check if dynamics data warrants overriding the learned decision."""
+        if not adjustments:
+            return None
+
+        potential = adjustments.get("potential")
+        success_rate = adjustments.get("success_rate")
+
+        # Deep trap: force ESCALATE
+        if potential is not None and potential < -5.0:
+            return CycleDecision.ESCALATE
+
+        # Very low success rate: force SPECULATE
+        if success_rate is not None and success_rate < 0.2:
+            return CycleDecision.SPECULATE
+
+        return None
 
     def _apply_adjustments(
         self,
@@ -738,7 +843,30 @@ class LearnedCyclePolicy(CyclePolicy):
         outcome: AttemptSummary,
     ) -> None:
         """Update learned policy based on outcome."""
+        from cyntra.core.topology.policy_learner import compute_reward
+
         self.base_policy.update(action, outcome)
+
+        # Compute reward signal from outcome
+        reward = compute_reward(
+            success=outcome.success,
+            partial_progress=outcome.partial_progress,
+            gates_pass_rate=(
+                len(outcome.gates_passed)
+                / max(len(outcome.gates_passed) + len(outcome.gates_failed), 1)
+            ),
+            tokens_used=outcome.tokens_used,
+            token_budget=2_000_000,
+        )
+
+        # Update learner with all pending decision records
+        if self._pending_records:
+            self._learner.update_batch(self._pending_records, reward)
+            self._pending_records.clear()
+
+    def save_learner(self) -> None:
+        """Force-save the policy learner weights."""
+        self._learner.save()
 
 
 # === Factory Functions ===
@@ -751,10 +879,17 @@ def create_default_policy() -> CyclePolicy:
 def create_learned_policy(
     dynamics_db_path: Path | None = None,
     dynamics_db: "DynamicsDBProtocol | None" = None,
+    weights_path: Path | None = None,
 ) -> CyclePolicy:
-    """Create a learned policy with dynamics integration."""
+    """Create a learned policy with dynamics and online learning integration."""
+    from cyntra.core.topology.policy_learner import PolicyLearner, PolicyLearnerConfig
+
+    learner_config = PolicyLearnerConfig(weights_path=weights_path)
+    learner = PolicyLearner(config=learner_config)
+
     return LearnedCyclePolicy(
         base_policy=HeuristicCyclePolicy(),
         dynamics_db_path=dynamics_db_path,
         dynamics_db=dynamics_db,
+        policy_learner=learner,
     )

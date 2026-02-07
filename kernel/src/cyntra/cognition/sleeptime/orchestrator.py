@@ -23,6 +23,7 @@ import structlog
 
 if TYPE_CHECKING:
     from cyntra.cognition.sleeptime.config import SleeptimeConfig
+    from cyntra.cognition.strategy.profiles import DomainProfileStore
 
 logger = structlog.get_logger(__name__)
 
@@ -355,6 +356,22 @@ class SleeptimeOrchestrator:
                     duration_ms=int((time.monotonic() - start_time) * 1000),
                 )
 
+            # 1b. Causal attribution on ingested runs
+            try:
+                from cyntra.cognition.attribution.engine import AttributionEngine
+
+                attr_engine = AttributionEngine(
+                    db_path=self.repo_root / ".cyntra" / "dynamics" / "cyntra.db",
+                )
+                attr_result = attr_engine.run(ingest_result.get("run_summaries", []))
+                logger.info(
+                    "Attribution: %d attributions, %d persisted",
+                    attr_result.attributions_count,
+                    attr_result.persisted,
+                )
+            except Exception as e:
+                logger.debug("Attribution engine failed (non-fatal)", error=str(e))
+
             # 2. Distill patterns
             distill_run = runner.run(
                 "sleeptime:pattern-distiller",
@@ -461,6 +478,9 @@ class SleeptimeOrchestrator:
 
             # Auto-trigger prompt evolution after N consolidations
             self._try_run_evolution()
+
+            # Self-tasking: detect gaps and generate beads
+            self._try_self_tasking()
 
             # Update state
             self._update_state_after_consolidation(
@@ -658,6 +678,100 @@ class SleeptimeOrchestrator:
             )
         except Exception:
             logger.debug("Prompt evolution failed (non-fatal)", exc_info=True)
+
+    def _try_self_tasking(self) -> None:
+        """Detect capability gaps and synthesize beads when actionable gaps exist."""
+        try:
+            from cyntra.cognition.self_tasking.bead_synthesizer import BeadSynthesizer
+            from cyntra.cognition.self_tasking.gap_analyzer import GapAnalyzer
+
+            # Build profile store (may already be cached)
+            profile_store = self._get_profile_store()
+
+            # Build attribution engine handle (lightweight, no DB mutation)
+            attribution_engine = None
+            db_path = self.repo_root / ".cyntra" / "dynamics" / "cyntra.db"
+            if db_path.exists():
+                try:
+                    from cyntra.cognition.attribution.engine import AttributionEngine
+
+                    attribution_engine = AttributionEngine(db_path=db_path)
+                except Exception:
+                    pass
+
+            # Build knowledge graph + traversal (optional)
+            knowledge_graph = None
+            traversal = None
+            if db_path.exists():
+                try:
+                    from cyntra.cognition.dynamics.transition_db import TransitionDB
+                    from cyntra.cognition.knowledge.graph import KnowledgeGraph
+                    from cyntra.cognition.knowledge.traversal import KnowledgeTraversal
+
+                    tdb = TransitionDB(db_path)
+                    knowledge_graph = KnowledgeGraph(tdb.conn)
+                    knowledge_graph.load()
+                    if knowledge_graph.node_count > 0:
+                        traversal = KnowledgeTraversal(knowledge_graph)
+                except Exception:
+                    pass
+
+            analyzer = GapAnalyzer(
+                profile_store=profile_store,
+                attribution_engine=attribution_engine,
+                knowledge_graph=knowledge_graph,
+                knowledge_traversal=traversal,
+            )
+
+            gaps = analyzer.analyze()
+            if not gaps:
+                logger.debug("Self-tasking: no actionable gaps detected")
+                return
+
+            beads_dir = self.repo_root / ".beads"
+            synthesizer = BeadSynthesizer(beads_dir=beads_dir, max_beads_per_cycle=3)
+            existing_ids = synthesizer.load_existing_ids()
+            beads = synthesizer.synthesize_batch(gaps, existing_ids=existing_ids)
+
+            if beads:
+                written = synthesizer.append_to_issues(beads)
+                logger.info(
+                    "Self-tasking: %d gaps -> %d beads synthesized, %d written",
+                    len(gaps),
+                    len(beads),
+                    written,
+                )
+            else:
+                logger.debug("Self-tasking: no new beads to create")
+
+        except Exception:
+            # Never fail sleeptime consolidation on self-tasking
+            logger.debug("Self-tasking failed (non-fatal)", exc_info=True)
+
+    def _get_profile_store(self) -> "DomainProfileStore | None":
+        """Get or create a DomainProfileStore for gap analysis."""
+        try:
+            from cyntra.cognition.strategy.profiles import DomainProfileStore
+
+            cache_dir = self.repo_root / ".cyntra" / "state"
+            store = DomainProfileStore(cache_dir=cache_dir)
+            # If profiles are already cached, they'll load from disk.
+            # If not, and we have a transition DB, rebuild.
+            if not store.all_profiles():
+                db_path = self.repo_root / ".cyntra" / "dynamics" / "cyntra.db"
+                if db_path.exists():
+                    from cyntra.cognition.dynamics.transition_db import TransitionDB
+
+                    tdb = TransitionDB(db_path)
+                    store = DomainProfileStore(
+                        transition_db=tdb,
+                        cache_dir=cache_dir,
+                    )
+                    store.rebuild()
+            return store
+        except Exception:
+            logger.debug("Failed to build DomainProfileStore", exc_info=True)
+            return None
 
     def _update_priority_hints(
         self,

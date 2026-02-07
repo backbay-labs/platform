@@ -405,6 +405,9 @@ class CycleOrchestrator:
         success = task_state == TaskState.COMPLETE
         final_decision = CycleDecision.COMPLETE if success else CycleDecision.ABORT
 
+        # Persist policy learner weights at terminal state
+        self._save_policy_learner()
+
         # Gather phase outputs
         phase_outputs = []
         for phase in topology.phases:
@@ -1058,9 +1061,125 @@ class CycleOrchestrator:
                 self._compute_gate_pass_rate(best_result),
                 best_result.token_usage,
             )
+
+            # Synthesize knowledge from all candidates (winner + losers)
+            self._synthesize_speculation(results, best_idx, topology, phase)
         else:
             logger.warning("All %d speculation candidates failed", parallelism)
             self._hsm_context.consecutive_failures += 1
+
+            # Still synthesize from failed candidates for learning
+            self._synthesize_speculation(results, None, topology, phase)
+
+    def _synthesize_speculation(
+        self,
+        results: list[Any],
+        winner_index: int | None,
+        topology: TaskTopology,
+        phase: TopologyPhase,
+    ) -> None:
+        """Extract knowledge from all speculation candidates via synthesis."""
+        try:
+            from cyntra.core.verifier.synthesis import SpeculationSynthesizer
+
+            # Build candidate dicts from PhaseOutput results
+            candidates: list[dict[str, Any]] = []
+            for i, r in enumerate(results):
+                if isinstance(r, Exception):
+                    candidates.append({
+                        "success": False,
+                        "gate_pass_rate": 0.0,
+                        "tool_sequence": [],
+                        "files_modified": [],
+                        "gates_passed": [],
+                        "gates_failed": ["exception"],
+                        "token_usage": 0,
+                        "duration_ms": 0,
+                    })
+                    continue
+
+                gate_pass_rate = self._compute_gate_pass_rate(r)
+                gates_passed = []
+                gates_failed = []
+                for agent_out in (r.agent_outputs or []):
+                    if not isinstance(agent_out, dict):
+                        continue
+                    verification = agent_out.get("verification") or agent_out.get("metadata", {}).get("verification")
+                    if isinstance(verification, dict):
+                        gates = verification.get("gates")
+                        if isinstance(gates, dict):
+                            for name, gate_result in gates.items():
+                                if isinstance(gate_result, dict):
+                                    if gate_result.get("passed"):
+                                        gates_passed.append(name)
+                                    else:
+                                        gates_failed.append(name)
+
+                candidates.append({
+                    "success": r.success,
+                    "gate_pass_rate": gate_pass_rate,
+                    "tool_sequence": [],  # Not available from PhaseOutput
+                    "files_modified": list(r.files_written),
+                    "gates_passed": gates_passed,
+                    "gates_failed": gates_failed,
+                    "token_usage": r.token_usage,
+                    "duration_ms": r.duration_ms,
+                })
+
+            # Resolve DB path
+            db_path = None
+            if self.config.kernel_config and self.config.kernel_config.repo_root:
+                db_path = self.config.kernel_config.repo_root / ".cyntra" / "dynamics" / "cyntra.db"
+            elif self.config.dynamics_db_path:
+                db_path = self.config.dynamics_db_path
+
+            issue_id = None
+            if self._issue:
+                issue_id = getattr(self._issue, "id", None)
+
+            synthesizer = SpeculationSynthesizer(db_path=db_path)
+            synthesis = synthesizer.synthesize(
+                candidates=candidates,
+                winner_index=winner_index,
+                issue_id=issue_id,
+                run_id=f"spec-{topology.name}-{phase.name}",
+            )
+
+            if synthesis.observations:
+                logger.info(
+                    "Speculation synthesis: %d observations (%d persisted) for %s/%s",
+                    len(synthesis.observations),
+                    synthesis.persisted_count,
+                    topology.name,
+                    phase.name,
+                )
+        except Exception:
+            logger.debug("Speculation synthesis failed (non-fatal)", exc_info=True)
+
+    # =========================================================================
+    # Policy Persistence
+    # =========================================================================
+
+    def _save_policy_learner(self) -> None:
+        """Persist policy learner weights at HSM terminal state."""
+        from cyntra.core.topology.cycle import LearnedCyclePolicy
+
+        # Walk the policy chain to find a LearnedCyclePolicy with a learner
+        policy: CyclePolicy | None = self.base_policy
+        while policy is not None:
+            if isinstance(policy, LearnedCyclePolicy):
+                policy.save_learner()
+                logger.debug("Policy learner weights saved at terminal state")
+                return
+            # Check if wrapped via HSMPolicy
+            policy = getattr(policy, "base_policy", None)
+
+        # Also check the HSM policy wrapper
+        if self._hsm_policy is not None:
+            inner = getattr(self._hsm_policy, "base_policy", None)
+            if isinstance(inner, LearnedCyclePolicy):
+                inner.save_learner()
+                logger.debug("Policy learner weights saved (via HSM wrapper) at terminal state")
 
     # =========================================================================
     # Shared Helpers
