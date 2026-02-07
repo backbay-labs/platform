@@ -13,10 +13,10 @@ Optional:
 
 ## Connect to a cluster
 
-Example: `glia-dev` in `us-east-1`
+Example: `platform-dev` in `us-east-1`
 
 ```bash
-aws eks update-kubeconfig --region us-east-1 --name glia-dev
+aws eks update-kubeconfig --region us-east-1 --name platform-dev
 kubectl config current-context
 kubectl get nodes -o wide
 ```
@@ -127,7 +127,7 @@ The `sha-…` tags are pushed by GitHub Actions (`.github/workflows/aegisnet-ima
 For EKS on EC2 node groups, **image pulls use the node IAM role** (not pod identity/IRSA).
 If you see `ImagePullBackOff` for ECR, check:
 
-- ECR repo exists (Terraform env: `infra/terraform/envs/dev/us-east-1/glia-dev/registry/`)
+- ECR repo exists (Terraform env: `infra/terraform/envs/dev/us-east-1/platform-dev/registry/`)
 - the referenced `sha-…` tag has been pushed by CI
 - nodes can reach ECR (NAT/VPC endpoints) and have `AmazonEC2ContainerRegistryReadOnly`
 

@@ -22,7 +22,7 @@ stdenv.mkDerivation rec {
   # Or fetch from GitHub:
   # src = fetchFromGitHub {
   #   owner = "cyntra";
-  #   repo = "glia-fab";
+  #   repo = "backbay";
   #   rev = "v${version}";
   #   sha256 = lib.fakeSha256;
   # };
@@ -57,7 +57,7 @@ stdenv.mkDerivation rec {
 
   meta = with lib; {
     description = "Mission Control - Cyntra desktop application";
-    homepage = "https://github.com/cyntra/glia-fab";
+    homepage = "https://github.com/backbay-labs/platform";
     license = licenses.mit;
     maintainers = [ ];
     mainProgram = "mission-control";

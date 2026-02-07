@@ -21,7 +21,7 @@ rustPlatform.buildRustPackage rec {
   # Or fetch from GitHub:
   # src = fetchFromGitHub {
   #   owner = "cyntra";
-  #   repo = "glia-fab";
+  #   repo = "backbay";
   #   rev = "v${version}";
   #   sha256 = lib.fakeSha256;
   # };
@@ -65,7 +65,7 @@ rustPlatform.buildRustPackage rec {
 
   meta = with lib; {
     description = "Aegis Security Daemon - Policy enforcement for Cyntra";
-    homepage = "https://github.com/cyntra/glia-fab";
+    homepage = "https://github.com/backbay-labs/platform";
     license = licenses.mit;
     maintainers = [ ];
     mainProgram = "aegis-daemon";

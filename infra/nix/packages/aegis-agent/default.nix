@@ -39,7 +39,7 @@ rustPlatform.buildRustPackage rec {
 
   meta = with lib; {
     description = "Aegis Agent - Guest-side agent for microVM workcells";
-    homepage = "https://github.com/cyntra/glia-fab";
+    homepage = "https://github.com/backbay-labs/platform";
     license = licenses.mit;
     maintainers = [ ];
     mainProgram = "aegis-agent";

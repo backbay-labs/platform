@@ -2,10 +2,10 @@
 
 All notable infrastructure changes are documented here.
 
-## [2026-01-24] - glia-dev cluster teardown
+## [2026-01-24] - platform-dev cluster teardown
 
 ### Destroyed
-- **EKS cluster** `glia-dev` (us-east-1)
+- **EKS cluster** `platform-dev` (us-east-1)
   - Kubernetes 1.29 control plane
   - CPU node group: 2x m6i.large (min=2, max=6)
   - GPU node group: g5.xlarge (min=0, max=2, desired=0)
@@ -16,10 +16,10 @@ All notable infrastructure changes are documented here.
   - Internet Gateway
 - **ArgoCD** (Helm release v2.10.7)
   - argocd namespace
-  - Root app-of-apps pointing to `infra/gitops/clusters/dev/us-east-1/glia-dev`
-- **CloudWatch** log group `/aws/eks/glia-dev/cluster`
+  - Root app-of-apps pointing to `infra/gitops/clusters/dev/us-east-1/platform-dev`
+- **CloudWatch** log group `/aws/eks/platform-dev/cluster`
 - **KMS** key for cluster encryption
-- **SNS** topic `glia-dev-infra-alerts` + EventBridge rule
+- **SNS** topic `platform-dev-infra-alerts` + EventBridge rule
 - **IAM** roles for cluster, node groups
 - **Security groups** for cluster and nodes
 
@@ -45,7 +45,7 @@ Cost reduction - cluster not actively needed.
 
 ### To recreate
 ```bash
-cd infra/terraform/envs/dev/us-east-1/glia-dev/cluster
+cd infra/terraform/envs/dev/us-east-1/platform-dev/cluster
 terraform init && terraform apply
 
 cd ../gitops
@@ -54,10 +54,10 @@ terraform apply -var="git_repo_url=$(git remote get-url origin)" -var="git_targe
 
 ---
 
-## [2026-01-20] - Initial glia-dev cluster
+## [2026-01-20] - Initial platform-dev cluster
 
 ### Added
-- EKS cluster `glia-dev` with CPU/GPU node groups
+- EKS cluster `platform-dev` with CPU/GPU node groups
 - VPC with public/private subnets, single NAT gateway
 - ArgoCD bootstrap with app-of-apps pattern
 - ECR repositories for container images

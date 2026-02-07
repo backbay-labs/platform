@@ -7,7 +7,7 @@ variable "region" {
 variable "cluster_name" {
   type        = string
   description = "EKS cluster name."
-  default     = "glia-dev"
+  default     = "platform-dev"
 }
 
 variable "git_repo_url" {
@@ -24,7 +24,7 @@ variable "git_target_revision" {
 variable "gitops_path" {
   type        = string
   description = "Repo path for the root app-of-apps kustomization."
-  default     = "infra/gitops/clusters/dev/us-east-1/glia-dev"
+  default     = "infra/gitops/clusters/dev/us-east-1/platform-dev"
 }
 
 variable "repo_basic_auth" {

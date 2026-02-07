@@ -33,9 +33,9 @@ After=network.target
 
 [Service]
 Type=simple
-WorkingDirectory=/srv/glia-fab
+WorkingDirectory=/srv/backbay
 EnvironmentFile=/etc/cyntra/cocoindex.env
-ExecStart=/srv/glia-fab/.venv/bin/cyntra index serve --env-file /etc/cyntra/cocoindex.env --address 127.0.0.1:8020 --live
+ExecStart=/srv/backbay/.venv/bin/cyntra index serve --env-file /etc/cyntra/cocoindex.env --address 127.0.0.1:8020 --live
 Restart=on-failure
 RestartSec=2
 

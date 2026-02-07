@@ -1,21 +1,21 @@
-# glia-dev (dev/us-east-1)
+# platform-dev (dev/us-east-1)
 
 ## Deploy order
 
 1) EKS cluster:
 
 ```bash
-cd infra/terraform/envs/dev/us-east-1/glia-dev/cluster
+cd infra/terraform/envs/dev/us-east-1/platform-dev/cluster
 terraform init
 terraform apply
-aws eks update-kubeconfig --region us-east-1 --name glia-dev
+aws eks update-kubeconfig --region us-east-1 --name platform-dev
 kubectl get nodes -o wide
 ```
 
 2) Container registry (ECR) + GitHub Actions push role (OIDC):
 
 ```bash
-cd infra/terraform/envs/dev/us-east-1/glia-dev/registry
+cd infra/terraform/envs/dev/us-east-1/platform-dev/registry
 terraform init
 terraform apply
 ```
@@ -23,7 +23,7 @@ terraform apply
 3) Argo CD bootstrap (root app-of-apps):
 
 ```bash
-cd infra/terraform/envs/dev/us-east-1/glia-dev/gitops
+cd infra/terraform/envs/dev/us-east-1/platform-dev/gitops
 terraform init
 terraform apply -var="git_repo_url=$(git remote get-url origin)" -var="git_target_revision=main"
 kubectl -n argocd get svc argocd-server
@@ -32,7 +32,7 @@ kubectl -n argocd get applications
 
 ## Common issues
 
-- If the root app shows `app path does not exist`, the repo/branch you pointed Argo at does not include `infra/gitops/clusters/dev/us-east-1/glia-dev` yet.
+- If the root app shows `app path does not exist`, the repo/branch you pointed Argo at does not include `infra/gitops/clusters/dev/us-east-1/platform-dev` yet.
 - If the repo is private, add an Argo CD repo secret in `argocd` (label `argocd.argoproj.io/secret-type=repository`).
 
 ## Teardown (destroy cluster)
@@ -41,7 +41,7 @@ Destroy in reverse order to avoid orphaned resources:
 
 ```bash
 # 1. Destroy ArgoCD first (cleans up managed workloads)
-cd infra/terraform/envs/dev/us-east-1/glia-dev/gitops
+cd infra/terraform/envs/dev/us-east-1/platform-dev/gitops
 terraform init
 terraform destroy -var="git_repo_url=$(git remote get-url origin)" -var="git_target_revision=main"
 
@@ -72,4 +72,4 @@ terraform destroy
 
 **Cluster: DESTROYED** (2026-01-24)
 
-The glia-dev cluster was torn down to reduce costs. Registry (ECR repos) remains intact. To recreate, follow the Deploy order above.
+The platform-dev cluster was torn down to reduce costs. Registry (ECR repos) remains intact. To recreate, follow the Deploy order above.
