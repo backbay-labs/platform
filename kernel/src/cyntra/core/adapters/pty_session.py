@@ -65,12 +65,19 @@ _ANSI_ESCAPE_RE = re.compile(
 _SPINNER_RE = re.compile(r"[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏◐◓◑◒⣾⣽⣻⢿⡿⣟⣯⣷⠁⠂⠄⡀⢀⠠⠐⠈]+")
 
 # Claude Code prompt patterns that indicate the agent is waiting for input.
-# These are tried in order; the first match wins.
-_PROMPT_PATTERNS: list[re.Pattern[str]] = [
-    # Common Claude Code interactive prompt endings
-    re.compile(r"^>\s*$", re.MULTILINE),
-    re.compile(r"^\$\s*$", re.MULTILINE),
-    re.compile(r"^claude>\s*$", re.MULTILINE | re.IGNORECASE),
+#
+# Split into two groups:
+#  - _LAST_LINE_PROMPT_PATTERNS: Only checked against the very last non-empty
+#    line to avoid false positives on markdown blockquotes ("> ").
+#  - _TAIL_PROMPT_PATTERNS: Checked against the last 5 lines for descriptive
+#    prompts that are unambiguous.
+_LAST_LINE_PROMPT_PATTERNS: list[re.Pattern[str]] = [
+    re.compile(r"^>\s*$"),
+    re.compile(r"^\$\s*$"),
+    re.compile(r"^claude>\s*$", re.IGNORECASE),
+]
+
+_TAIL_PROMPT_PATTERNS: list[re.Pattern[str]] = [
     # "What would you like to do?" style prompts
     re.compile(r"(?:What would you like|How can I help)", re.IGNORECASE),
 ]
@@ -329,11 +336,6 @@ class PTYSession:
             result.status = "timeout"
             result.error = f"Turn exceeded max duration of {self.max_turn_seconds}s"
 
-        # Check if process is still alive
-        if self._child is not None and not self._child.isalive():
-            if result.status == "completed":
-                result.status = "completed"  # Process exiting after work is fine
-
         logger.info(
             "PTY turn completed",
             turn=self._turn_count,
@@ -422,13 +424,28 @@ class PTYSession:
         """
         Detect when Claude has finished its turn and is waiting for input.
 
-        Checks the last few lines of ``text`` against known prompt patterns.
+        Simple prompt characters (``>``, ``$``) are only checked on the very
+        last non-empty line to avoid false positives on markdown blockquotes.
+        Descriptive prompts (``What would you like...``) are checked against
+        the last 5 lines.
         """
-        # Look at the tail of the output (last 5 lines)
         lines = text.rstrip().split("\n")
-        tail = "\n".join(lines[-5:]) if len(lines) >= 5 else text
 
-        for pattern in _PROMPT_PATTERNS:
+        # Check simple prompt patterns against the last non-empty line only
+        last_line = ""
+        for line in reversed(lines):
+            stripped = line.strip()
+            if stripped:
+                last_line = stripped
+                break
+
+        for pattern in _LAST_LINE_PROMPT_PATTERNS:
+            if pattern.match(last_line):
+                return True
+
+        # Check descriptive patterns against the tail (last 5 lines)
+        tail = "\n".join(lines[-5:]) if len(lines) >= 5 else text
+        for pattern in _TAIL_PROMPT_PATTERNS:
             if pattern.search(tail):
                 return True
 

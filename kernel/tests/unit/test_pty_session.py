@@ -463,3 +463,18 @@ class TestTurnBoundaryDetection:
             "Running final checks"
         )
         assert self.session._detect_turn_boundary(text) is False
+
+    def test_markdown_blockquote_not_treated_as_prompt(self) -> None:
+        """Empty blockquote '>' in last 5 lines should not trigger boundary."""
+        text = (
+            "Here's the output:\n"
+            ">\n"
+            "Some follow-up text\n"
+            "More analysis"
+        )
+        assert self.session._detect_turn_boundary(text) is False
+
+    def test_prompt_must_be_last_nonempty_line(self) -> None:
+        """'>' must be the very last non-empty line to count as a prompt."""
+        text = "Output line 1\n>\nOutput line 2"
+        assert self.session._detect_turn_boundary(text) is False

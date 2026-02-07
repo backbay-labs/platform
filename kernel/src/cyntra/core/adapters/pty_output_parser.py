@@ -26,14 +26,6 @@ _FILE_WRITE_PATTERNS: list[re.Pattern[str]] = [
     re.compile(r"Edit\s*\(\s*file_path:\s*[\"']([^\"']+)[\"']"),
 ]
 
-# Tool call patterns (the tool name lines Claude Code renders)
-_TOOL_CALL_PATTERN = re.compile(
-    r"(?:^|\n)\s*(?:Tool|Using)\s*:\s*(\w+)"
-    r"|"
-    r"(?:^|\n)\s*(\w+)\s*\(\s*(.*?)\s*\)",
-    re.MULTILINE,
-)
-
 # Specific known tool invocation patterns from Claude Code output
 _KNOWN_TOOL_PATTERNS: dict[str, re.Pattern[str]] = {
     "Read": re.compile(r"Read\s*\(\s*file_path:\s*[\"']([^\"']+)[\"']"),

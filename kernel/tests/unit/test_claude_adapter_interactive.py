@@ -195,7 +195,7 @@ class TestResolveExecutionMode:
 # ---------------------------------------------------------------------------
 
 class TestBuildEnvInteractive:
-    """Tests for _build_env with interactive=True."""
+    """Tests for _build_env with interactive mode derived from manifest."""
 
     def test_interactive_sets_agent_teams_env(
         self, interactive_config: dict, tmp_path: Path
@@ -204,8 +204,9 @@ class TestBuildEnvInteractive:
         wc = tmp_path / "workcell"
         wc.mkdir()
         (tmp_path / ".cyntra").mkdir()  # So run dir resolves under tmp_path
-        manifest = _make_manifest()
-        env = adapter._build_env(manifest, wc, interactive=True)
+        # L-size task resolves to interactive in "auto" mode
+        manifest = _make_manifest(dk_size="L")
+        env = adapter._build_env(manifest, wc)
         assert env.get("CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS") == "1"
         assert env.get("CLAUDE_CODE_TEAMMATE_MODE") == "in-process"
 
@@ -216,20 +217,30 @@ class TestBuildEnvInteractive:
         wc = tmp_path / "workcell"
         wc.mkdir()
         (tmp_path / ".cyntra").mkdir()
-        manifest = _make_manifest()
-        env = adapter._build_env(manifest, wc, interactive=False)
+        # M-size task resolves to "print" in "auto" mode
+        manifest = _make_manifest(dk_size="M")
+        env = adapter._build_env(manifest, wc)
         # teams_enabled is True, so teams_env is injected, but TEAMMATE_MODE is not
         assert "CLAUDE_CODE_TEAMMATE_MODE" not in env
 
     def test_disabled_teams_interactive_still_injects(
-        self, disabled_config: dict, tmp_path: Path
+        self, tmp_path: Path,
     ) -> None:
-        adapter = ClaudeAdapter(disabled_config)
+        """Even if teams.enabled=False, interactive mode injects agent teams env."""
+        config = {
+            "path": "claude",
+            "model": "opus",
+            "enable_topology": False,
+            "interactive": {"enabled": True, "mode": "always"},
+            # teams explicitly disabled
+            "teams": {"enabled": False, "env": {}, "teammate_mode": "in-process"},
+        }
+        adapter = ClaudeAdapter(config)
         wc = tmp_path / "workcell"
         wc.mkdir()
         (tmp_path / ".cyntra").mkdir()
         manifest = _make_manifest()
-        env = adapter._build_env(manifest, wc, interactive=True)
+        env = adapter._build_env(manifest, wc)
         assert env.get("CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS") == "1"
 
 

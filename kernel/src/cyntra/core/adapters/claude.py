@@ -703,7 +703,7 @@ class ClaudeAdapter(ToolchainAdapter):
         session = PTYSession(
             executable=self.executable,
             cwd=workcell_path,
-            env=self._build_env(manifest, workcell_path, interactive=True),
+            env=self._build_env(manifest, workcell_path),
             model=model,
             timeout=int(timeout.total_seconds()),
             log_path=log_path,
@@ -713,6 +713,11 @@ class ClaudeAdapter(ToolchainAdapter):
 
         try:
             async with session:
+                # Write PID to disk so workcell cleanup can find orphaned processes
+                if session.pid is not None:
+                    pid_file = logs_dir / "pty_pid"
+                    pid_file.write_text(str(session.pid))
+
                 telemetry.prompt_sent(prompt=prompt)
 
                 turn_result = await session.send_prompt(prompt)
@@ -767,6 +772,9 @@ class ClaudeAdapter(ToolchainAdapter):
             telemetry.error(str(e))
             proof = self._create_error_proof(manifest, started_at, str(e))
 
+        finally:
+            telemetry.close()
+
         if proof is None:
             proof = self._create_error_proof(manifest, started_at, "missing_proof")
 
@@ -777,7 +785,6 @@ class ClaudeAdapter(ToolchainAdapter):
         proof_path = workcell_path / "proof.json"
         proof_path.write_text(json.dumps(proof.to_dict(), indent=2))
 
-        telemetry.close()
         return proof
 
     def _build_proof_from_interactive(
@@ -986,27 +993,22 @@ class ClaudeAdapter(ToolchainAdapter):
         self,
         manifest: dict,
         workcell_path: Path | None,
-        interactive: bool = False,
     ) -> dict[str, str]:
-        """Build env with Claude-specific effort level and teams config.
-
-        Args:
-            manifest: Task manifest.
-            workcell_path: Path to workcell directory.
-            interactive: When True, always inject Agent Teams env vars
-                regardless of ``teams_enabled`` config.
-        """
+        """Build env with Claude-specific effort level and teams config."""
         env = super()._build_env(manifest, workcell_path)
 
         # Inject effort level
         effort = self._resolve_effort_level(manifest)
         env["CLAUDE_CODE_EFFORT_LEVEL"] = effort
 
+        # Determine if this execution is interactive from the manifest
+        is_interactive = self._resolve_execution_mode(manifest) == "interactive"
+
         # Inject teams env vars if enabled or in interactive mode
-        if self.teams_enabled or interactive:
+        if self.teams_enabled or is_interactive:
             env.update(self.teams_env)
             # Ensure the agent teams flag is always set for interactive
-            if interactive:
+            if is_interactive:
                 env["CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS"] = "1"
                 env["CLAUDE_CODE_TEAMMATE_MODE"] = self.teams_teammate_mode
 
