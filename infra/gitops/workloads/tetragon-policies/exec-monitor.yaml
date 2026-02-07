@@ -1,0 +1,51 @@
+# TracingPolicy: Monitor process execution in sensitive namespaces.
+# Alerts on unexpected binaries in kube-system, karpenter, cilium, argocd, aegisnet.
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: sdr-exec-monitor
+  labels:
+    app.kubernetes.io/part-of: clawdstrike
+    app.kubernetes.io/component: tetragon-policy
+spec:
+  kprobes:
+    - call: "sys_execve"
+      syscall: true
+      args:
+        - index: 0
+          type: "string"
+      selectors:
+        # Silently allow known infrastructure binaries
+        - matchBinaries:
+            - operator: In
+              values:
+                - "/usr/bin/aegisnet-checkpointer"
+                - "/usr/bin/aegisnet-witness"
+                - "/usr/bin/aegisnet-proofs-api"
+                - "/usr/bin/aegisnet-model-registry"
+                - "/usr/bin/aegisctl"
+                - "/usr/bin/cilium-agent"
+                - "/usr/bin/hubble"
+                - "/usr/bin/tetragon"
+                - "/usr/local/bin/karpenter"
+                - "/usr/local/bin/argocd"
+                - "/usr/local/bin/argocd-server"
+                - "/usr/local/bin/argocd-repo-server"
+                - "/usr/local/bin/argocd-application-controller"
+                - "/pause"
+          matchNamespaces:
+            - namespace: Pid
+              operator: NotIn
+              values:
+                - "host_ns"
+          matchActions:
+            - action: NoPost
+        # Alert on any other exec in non-host PID namespace (i.e. containers)
+        - matchNamespaces:
+            - namespace: Pid
+              operator: NotIn
+              values:
+                - "host_ns"
+          matchActions:
+            - action: Post
+              rateLimit: "1m"

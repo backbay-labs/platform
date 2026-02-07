@@ -1,0 +1,21 @@
+# Workload: Tetragon TracingPolicies for ClawdStrike runtime security monitoring.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: tetragon-policies
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/backbay-labs/platform.git
+    targetRevision: main
+    path: infra/gitops/workloads/tetragon-policies
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kube-system
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

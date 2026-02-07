@@ -1,0 +1,81 @@
+# TracingPolicy: Container escape detection.
+# Monitors for privilege escalation and namespace breakout attempts
+# via setuid, setgid, unshare, and nsenter syscalls.
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: sdr-container-escape
+  labels:
+    app.kubernetes.io/part-of: clawdstrike
+    app.kubernetes.io/component: tetragon-policy
+spec:
+  kprobes:
+    # Detect setuid to root
+    - call: "sys_setuid"
+      syscall: true
+      args:
+        - index: 0
+          type: "int"
+      selectors:
+        - matchArgs:
+            - index: 0
+              operator: "Equal"
+              values:
+                - "0"
+          matchNamespaces:
+            - namespace: Pid
+              operator: NotIn
+              values:
+                - "host_ns"
+          matchActions:
+            - action: Sigkill
+    # Detect setgid to root
+    - call: "sys_setgid"
+      syscall: true
+      args:
+        - index: 0
+          type: "int"
+      selectors:
+        - matchArgs:
+            - index: 0
+              operator: "Equal"
+              values:
+                - "0"
+          matchNamespaces:
+            - namespace: Pid
+              operator: NotIn
+              values:
+                - "host_ns"
+          matchActions:
+            - action: Sigkill
+    # Detect unshare (new namespace creation -- container breakout indicator)
+    - call: "sys_unshare"
+      syscall: true
+      args:
+        - index: 0
+          type: "int"
+      selectors:
+        - matchNamespaceChanges:
+            - operator: In
+              values:
+                - "Mnt"
+                - "Pid"
+                - "Net"
+          matchActions:
+            - action: Post
+    # Detect nsenter via setns syscall
+    - call: "sys_setns"
+      syscall: true
+      args:
+        - index: 0
+          type: "int"
+        - index: 1
+          type: "int"
+      selectors:
+        - matchNamespaces:
+            - namespace: Pid
+              operator: NotIn
+              values:
+                - "host_ns"
+          matchActions:
+            - action: Post

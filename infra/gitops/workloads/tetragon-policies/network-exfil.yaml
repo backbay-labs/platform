@@ -1,0 +1,35 @@
+# TracingPolicy: Network exfiltration detection.
+# Monitors outbound TCP connections from workload pods to destinations
+# outside cluster and service CIDRs via kprobe on tcp_connect.
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: sdr-network-exfil
+  labels:
+    app.kubernetes.io/part-of: clawdstrike
+    app.kubernetes.io/component: tetragon-policy
+spec:
+  kprobes:
+    - call: "tcp_connect"
+      syscall: false
+      args:
+        - index: 0
+          type: "sock"
+      selectors:
+        # Alert on connections outside expected CIDR ranges
+        - matchArgs:
+            - index: 0
+              operator: "NotDAddr"
+              values:
+                - "10.0.0.0/8"
+                - "172.16.0.0/12"
+                - "127.0.0.0/8"
+                - "169.254.169.254/32"
+          matchNamespaces:
+            - namespace: Pid
+              operator: NotIn
+              values:
+                - "host_ns"
+          matchActions:
+            - action: Post
+              rateLimit: "1m"

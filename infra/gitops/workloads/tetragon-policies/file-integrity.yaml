@@ -1,0 +1,35 @@
+# TracingPolicy: File integrity monitoring for sensitive paths.
+# Monitors access to /etc/shadow, /etc/passwd, /proc/kcore,
+# and Kubernetes service account tokens via kprobe on security_file_open.
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: sdr-file-integrity
+  labels:
+    app.kubernetes.io/part-of: clawdstrike
+    app.kubernetes.io/component: tetragon-policy
+spec:
+  kprobes:
+    - call: "security_file_open"
+      syscall: false
+      args:
+        - index: 0
+          type: "file"
+      selectors:
+        - matchArgs:
+            - index: 0
+              operator: "Prefix"
+              values:
+                - "/etc/shadow"
+                - "/etc/passwd"
+                - "/proc/kcore"
+                - "/var/run/secrets/kubernetes.io/"
+                - "/var/run/spire/agent/"
+                - "/etc/aegisnet/"
+          matchNamespaces:
+            - namespace: Pid
+              operator: NotIn
+              values:
+                - "host_ns"
+          matchActions:
+            - action: Post
