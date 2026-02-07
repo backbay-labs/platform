@@ -1,0 +1,123 @@
+# Platform addon: eBPF-based CNI (chaining mode), network policy enforcement, and
+# Hubble flow observability. Chains behind aws-vpc-cni -- does NOT replace it.
+# PREREQUISITES (existing):
+#   1. SPIRE deployed (spire.yaml) with trustDomain: aegis.local
+#   2. kube-prometheus-stack (monitoring.yaml) for ServiceMonitor auto-discovery
+#   3. Nodes running AL2023 (kernel 6.1+, BTF enabled)
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cilium
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  project: default
+  source:
+    repoURL: https://helm.cilium.io
+    chart: cilium
+    targetRevision: 1.19.0
+    helm:
+      values: |
+        # --- CNI chaining: Cilium alongside aws-vpc-cni ---
+        cni:
+          chainingMode: aws-cni
+          exclusive: false
+          enableRouteMTUForCNIChaining: true
+
+        routingMode: native
+        enableIPv4Masquerade: false
+
+        # Keep kube-proxy in chaining phase
+        kubeProxyReplacement: false
+
+        # --- Hubble observability ---
+        hubble:
+          enabled: true
+          relay:
+            enabled: true
+          ui:
+            enabled: true
+          metrics:
+            enabled:
+              - dns
+              - drop
+              - tcp
+              - flow
+              - port-distribution
+              - icmp
+              - "httpV2:exemplars=true;labelsContext=source_namespace,destination_namespace"
+            serviceMonitor:
+              enabled: true
+          export:
+            static:
+              enabled: true
+              filePath: /var/run/cilium/hubble/events.log
+              fieldMask:
+                - time
+                - source.namespace
+                - source.pod_name
+                - source.identity
+                - destination.namespace
+                - destination.pod_name
+                - destination.identity
+                - IP
+                - l4
+                - l7
+                - verdict
+                - drop_reason_desc
+                - traffic_direction
+                - is_reply
+                - Summary
+              denyList:
+                - '{"source_pod":["kube-system/"]}'
+            fileMaxSizeMb: 50
+            fileMaxBackups: 5
+
+        # --- SPIRE/SPIFFE mutual authentication ---
+        authentication:
+          enabled: true
+          mutual:
+            spire:
+              enabled: true
+              install:
+                enabled: false
+              serverAddress: spire-server.spire-system.svc:8081
+              trustDomain: aegis.local
+
+        # --- WireGuard transparent encryption ---
+        encryption:
+          enabled: true
+          type: wireguard
+
+        # --- Scheduling ---
+        nodeSelector:
+          workload: cpu
+        tolerations:
+          - key: workload
+            operator: Equal
+            value: gpu
+            effect: NoSchedule
+
+        operator:
+          nodeSelector:
+            workload: cpu
+          prometheus:
+            enabled: true
+            serviceMonitor:
+              enabled: true
+
+        # --- Prometheus metrics ---
+        prometheus:
+          enabled: true
+          serviceMonitor:
+            enabled: true
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kube-system
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true

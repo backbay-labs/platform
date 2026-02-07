@@ -1,0 +1,68 @@
+# Platform addon: eBPF runtime security observability and enforcement (DaemonSet).
+# Hooks kprobes, LSM, tracepoints for process lifecycle, file integrity, and
+# network monitoring. JSON export enabled for tetragon-nats-bridge consumption.
+# PREREQUISITES:
+#   1. Nodes running AL2023 (kernel 6.1+, BTF enabled via CONFIG_DEBUG_INFO_BTF=y)
+#   2. Cilium deployed (cilium.yaml) -- Tetragon is a companion, not dependent
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: tetragon
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  project: default
+  source:
+    repoURL: https://helm.cilium.io
+    chart: tetragon
+    targetRevision: 1.3.0
+    helm:
+      values: |
+        tetragon:
+          # gRPC server for tetragon-nats-bridge consumption
+          grpc:
+            enabled: true
+            address: "localhost:54321"
+          # JSON file export for Fluent Bit / Filebeat collection
+          exportFilename: "/var/run/cilium/tetragon/tetragon.log"
+          # Enrich events with process credentials and namespace info
+          enableProcessCred: true
+          enableProcessNs: true
+
+        tetragonOperator:
+          enabled: true
+          nodeSelector:
+            workload: cpu
+
+        # DaemonSet tolerates GPU nodes so all nodes are monitored
+        tolerations:
+          - key: workload
+            operator: Equal
+            value: gpu
+            effect: NoSchedule
+
+        nodeSelector:
+          workload: cpu
+
+        # Resource limits per the research sizing for m6i.large nodes
+        resources:
+          requests:
+            cpu: "100m"
+            memory: "256Mi"
+          limits:
+            cpu: "1000m"
+            memory: "1Gi"
+
+        # Prometheus metrics
+        serviceMonitor:
+          enabled: true
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kube-system
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
