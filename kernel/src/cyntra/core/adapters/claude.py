@@ -713,11 +713,12 @@ class ClaudeAdapter(ToolchainAdapter):
             skip_permissions=self.skip_permissions,
         )
 
+        pid_file = logs_dir / "pty_pid"
+
         try:
             async with session:
                 # Write PID to disk so workcell cleanup can find orphaned processes
                 if session.pid is not None:
-                    pid_file = logs_dir / "pty_pid"
                     pid_file.write_text(str(session.pid))
 
                 telemetry.prompt_sent(prompt=prompt)
@@ -776,6 +777,8 @@ class ClaudeAdapter(ToolchainAdapter):
 
         finally:
             telemetry.close()
+            # Remove PID file after shutdown to prevent stale-PID kills
+            pid_file.unlink(missing_ok=True)
 
         if proof is None:
             proof = self._create_error_proof(manifest, started_at, "missing_proof")
