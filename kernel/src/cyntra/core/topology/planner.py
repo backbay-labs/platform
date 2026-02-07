@@ -82,6 +82,13 @@ class PlanningContext:
     domain: str = ""
     project_type: str = ""
 
+    # Domain-specific strategy hints (from DomainProfileStore)
+    domain_preferred_toolchain: str | None = None
+    domain_estimated_tokens: int | None = None
+
+    # Evolved prompt genome (from auto-evolution)
+    evolved_prompt_genome: dict[str, Any] | None = None
+
     # Additional context for prompt rendering
     extra_context: dict[str, Any] = field(default_factory=dict)
 
@@ -107,9 +114,11 @@ class TopologyPlanner:
         self,
         templates_dir: Path | None = None,
         config: "KernelConfig | None" = None,
+        evolved_prompts_dir: Path | None = None,
     ) -> None:
         self.templates_dir = templates_dir
         self.config = config
+        self.evolved_prompts_dir = evolved_prompts_dir
         self._templates: list[TopologyTemplate] | None = None
 
     @property
@@ -175,12 +184,17 @@ class TopologyPlanner:
         # Build constraints from context
         constraints = self._build_constraints(context, adjustments)
 
+        # Merge evolved prompt genome into extra context if available
+        extra = dict(context.extra_context)
+        if context.evolved_prompt_genome:
+            extra["prompt_genome"] = context.evolved_prompt_genome
+
         # Build render context
         render_context = self._build_render_context(
             task_description=task_description,
             domain=context.domain,
             issue=issue,
-            extra=context.extra_context,
+            extra=extra,
         )
 
         # Instantiate topology
@@ -193,6 +207,9 @@ class TopologyPlanner:
 
         # Apply adjustments
         topology = self._apply_adjustments(topology, adjustments)
+
+        # Inject evolved prompts if available
+        topology = self._apply_evolved_prompts(topology)
 
         # Update metadata
         topology.metadata.source_patterns = [
@@ -328,6 +345,17 @@ class TopologyPlanner:
                 phase_name = key[6:]
                 adjustments.phase_weights[phase_name] = weight
 
+        # Apply domain profile toolchain preference
+        if context.domain_preferred_toolchain:
+            for phase_def in template.phases:
+                for agent_def in phase_def.get("agents", []):
+                    role = agent_def.get("role", "")
+                    if role and role not in adjustments.toolchain_preferences:
+                        adjustments.toolchain_preferences[role] = [
+                            context.domain_preferred_toolchain,
+                        ]
+            adjustments.sources.append("domain_profile")
+
         return adjustments
 
     def _build_constraints(
@@ -426,6 +454,64 @@ class TopologyPlanner:
                     prefs = adjustments.toolchain_preferences[agent.role]
                     if prefs and not agent.toolchain:
                         agent.toolchain = prefs[0]
+
+        return topology
+
+    def _apply_evolved_prompts(self, topology: TaskTopology) -> TaskTopology:
+        """Inject evolved prompts into agent specs when available."""
+        if not self.evolved_prompts_dir or not self.evolved_prompts_dir.exists():
+            return topology
+
+        frontier_path = self.evolved_prompts_dir / "frontier.json"
+        if not frontier_path.exists():
+            return topology
+
+        try:
+            import json
+            import yaml as _yaml
+
+            frontier_data = json.loads(frontier_path.read_text())
+            items = frontier_data.get("items", [])
+            if not items:
+                return topology
+
+            # Pick the best genome from the frontier (first item, sorted by quality)
+            best = items[0]
+            genome_path_str = best.get("genome_path")
+            if not genome_path_str:
+                genome_id = best.get("genome_id", "")
+                candidate = self.evolved_prompts_dir / f"{genome_id}.yaml"
+                if not candidate.exists():
+                    return topology
+                genome_path_str = str(candidate)
+
+            genome_path = Path(genome_path_str)
+            if not genome_path.is_absolute():
+                genome_path = self.evolved_prompts_dir / genome_path
+            if not genome_path.exists():
+                return topology
+
+            genome = _yaml.safe_load(genome_path.read_text())
+            if not isinstance(genome, dict):
+                return topology
+
+            system_prompt = genome.get("system_prompt")
+            if not system_prompt:
+                return topology
+
+            # Inject evolved system prompt as a prefix to agent prompts
+            for phase in topology.phases:
+                for agent in phase.agents:
+                    agent.prompt_template = (
+                        f"{system_prompt}\n\n{agent.prompt_template}"
+                    )
+
+            topology.metadata.adjustments_applied.append(
+                f"evolved_prompt:{best.get('genome_id', 'unknown')}"
+            )
+            logger.info("Applied evolved prompt from genome %s", best.get("genome_id"))
+        except Exception:
+            logger.debug("Failed to apply evolved prompts (non-fatal)", exc_info=True)
 
         return topology
 

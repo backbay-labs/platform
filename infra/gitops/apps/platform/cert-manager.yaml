@@ -1,0 +1,40 @@
+# Platform addon: automated TLS certificate management (Let's Encrypt, ACM PCA).
+# Uses ServerSideApply for CRDs to avoid annotation size limits.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cert-manager
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  project: default
+  source:
+    repoURL: https://charts.jetstack.io
+    chart: cert-manager
+    targetRevision: v1.17.1
+    helm:
+      values: |
+        crds:
+          enabled: true
+        nodeSelector:
+          workload: cpu
+        webhook:
+          nodeSelector:
+            workload: cpu
+        cainjector:
+          nodeSelector:
+            workload: cpu
+        startupapicheck:
+          nodeSelector:
+            workload: cpu
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: cert-manager
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

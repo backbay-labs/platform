@@ -23,6 +23,7 @@ from cyntra.core.control.exploration_controller import ExplorationController
 
 if TYPE_CHECKING:
     from cyntra.cognition.dynamics.transition_db import TransitionDB
+    from cyntra.cognition.strategy.profiles import DomainProfileStore
     from cyntra.core.scheduler.routing import KernelConfig
     from cyntra.core.state.models import BeadsGraph, Issue
 
@@ -148,9 +149,11 @@ class Scheduler:
         self,
         config: KernelConfig,
         transition_db: TransitionDB | None = None,
+        domain_profiles: "DomainProfileStore | None" = None,
     ) -> None:
         self.config = config
         self._transition_db = transition_db
+        self._domain_profiles = domain_profiles
 
     def schedule(self, graph: BeadsGraph, signals: SchedulingSignals) -> SchedulePlan:
         """
@@ -373,6 +376,13 @@ class Scheduler:
         # Pack into lanes (critical path first, then others)
         for issue in ordered_ready_set:
             est_tokens = issue.dk_estimated_tokens or 50000
+            # Refine with domain profile data when issue uses default estimate
+            if est_tokens == 50000 and self._domain_profiles is not None:
+                domain = self._infer_domain(issue)
+                issue_type = self._infer_issue_type(issue)
+                profile_est = self._domain_profiles.estimate_tokens(domain, issue_type)
+                if profile_est is not None:
+                    est_tokens = profile_est
             run_mode = "speculate" if self.should_speculate(issue, critical_path) else "single"
             is_critical = issue.id in cp_ids
             admission_reason = "critical_path" if is_critical else "priority"
@@ -745,6 +755,33 @@ class Scheduler:
                 pass
         return 2
 
+    @staticmethod
+    def _infer_domain(issue: "Issue") -> str:
+        """Infer domain from issue tags or ID prefix."""
+        for tag in issue.tags or []:
+            if tag in ("kernel", "frontend", "infra", "fab", "research", "aegis"):
+                return tag
+        for prefix in ("kernel", "frontend", "infra", "fab", "research", "aegis"):
+            if issue.id.startswith(prefix) or f"-{prefix}-" in issue.id:
+                return prefix
+        return "general"
+
+    @staticmethod
+    def _infer_issue_type(issue: "Issue") -> str:
+        """Infer issue type from tags or ID."""
+        tags = set(issue.tags or [])
+        if tags & {"bug", "fix", "bugfix"}:
+            return "bugfix"
+        if tags & {"feature", "enhancement", "feat"}:
+            return "feature"
+        if tags & {"refactor", "cleanup"}:
+            return "refactor"
+        if issue.id.startswith("fix"):
+            return "bugfix"
+        if issue.id.startswith("feat"):
+            return "feature"
+        return "general"
+
 
 class SchedulingSignalsBuilder:
     """Builds SchedulingSignals by refreshing memory/dynamics and caching decisions."""
@@ -888,7 +925,7 @@ class SchedulingSignalsBuilder:
         return patterns
 
     def _load_priority_weights(self) -> None:
-        """Load priority weights from sleeptime rebalancer output."""
+        """Load priority weights from sleeptime rebalancer output and hint store."""
         if not self.learned_context_dir:
             return
 
@@ -900,3 +937,20 @@ class SchedulingSignalsBuilder:
                 self._priority_weights = json.loads(weights_file.read_text(encoding="utf-8"))
             except Exception as e:
                 logger.warning("Failed to load priority weights: %s", e)
+
+        # Merge in side-channel priority hints from sleeptime consolidation
+        try:
+            from cyntra.core.state.priority_hints import PriorityHintStore
+
+            # Resolve state dir: learned_context_dir is usually .cyntra/memory,
+            # hints live at .cyntra/state/priority_hints.json
+            state_dir = self.learned_context_dir.parent / "state"
+            hint_store = PriorityHintStore(state_dir)
+            hint_weights = hint_store.get_weight_map()
+            for issue_id, weight in hint_weights.items():
+                # Hints are additive with existing weights
+                self._priority_weights[issue_id] = (
+                    self._priority_weights.get(issue_id, 0.0) + weight
+                )
+        except Exception as e:
+            logger.debug("Failed to load priority hints: %s", e)

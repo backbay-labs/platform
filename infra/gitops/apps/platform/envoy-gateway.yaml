@@ -1,0 +1,32 @@
+# Platform addon: Envoy Gateway – Gateway API implementation for L7 routing,
+# rate limiting, and auth. Lighter than Istio; complements SPIRE for mTLS.
+# Installs Gateway API CRDs + Envoy-based data plane.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: envoy-gateway
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  project: default
+  source:
+    repoURL: docker.io/envoyproxy
+    chart: gateway-helm
+    targetRevision: v1.2.0
+    helm:
+      values: |
+        deployment:
+          envoyGateway:
+            nodeSelector:
+              workload: cpu
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: envoy-gateway-system
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

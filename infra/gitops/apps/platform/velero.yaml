@@ -1,0 +1,61 @@
+# Platform addon: cluster backup & disaster recovery to S3.
+# PREREQUISITES (terraform):
+#   1. IRSA role: arn:aws:iam::398351901373:role/platform-dev-velero
+#   2. S3 bucket: backbay-velero-dev (us-east-1)
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: velero
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  project: default
+  source:
+    repoURL: https://vmware-tanzu.github.io/helm-charts
+    chart: velero
+    targetRevision: 8.2.0
+    helm:
+      values: |
+        nodeSelector:
+          workload: cpu
+        serviceAccount:
+          server:
+            annotations:
+              eks.amazonaws.com/role-arn: arn:aws:iam::398351901373:role/platform-dev-velero
+        initContainers:
+          - name: velero-plugin-for-aws
+            image: velero/velero-plugin-for-aws:v1.11.0
+            volumeMounts:
+              - mountPath: /target
+                name: plugins
+        configuration:
+          backupStorageLocation:
+            - name: default
+              provider: aws
+              bucket: backbay-velero-dev
+              config:
+                region: us-east-1
+          volumeSnapshotLocation:
+            - name: default
+              provider: aws
+              config:
+                region: us-east-1
+        schedules:
+          daily-full:
+            disabled: false
+            schedule: "0 3 * * *"
+            template:
+              ttl: 168h  # 7 days
+              storageLocation: default
+              includedNamespaces:
+                - "*"
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: velero
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

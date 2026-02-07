@@ -430,6 +430,14 @@ class CycleOrchestrator:
 
     def _init_hsm(self, topology: TaskTopology) -> None:
         """Initialize HSM components for execution."""
+        # Compute per-workcell token budget from kernel config when available,
+        # otherwise fall back to per-cycle * max-cycles estimate.
+        kc = self.config.kernel_config
+        if kc is not None and kc.max_concurrent_workcells > 0:
+            token_budget = kc.max_concurrent_tokens // kc.max_concurrent_workcells
+        else:
+            token_budget = self.config.max_tokens_per_cycle * self.config.max_cycles_total
+
         # Create state context
         self._hsm_context = StateContext(
             task_id=topology.name,
@@ -442,7 +450,7 @@ class CycleOrchestrator:
             consecutive_failures=0,
             tokens_used=0,
             time_elapsed_ms=0,
-            token_budget=self.config.max_tokens_per_cycle * self.config.max_cycles_total,
+            token_budget=token_budget,
             time_budget_ms=self.config.max_time_per_cycle_ms * self.config.max_cycles_total,
         )
 

@@ -34,6 +34,10 @@ class SleeptimeDefaults:
     AGENT_TIMEOUT_SECONDS = 120  # Quick timeout for background tasks
     AGENT_MAX_TOKENS = 4000  # Limited output for summaries
 
+    # Prompt evolution
+    EVOLUTION_CONSOLIDATION_THRESHOLD = 10  # Consolidations before evolution trigger
+    EVOLUTION_REFLECTION_DEPTH = "medium"  # quick, medium, deep
+
     # KernelGen intervals
     KERNELGEN_CHECK_INTERVAL = 21_600  # 6 hours in seconds
     CATALOG_MAX_ENTRIES = 500  # Max entries in catalog
@@ -114,6 +118,17 @@ class KernelgenConfig:
 
 
 @dataclass
+class EvolutionConfig:
+    """Configuration for automatic prompt evolution."""
+
+    enabled: bool = True
+    consolidation_threshold: int = SleeptimeDefaults.EVOLUTION_CONSOLIDATION_THRESHOLD
+    reflection_depth: str = SleeptimeDefaults.EVOLUTION_REFLECTION_DEPTH
+    evolved_prompts_dir: Path = field(default_factory=lambda: Path(".cyntra/evolved_prompts"))
+    frontier_path: Path = field(default_factory=lambda: Path(".cyntra/evolved_prompts/frontier.json"))
+
+
+@dataclass
 class SleeptimeConfig:
     """Main sleeptime configuration."""
 
@@ -122,6 +137,7 @@ class SleeptimeConfig:
     agent: SleeptimeAgent = field(default_factory=SleeptimeAgent)
     blocks: SleeptimeBlocks = field(default_factory=SleeptimeBlocks)
     kernelgen: KernelgenConfig = field(default_factory=KernelgenConfig)
+    evolution: EvolutionConfig = field(default_factory=EvolutionConfig)
 
     # Paths (relative to repo root)
     learned_context_dir: Path = field(default_factory=lambda: Path(".cyntra/learned_context"))
@@ -144,6 +160,7 @@ class SleeptimeConfig:
         agent_data = data.get("agent", {})
         blocks_data = data.get("blocks", {})
         kernelgen_data = data.get("kernelgen", {})
+        evolution_data = data.get("evolution", {})
 
         return cls(
             enabled=data.get("enabled", True),
@@ -223,6 +240,23 @@ class SleeptimeConfig:
                 bias_scale=kernelgen_data.get("bias_scale", SleeptimeDefaults.BIAS_SCALE),
                 priority_tag=kernelgen_data.get("priority_tag", "kernelgen"),
             ),
+            evolution=EvolutionConfig(
+                enabled=evolution_data.get("enabled", True),
+                consolidation_threshold=evolution_data.get(
+                    "consolidation_threshold",
+                    SleeptimeDefaults.EVOLUTION_CONSOLIDATION_THRESHOLD,
+                ),
+                reflection_depth=evolution_data.get(
+                    "reflection_depth",
+                    SleeptimeDefaults.EVOLUTION_REFLECTION_DEPTH,
+                ),
+                evolved_prompts_dir=Path(
+                    evolution_data.get("evolved_prompts_dir", ".cyntra/evolved_prompts")
+                ),
+                frontier_path=Path(
+                    evolution_data.get("frontier_path", ".cyntra/evolved_prompts/frontier.json")
+                ),
+            ),
             learned_context_dir=Path(data.get("learned_context_dir", ".cyntra/learned_context")),
             sleeptime_state_dir=Path(data.get("sleeptime_state_dir", ".cyntra/sleeptime")),
             runs_dir=Path(data.get("runs_dir", ".cyntra/runs")),
@@ -277,6 +311,13 @@ class SleeptimeConfig:
                 "cost_target_usd": self.kernelgen.cost_target_usd,
                 "bias_scale": self.kernelgen.bias_scale,
                 "priority_tag": self.kernelgen.priority_tag,
+            },
+            "evolution": {
+                "enabled": self.evolution.enabled,
+                "consolidation_threshold": self.evolution.consolidation_threshold,
+                "reflection_depth": self.evolution.reflection_depth,
+                "evolved_prompts_dir": str(self.evolution.evolved_prompts_dir),
+                "frontier_path": str(self.evolution.frontier_path),
             },
             "learned_context_dir": str(self.learned_context_dir),
             "sleeptime_state_dir": str(self.sleeptime_state_dir),

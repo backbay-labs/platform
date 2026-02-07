@@ -1,0 +1,42 @@
+# Platform addon: intelligent node autoscaling for EKS.
+# PREREQUISITES (terraform):
+#   1. IRSA role: arn:aws:iam::398351901373:role/platform-dev-karpenter
+#   2. Node IAM role + instance profile: KarpenterNodeRole-platform-dev
+#   3. SQS queue for spot interruption: platform-dev-karpenter
+#   4. Node IAM role mapped in aws-auth ConfigMap
+#   5. Subnet & security group tags: karpenter.sh/discovery = platform-dev
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: karpenter
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  project: default
+  source:
+    repoURL: public.ecr.aws/karpenter
+    chart: karpenter
+    targetRevision: 1.1.1
+    helm:
+      values: |
+        settings:
+          clusterName: platform-dev
+          interruptionQueue: platform-dev-karpenter
+        serviceAccount:
+          annotations:
+            eks.amazonaws.com/role-arn: arn:aws:iam::398351901373:role/platform-dev-karpenter
+        nodeSelector:
+          workload: cpu
+        tolerations:
+          - key: CriticalAddonsOnly
+            operator: Exists
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: karpenter
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

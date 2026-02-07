@@ -1,0 +1,44 @@
+# Platform addon: event-driven pod autoscaling (NATS queue depth, Prometheus
+# metrics, cron schedules, etc.).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: keda
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  project: default
+  source:
+    repoURL: https://kedacore.github.io/charts
+    chart: keda
+    targetRevision: 2.16.0
+    helm:
+      values: |
+        nodeSelector:
+          workload: cpu
+        metricsServer:
+          nodeSelector:
+            workload: cpu
+        webhooks:
+          nodeSelector:
+            workload: cpu
+        prometheus:
+          metricServer:
+            enabled: true
+            podMonitor:
+              enabled: true
+          operator:
+            enabled: true
+            podMonitor:
+              enabled: true
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: keda
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
