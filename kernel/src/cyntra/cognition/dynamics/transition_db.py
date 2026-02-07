@@ -137,6 +137,65 @@ class TransitionDB:
                 value REAL NOT NULL,
                 fitted_at TEXT NOT NULL
             );
+
+            -- Mechanism tag taxonomy for causal attribution
+            CREATE TABLE IF NOT EXISTS mechanism_tags (
+                id TEXT PRIMARY KEY,
+                parent_id TEXT,
+                name TEXT NOT NULL,
+                description TEXT,
+                FOREIGN KEY (parent_id) REFERENCES mechanism_tags(id)
+            );
+
+            -- Attributed observations from causal analysis
+            CREATE TABLE IF NOT EXISTS attributed_observations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                run_id TEXT NOT NULL,
+                issue_id TEXT,
+                outcome TEXT NOT NULL,
+                proximal_cause TEXT,
+                structural_cause TEXT,
+                mechanism_tags TEXT,
+                confidence REAL,
+                evidence TEXT,
+                created_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_attributed_obs_run
+                ON attributed_observations(run_id);
+            CREATE INDEX IF NOT EXISTS idx_attributed_obs_issue
+                ON attributed_observations(issue_id);
+            CREATE INDEX IF NOT EXISTS idx_attributed_obs_outcome
+                ON attributed_observations(outcome);
+
+            -- Knowledge graph nodes
+            CREATE TABLE IF NOT EXISTS kg_nodes (
+                id TEXT PRIMARY KEY,
+                node_type TEXT NOT NULL,
+                name TEXT NOT NULL,
+                description TEXT,
+                confidence REAL DEFAULT 0.5,
+                metadata TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_kg_nodes_type ON kg_nodes(node_type);
+
+            -- Knowledge graph edges
+            CREATE TABLE IF NOT EXISTS kg_edges (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                source_id TEXT NOT NULL,
+                target_id TEXT NOT NULL,
+                edge_type TEXT NOT NULL,
+                weight REAL DEFAULT 1.0,
+                evidence_count INTEGER DEFAULT 1,
+                metadata TEXT,
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (source_id) REFERENCES kg_nodes(id),
+                FOREIGN KEY (target_id) REFERENCES kg_nodes(id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_kg_edges_source ON kg_edges(source_id);
+            CREATE INDEX IF NOT EXISTS idx_kg_edges_target ON kg_edges(target_id);
+            CREATE INDEX IF NOT EXISTS idx_kg_edges_type ON kg_edges(edge_type);
             """
         )
         self.conn.commit()
