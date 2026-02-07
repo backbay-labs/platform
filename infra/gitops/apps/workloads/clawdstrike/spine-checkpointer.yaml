@@ -1,0 +1,33 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: spine-checkpointer
+  namespace: clawdstrike
+  labels:
+    app.kubernetes.io/name: spine-checkpointer
+    app.kubernetes.io/part-of: clawdstrike
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: spine-checkpointer
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: spine-checkpointer
+        app.kubernetes.io/part-of: clawdstrike
+    spec:
+      serviceAccountName: clawdstrike
+      containers:
+        - name: spine-checkpointer
+          image: ghcr.io/backbay-labs/clawdstrike/spine:latest
+          args: ["spine-checkpointer"]
+          envFrom:
+            - configMapRef:
+                name: clawdstrike-config
+          resources:
+            requests:
+              memory: "128Mi"
+              cpu: "100m"
+            limits:
+              memory: "256Mi"

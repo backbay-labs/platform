@@ -33,10 +33,14 @@ resources:
   - ../../../../apps/workloads/tetragon-policies.yaml
   # --- Workloads ---
   - ../../../../apps/workloads/ray-verl.yaml
-  - ../../../../apps/workloads/aegisnet-witness.yaml
-  - ../../../../apps/workloads/aegisnet-checkpointer.yaml
-  - ../../../../apps/workloads/aegisnet-proofs-api.yaml
-  - ../../../../apps/workloads/aegisnet-observability.yaml
+  # Replaced by clawdstrike-spine, clawdstrike-tetragon-bridge, clawdstrike-hubble-bridge
+  # - ../../../../apps/workloads/aegisnet-witness.yaml
+  # - ../../../../apps/workloads/aegisnet-checkpointer.yaml
+  # - ../../../../apps/workloads/aegisnet-proofs-api.yaml
+  # - ../../../../apps/workloads/aegisnet-observability.yaml
+  - ../../../../apps/workloads/clawdstrike-spine.yaml
+  - ../../../../apps/workloads/clawdstrike-tetragon-bridge.yaml
+  - ../../../../apps/workloads/clawdstrike-hubble-bridge.yaml
   # Backbay services
   - ../../../../apps/workloads/backbay-bff.yaml
   - ../../../../apps/workloads/backbay-play-session-gateway.yaml

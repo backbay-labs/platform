@@ -1,0 +1,23 @@
+# Workload: ClawdStrike Tetragon bridge (DaemonSet, connects to node-local Tetragon gRPC + NATS).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: clawdstrike-tetragon-bridge
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/backbay-labs/platform.git
+    targetRevision: main
+    path: infra/gitops/apps/workloads/clawdstrike
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: clawdstrike
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

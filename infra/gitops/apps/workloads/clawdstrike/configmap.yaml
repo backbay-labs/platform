@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: clawdstrike-config
+  namespace: clawdstrike
+data:
+  NATS_URL: "nats://nats.nats.svc.cluster.local:4222"
+  NATS_SUBJECT_PREFIX: "clawdstrike.spine"
+  RUST_LOG: "info"
+  PROOFS_API_PORT: "8080"
