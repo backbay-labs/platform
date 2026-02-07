@@ -173,6 +173,7 @@ class ClaudeAdapter(ToolchainAdapter):
         self,
         manifest: dict,
         workcell_path: Path,
+        execution_mode: str | None = None,
     ) -> list[Path]:
         """
         Prepare topology-based skills for the workcell.
@@ -197,7 +198,8 @@ class ClaudeAdapter(ToolchainAdapter):
 
         # Only compile with teams instructions when this task will actually
         # run in interactive mode (teams are unsupported in --print mode).
-        teams_active = self._resolve_execution_mode(manifest, workcell_path) == "interactive"
+        resolved_mode = execution_mode or self._resolve_execution_mode(manifest, workcell_path)
+        teams_active = resolved_mode == "interactive"
         for template in planner.templates:
             try:
                 skill = compiler.compile_template(template, teams_enabled=teams_active)
@@ -228,6 +230,7 @@ class ClaudeAdapter(ToolchainAdapter):
         self,
         manifest: dict,
         workcell_path: Path | None,
+        execution_mode: str | None = None,
     ) -> str | None:
         """
         Get orchestration hint if task matches a topology.
@@ -256,7 +259,8 @@ class ClaudeAdapter(ToolchainAdapter):
 
             if matching_template:
                 # Use the template skill name (not task-specific)
-                teams_active = self._resolve_execution_mode(manifest, workcell_path) == "interactive"
+                resolved_mode = execution_mode or self._resolve_execution_mode(manifest, workcell_path)
+                teams_active = resolved_mode == "interactive"
                 skill = compiler.compile_template(
                     matching_template, teams_enabled=teams_active,
                 )
@@ -402,8 +406,14 @@ class ClaudeAdapter(ToolchainAdapter):
         self,
         manifest: dict,
         workcell_path: Path,
+        execution_mode: str | None = None,
     ) -> dict[str, Any]:
         """Prepare shared context used by both print and interactive paths.
+
+        Args:
+            execution_mode: If provided, overrides the auto-resolved mode so
+                that topology skills and prompt hints are compiled for the
+                correct execution path (e.g. ``"print"`` for sync callers).
 
         Returns a dict with: ``prompt``, ``prompt_file``, ``model``,
         ``logs_dir``, ``topology_skills``, ``workcell_id``, ``issue_id``,
@@ -417,10 +427,12 @@ class ClaudeAdapter(ToolchainAdapter):
         logs_dir.mkdir(parents=True, exist_ok=True)
 
         # Prepare topology skills for the workcell
-        topology_skills = self._prepare_topology_skills(manifest, workcell_path)
+        topology_skills = self._prepare_topology_skills(
+            manifest, workcell_path, execution_mode=execution_mode,
+        )
 
         # Build and write prompt
-        prompt = self._build_prompt(manifest, workcell_path)
+        prompt = self._build_prompt(manifest, workcell_path, execution_mode=execution_mode)
         prompt_file = workcell_path / "prompt.md"
         prompt_file.write_text(prompt)
 
@@ -447,7 +459,7 @@ class ClaudeAdapter(ToolchainAdapter):
     ) -> PatchProof:
         """Execute task synchronously using Claude CLI (always --print mode)."""
         started_at = _utc_now()
-        ctx = self._prepare_execution_context(manifest, workcell_path)
+        ctx = self._prepare_execution_context(manifest, workcell_path, execution_mode="print")
         workcell_id = ctx["workcell_id"]
         logs_dir = ctx["logs_dir"]
         model = ctx["model"]
@@ -552,7 +564,7 @@ class ClaudeAdapter(ToolchainAdapter):
     ) -> PatchProof:
         """Execute task via ``claude --print`` subprocess (non-interactive)."""
         started_at = _utc_now()
-        ctx = self._prepare_execution_context(manifest, workcell_path)
+        ctx = self._prepare_execution_context(manifest, workcell_path, execution_mode="print")
         workcell_id = ctx["workcell_id"]
         issue_id = ctx["issue_id"]
         logs_dir = ctx["logs_dir"]
@@ -678,7 +690,9 @@ class ClaudeAdapter(ToolchainAdapter):
         from cyntra.core.adapters.pty_session import PTYSession
 
         started_at = _utc_now()
-        ctx = self._prepare_execution_context(manifest, workcell_path)
+        ctx = self._prepare_execution_context(
+            manifest, workcell_path, execution_mode="interactive",
+        )
         workcell_id = ctx["workcell_id"]
         issue_id = ctx["issue_id"]
         logs_dir = ctx["logs_dir"]
@@ -1044,11 +1058,18 @@ class ClaudeAdapter(ToolchainAdapter):
 
         return env
 
-    def _build_prompt(self, manifest: dict, workcell_path: Path | None = None) -> str:
+    def _build_prompt(
+        self,
+        manifest: dict,
+        workcell_path: Path | None = None,
+        execution_mode: str | None = None,
+    ) -> str:
         prompt = super()._build_prompt(manifest, workcell_path)
 
         # Add topology orchestration hint if task matches a topology
-        topology_hint = self._get_topology_orchestration_hint(manifest, workcell_path)
+        topology_hint = self._get_topology_orchestration_hint(
+            manifest, workcell_path, execution_mode=execution_mode,
+        )
         if topology_hint:
             insertion_marker = "## Execution Guidelines"
             if insertion_marker in prompt:

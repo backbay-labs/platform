@@ -348,6 +348,23 @@ class PTYSession:
             result.status = "timeout"
             result.error = f"Turn exceeded max duration of {self.max_turn_seconds}s"
 
+        # Check exit status when the process has exited (EOF).  A non-zero
+        # exit or death-by-signal indicates a CLI-level failure (auth error,
+        # crash, OOM kill, etc.) that the regex-based _ERROR_PATTERNS may miss.
+        elif not self._child.isalive():
+            exit_code = self._child.exitstatus
+            signal_code = self._child.signalstatus
+            if signal_code is not None:
+                result.status = "error"
+                result.error = (
+                    result.error or f"Process killed by signal {signal_code}"
+                )
+            elif exit_code is not None and exit_code != 0:
+                result.status = "error"
+                result.error = (
+                    result.error or f"Process exited with code {exit_code}"
+                )
+
         logger.info(
             "PTY turn completed",
             turn=self._turn_count,

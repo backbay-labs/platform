@@ -293,12 +293,20 @@ class TestTurnResult:
 class TestPTYSessionLifecycle:
     """Tests for PTYSession using mocked pexpect."""
 
-    def _make_mock_child(self, output: str = "", alive: bool = True) -> MagicMock:
+    def _make_mock_child(
+        self,
+        output: str = "",
+        alive: bool = True,
+        exitstatus: int | None = 0,
+        signalstatus: int | None = None,
+    ) -> MagicMock:
         """Create a mock pexpect.spawn child."""
         child = MagicMock()
         child.pid = 12345
         child.isalive.return_value = alive
         child.logfile_read = None
+        child.exitstatus = exitstatus
+        child.signalstatus = signalstatus
 
         # read_nonblocking returns output once then raises TIMEOUT
         call_count = 0
@@ -441,6 +449,92 @@ class TestPTYSessionLifecycle:
     def test_max_turn_seconds_unchanged_when_within_timeout(self) -> None:
         session = PTYSession(timeout=3600, max_turn_seconds=600)
         assert session.max_turn_seconds == 600
+
+    @pytest.mark.asyncio
+    async def test_eof_nonzero_exit_marks_error(self) -> None:
+        """Non-zero exit code after EOF should set status='error'."""
+        session = PTYSession(quiescence_seconds=0.1)
+
+        mock_child = self._make_mock_child(
+            output="some output", alive=False, exitstatus=1, signalstatus=None,
+        )
+        # After output, next read triggers EOF
+        import pexpect
+
+        call_count = 0
+        original_read = mock_child.read_nonblocking
+
+        def _read_eof(size: int = 4096, timeout: float = 2.0) -> str:
+            nonlocal call_count
+            call_count += 1
+            if call_count == 1:
+                return "some output\n"
+            raise pexpect.EOF("done")
+
+        mock_child.read_nonblocking = _read_eof
+
+        with patch("pexpect.spawn", return_value=mock_child):
+            await session.start()
+            result = await session.send_prompt("test")
+
+        assert result.status == "error"
+        assert "exited with code 1" in (result.error or "")
+
+    @pytest.mark.asyncio
+    async def test_eof_signal_kill_marks_error(self) -> None:
+        """Process killed by signal after EOF should set status='error'."""
+        session = PTYSession(quiescence_seconds=0.1)
+
+        mock_child = self._make_mock_child(
+            output="partial", alive=False, exitstatus=None, signalstatus=9,
+        )
+        import pexpect
+
+        call_count = 0
+
+        def _read_eof(size: int = 4096, timeout: float = 2.0) -> str:
+            nonlocal call_count
+            call_count += 1
+            if call_count == 1:
+                return "partial output\n"
+            raise pexpect.EOF("killed")
+
+        mock_child.read_nonblocking = _read_eof
+
+        with patch("pexpect.spawn", return_value=mock_child):
+            await session.start()
+            result = await session.send_prompt("test")
+
+        assert result.status == "error"
+        assert "signal 9" in (result.error or "")
+
+    @pytest.mark.asyncio
+    async def test_eof_zero_exit_stays_completed(self) -> None:
+        """Zero exit code after EOF should keep status='completed'."""
+        session = PTYSession(quiescence_seconds=0.1)
+
+        mock_child = self._make_mock_child(
+            output="done", alive=False, exitstatus=0, signalstatus=None,
+        )
+        import pexpect
+
+        call_count = 0
+
+        def _read_eof(size: int = 4096, timeout: float = 2.0) -> str:
+            nonlocal call_count
+            call_count += 1
+            if call_count == 1:
+                return "done\n"
+            raise pexpect.EOF("done")
+
+        mock_child.read_nonblocking = _read_eof
+
+        with patch("pexpect.spawn", return_value=mock_child):
+            await session.start()
+            result = await session.send_prompt("test")
+
+        assert result.status == "completed"
+        assert result.error is None
 
 
 # ---------------------------------------------------------------------------
