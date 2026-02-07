@@ -23,6 +23,8 @@ spec:
         settings:
           clusterName: platform-dev
           interruptionQueue: platform-dev-karpenter-interruption
+          featureGates:
+            staticCapacity: false
         serviceAccount:
           annotations:
             eks.amazonaws.com/role-arn: arn:aws:iam::398351901373:role/platform-dev-karpenter
