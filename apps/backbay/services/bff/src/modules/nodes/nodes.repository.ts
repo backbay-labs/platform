@@ -1,5 +1,8 @@
 import { db } from "../../core/db";
-import type { Node, NodeOffer } from "@backbay/contract";
+import type {
+  Node,
+  NodeOffer,
+} from "../../../../../../../../standalone/backbay-sdk/packages/contract/src";
 
 export const nodesRepository = {
   async list(): Promise<Node[]> {
@@ -20,14 +23,16 @@ export const nodesRepository = {
       runs_completed: node.runsCompleted,
       capabilities: node.capabilities,
       policies: node.policies,
-      offers: node.offers.map((offer): NodeOffer => ({
-        id: offer.id,
-        resource_type: offer.resourceType,
-        rate: offer.rate,
-        rate_unit: offer.rateUnit,
-        min_term: offer.minTerm,
-        max_term: offer.maxTerm,
-      })),
+      offers: node.offers.map(
+        (offer): NodeOffer => ({
+          id: offer.id,
+          resource_type: offer.resourceType,
+          rate: offer.rate,
+          rate_unit: offer.rateUnit,
+          min_term: offer.minTerm,
+          max_term: offer.maxTerm,
+        })
+      ),
     }));
   },
 
@@ -47,14 +52,16 @@ export const nodesRepository = {
       runs_completed: node.runsCompleted,
       capabilities: node.capabilities,
       policies: node.policies,
-      offers: node.offers.map((offer): NodeOffer => ({
-        id: offer.id,
-        resource_type: offer.resourceType,
-        rate: offer.rate,
-        rate_unit: offer.rateUnit,
-        min_term: offer.minTerm,
-        max_term: offer.maxTerm,
-      })),
+      offers: node.offers.map(
+        (offer): NodeOffer => ({
+          id: offer.id,
+          resource_type: offer.resourceType,
+          rate: offer.rate,
+          rate_unit: offer.rateUnit,
+          min_term: offer.minTerm,
+          max_term: offer.maxTerm,
+        })
+      ),
     };
   },
 
@@ -115,4 +122,3 @@ export const nodesRepository = {
     return updated ?? node;
   },
 };
-

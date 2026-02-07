@@ -1,5 +1,8 @@
 import { db } from "../../core/db";
-import type { Job, OpsStats } from "@backbay/contract";
+import type {
+  Job,
+  OpsStats,
+} from "../../../../../../../../standalone/backbay-sdk/packages/contract/src";
 
 function toIso(value: Date): string {
   return value.toISOString();
@@ -8,7 +11,11 @@ function toIso(value: Date): string {
 const memoryJobs = new Map<string, Job>();
 
 export const opsRepository = {
-  async listJobs(params: { status?: Job["status"]; type?: Job["type"]; limit: number }): Promise<Job[]> {
+  async listJobs(params: {
+    status?: Job["status"];
+    type?: Job["type"];
+    limit: number;
+  }): Promise<Job[]> {
     if (!db) {
       const jobs = Array.from(memoryJobs.values())
         .filter((job) => (params.status ? job.status === params.status : true))
@@ -166,7 +173,10 @@ export const opsRepository = {
     return this.getJob(id);
   },
 
-  async appendLogs(jobId: string, logs: Array<{ line: string; timestamp?: string; stream?: string }>): Promise<void> {
+  async appendLogs(
+    jobId: string,
+    logs: Array<{ line: string; timestamp?: string; stream?: string }>
+  ): Promise<void> {
     if (!db) {
       const job = memoryJobs.get(jobId);
       if (!job) return;

@@ -1,4 +1,4 @@
-import type { LiveEvent } from "@backbay/contract";
+import type { LiveEvent } from "../../../../../../../../standalone/backbay-sdk/packages/contract/src";
 import { liveRepository } from "./live.repository";
 
 const stubEvents: LiveEvent[] = [
@@ -29,9 +29,17 @@ const stubEvents: LiveEvent[] = [
 ];
 
 export const liveService = {
-  async list(params: { category?: LiveEvent["category"]; limit?: number; since?: string }): Promise<LiveEvent[]> {
+  async list(params: {
+    category?: LiveEvent["category"];
+    limit?: number;
+    since?: string;
+  }): Promise<LiveEvent[]> {
     const limit = params.limit ?? 100;
-    const events = await liveRepository.list({ category: params.category, limit, since: params.since });
+    const events = await liveRepository.list({
+      category: params.category,
+      limit,
+      since: params.since,
+    });
     return events.length > 0 ? events : stubEvents;
   },
 
@@ -39,4 +47,3 @@ export const liveService = {
     return liveRepository.insert(event, metadata);
   },
 };
-

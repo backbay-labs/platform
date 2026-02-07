@@ -1355,7 +1355,6 @@ source = { editable = "kernel" }
 dependencies = [
     { name = "aiofiles" },
     { name = "click" },
-    { name = "e2b" },
     { name = "gitpython" },
     { name = "httpx" },
     { name = "jsonschema" },
@@ -1386,6 +1385,9 @@ dev = [
     { name = "pytest-xprocess" },
     { name = "ruff" },
 ]
+e2b = [
+    { name = "e2b" },
+]
 evolve = [
     { name = "dspy-ai" },
 ]
@@ -1411,6 +1413,9 @@ indexing = [
     { name = "pgvector" },
     { name = "psycopg", extra = ["binary"] },
     { name = "psycopg-pool" },
+]
+mcp = [
+    { name = "mcp" },
 ]
 memory = [
     { name = "anthropic" },
@@ -1457,7 +1462,7 @@ requires-dist = [
     { name = "click", specifier = ">=8.1.0" },
     { name = "cocoindex", extras = ["embeddings"], marker = "extra == 'indexing'", specifier = ">=0.3.22,<0.4" },
     { name = "dspy-ai", marker = "extra == 'evolve'", specifier = ">=2.4.0" },
-    { name = "e2b", specifier = ">=2.13.0" },
+    { name = "e2b", marker = "extra == 'e2b'", specifier = ">=2.13.0" },
     { name = "einops", marker = "extra == 'indexing'", specifier = ">=0.8.0" },
     { name = "eth-account", marker = "extra == 'attestation'", specifier = ">=0.11.0" },
     { name = "fastapi", marker = "extra == 'api'", specifier = ">=0.109.0" },
@@ -1465,6 +1470,7 @@ requires-dist = [
     { name = "httpx", specifier = ">=0.27.0" },
     { name = "jsonschema", specifier = ">=4.20.0" },
     { name = "libp2p", marker = "extra == 'network'", specifier = ">=0.2.0" },
+    { name = "mcp", marker = "extra == 'mcp'", specifier = ">=1.0.0" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.9.0" },
     { name = "nats-py", marker = "extra == 'nats'", specifier = ">=2.8.0" },
     { name = "numpy", marker = "extra == 'fab'", specifier = ">=1.24.0" },
@@ -1510,7 +1516,7 @@ requires-dist = [
     { name = "web3", marker = "extra == 'attestation'", specifier = ">=6.15.0" },
     { name = "websockets", marker = "extra == 'api'", specifier = ">=12.0" },
 ]
-provides-extras = ["dev", "evolve", "fab", "terraform", "fab-cpu", "memory", "indexing", "api", "network", "settlement", "attestation", "spiffe", "reticulum", "nats"]
+provides-extras = ["dev", "e2b", "evolve", "fab", "terraform", "fab-cpu", "memory", "indexing", "api", "network", "settlement", "attestation", "spiffe", "reticulum", "nats", "mcp"]
 
 [[package]]
 name = "cyntra-trust"

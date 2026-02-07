@@ -1,4 +1,7 @@
-import type { Job, OpsStats } from "@backbay/contract";
+import type {
+  Job,
+  OpsStats,
+} from "../../../../../../../../standalone/backbay-sdk/packages/contract/src";
 import { randomUUID } from "crypto";
 import { NotFoundError } from "../../core/errors";
 import { canonicalize, sha256Hex } from "../../core/canonical";
@@ -57,7 +60,12 @@ type JobKernelOptions = KernelDispatchRequest & {
 
 const activeKernelWatches = new Map<
   string,
-  { interval: ReturnType<typeof setInterval>; runId: string; offset: number; lastStatus: string | null }
+  {
+    interval: ReturnType<typeof setInterval>;
+    runId: string;
+    offset: number;
+    lastStatus: string | null;
+  }
 >();
 
 function mapKernelRunStatus(status: string): Job["status"] {
@@ -83,7 +91,10 @@ function computeProgress(current: number, eventsSeen: number): number {
   return Math.max(current, estimated);
 }
 
-async function ingestKernelReceipt(jobId: string, runId: string): Promise<{ receiptId: string } | null> {
+async function ingestKernelReceipt(
+  jobId: string,
+  runId: string
+): Promise<{ receiptId: string } | null> {
   try {
     const receipt = await kernelGetRunReceipt(runId);
     const receiptHash = sha256Hex(canonicalize(receipt));
@@ -93,7 +104,8 @@ async function ingestKernelReceipt(jobId: string, runId: string): Promise<{ rece
     const verdict = (receipt.verdict as Record<string, unknown> | undefined) ?? {};
     const passed = verdict.passed === true;
 
-    const receiptId = (typeof receipt.receipt_id === "string" && receipt.receipt_id) ? receipt.receipt_id : runId;
+    const receiptId =
+      typeof receipt.receipt_id === "string" && receipt.receipt_id ? receipt.receipt_id : runId;
     const createdAt = (() => {
       if (typeof receipt.run === "object" && receipt.run !== null) {
         const ts = (receipt.run as Record<string, unknown>).timestamp;
@@ -102,7 +114,8 @@ async function ingestKernelReceipt(jobId: string, runId: string): Promise<{ rece
       return new Date().toISOString();
     })();
 
-    const inputHash = typeof artifacts.manifest_hash === "string" ? artifacts.manifest_hash : receiptHash;
+    const inputHash =
+      typeof artifacts.manifest_hash === "string" ? artifacts.manifest_hash : receiptHash;
     const proofHash = typeof artifacts.proof_hash === "string" ? artifacts.proof_hash : receiptHash;
     const outputHash =
       (typeof artifacts.bundle_hash === "string" && artifacts.bundle_hash) ||
@@ -111,7 +124,8 @@ async function ingestKernelReceipt(jobId: string, runId: string): Promise<{ rece
 
     const bundleUri = typeof artifacts.bundle_uri === "string" ? artifacts.bundle_uri : undefined;
 
-    const policyHash = typeof provenance.policy_hash === "string" ? provenance.policy_hash : undefined;
+    const policyHash =
+      typeof provenance.policy_hash === "string" ? provenance.policy_hash : undefined;
     const gateId = typeof verdict.gate_id === "string" ? verdict.gate_id : undefined;
 
     await verifyService.ingestReceipt({
@@ -181,14 +195,22 @@ function startKernelWatch(jobId: string, runId: string): void {
           : computeProgress(currentJob.progress, offset);
 
       const gateStatus =
-        mappedStatus === "completed" ? "pass" : mappedStatus === "blocked" ? "fail" : currentJob.gate_status;
+        mappedStatus === "completed"
+          ? "pass"
+          : mappedStatus === "blocked"
+            ? "fail"
+            : currentJob.gate_status;
 
       if (
         mappedStatus !== currentJob.status ||
         progress !== currentJob.progress ||
         gateStatus !== currentJob.gate_status
       ) {
-        await opsService.updateJob(jobId, { status: mappedStatus, progress, gate_status: gateStatus });
+        await opsService.updateJob(jobId, {
+          status: mappedStatus,
+          progress,
+          gate_status: gateStatus,
+        });
       }
 
       if (mappedStatus === "completed" || mappedStatus === "blocked") {
@@ -215,8 +237,16 @@ function startKernelWatch(jobId: string, runId: string): void {
 type CreateJobInput = Partial<Job> & Pick<Job, "type" | "cost_estimate"> & { id?: string };
 
 export const opsService = {
-  async listJobs(params: { status?: Job["status"]; type?: Job["type"]; limit?: number }): Promise<Job[]> {
-    const jobs = await opsRepository.listJobs({ status: params.status, type: params.type, limit: params.limit ?? 50 });
+  async listJobs(params: {
+    status?: Job["status"];
+    type?: Job["type"];
+    limit?: number;
+  }): Promise<Job[]> {
+    const jobs = await opsRepository.listJobs({
+      status: params.status,
+      type: params.type,
+      limit: params.limit ?? 50,
+    });
     return jobs.length > 0 ? jobs : stubJobs;
   },
 
@@ -261,12 +291,16 @@ export const opsService = {
     if (!job) throw new NotFoundError("Job", jobId);
 
     if (!isKernelConfigured()) {
-      await opsRepository.appendLogs(jobId, [{ line: "[kernel] dispatch skipped (kernel not configured)" }]);
+      await opsRepository.appendLogs(jobId, [
+        { line: "[kernel] dispatch skipped (kernel not configured)" },
+      ]);
       return job;
     }
 
     if (job.kernel_run_id) {
-      await opsRepository.appendLogs(jobId, [{ line: `[kernel] already dispatched: ${job.kernel_run_id}` }]);
+      await opsRepository.appendLogs(jobId, [
+        { line: `[kernel] already dispatched: ${job.kernel_run_id}` },
+      ]);
       return job;
     }
 
@@ -329,7 +363,10 @@ export const opsService = {
     return updated;
   },
 
-  async appendLogs(jobId: string, logs: Array<{ line: string; timestamp?: string; stream?: string }>): Promise<void> {
+  async appendLogs(
+    jobId: string,
+    logs: Array<{ line: string; timestamp?: string; stream?: string }>
+  ): Promise<void> {
     await opsRepository.appendLogs(jobId, logs);
   },
 

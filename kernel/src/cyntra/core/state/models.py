@@ -99,7 +99,13 @@ class Issue:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Issue:
-        """Create Issue from Beads JSON data."""
+        """Create Issue from Beads JSON data.
+
+        Note: Some issues in .beads/issues.jsonl carry an inline ``blocked_by``
+        list. This field is intentionally NOT parsed here because dependency
+        resolution is handled entirely through .beads/deps.jsonl via
+        ``BeadsGraph.get_blocking_deps()``. The inline field is dead data.
+        """
         # Parse timestamps with fallback to now
         created = cls._parse_timestamp(data.get("created"))
         updated = cls._parse_timestamp(data.get("updated")) or created

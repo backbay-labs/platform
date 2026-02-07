@@ -6,7 +6,7 @@ import type {
   IncidentVerdict,
   Offer,
   Task,
-} from "@backbay/contract";
+} from "../../../../../../../../standalone/backbay-sdk/packages/contract/src";
 
 function toIso(value: Date): string {
   return value.toISOString();
@@ -22,9 +22,7 @@ const memoryAttestations = new Map<string, Attestation[]>();
 const memoryIncidents = new Map<string, Incident>();
 
 export const marketplaceRepository = {
-  async createOffer(params: {
-    offer: Offer;
-  }): Promise<Offer> {
+  async createOffer(params: { offer: Offer }): Promise<Offer> {
     if (!db) {
       memoryOffers.set(params.offer.offer_id, params.offer);
       return params.offer;
@@ -412,7 +410,11 @@ export const marketplaceRepository = {
     };
   },
 
-  async addDecryptGrant(params: { incidentId: string; recipient: string; expiresAt: number }): Promise<void> {
+  async addDecryptGrant(params: {
+    incidentId: string;
+    recipient: string;
+    expiresAt: number;
+  }): Promise<void> {
     if (!db) return;
     await db.marketDecryptGrant.create({
       data: {

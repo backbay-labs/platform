@@ -1,4 +1,4 @@
-import type { Node } from "@backbay/contract";
+import type { Node } from "../../../../../../../../standalone/backbay-sdk/packages/contract/src";
 import { nodesRepository } from "./nodes.repository";
 
 const stubNodes: Node[] = [
@@ -57,4 +57,3 @@ export const nodesService = {
     return nodesRepository.upsert(node);
   },
 };
-

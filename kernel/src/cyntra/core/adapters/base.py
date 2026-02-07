@@ -9,12 +9,14 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeoutError
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 import asyncio
 import hashlib
 import json
 import logging
 import os
+import re
+import subprocess
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -743,3 +745,197 @@ class ToolchainAdapter(ABC):
                 pass
 
         return metadata
+
+    def _get_patch_info(self, workcell_path: Path, manifest: dict) -> dict:
+        """Get git patch information from a workcell."""
+        base_result = subprocess.run(
+            ["git", "merge-base", "main", "HEAD"],
+            cwd=workcell_path,
+            capture_output=True,
+            text=True,
+        )
+        base_commit = base_result.stdout.strip() if base_result.returncode == 0 else ""
+
+        head_result = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=workcell_path,
+            capture_output=True,
+            text=True,
+        )
+        head_commit = head_result.stdout.strip() if head_result.returncode == 0 else ""
+
+        stat_result = subprocess.run(
+            ["git", "diff", "--stat", "main...HEAD"],
+            cwd=workcell_path,
+            capture_output=True,
+            text=True,
+        )
+
+        files_changed, insertions, deletions = self._parse_diff_stats(stat_result.stdout)
+
+        files_result = subprocess.run(
+            ["git", "diff", "--name-only", "main...HEAD"],
+            cwd=workcell_path,
+            capture_output=True,
+            text=True,
+        )
+        files_modified = (
+            [f for f in files_result.stdout.strip().split("\n") if f]
+            if files_result.returncode == 0 and files_result.stdout.strip()
+            else []
+        )
+
+        forbidden = manifest.get("issue", {}).get("forbidden_paths", [])
+        violations = self._check_forbidden_paths(files_modified, forbidden)
+
+        return {
+            "branch": manifest.get("branch_name", ""),
+            "base_commit": base_commit,
+            "head_commit": head_commit,
+            "diff_stats": {
+                "files_changed": files_changed,
+                "insertions": insertions,
+                "deletions": deletions,
+            },
+            "files_modified": files_modified,
+            "forbidden_path_violations": violations,
+        }
+
+    def _parse_diff_stats(self, stat_output: str) -> tuple[int, int, int]:
+        """Parse git diff --stat output."""
+        if not stat_output:
+            return 0, 0, 0
+
+        lines = stat_output.strip().split("\n")
+        if not lines:
+            return 0, 0, 0
+
+        summary = lines[-1]
+        files_match = re.search(r"(\d+) files? changed", summary)
+        ins_match = re.search(r"(\d+) insertions?", summary)
+        del_match = re.search(r"(\d+) deletions?", summary)
+
+        return (
+            int(files_match.group(1)) if files_match else 0,
+            int(ins_match.group(1)) if ins_match else 0,
+            int(del_match.group(1)) if del_match else 0,
+        )
+
+    def _check_forbidden_paths(self, files_modified: list[str], forbidden: list[str]) -> list[str]:
+        """Check for forbidden path violations."""
+        violations = []
+        for file in files_modified:
+            for pattern in forbidden:
+                if pattern.endswith("/"):
+                    if file.startswith(pattern):
+                        violations.append(file)
+                elif pattern.endswith("*"):
+                    if file.startswith(pattern[:-1]):
+                        violations.append(file)
+                else:
+                    if file == pattern or file.startswith(pattern + "/"):
+                        violations.append(file)
+        return violations
+
+    def _classify_risk(self, patch_info: dict, manifest: dict | None = None) -> str:
+        """Classify risk based on changes."""
+        if patch_info.get("forbidden_path_violations"):
+            return "critical"
+
+        files = patch_info.get("files_modified", [])
+        high_risk_patterns = [
+            "auth",
+            "security",
+            "password",
+            "secret",
+            "key",
+            "migration",
+            "schema",
+            "database",
+            "payment",
+            "billing",
+            "stripe",
+        ]
+
+        for file in files:
+            file_lower = file.lower()
+            if any(pattern in file_lower for pattern in high_risk_patterns):
+                return "high"
+
+        stats = patch_info.get("diff_stats", {})
+        total_changes = stats.get("insertions", 0) + stats.get("deletions", 0)
+
+        if total_changes > 500:
+            return "high"
+        elif total_changes > 100:
+            return "medium"
+
+        return "low"
+
+    def _create_timeout_proof(self, manifest: dict, started_at: datetime) -> PatchProof:
+        """Create a proof for timeout case."""
+        completed_at = datetime.now(UTC)
+        metadata = {
+            "toolchain": self.name,
+            "started_at": started_at.isoformat().replace("+00:00", "Z"),
+            "completed_at": completed_at.isoformat().replace("+00:00", "Z"),
+            "error": "Execution timed out",
+        }
+        metadata = self._augment_metadata(metadata, manifest, None)
+
+        return PatchProof(
+            schema_version="1.0.0",
+            workcell_id=manifest.get("workcell_id", "unknown"),
+            issue_id=manifest.get("issue", {}).get("id", "unknown"),
+            status="timeout",
+            patch={
+                "branch": manifest.get("branch_name", ""),
+                "base_commit": "",
+                "head_commit": "",
+                "diff_stats": {"files_changed": 0, "insertions": 0, "deletions": 0},
+                "files_modified": [],
+                "forbidden_path_violations": [],
+            },
+            verification={
+                "gates": {},
+                "all_passed": False,
+                "blocking_failures": ["timeout"],
+            },
+            metadata=metadata,
+            confidence=0,
+            risk_classification="high",
+        )
+
+    def _create_error_proof(self, manifest: dict, started_at: datetime, error: str) -> PatchProof:
+        """Create a proof for error case."""
+        completed_at = datetime.now(UTC)
+        metadata = {
+            "toolchain": self.name,
+            "started_at": started_at.isoformat().replace("+00:00", "Z"),
+            "completed_at": completed_at.isoformat().replace("+00:00", "Z"),
+            "error": error,
+        }
+        metadata = self._augment_metadata(metadata, manifest, None)
+
+        return PatchProof(
+            schema_version="1.0.0",
+            workcell_id=manifest.get("workcell_id", "unknown"),
+            issue_id=manifest.get("issue", {}).get("id", "unknown"),
+            status="error",
+            patch={
+                "branch": manifest.get("branch_name", ""),
+                "base_commit": "",
+                "head_commit": "",
+                "diff_stats": {"files_changed": 0, "insertions": 0, "deletions": 0},
+                "files_modified": [],
+                "forbidden_path_violations": [],
+            },
+            verification={
+                "gates": {},
+                "all_passed": False,
+                "blocking_failures": ["error"],
+            },
+            metadata=metadata,
+            confidence=0,
+            risk_classification="high",
+        )

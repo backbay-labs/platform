@@ -46,7 +46,11 @@ from cyntra.core.verifier import Verifier
 from cyntra.cognition.sleeptime import SleeptimeConfig, SleeptimeOrchestrator
 from cyntra.core.state.manager import StateManager
 from cyntra.core.workcell.manager import WorkcellManager
-from cyntra.core.providers.e2b.provider import E2BProvider, E2B_AVAILABLE
+try:
+    from cyntra.core.providers.e2b.provider import E2BProvider, E2B_AVAILABLE
+except ImportError:
+    E2B_AVAILABLE = False
+    E2BProvider = None  # type: ignore[assignment,misc]
 from cyntra.infra.observability.events import EventEmitter
 from cyntra.infra.observability.swarm_summary import (
     LatencyEnvelope,
@@ -661,30 +665,66 @@ class KernelRunner:
 
             # Handle result
             if result.status == "completed":
-                console.print(f"  [green]✓[/green] #{issue.id} completed in E2B")
-                self.state_manager.update_issue_status(issue.id, "done")
-                self.state_manager.add_event(
-                    issue.id,
-                    "issue.completed",
-                    {"provider": "e2b", "exit_code": result.exit_code},
+                # E2B sandbox completed - run kernel-level verification
+                # before marking as done. The E2B provider runs gates in-sandbox,
+                # but we still need the Verifier to enforce kernel-level policies
+                # (forbidden paths, gate normalization, proof persistence).
+                verified = await self._verify_e2b_result(
+                    issue, result, e2b_workcell_id, toolchain
                 )
-                self._stats["issues_completed"] += 1
+                if verified:
+                    console.print(f"  [green]✓[/green] #{issue.id} completed in E2B (verified)")
+                    self.state_manager.update_issue_status(issue.id, "done")
+                    self.state_manager.add_event(
+                        issue.id,
+                        "issue.completed",
+                        {"provider": "e2b", "exit_code": result.exit_code, "verified": True},
+                    )
+                    self._stats["issues_completed"] += 1
+
+                    # Record success in Ralph
+                    self.ralph.after_dispatch(
+                        issue=issue,
+                        toolchain=f"e2b:{toolchain}",
+                        success=True,
+                    )
+                    self.ralph.on_success(issue)
+                else:
+                    # Verification failed - treat like a gate failure
+                    console.print(
+                        f"  [red]✗[/red] #{issue.id} E2B execution succeeded "
+                        f"but verification failed"
+                    )
+                    self._handle_e2b_failure(
+                        issue,
+                        e2b_workcell_id,
+                        error_summary="Kernel verification failed after E2B execution",
+                        result=result,
+                    )
+            elif result.status == "gate_failed":
+                # E2B provider detected gate failure in-sandbox
+                console.print(
+                    f"  [red]✗[/red] #{issue.id} failed quality gates in E2B"
+                )
+                gate_summary = ""
+                if result.proof and isinstance(result.proof, dict):
+                    verification = result.proof.get("verification", {})
+                    blocking = verification.get("blocking_failures", [])
+                    if blocking:
+                        gate_summary = f"Gate failures: {', '.join(str(b) for b in blocking)}"
+                self._handle_e2b_failure(
+                    issue,
+                    e2b_workcell_id,
+                    error_summary=gate_summary or f"E2B gate_failed",
+                    result=result,
+                )
             else:
                 console.print(f"  [red]✗[/red] #{issue.id} failed in E2B: {result.status}")
-                self.state_manager.update_issue_status(issue.id, "ready")
-                self.state_manager.add_event(
-                    issue.id,
-                    "issue.failed",
-                    {"provider": "e2b", "status": result.status, "logs": result.logs},
-                )
-                self._stats["issues_failed"] += 1
-
-                # Record failure in Ralph
-                self.ralph.after_execution(
+                self._handle_e2b_failure(
                     issue,
-                    success=False,
-                    duration_seconds=result.metrics.get("duration_seconds", 0),
-                    error_signature=f"E2B:{result.status}",
+                    e2b_workcell_id,
+                    error_summary=f"E2B:{result.status}",
+                    result=result,
                 )
 
         except Exception as e:
@@ -701,6 +741,127 @@ class KernelRunner:
         finally:
             self._running_tasks.discard(issue.id)
             self._dispatch_start_times.pop(e2b_workcell_id, None)
+
+    async def _verify_e2b_result(
+        self,
+        issue: Issue,
+        result: Any,
+        e2b_workcell_id: str,
+        toolchain: str,
+    ) -> bool:
+        """Run kernel-level verification on an E2B execution result.
+
+        Constructs a PatchProof from the E2B provider's proof dict and
+        runs it through the Verifier. Uses a temporary directory as the
+        workcell path since E2B has no local worktree.
+
+        Returns True if verification passes.
+        """
+        import tempfile
+
+        from cyntra.core.adapters.base import PatchProof
+
+        e2b_proof = result.proof if isinstance(result.proof, dict) else {}
+        verification = e2b_proof.get("verification", {})
+
+        proof = PatchProof(
+            schema_version="1.0",
+            workcell_id=e2b_workcell_id,
+            issue_id=issue.id,
+            status="success",
+            patch=e2b_proof.get("patch", {}),
+            verification=verification,
+            metadata={
+                "provider": "e2b",
+                "toolchain": toolchain,
+                "exit_code": e2b_proof.get("exit_code", 0),
+                "sandbox_id": e2b_proof.get("sandbox_id"),
+            },
+        )
+
+        # The Verifier requires a workcell_path (used for proof persistence
+        # and as working directory for gates). Create a temp directory since
+        # E2B runs remotely and has no local worktree.
+        tmp_dir = None
+        try:
+            tmp_dir = Path(tempfile.mkdtemp(prefix=f"e2b-verify-{issue.id}-"))
+            verified = await self.verifier.verify_async(proof, tmp_dir)
+            return verified
+        except Exception:
+            logger.exception(
+                "E2B verification raised an exception",
+                issue_id=issue.id,
+                workcell_id=e2b_workcell_id,
+            )
+            return False
+        finally:
+            # Clean up temp directory
+            if tmp_dir and tmp_dir.exists():
+                import shutil
+
+                shutil.rmtree(tmp_dir, ignore_errors=True)
+
+    def _handle_e2b_failure(
+        self,
+        issue: Issue,
+        e2b_workcell_id: str,
+        error_summary: str,
+        result: Any = None,
+    ) -> None:
+        """Handle an E2B dispatch or verification failure.
+
+        Mirrors the failure handling in _handle_failure but without
+        requiring a local workcell path. Increments attempts, logs
+        events, and either re-queues or escalates the issue.
+        """
+        self._stats["issues_failed"] += 1
+
+        # Increment attempt counter
+        current_attempts = self.state_manager.increment_attempts(issue.id)
+
+        # Log failure events
+        self.state_manager.add_event(
+            issue.id,
+            "workcell.failed",
+            {
+                "provider": "e2b",
+                "toolchain": f"e2b",
+                "error": error_summary or "Unknown error",
+                "attempt": current_attempts,
+            },
+            workcell_id=e2b_workcell_id,
+        )
+        self.state_manager.add_event(
+            issue.id,
+            "issue.failed",
+            {
+                "provider": "e2b",
+                "error": error_summary or "Unknown error",
+                "attempt": current_attempts,
+            },
+        )
+
+        # Record failure in Ralph
+        self.ralph.after_dispatch(
+            issue=issue,
+            toolchain="e2b",
+            success=False,
+            error=error_summary,
+        )
+        self.ralph.on_failure(issue, error_summary)
+
+        # Escalate or re-queue
+        if current_attempts >= issue.dk_max_attempts:
+            self.state_manager.update_issue_status(issue.id, "escalated")
+            console.print(
+                f"  [yellow]⚠[/yellow] #{issue.id} escalated "
+                f"(max attempts reached after E2B failure)"
+            )
+        else:
+            self.state_manager.update_issue_status(issue.id, "ready")
+            console.print(
+                f"  [dim]Attempt {current_attempts}/{issue.dk_max_attempts}[/dim]"
+            )
 
     async def _dispatch_topology_async(
         self,

@@ -4,11 +4,299 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Cyntra is a monorepo combining:
+This is the **Backbay Platform** monorepo containing:
 
-- **Cyntra Kernel**: Python orchestrator that schedules tasks from Beads (work graph) to isolated Workcells (git worktree sandboxes) running various LLM toolchains
+- **Cyntra Kernel**: Autonomous production kernel - schedules tasks from a work graph (Beads) to isolated execution environments (Workcells) running LLM toolchains (Claude, Codex, OpenCode, Crush), verifies quality gates, and merges passing patches back to main
 - **Desktop App**: Tauri + React app ("Mission Control") for terminals, runs, and kernel monitoring
 - **Fab System**: Deterministic 3D asset pipeline with multi-signal quality gates
+- **Backbay Apps**: Web/BFF applications for the Backbay marketplace platform
+
+---
+
+## Operating the Cyntra Autonomous Production Kernel
+
+This section documents exactly how to run the kernel end-to-end.
+
+### Prerequisites
+
+```bash
+# 1. Sync Python dependencies
+uv sync --project kernel
+
+# 2. Verify toolchains are installed
+claude --version       # Claude Code CLI (uses macOS Keychain OAuth)
+codex --version        # Codex CLI (uses ~/.codex/auth.json OAuth)
+opencode --version     # OpenCode CLI (optional)
+
+# 3. Verify both CLIs are authenticated
+# Claude: authenticated via macOS Keychain ("Claude Code-credentials")
+# Codex: authenticated via ~/.codex/auth.json (OAuth tokens)
+# NO API KEYS NEEDED for local execution - both use subscription OAuth
+
+# 4. (Optional) For E2B cloud sandboxes, set E2B_API_KEY in .env
+```
+
+### Running the Kernel
+
+```bash
+# Check current status (issues, workcells, readiness)
+uv run --project kernel cyntra status
+uv run --project kernel cyntra status --verbose   # Include workcell details
+uv run --project kernel cyntra status --json       # Machine-readable
+
+# Dry run - see what the scheduler would do without executing
+uv run --project kernel cyntra run --dry-run
+
+# Execute one cycle (schedule → dispatch → verify → merge)
+uv run --project kernel cyntra run --once
+
+# Continuous mode - re-runs when Beads change
+uv run --project kernel cyntra run --watch
+
+# Run a specific issue only
+uv run --project kernel cyntra run --once --issue feat-gate-result-caching
+
+# Force speculate+vote mode (parallel multi-agent)
+uv run --project kernel cyntra run --once --speculate
+
+# Override concurrency
+uv run --project kernel cyntra run --once --max-concurrent 5
+```
+
+### Kernel Execution Flow
+
+```
+                     cyntra run --once
+                           │
+                           ▼
+              ┌────────────────────────┐
+              │  1. SCHEDULER          │
+              │  Load .beads/issues.jsonl
+              │  Resolve dependencies  │
+              │  Compute critical path │
+              │  Pack into parallel    │
+              │  lanes (max 3)         │
+              └───────────┬────────────┘
+                          │
+                          ▼
+              ┌────────────────────────┐
+              │  2. DISPATCHER         │
+              │  Route to toolchain    │
+              │  Create git worktree   │
+              │  Build prompt from     │
+              │  issue manifest        │
+              │  Launch CLI subprocess │
+              └───────────┬────────────┘
+                          │
+                          ▼
+              ┌────────────────────────┐
+              │  3. ADAPTER EXECUTION  │
+              │  claude/codex/opencode │
+              │  runs in workcell dir  │
+              │  Captures file changes │
+              │  Produces PatchProof   │
+              │  Timeout: 45 min       │
+              └───────────┬────────────┘
+                          │
+                          ▼
+              ┌────────────────────────┐
+              │  4. VERIFIER           │
+              │  Run quality gates:    │
+              │    ruff check          │
+              │    mypy typecheck      │
+              │    pytest              │
+              │  Vote on candidates    │
+              │  (speculate+vote mode) │
+              └───────────┬────────────┘
+                          │
+                          ▼
+              ┌────────────────────────┐
+              │  5. STATE UPDATE       │
+              │  Gates pass → merge    │
+              │  Gates fail → retry or │
+              │    escalate            │
+              │  Update Beads status   │
+              │  Clean up worktree     │
+              └───────────┬────────────┘
+                          │
+                          ▼
+              ┌────────────────────────┐
+              │  6. SLEEPTIME          │
+              │  (after N completions) │
+              │  Ingest run history    │
+              │  Distill patterns      │
+              │  Update memory blocks  │
+              └────────────────────────┘
+```
+
+### Configuration (`.cyntra/config.yaml`)
+
+```yaml
+version: "1.0"
+
+scheduling:
+  max_concurrent_workcells: 3        # Parallel workcell slots
+  max_concurrent_tokens: 500000      # Total token budget across workcells
+  starvation_threshold_hours: 4      # Boost long-waiting tasks
+
+workcell_provider: "local"           # "local" (git worktrees) or "e2b" (cloud VMs)
+e2b:
+  template: "base"
+  timeout: 1800                      # 30 min sandbox timeout
+
+quality_gates:
+  lint_command: "cd kernel && ruff check src"
+  typecheck_command: "cd kernel && mypy src/cyntra"
+  test_command: "cd kernel && pytest -q"
+  timeout_seconds: 900               # 15 min gate timeout
+
+speculation:
+  enabled: true
+  default_parallelism: 2             # Run 2 candidates in parallel
+  vote_threshold: 0.7                # 70% consensus to accept
+
+routing:
+  rules:
+    - match: {}                      # Default: route everything to codex
+      use: codex
+
+toolchains:
+  codex:
+    enabled: true
+    path: "codex"                    # CLI binary name
+    timeout_minutes: 45
+  claude:
+    enabled: true
+    path: "claude"
+    timeout_minutes: 45
+```
+
+**Task routing**: Issues are routed by matching `routing.rules` against issue labels/tags. The `dk_tool_hint` label on an issue forces a specific toolchain. `dk_risk` and `dk_size` labels affect scheduling priority and speculation decisions.
+
+### Beads Work Graph (`.beads/issues.jsonl`)
+
+The Beads file is the single source of truth for all kernel tasks. Each line is a JSON object:
+
+```json
+{
+  "id": "feat-gate-result-caching",
+  "title": "Cache deterministic gate results",
+  "body": "Implement caching for gate results that are deterministic...",
+  "status": "ready",
+  "labels": ["kernel", "dk_risk:low", "dk_size:M"],
+  "dk_tool_hint": "codex",
+  "created_at": "2026-02-06T10:00:00Z"
+}
+```
+
+**Status lifecycle**: `open` → `ready` → `in_progress` → `done` | `failed` | `escalated` | `superseded`
+
+**Routing labels**:
+- `dk_tool_hint`: Force toolchain (`claude`, `codex`, `opencode`, `crush`)
+- `dk_risk`: Risk level (`low`, `medium`, `high`) - high triggers speculation
+- `dk_size`: Task size (`XS`, `S`, `M`, `L`, `XL`) - affects scheduling priority
+- `dk_max_attempts`: Max retry attempts before escalation
+
+Dependencies between issues are stored in `.beads/deps.jsonl`.
+
+### Toolchain Authentication
+
+**Local workcells (no API keys needed)**:
+- **Claude CLI**: Reads OAuth credentials from macOS Keychain (`Claude Code-credentials`). Uses subscription quota, not API billing.
+- **Codex CLI**: Reads OAuth tokens from `~/.codex/auth.json`. Uses subscription quota.
+- **OpenCode CLI**: Configured per-provider in its own config.
+
+**E2B cloud sandboxes (credential injection)**:
+- **Claude**: OAuth token extracted from Keychain → injected as `CLAUDE_CODE_OAUTH_TOKEN` env var (NOT `ANTHROPIC_API_KEY`)
+- **Codex**: `~/.codex/auth.json` copied into sandbox at `/home/user/.codex/auth.json`
+- **E2B API**: Requires `E2B_API_KEY` env var (get from https://e2b.dev/dashboard)
+- Auth injection code: `kernel/src/cyntra/core/providers/e2b/auth.py`
+
+**Important**: `ANTHROPIC_API_KEY` is for direct Anthropic API access (costs money). `CLAUDE_CODE_OAUTH_TOKEN` is the subscription OAuth token (free with Claude Max plan). The kernel uses CLI subprocess invocation, not direct API calls.
+
+### Workcell Lifecycle
+
+1. **Create**: `git worktree add .cyntra/workcells/wc-{issue_id}-{timestamp}` branching from main
+2. **Execute**: Adapter runs CLI (claude/codex) inside the worktree directory
+3. **Verify**: Quality gates run in the worktree (lint, typecheck, test)
+4. **Merge**: If gates pass, changes merge back to main
+5. **Cleanup**: Worktree removed, logs archived to `.cyntra/archives/`
+
+Workcells are fully isolated git worktrees - agents cannot affect each other or the main branch during execution.
+
+### Ralph (Autonomous Safety)
+
+Ralph is the circuit breaker / rate limiter that prevents runaway costs:
+
+- **Circuit breaker**: Trips on N consecutive failures, repeated errors, or no-progress cycles. Blocks dispatch until recovery.
+- **Rate limiter**: Per-hour call limits (default 100 calls, 500K tokens), per-toolchain quotas, burst control.
+- **Response analyzer**: Detects stuck loops (test-only changes, repeated errors, circular patterns).
+- **Session manager**: Tracks session state per issue, auto-resets on circuit breaker trip.
+
+### Speculate+Vote (Multi-Agent)
+
+For high-risk tasks (`dk_risk:high`) or when `--speculate` is passed:
+
+1. Scheduler allocates N parallel slots (default 2)
+2. Dispatcher runs N different toolchain candidates simultaneously
+3. Each candidate produces a PatchProof with file changes
+4. Verifier runs quality gates on each candidate
+5. Winner selected by highest aggregate score (verification 40%, confidence 20%, diff quality 15%, risk 15%, speed 10%)
+6. Losing candidates' workcells are cleaned up
+
+### Sleeptime (Self-Improvement)
+
+After every N workcell completions (default 5), the sleeptime pipeline runs:
+
+1. **History ingestion**: Scans `.cyntra/runs/` for recent completions
+2. **Pattern distillation**: Identifies recurring success/failure patterns
+3. **Trap detection**: Finds known failure states to avoid
+4. **Memory block writing**: Updates `.cyntra/memory/` with consolidated knowledge
+5. **Priority rebalancing**: Adjusts scheduling weights based on patterns
+
+### Monitoring & Inspection
+
+```bash
+# View run history
+uv run --project kernel cyntra history
+uv run --project kernel cyntra history --issue feat-gate-result-caching
+uv run --project kernel cyntra history --limit 20 --json
+
+# Statistics (cost, success rates, timing)
+uv run --project kernel cyntra stats --cost
+uv run --project kernel cyntra stats --success-rate
+uv run --project kernel cyntra stats --time
+
+# List active workcells
+uv run --project kernel cyntra workcells
+uv run --project kernel cyntra workcells --all    # Include completed
+
+# Inspect kernel modules and skills
+uv run --project kernel cyntra inspect --skills
+uv run --project kernel cyntra inspect --modules
+uv run --project kernel cyntra inspect --subsystems
+
+# Manual escalation
+uv run --project kernel cyntra escalate <issue_id> --reason "needs human review"
+
+# Cleanup stale workcells
+uv run --project kernel cyntra cleanup
+```
+
+### Adding Issues to the Work Graph
+
+Issues are added to `.beads/issues.jsonl` as JSONL (one JSON object per line). The kernel picks up `ready` issues on the next cycle.
+
+```json
+{"id": "my-new-task", "title": "Implement feature X", "body": "Detailed description...", "status": "ready", "labels": ["kernel", "dk_risk:low", "dk_size:S"], "dk_tool_hint": "codex", "created_at": "2026-02-06T12:00:00Z"}
+```
+
+Dependencies go in `.beads/deps.jsonl`:
+```json
+{"from_id": "my-new-task", "to_id": "prerequisite-task", "dep_type": "blocks"}
+```
+
+---
 
 ## Toolchain Setup (mise)
 
@@ -56,15 +344,11 @@ uv run --project apps/origin/services/agents-api pytest -q
 ### Quick Tasks (via mise)
 
 ```bash
-mise run dev             # Start desktop app in dev mode (Origin desktop)
-mise run kernel          # Run Cyntra kernel once (Rust CLI)
+mise run dev              # Start desktop app in dev mode
+mise run kernel           # Run Cyntra kernel once (Rust CLI)
 mise run kernel-py        # Run Cyntra kernel once (Python)
 mise run kernel-py-watch  # Run Cyntra kernel (Python) in watch mode
-mise run test            # Run all tests
-mise run godot-qa # Run Godot headless QA tests + script validation
-mise run backbay-qa # Run Backbay Imperium Godot QA tests + script validation
-mise run psn-issue-factory-dry # Run PSN canary + preview repair issues
-mise run psn-issue-factory     # Run PSN canary + mint repair issues
+mise run test             # Run all tests
 ```
 
 ### Desktop App
@@ -81,26 +365,23 @@ bun run tauri build        # Production build
 The kernel is available as a single Rust binary (no Python required for core functionality):
 
 ```bash
-# Build the Rust kernel CLI
 cd crates && cargo build --release -p cyntra
-
-# Run kernel (Rust binary)
-./crates/target/release/cyntra run --once   # Single pass
-./crates/target/release/cyntra run --watch  # Continuous
-./crates/target/release/cyntra status       # Fast status check
-./crates/target/release/cyntra workcell ls  # List workcells
+./crates/target/release/cyntra run --once
+./crates/target/release/cyntra run --watch
+./crates/target/release/cyntra status
 ```
 
-### Cyntra Kernel (Python - for fab/ML features)
+### Cyntra Kernel (Python)
 
-Some features require Python (fab critics with CLIP/torch, prompt evolution):
+The Python kernel is the primary implementation with full feature support:
 
 ```bash
 uv sync --project kernel --extra dev
-uv sync --project kernel --extra dev --extra fab
 
-# Run kernel (Python)
+# Run kernel
 uv run --project kernel cyntra run --once
+uv run --project kernel cyntra run --watch
+uv run --project kernel cyntra run --dry-run
 ```
 
 ### Testing & Quality
@@ -122,138 +403,150 @@ fab-godot --asset <path.glb> --output <dir>
 fab-critics --config <critic-config> --renders <dir>
 ```
 
-### Fab Pipeline Documentation
-
-- **Marker Contract**: `docs/fab-godot-marker-contract.md` (canonical) and `fab/library/godot/CONTRACT.md` (short summary)
-- **Gate Configs**: YAML files in `fab/gates/` define quality thresholds
-- **World Configs**: YAML files in `fab/worlds/*/world.yaml` define pipeline stages
-
 ## Architecture
 
 ```
-┌─────────────────────────────────────────────────────────────┐
-│  Desktop App (React + Tauri)                                │
-│  Projects, Terminals (PTY), Runs, Kernel Monitor, Viewer    │
-└────────────────────────────┬────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────┐
+│  Desktop App (React + Tauri)                                     │
+│  Projects, Terminals (PTY), Runs, Kernel Monitor, Viewer         │
+└────────────────────────────┬─────────────────────────────────────┘
                              │
-┌────────────────────────────▼────────────────────────────────┐
-│  Cyntra Kernel (Scheduler → Dispatcher → Verifier)          │
-│  Routes tasks via .cyntra/config.yaml rules                 │
-└────────────────────────────┬────────────────────────────────┘
-                             │ spawn workcells
-┌────────────────────────────▼────────────────────────────────┐
-│  Workcell Pool (isolated git worktrees)                     │
-│  Codex (gpt-5.2) | Claude (opus) | OpenCode | Crush         │
-└────────────────────────────┬────────────────────────────────┘
-                             │ Patch + Proof
-┌────────────────────────────▼────────────────────────────────┐
-│  Quality Gates: pytest, mypy, ruff                          │
-└─────────────────────────────────────────────────────────────┘
-
-Fab Pipeline: Generate → Render (Blender) → Critics → Verdict → Repair loop
+┌────────────────────────────▼─────────────────────────────────────┐
+│  Cyntra Kernel                                                    │
+│  Scheduler → Dispatcher → Runner → Verifier → State Update        │
+│  Routes via .cyntra/config.yaml | Ralph circuit breaker           │
+└────────────────────────────┬─────────────────────────────────────┘
+                             │ spawn workcells (git worktrees)
+┌────────────────────────────▼─────────────────────────────────────┐
+│  Workcell Pool (isolated execution environments)                  │
+│  Local: git worktrees | Cloud: E2B VMs (~150ms startup)           │
+│  ┌─────────┐ ┌─────────┐ ┌──────────┐ ┌─────────┐              │
+│  │ Claude  │ │ Codex   │ │ OpenCode │ │ Crush   │              │
+│  │ Opus 4  │ │ GPT-5.2 │ │ GPT-nano │ │ Multi   │              │
+│  └─────────┘ └─────────┘ └──────────┘ └─────────┘              │
+└────────────────────────────┬─────────────────────────────────────┘
+                             │ PatchProof
+┌────────────────────────────▼─────────────────────────────────────┐
+│  Quality Gates: ruff lint → mypy typecheck → pytest tests         │
+│  + fab gates (realism, godot, playability) for 3D assets          │
+└────────────────────────────┬─────────────────────────────────────┘
+                             │
+┌────────────────────────────▼─────────────────────────────────────┐
+│  Sleeptime: pattern distillation → memory consolidation           │
+│  Dynamics: state transitions → potential landscape                 │
+│  Evolution: genome mutation → Pareto frontier                     │
+└──────────────────────────────────────────────────────────────────┘
 ```
-
-## Key Concepts
-
-- **Beads**: Work graph stored in `.beads/issues.jsonl` - single source of truth for all issues/tasks
-- **Workcells**: Isolated git worktrees where LLM agents execute tasks
-- **Speculate+Vote**: High-risk tasks run multiple agents in parallel; best passing result wins
-- **Gates**: Quality checks that must pass before patches are accepted
-- **Routing**: Tasks are routed to toolchains based on risk/size/tags (see `.cyntra/config.yaml`)
 
 ## Project Structure
 
 ```
-apps/origin/client/desktop/    # Tauri desktop app (React frontend, Rust backend)
-apps/origin/services/agents-api/  # FastAPI backend for agents
-kernel/                         # Python orchestrator
+kernel/                           # Python orchestrator (primary, ~15K lines)
   src/cyntra/
-    core/                       # scheduler, dispatcher, runner, verifier
-    infra/                      # CLI, API server, MCP server, storage
-    domain/                     # skills, fab, dynamics, evolution
-packages/agents/                # Agents SDK integration + persona logic
-packages/commons-py/            # Shared Python utilities and config
-fab/                            # Asset pipeline
-  gates/                  # YAML quality gate configs
-  lookdev/                # Blender scenes and camera rigs
-  library/godot/          # Godot 4 template + contract
-  projects/outora-library/ # 3D asset library + viewer
-docs/                     # Specifications
+    core/                         # Core loop
+      scheduler/                  # Priority scheduling, critical path, lane packing
+      dispatcher/                 # Task routing, workcell creation, adapter selection
+      runner/                     # Main kernel runner loop (KernelRunner)
+      verifier/                   # Quality gate execution, speculate+vote selection
+      adapters/                   # Toolchain integrations
+        base.py                   # ToolchainAdapter ABC, PatchProof, CostEstimate
+        claude.py                 # Claude Code CLI adapter
+        codex.py                  # Codex CLI adapter
+        opencode.py               # OpenCode CLI adapter
+        crush.py                  # Multi-provider fallback adapter
+      gates/                      # Gate registry, runners, canary, flaky detection
+      providers/                  # Execution environment providers
+        local/                    # Local git worktrees
+        e2b/                      # E2B cloud VMs (provider.py, auth.py)
+      state/                      # Beads graph state management (issues.jsonl)
+      workcell/                   # Workcell lifecycle (create/execute/cleanup)
+      ralph.py                    # Circuit breaker + rate limiter + session mgmt
+      escalation.py               # Manual/auto escalation to human
+      routing.py                  # Toolchain routing rules
+    infra/                        # Infrastructure
+      cli/main.py                 # Click CLI (cyntra command, 8K+ lines)
+      api/                        # FastAPI HTTP server
+      mcp/server.py               # MCP server for Claude Code integration
+    domain/                       # Domain logic
+      skills/                     # Skill registry (50+ skills)
+        sleeptime/                # Self-improvement pipeline skills
+        evolution/                # Prompt evolution skills
+        dynamics/                 # State transition skills
+        development/              # Dev workflow skills
+        fab/                      # 3D asset pipeline skills
+      dynamics/                   # Markov state dynamics
+      evolution/                  # Prompt genome evolution
+    cognition/
+      sleeptime/                  # Background consolidation orchestrator
+    trust/                        # Attestation and proof bundles
+  scripts/
+    validate_e2b_auth.py          # E2B auth injection validation
+    generate_quality_gates_doc.py # Gate documentation generator
+    generate_cyntra_beads.py      # Beads issue generator
+
+apps/origin/client/desktop/       # Tauri desktop app (React + Rust)
+apps/origin/services/agents-api/  # FastAPI backend for agents
+apps/backbay/                     # Backbay marketplace apps
+packages/agents/                  # Agents SDK integration
+packages/commons-py/              # Shared Python utilities
+fab/                              # Asset pipeline configs
+  gates/                          # YAML quality gate configs
+  lookdev/                        # Blender scenes and camera rigs
+  library/godot/                  # Godot 4 template + contract
+docs/                             # Specifications and roadmap
+  roadmap/                        # Kernel autonomy roadmap + tracking
+crates/                           # Rust crates (parallel kernel binary)
+
+.cyntra/                          # Kernel runtime state
+  config.yaml                     # Main configuration
+  archives/                       # Archived workcell logs
+  dynamics/                       # Dynamics state (transitions DB)
+  logs/                           # Kernel logs
+  memory/                         # Shared memory blocks
+  ralph/                          # Ralph autonomous agent state
+  state/                          # State snapshots
+
+.beads/                           # Work graph (single source of truth)
+  issues.jsonl                    # All issues (43 total, 12 ready)
+  deps.jsonl                      # Issue dependencies
 ```
-
-## Configuration
-
-- `.cyntra/config.yaml`: Kernel configuration (toolchain routing, gates, speculation)
-- `dk_tool_hint` on issues forces a specific toolchain (codex/claude/opencode/crush)
-- `dk_risk` and `dk_size` labels affect routing decisions
-
-## Conventions
-
-- Run outputs go to `.cyntra/runs/<run_id>/`
-- Viewer assets symlinked to `fab/projects/outora-library/viewer/assets/`
-- Blender rendering is CPU-only with fixed seeds for determinism
 
 ## Multi-Surface Orchestration
 
-Cyntra kernel can be orchestrated from multiple AI surfaces (Claude Code, ChatGPT, Codex CLI).
+The kernel can be operated from multiple AI surfaces.
 
 ### HTTP API
 
-Start the API server for external access:
-
 ```bash
+# Install API extra
+uv sync --project kernel --extra api
+
 # Generate API key
-uv run --project kernel --extra api cyntra keys generate claude-code
+uv run --project kernel cyntra keys generate claude-code
 
 # Start server
-uv run --project kernel --extra api cyntra api --port 8080
-
+uv run --project kernel cyntra api --port 8080
 # Docs at http://localhost:8080/docs
 ```
 
 ### MCP Tools (Claude Code)
 
-The MCP server is configured in `.mcp.json` and runs the Cyntra MCP server
-from `kernel/src/cyntra/infra/mcp/server.py`. Tool discovery is dynamic.
+Configured in `.mcp.json`. The Cyntra MCP server exposes kernel operations as tools:
 
-### Skills
-
-Skill definitions live in `.claude/skills/`. See `AGENTS.md` for the
-current list and usage guidance.
-
-### BAIA Living Sigil Network Skills
-
-Execute BAIA implementation phases in parallel workstreams:
-
-| Command | Description |
-|---------|-------------|
-| `/baia-parallel-executor` | Launch all phases in parallel |
-| `/baia-phase1-epoch` | Phase 1: Epoch Engine, UI theming, atmosphere |
-| `/baia-phase2-resonance` | Phase 2: Resonance - Registry, sync, rituals |
-| `/baia-phase3-manifest` | Phase 3: Manifestation - 3D, sound, crystallization |
-| `/baia-phase4-game` | Phase 4: Game Integration - abilities, familiars |
-| `/baia-phase4-fixes` | Post-phase fixes / stabilization |
-
-Each phase runs in an isolated git worktree and uses subagent-driven development for rapid parallel execution. See `.claude/skills/baia-*/skill.md` for detailed task breakdowns.
-
-### Aegis Net Verification Market Skills
-
-Execute Aegis Net implementation phases in parallel workstreams:
-
-| Command | Description |
-|---------|-------------|
-| `/aegis-parallel-executor` | Launch all phases in parallel |
-| `/aegis-phase1-substrate` | Phase 1: Evidence Substrate - Benchmark corpus, verifier harness |
-| `/aegis-phase2-market` | Phase 2: Verification Market - DA layer, task protocol, challengers |
-| `/aegis-phase3-capital` | Phase 3: Capitalization - Loss curves, underwriting, governance |
-| `/aegis-phase3-fixes` | Post-phase fixes / stabilization |
-
-Each phase runs in an isolated git worktree. See `.claude/skills/aegis-*/skill.md` for detailed task breakdowns.
-
-**Phase Dependencies:**
-- Phase 1 must complete (external party can reproduce verification) before Phase 2
-- Phase 2 must complete (challenger participation, rubber-stamp detection) before Phase 3
-- Phase 3 exit: allocator can underwrite with measured metrics
+```json
+{
+  "mcpServers": {
+    "cyntra": {
+      "command": "python",
+      "args": ["-m", "cyntra.infra.mcp.server"],
+      "env": {
+        "CYNTRA_CONFIG": ".cyntra/config.yaml",
+        "PYTHONPATH": "kernel/src"
+      }
+    }
+  }
+}
+```
 
 ### ChatGPT Integration
 
@@ -265,12 +558,51 @@ MCP config for Codex is at `.codex/mcp.json`.
 
 ### Toolchain Selection
 
-| Toolchain | Model | Best For |
-|-----------|-------|----------|
-| codex | GPT-5.2 | Complex architecture, deep reasoning |
-| claude | Claude Opus | General purpose, fast execution |
-| opencode | GPT-5-nano | Simple tasks, cost-effective |
-| crush | Multi-provider | Fallback with retries |
+| Toolchain | CLI | Model | Best For | Cost |
+|-----------|-----|-------|----------|------|
+| codex | `codex` | GPT-5.2 | Complex architecture, deep reasoning | Subscription |
+| claude | `claude` | Claude Opus 4 | General purpose, fast execution | Subscription |
+| opencode | `opencode` | GPT-5-nano | Simple tasks, cost-effective | Subscription |
+| crush | multi | Multi-provider | Fallback with retries | Varies |
+
+## CLI Reference
+
+```
+cyntra --help              # All commands
+cyntra run --help          # Kernel execution options
+cyntra status              # Current state
+cyntra workcells           # Active workcells
+cyntra history             # Run history
+cyntra stats               # Cost/success/timing analytics
+cyntra inspect             # Module/skill/subsystem inspection
+cyntra skills ls           # List available skills
+cyntra escalate            # Manual issue escalation
+cyntra cleanup             # Remove stale workcells
+cyntra trust               # Trust/attestation utilities
+cyntra api                 # Start HTTP API server
+cyntra keys                # Manage API keys
+cyntra init                # Initialize Cyntra in a repo
+```
+
+## Environment Variables
+
+| Variable | Purpose | Required |
+|----------|---------|----------|
+| `CLAUDE_CODE_OAUTH_TOKEN` | Claude subscription OAuth (E2B only) | E2B sandboxes |
+| `E2B_API_KEY` | E2B cloud sandbox API key | E2B sandboxes |
+| `CYNTRA_CONFIG` | Override config file path | No |
+| `CYNTRA_REPO_ROOT` | Override repo root detection | No |
+
+For local execution, no environment variables are needed - CLIs authenticate via their own credential stores (macOS Keychain for Claude, `~/.codex/auth.json` for Codex).
+
+## Conventions
+
+- Run outputs go to `.cyntra/runs/<run_id>/`
+- Workcells are created at `.cyntra/workcells/wc-<issue_id>-<timestamp>/`
+- Archived workcell logs go to `.cyntra/archives/`
+- Beads is the single source of truth - never modify issue state outside of Beads
+- Blender rendering is CPU-only with fixed seeds for determinism
+- All adapters invoke CLIs as subprocesses, not direct API calls
 
 DISTILLED_AESTHETICS_PROMPT = """
 <frontend_aesthetics>
