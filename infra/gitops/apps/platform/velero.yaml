@@ -17,6 +17,9 @@ spec:
     targetRevision: 8.2.0
     helm:
       values: |
+        kubectl:
+          image:
+            tag: "1.32"
         nodeSelector:
           workload: cpu
         serviceAccount:

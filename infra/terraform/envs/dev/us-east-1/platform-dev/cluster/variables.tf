@@ -67,7 +67,7 @@ variable "cpu_max_size" {
 variable "cpu_desired_size" {
   type        = number
   description = "Desired size for CPU node group."
-  default     = 2
+  default     = 4
 }
 
 variable "gpu_min_size" {
