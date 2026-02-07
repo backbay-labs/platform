@@ -43,6 +43,7 @@ class SleeptimeState:
     kernelgen_last_modified: str = ""
     kernelgen_pending_catalog_update: bool = False
     kernelgen_pending_metrics_check: bool = False
+    consolidations_since_last_evolution: int = 0
 
     @classmethod
     def load(cls, path: Path) -> SleeptimeState:
@@ -74,6 +75,7 @@ class SleeptimeState:
                     "kernelgen_last_modified": self.kernelgen_last_modified,
                     "kernelgen_pending_catalog_update": self.kernelgen_pending_catalog_update,
                     "kernelgen_pending_metrics_check": self.kernelgen_pending_metrics_check,
+                    "consolidations_since_last_evolution": self.consolidations_since_last_evolution,
                 },
                 indent=2,
             )
@@ -451,6 +453,15 @@ class SleeptimeOrchestrator:
             # Fit potentials from transition data
             self._try_fit_potentials()
 
+            # Auto-generate topology templates from archived runs
+            self._try_generate_topology_templates(runs_processed)
+
+            # Update priority hints for scheduler
+            self._update_priority_hints(patterns, anti_patterns)
+
+            # Auto-trigger prompt evolution after N consolidations
+            self._try_run_evolution()
+
             # Update state
             self._update_state_after_consolidation(
                 runs_processed,
@@ -499,6 +510,7 @@ class SleeptimeOrchestrator:
         self.state.completions_since_last_run = 0
         self.state.consecutive_failures = 0
         self.state.total_consolidations += 1
+        self.state.consolidations_since_last_evolution += 1
         self.state.last_patterns_count = patterns_count
         self.state.last_traps_count = traps_count
         self.state.save(self.state_path)
@@ -534,6 +546,195 @@ class SleeptimeOrchestrator:
             )
         except Exception:
             logger.warning("Potential fitting failed", exc_info=True)
+
+    def _try_generate_topology_templates(self, runs_processed: int) -> None:
+        """Generate topology templates from archives when enough runs exist."""
+        try:
+            from cyntra.core.topology.template_generator import TemplateGenerator
+
+            generator = TemplateGenerator(
+                archives_dir=self.repo_root / ".cyntra" / "archives",
+                runs_dir=self.repo_root / ".cyntra" / "runs",
+                topologies_dir=self.repo_root / ".cyntra" / "topologies",
+            )
+            created = generator.generate()
+            if created:
+                logger.info(
+                    "Auto-generated %d topology template(s)",
+                    len(created),
+                )
+        except Exception:
+            logger.debug("Topology template generation failed (non-fatal)", exc_info=True)
+
+    def _try_run_evolution(self) -> None:
+        """Trigger prompt evolution when consolidation threshold is reached."""
+        evo_cfg = getattr(self.config, "evolution", None)
+        if not evo_cfg or not evo_cfg.enabled:
+            return
+
+        threshold = evo_cfg.consolidation_threshold
+        if self.state.consolidations_since_last_evolution < threshold:
+            return
+
+        logger.info(
+            "Evolution threshold reached (%d consolidations), running prompt evolution",
+            self.state.consolidations_since_last_evolution,
+        )
+
+        try:
+            from cyntra.domain.skills.runner import SkillRunner
+            from cyntra.domain.skills.trace import TraceRecorder
+
+            runner = SkillRunner()
+            trace_recorder = TraceRecorder(self.repo_root / ".cyntra" / "logs" / "evolution")
+
+            evolved_prompts_dir = self.repo_root / evo_cfg.evolved_prompts_dir
+            evolved_prompts_dir.mkdir(parents=True, exist_ok=True)
+
+            # Step 1: Reflect on failed trajectories
+            reflect_run = runner.run(
+                "evolution:rollout-reflector",
+                inputs={
+                    "rollouts_dir": str(self.rollouts_dir),
+                    "depth": evo_cfg.reflection_depth,
+                    "max_rollouts": 20,
+                },
+                recorder=trace_recorder,
+                workcell_id="sleeptime-evolution",
+                raise_on_error=False,
+            )
+            reflections = (
+                reflect_run.output.get("reflections", [])
+                if isinstance(reflect_run.output, dict)
+                else []
+            )
+
+            # Step 2: Mutate genomes based on reflections
+            mutate_run = runner.run(
+                "evolution:genome-mutator",
+                inputs={
+                    "reflections": reflections,
+                    "prompts_dir": str(evolved_prompts_dir),
+                    "max_mutations": 3,
+                },
+                recorder=trace_recorder,
+                workcell_id="sleeptime-evolution",
+                raise_on_error=False,
+            )
+            mutations = (
+                mutate_run.output.get("mutations", [])
+                if isinstance(mutate_run.output, dict)
+                else []
+            )
+
+            # Step 3: Update Pareto frontier
+            if mutations:
+                runner.run(
+                    "evolution:pareto-frontier-updater",
+                    inputs={
+                        "mutations": mutations,
+                        "frontier_path": str(self.repo_root / evo_cfg.frontier_path),
+                    },
+                    recorder=trace_recorder,
+                    workcell_id="sleeptime-evolution",
+                    raise_on_error=False,
+                )
+
+            # Reset counter
+            self.state.consolidations_since_last_evolution = 0
+            self.state.save(self.state_path)
+
+            logger.info(
+                "Prompt evolution complete: %d reflections, %d mutations",
+                len(reflections),
+                len(mutations),
+            )
+        except Exception:
+            logger.debug("Prompt evolution failed (non-fatal)", exc_info=True)
+
+    def _update_priority_hints(
+        self,
+        patterns: list[dict[str, Any]],
+        anti_patterns: list[dict[str, Any]],
+    ) -> None:
+        """Write priority hints from consolidated patterns for the scheduler."""
+        try:
+            from cyntra.core.state.priority_hints import PriorityHint, PriorityHintStore
+
+            store = PriorityHintStore(self.repo_root / ".cyntra" / "state")
+
+            issues = self._load_ready_issues()
+            if not issues:
+                return
+
+            new_hints: list[PriorityHint] = []
+
+            # Boost issues matching high-confidence success patterns
+            for pattern in patterns:
+                confidence = pattern.get("confidence", 0.0)
+                if confidence <= 0.7:
+                    continue
+                keywords = pattern.get("keywords", [])
+                if not keywords:
+                    continue
+                for issue in issues:
+                    issue_text = f"{issue.get('title', '')} {issue.get('description', '')}".lower()
+                    matches = sum(1 for kw in keywords if kw.lower() in issue_text)
+                    if matches > 0:
+                        weight = -confidence * min(1.0, matches / max(1, len(keywords)))
+                        new_hints.append(
+                            PriorityHint(
+                                issue_id=issue["id"],
+                                source="sleeptime",
+                                weight=weight,
+                                reason=f"success_pattern:{pattern.get('name', 'unknown')}",
+                            )
+                        )
+
+            # Deprioritize issues matching anti-patterns
+            for pattern in anti_patterns:
+                weight_val = pattern.get("weight", 0.5)
+                keywords = pattern.get("keywords", [])
+                if not keywords:
+                    continue
+                for issue in issues:
+                    issue_text = f"{issue.get('title', '')} {issue.get('description', '')}".lower()
+                    matches = sum(1 for kw in keywords if kw.lower() in issue_text)
+                    if matches > 0:
+                        weight = weight_val * min(1.0, matches / max(1, len(keywords)))
+                        new_hints.append(
+                            PriorityHint(
+                                issue_id=issue["id"],
+                                source="sleeptime_anti",
+                                weight=weight,
+                                reason=f"anti_pattern:{pattern.get('name', 'unknown')}",
+                            )
+                        )
+
+            if new_hints:
+                store.add_hints(new_hints)
+                logger.info("Updated priority hints", count=len(new_hints))
+
+        except Exception:
+            logger.debug("Failed to update priority hints", exc_info=True)
+
+    def _load_ready_issues(self) -> list[dict[str, Any]]:
+        """Load ready issues as dicts from .beads/issues.jsonl for hint matching."""
+        jsonl_path = self.repo_root / ".beads" / "issues.jsonl"
+        if not jsonl_path.exists():
+            return []
+        issues: list[dict[str, Any]] = []
+        try:
+            for line in jsonl_path.read_text(encoding="utf-8").splitlines():
+                line = line.strip()
+                if not line:
+                    continue
+                data = json.loads(line)
+                if data.get("status") in ("open", "ready"):
+                    issues.append(data)
+        except (json.JSONDecodeError, OSError):
+            pass
+        return issues
 
     def get_learned_context(self, block_names: list[str] | None = None) -> dict[str, str]:
         """
