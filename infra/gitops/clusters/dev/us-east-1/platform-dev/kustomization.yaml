@@ -6,11 +6,25 @@ kind: Kustomization
 # so this overlay can reference shared app definitions under `infra/gitops/apps/...`.
 
 resources:
+  # --- Platform: wave 0 (foundations) ---
+  - ../../../../apps/platform/cert-manager.yaml
+  - ../../../../apps/platform/metrics-server.yaml
   - ../../../../apps/platform/monitoring.yaml
   - ../../../../apps/platform/nvidia-device-plugin.yaml
+  # --- Platform: wave 1 (infrastructure) ---
+  - ../../../../apps/platform/aws-load-balancer-controller.yaml
+  - ../../../../apps/platform/external-secrets.yaml
+  - ../../../../apps/platform/external-dns.yaml
+  - ../../../../apps/platform/karpenter.yaml
   - ../../../../apps/platform/kuberay-operator.yaml
   - ../../../../apps/platform/spire.yaml
   - ../../../../apps/platform/nats-jetstream.yaml
+  # --- Platform: wave 2 (application layer) ---
+  - ../../../../apps/platform/envoy-gateway.yaml
+  - ../../../../apps/platform/keda.yaml
+  - ../../../../apps/platform/velero.yaml
+  - ../../../../apps/platform/reloader.yaml
+  # --- Workloads ---
   - ../../../../apps/workloads/ray-verl.yaml
   - ../../../../apps/workloads/aegisnet-witness.yaml
   - ../../../../apps/workloads/aegisnet-checkpointer.yaml
