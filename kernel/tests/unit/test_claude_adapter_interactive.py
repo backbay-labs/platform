@@ -83,7 +83,6 @@ def _make_manifest(
     dk_size: str = "M",
     dk_risk: str = "low",
     execution_mode: str | None = None,
-    topology_hint: str | None = None,
 ) -> dict:
     """Build a minimal manifest with configurable labels."""
     labels = [f"dk_size:{dk_size}", f"dk_risk:{dk_risk}"]
@@ -101,8 +100,6 @@ def _make_manifest(
     }
     if execution_mode:
         manifest["toolchain_config"]["execution_mode"] = execution_mode
-    if topology_hint:
-        manifest["topology_hint"] = topology_hint
     return manifest
 
 
@@ -168,10 +165,17 @@ class TestResolveExecutionMode:
         manifest = _make_manifest(dk_size="M")
         assert adapter._resolve_execution_mode(manifest) == "print"
 
-    def test_auto_topology_hint_returns_interactive(self, interactive_config: dict) -> None:
+    def test_auto_topology_match_returns_interactive(self, interactive_config: dict) -> None:
         adapter = ClaudeAdapter(interactive_config)
-        manifest = _make_manifest(dk_size="M", topology_hint="research-to-plan")
-        assert adapter._resolve_execution_mode(manifest) == "interactive"
+        manifest = _make_manifest(dk_size="M")
+        with patch.object(adapter, "_has_topology_match", return_value=True):
+            assert adapter._resolve_execution_mode(manifest) == "interactive"
+
+    def test_auto_no_topology_match_returns_print(self, interactive_config: dict) -> None:
+        adapter = ClaudeAdapter(interactive_config)
+        manifest = _make_manifest(dk_size="M")
+        with patch.object(adapter, "_has_topology_match", return_value=False):
+            assert adapter._resolve_execution_mode(manifest) == "print"
 
     def test_explicit_interactive_override(self, interactive_config: dict) -> None:
         adapter = ClaudeAdapter(interactive_config)

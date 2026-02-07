@@ -353,7 +353,7 @@ class ClaudeAdapter(ToolchainAdapter):
         if self.interactive_mode == "always":
             return "interactive"
 
-        # "auto": use interactive for L/XL tasks or when topology_hint present
+        # "auto": use interactive for L/XL tasks or when a topology matches
         issue = manifest.get("issue", {})
         # Manifest uses "tags" (from dispatcher), but Issue objects use "labels"
         tags = issue.get("tags", []) or issue.get("labels", [])
@@ -365,10 +365,30 @@ class ClaudeAdapter(ToolchainAdapter):
         if dk_size in ("L", "XL"):
             return "interactive"
 
-        if manifest.get("topology_hint"):
+        if self._has_topology_match(manifest):
             return "interactive"
 
         return "print"
+
+    def _has_topology_match(self, manifest: dict) -> bool:
+        """Check whether a topology template matches this manifest's issue."""
+        if not self.enable_topology:
+            return False
+
+        planner = self._get_topology_planner()
+        if not planner:
+            return False
+
+        issue = manifest.get("issue", {})
+        description = issue.get("description", "")
+        if not description:
+            return False
+
+        tags = issue.get("tags", []) or issue.get("labels", [])
+        try:
+            return planner._find_template(description, tags) is not None
+        except Exception:
+            return False
 
     # ------------------------------------------------------------------
     # Shared execution context
