@@ -158,7 +158,7 @@ class KernelRunner:
 
         # Scheduler (pure core) and signals builder
         learned_context_dir = self.config.repo_root / ".cyntra" / "learned_context"
-        self.scheduler = Scheduler(self.config)
+        self.scheduler = Scheduler(self.config, transition_db=self.transition_db)
         self.scheduling_signals_builder = SchedulingSignalsBuilder(
             config=self.config,
             controller=self.controller,
@@ -1234,6 +1234,24 @@ class KernelRunner:
                     issue_id=issue.id,
                 )
                 memory_context = None
+
+            # Fetch learned context from sleeptime consolidation
+            learned_context = None
+            try:
+                learned_context = self.sleeptime.get_learned_context()
+            except Exception:
+                logger.warning(
+                    "Failed to fetch learned context",
+                    issue_id=issue.id,
+                )
+
+            if learned_context:
+                if memory_context is None:
+                    memory_context = {}
+                # Cap each block to avoid oversized manifests
+                memory_context["learned_patterns"] = {
+                    k: v[:2000] for k, v in learned_context.items()
+                }
 
             # Run toolchain via async dispatch (pass memory context for injection)
             result = await self.dispatcher.dispatch_async(

@@ -451,12 +451,21 @@ def _cycles_exceeded(threshold: int) -> Callable[["PolicySignals", StateContext]
 
 
 def _can_retry(signals: "PolicySignals", context: StateContext) -> bool:
-    """Guard: can retry (under cycle and failure limits)."""
-    return (
-        context.cycle_count < context.max_cycles
-        and context.consecutive_failures < 3
-        and not context.budget_exhausted
-    )
+    """Guard: can retry (under cycle, failure, trap probability, and memory limits)."""
+    if context.budget_exhausted:
+        return False
+    if context.cycle_count >= context.max_cycles:
+        return False
+    # Check trap probability from signals
+    trap_prob = getattr(signals, "trap_probability", 0.0)
+    if trap_prob > 0.7:
+        return False
+    if context.consecutive_failures >= 3 and trap_prob > 0.3:
+        return False
+    # Check memory hints for known anti-patterns
+    if not _memory_allows_retry(signals, context):
+        return False
+    return context.consecutive_failures < 5
 
 
 def _speculation_enabled(signals: "PolicySignals", context: StateContext) -> bool:
@@ -472,6 +481,9 @@ def _speculation_enabled_at(
     """
     Guard factory: speculation enabled with specific threshold.
 
+    Also triggers speculation when trap probability exceeds 0.3,
+    even if the failure threshold hasn't been reached.
+
     Args:
         threshold: Number of consecutive failures before speculation triggers
 
@@ -481,7 +493,12 @@ def _speculation_enabled_at(
 
     def guard(signals: "PolicySignals", context: StateContext) -> bool:
         enabled = context.get_data("speculation_enabled", True)
-        return enabled and context.consecutive_failures >= threshold
+        if not enabled:
+            return False
+        trap_prob = getattr(signals, "trap_probability", 0.0)
+        if trap_prob > 0.3:
+            return True
+        return context.consecutive_failures >= threshold
 
     return guard
 
@@ -514,6 +531,18 @@ def _execution_complete(signals: "PolicySignals", context: StateContext) -> bool
 def _synthesis_failed(signals: "PolicySignals", context: StateContext) -> bool:
     """Guard: synthesis has failed and needs retry."""
     return context.get_data("synthesis_failed", False)
+
+
+def _memory_allows_retry(signals: "PolicySignals", context: StateContext) -> bool:
+    """Guard: check memory hints don't flag current approach as known failure."""
+    if not context.memory_hints:
+        return True
+    for hint in context.memory_hints:
+        if hint.get("type") == "anti_pattern":
+            pattern = hint.get("pattern", "")
+            if any(pattern in approach for approach in context.working_approaches):
+                return False  # Known failure pattern, don't retry
+    return True
 
 
 # === Cockpit-Aware Guard Factories ===

@@ -448,6 +448,9 @@ class SleeptimeOrchestrator:
             if kernelgen_blocks:
                 blocks_updated.extend(kernelgen_blocks)
 
+            # Fit potentials from transition data
+            self._try_fit_potentials()
+
             # Update state
             self._update_state_after_consolidation(
                 runs_processed,
@@ -499,6 +502,38 @@ class SleeptimeOrchestrator:
         self.state.last_patterns_count = patterns_count
         self.state.last_traps_count = traps_count
         self.state.save(self.state_path)
+
+    def _try_fit_potentials(self) -> None:
+        """Fit V(state) potentials from transition data if enough states exist."""
+        dynamics_db_path = self.repo_root / ".cyntra" / "dynamics" / "cyntra.db"
+        if not dynamics_db_path.exists():
+            return
+        try:
+            from cyntra.cognition.dynamics.transition_db import TransitionDB
+
+            db = TransitionDB(dynamics_db_path)
+            states = db.load_states()
+            if len(states) < 10:
+                return
+
+            counts = db.transition_counts()
+            if not counts:
+                return
+
+            from cyntra.cognition.dynamics.potential import estimate_potential
+
+            potentials, _stderr, fit_info = estimate_potential(
+                counts=counts,
+                state_ids=set(states.keys()),
+            )
+            logger.info(
+                "Fitted potentials for %d states (rmse=%.4f, edges=%d)",
+                len(potentials),
+                fit_info.get("rmse_logratio") or 0.0,
+                fit_info.get("edges_used", 0),
+            )
+        except Exception:
+            logger.warning("Potential fitting failed", exc_info=True)
 
     def get_learned_context(self, block_names: list[str] | None = None) -> dict[str, str]:
         """

@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
 if TYPE_CHECKING:
+    from cyntra.core.topology.hsm_dynamics import DynamicsDBProtocol
     from cyntra.core.topology.schema import TaskTopology, TopologyPhase
 
 
@@ -632,9 +633,11 @@ class LearnedCyclePolicy(CyclePolicy):
         self,
         base_policy: CyclePolicy | None = None,
         dynamics_db_path: Path | None = None,
+        dynamics_db: "DynamicsDBProtocol | None" = None,
     ) -> None:
         self.base_policy = base_policy or HeuristicCyclePolicy()
         self.dynamics_db_path = dynamics_db_path
+        self.dynamics_db = dynamics_db
         self._transition_cache: dict[str, list[dict]] = {}
 
     def evaluate(
@@ -659,10 +662,36 @@ class LearnedCyclePolicy(CyclePolicy):
         return base_action
 
     def _get_learned_adjustments(self, state_id: str) -> dict[str, Any]:
-        """Look up learned adjustments for this state."""
-        # TODO: Query dynamics DB for state-specific learned patterns
-        # For now, return empty
-        return {}
+        """Look up learned adjustments for this state from dynamics DB."""
+        if self.dynamics_db is None:
+            return {}
+
+        result: dict[str, Any] = {}
+
+        # Query V(state) potential
+        potential = self.dynamics_db.get_potential(state_id)
+        if potential is not None:
+            result["potential"] = potential
+
+        # Compute success rate from transition history:
+        # success = transitions to states containing "COMPLETE" or "DONE"
+        # We approximate by checking transitions from this state
+        # and counting those that went to positive-outcome states.
+        success_count = 0
+        total_count = 0
+        for suffix in ["COMPLETE", "DONE", "FAILED", "ABORTED", "RUN", "ASSESS", "PREPARE"]:
+            candidate_to = f"{state_id.split('|')[0]}|{suffix}" if "|" in state_id else suffix
+            count = self.dynamics_db.get_transition_count(state_id, candidate_to)
+            total_count += count
+            if suffix in ("COMPLETE", "DONE"):
+                success_count += count
+
+        if total_count > 0:
+            result["success_rate"] = success_count / total_count
+        else:
+            result["success_rate"] = 0.5  # unknown -> neutral
+
+        return result
 
     def _apply_adjustments(
         self,
@@ -670,7 +699,37 @@ class LearnedCyclePolicy(CyclePolicy):
         adjustments: dict[str, Any],
     ) -> PolicyAction:
         """Apply learned adjustments to the action."""
-        # TODO: Implement adjustment application
+        if not adjustments:
+            return action
+
+        potential = adjustments.get("potential")
+        success_rate = adjustments.get("success_rate")
+
+        # Deep trap: override to ESCALATE
+        if potential is not None and potential < -5.0:
+            return PolicyAction(
+                decision=CycleDecision.ESCALATE,
+                escalation_type=EscalationType.STRONGER_MODEL,
+                escalation_reason=f"V(state) = {potential:.1f} indicates deep trap",
+                reasoning=f"Learned potential {potential:.1f} < -5.0, escalating",
+                confidence=0.8,
+            )
+
+        # Low success rate + CONTINUE -> SPECULATE for better odds
+        if (
+            success_rate is not None
+            and success_rate < 0.3
+            and action.decision == CycleDecision.CONTINUE
+        ):
+            return PolicyAction(
+                decision=CycleDecision.SPECULATE,
+                cycle_context=action.cycle_context,
+                speculation_count=2,
+                speculation_strategies=["conservative", "alternative"],
+                reasoning=f"Learned success rate {success_rate:.0%} < 30%, speculating",
+                confidence=0.65,
+            )
+
         return action
 
     def update(
@@ -679,7 +738,6 @@ class LearnedCyclePolicy(CyclePolicy):
         outcome: AttemptSummary,
     ) -> None:
         """Update learned policy based on outcome."""
-        # TODO: Log transition and update learned patterns
         self.base_policy.update(action, outcome)
 
 
@@ -690,9 +748,13 @@ def create_default_policy() -> CyclePolicy:
     return HeuristicCyclePolicy()
 
 
-def create_learned_policy(dynamics_db_path: Path | None = None) -> CyclePolicy:
+def create_learned_policy(
+    dynamics_db_path: Path | None = None,
+    dynamics_db: "DynamicsDBProtocol | None" = None,
+) -> CyclePolicy:
     """Create a learned policy with dynamics integration."""
     return LearnedCyclePolicy(
         base_policy=HeuristicCyclePolicy(),
         dynamics_db_path=dynamics_db_path,
+        dynamics_db=dynamics_db,
     )

@@ -37,7 +37,8 @@ from cyntra.core.topology.hsm_schema import (
 )
 
 if TYPE_CHECKING:
-    from cyntra.core.topology.cycle import AttemptSummary, PolicySignals
+    from cyntra.cognition.dynamics.transition_db import TransitionDB
+    from cyntra.core.topology.cycle import PolicySignals
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +49,8 @@ __all__ = [
     "HSMDynamicsLogger",
     "TransitionRecord",
     "DynamicsDBProtocol",
+    "InMemoryDynamicsDB",
+    "SQLiteDynamicsDB",
     # Potential lookup
     "HSMPotentialLookup",
     "TrapDetectionConfig",
@@ -384,6 +387,74 @@ class InMemoryDynamicsDB:
             return 0.0
         # Laplace smoothing
         return (count + 1) / (total + len(self._transition_counts))
+
+
+class SQLiteDynamicsDB:
+    """DynamicsDBProtocol adapter wrapping the existing TransitionDB from cognition.dynamics."""
+
+    def __init__(self, transition_db: "TransitionDB") -> None:
+        from cyntra.cognition.dynamics.transition_db import TransitionDB as _TDB
+
+        self._db: _TDB = transition_db
+        self._potentials: dict[str, float] = {}
+
+    def log_transition(self, record: TransitionRecord) -> None:
+        """Convert TransitionRecord to the dict format TransitionDB.insert_transition() expects."""
+        ts = record.timestamp.isoformat()
+        self._db.insert_transition({
+            "transition_id": f"{record.task_id}_{record.cycle_index}_{ts}",
+            "from_state": {
+                "state_id": record.from_state_id,
+                "domain": record.phase_name,
+                "job_type": "hsm",
+            },
+            "to_state": {
+                "state_id": record.to_state_id,
+                "domain": record.phase_name,
+                "job_type": "hsm",
+            },
+            "transition_kind": record.transition_name,
+            "timestamp": record.timestamp.isoformat(),
+            "action_label": {
+                "tool": record.action_taken,
+                "command_class": "hsm",
+                "domain": record.phase_name,
+            },
+            "context": {
+                "issue_id": record.task_id,
+                "workcell_id": f"wc-{record.task_id}",
+            },
+        })
+        self._db.conn.commit()
+
+    def get_potential(self, state_id: str) -> float | None:
+        """Get V(state) from in-memory potentials cache."""
+        return self._potentials.get(state_id)
+
+    def set_potential(self, state_id: str, value: float) -> None:
+        """Store V(state) in in-memory potentials cache."""
+        self._potentials[state_id] = value
+
+    def get_transition_count(self, from_id: str, to_id: str) -> int:
+        """Query transition count directly from the SQLite transitions table."""
+        row = self._db.conn.execute(
+            "SELECT COUNT(*) as cnt FROM transitions WHERE from_state = ? AND to_state = ?",
+            (from_id, to_id),
+        ).fetchone()
+        return row["cnt"] if row else 0
+
+    def get_transition_probability(self, from_id: str, to_id: str) -> float:
+        """Compute P(to|from) with Laplace smoothing."""
+        count = self.get_transition_count(from_id, to_id)
+        total_row = self._db.conn.execute(
+            "SELECT COUNT(*) as cnt FROM transitions WHERE from_state = ?",
+            (from_id,),
+        ).fetchone()
+        total = total_row["cnt"] if total_row else 0
+        if total == 0:
+            return 0.0
+        # Laplace smoothing: (count + 1) / (total + 2)
+        return (count + 1) / (total + 2)
 
 
 class HSMDynamicsLogger:

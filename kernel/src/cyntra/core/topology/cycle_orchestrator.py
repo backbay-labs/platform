@@ -1,9 +1,7 @@
 """
 Cycle Orchestrator - Executes topologies with per-cycle policy decisions.
 
-Supports two execution modes:
-1. HSM Mode (default): Uses HierarchicalStateMachine for formal control flow
-2. Legacy Mode: Uses loop-based execution (backward compatible)
+Uses a Hierarchical State Machine (HSM) for formal control flow.
 
 The orchestrator implements a closed-loop control system:
 1. Collect signals from dynamics/memory
@@ -12,11 +10,12 @@ The orchestrator implements a closed-loop control system:
 4. Observe outcome and update state
 5. Repeat until COMPLETE, ABORT, or limits reached
 
-HSM Mode adds:
+HSM features:
 - Formal state machine with guards and transitions
 - Transition logging for dynamics analysis
 - V(state) lookup for policy guidance
 - Memory pattern injection on PREPARE state
+- Speculation support for parallel attempts
 """
 
 from __future__ import annotations
@@ -74,6 +73,7 @@ from cyntra.core.topology.hsm_dynamics import (
     HSMPotentialLookup,
     HSMStateHasher,
     InMemoryDynamicsDB,
+    SQLiteDynamicsDB,
     create_dynamics_integration,
 )
 
@@ -117,6 +117,7 @@ class CycleOrchestratorConfig:
     collect_dynamics_signals: bool = True
     dynamics_db_path: Path | None = None
     enable_dynamics_logging: bool = True
+    transition_db: Any = None  # Optional TransitionDB instance for SQLiteDynamicsDB
 
     # === Callbacks ===
     on_cycle_start: Callable[[CycleContext], None] | None = None
@@ -130,41 +131,6 @@ class CycleOrchestratorConfig:
     # === Kernel Integration (optional) ===
     kernel_config: "KernelConfig | None" = None
     dispatcher: "Dispatcher | None" = None
-
-
-# =============================================================================
-# State Tracking
-# =============================================================================
-
-
-@dataclass
-class LegacyCycleState:
-    """Tracks state across cycles (used by legacy mode)."""
-
-    # Cycle tracking
-    total_cycles: int = 0
-    cycles_per_phase: dict[str, int] = field(default_factory=dict)
-
-    # Phase tracking
-    current_phase_index: int = 0
-    phase_completion: dict[str, float] = field(default_factory=dict)
-
-    # History
-    attempts: list[AttemptSummary] = field(default_factory=list)
-
-    # Accumulated outputs
-    phase_outputs: dict[str, PhaseOutput] = field(default_factory=dict)
-    intermediate_outputs: dict[str, str] = field(default_factory=dict)
-    files_created: list[str] = field(default_factory=list)
-
-    # Budget tracking
-    tokens_used: int = 0
-    time_used_ms: int = 0
-
-    # Signals
-    consecutive_failures: int = 0
-    cycles_without_progress: int = 0
-    last_progress_cycle: int = 0
 
 
 # =============================================================================
@@ -235,9 +201,7 @@ class CycleOrchestrator:
     """
     Orchestrates topology execution with per-cycle policy decisions.
 
-    Supports two modes:
-    - HSM Mode (use_hsm=True): Formal state machine control
-    - Legacy Mode (use_hsm=False): Loop-based control (backward compatible)
+    Uses HSM (Hierarchical State Machine) for formal state machine control.
 
     The main loop:
     1. Collect signals from dynamics/memory
@@ -267,15 +231,16 @@ class CycleOrchestrator:
 
         # === Dynamics Components ===
         self._hasher = HSMStateHasher()
-        self._dynamics_db = InMemoryDynamicsDB()
+        if self.config.transition_db is not None:
+            self._dynamics_db = SQLiteDynamicsDB(self.config.transition_db)
+        else:
+            self._dynamics_db = InMemoryDynamicsDB()
         self._dynamics_logger = HSMDynamicsLogger(
             self._hasher,
             self._dynamics_db if self.config.enable_dynamics_logging else None,
         )
         self._potential_lookup = HSMPotentialLookup(self._hasher, self._dynamics_db)
 
-        # === Legacy Mode State ===
-        self._state: LegacyCycleState | None = None
         self._aborted = False
 
         # === Shared State ===
@@ -325,10 +290,7 @@ class CycleOrchestrator:
         """
         self._issue = issue
         try:
-            if self.config.use_hsm:
-                return await self._execute_hsm(topology, initial_context)
-            else:
-                return await self._execute_legacy(topology, initial_context, adjustments)
+            return await self._execute_hsm(topology, initial_context)
         finally:
             self._issue = None
 
@@ -919,298 +881,77 @@ class CycleOrchestrator:
         topology: TaskTopology,
         phase: TopologyPhase,
     ) -> None:
-        """Run parallel speculative attempts."""
-        # For now, just mark speculation as done
-        # Full implementation would run multiple parallel cycles
-        logger.info(f"Running speculation for phase {phase.name}")
-        await asyncio.sleep(0.1)
+        """Run parallel speculative attempts for a phase.
 
-    # =========================================================================
-    # Legacy Mode Execution (Backward Compatible)
-    # =========================================================================
+        Launches N parallel phase executions and picks the best result
+        based on gate pass rate and success status.
+        """
+        assert self._hsm_context is not None
 
-    async def _execute_legacy(
-        self,
-        topology: TaskTopology,
-        initial_context: dict[str, Any] | None = None,
-        adjustments: "TopologyAdjustments | None" = None,
-    ) -> CycleExecutionResult:
-        """Execute using legacy loop-based approach."""
-        logger.info(f"Starting legacy cycle orchestration for: {topology.name}")
-
-        # Initialize state
-        self._state = LegacyCycleState()
-        self._aborted = False
-
-        policy_decisions: list[PolicyAction] = []
-        escalations: list[dict[str, Any]] = []
-
-        start_time = datetime.now(timezone.utc)
-
-        try:
-            # Execute phases
-            for phase_idx, phase in enumerate(topology.phases):
-                if self._aborted:
-                    break
-
-                self._state.current_phase_index = phase_idx
-                self._state.cycles_per_phase[phase.name] = 0
-
-                logger.info(f"Starting phase {phase_idx + 1}/{len(topology.phases)}: {phase.name}")
-
-                # Execute cycles for this phase
-                phase_result = await self._execute_phase_cycles_legacy(
-                    topology=topology,
-                    phase=phase,
-                    policy_decisions=policy_decisions,
-                    escalations=escalations,
-                )
-
-                if phase_result:
-                    self._state.phase_outputs[phase.name] = phase_result
-                    self._state.phase_completion[phase.name] = 1.0
-
-                # Check if we should stop
-                if self._state.total_cycles >= self.config.max_cycles_total:
-                    logger.warning("Max total cycles reached")
-                    break
-
-        except Exception as e:
-            logger.error(f"Cycle orchestration failed: {e}")
-            return self._create_error_result(topology, str(e), policy_decisions)
-
-        end_time = datetime.now(timezone.utc)
-        total_time_ms = int((end_time - start_time).total_seconds() * 1000)
-
-        # Determine final status
-        all_completed = len(self._state.phase_outputs) == len(topology.phases)
-        final_decision = (
-            CycleDecision.COMPLETE if all_completed else CycleDecision.ABORT
+        parallelism = min(
+            phase.parallelism.max,
+            self.config.orchestrator_config.max_concurrent_agents
+            if self.config.orchestrator_config
+            else 3,
+            3,  # Hard cap for speculation
         )
 
-        return CycleExecutionResult(
-            topology_name=topology.name,
-            success=all_completed,
-            total_cycles=self._state.total_cycles,
-            cycles_per_phase=self._state.cycles_per_phase,
-            phase_outputs=list(self._state.phase_outputs.values()),
-            all_phases_completed=all_completed,
-            files_written=self._state.files_created,
-            total_tokens=self._state.tokens_used,
-            total_time_ms=total_time_ms,
-            policy_decisions=policy_decisions,
-            escalations=escalations,
-            final_decision=final_decision,
-            final_reasoning="All phases completed" if all_completed else "Stopped before completion",
+        logger.info(
+            "Running speculation: %d candidates for phase %s",
+            parallelism,
+            phase.name,
         )
 
-    async def _execute_phase_cycles_legacy(
-        self,
-        topology: TaskTopology,
-        phase: TopologyPhase,
-        policy_decisions: list[PolicyAction],
-        escalations: list[dict[str, Any]],
-    ) -> PhaseOutput | None:
-        """Execute cycles until phase is complete or limits reached (legacy mode)."""
-        phase_attempts: list[AttemptSummary] = []
-
-        while True:
-            if self._aborted:
-                return None
-
-            # Check phase cycle limit
-            phase_cycles = self._state.cycles_per_phase.get(phase.name, 0)
-            if phase_cycles >= self.config.max_cycles_per_phase:
-                logger.warning(f"Max cycles for phase {phase.name} reached")
-                break
-
-            # Collect signals
-            signals = await self._collect_signals_legacy(topology, phase, phase_attempts)
-
-            # Evaluate policy
-            action = self.base_policy.evaluate(
-                topology=topology,
-                current_phase=phase,
-                signals=signals,
-                history=self._state.attempts,
-            )
-            policy_decisions.append(action)
-
-            if self.config.on_policy_decision:
-                self.config.on_policy_decision(action)
-
-            logger.debug(f"Policy decision: {action.decision.value} - {action.reasoning}")
-
-            # Handle decision
-            if action.decision == CycleDecision.COMPLETE:
-                return self._create_phase_output(phase, phase_attempts)
-
-            if action.decision == CycleDecision.ABORT:
-                logger.warning(f"Aborting phase {phase.name}: {action.reasoning}")
-                return None
-
-            if action.decision == CycleDecision.ESCALATE:
-                escalations.append({
-                    "phase": phase.name,
-                    "cycle": self._state.total_cycles,
-                    "type": action.escalation_type.value if action.escalation_type else "unknown",
-                    "reason": action.escalation_reason,
-                })
-                logger.warning(f"Escalation requested: {action.escalation_reason}")
-
-            if action.decision == CycleDecision.PIVOT:
-                logger.info(f"Pivot requested: {action.reasoning}")
-                break
-
-            if action.decision in (CycleDecision.CONTINUE, CycleDecision.RETRY, CycleDecision.SPECULATE):
-                # Execute cycle
-                attempt = await self._execute_cycle_legacy(
+        # Execute phase N times in parallel
+        tasks = []
+        for i in range(parallelism):
+            tasks.append(
+                self._orchestrator.execute_phase(
                     topology=topology,
                     phase=phase,
-                    action=action,
+                    context_updates={
+                        "speculation_candidate": i,
+                        "cycle_context": (
+                            f"Speculation candidate {i + 1}/{parallelism}. "
+                            "Try a different approach from other candidates."
+                        ),
+                    },
+                    issue=self._issue,
                 )
-                phase_attempts.append(attempt)
-                self._state.attempts.append(attempt)
-
-                # Update state
-                self._state.total_cycles += 1
-                self._state.cycles_per_phase[phase.name] = phase_cycles + 1
-
-                # Update policy with outcome
-                self.base_policy.update(action, attempt)
-
-                if self.config.on_cycle_complete:
-                    self.config.on_cycle_complete(attempt)
-
-                # Update progress tracking
-                if attempt.success or attempt.partial_progress > 0.5:
-                    self._state.consecutive_failures = 0
-                    self._state.last_progress_cycle = self._state.total_cycles
-                    self._state.cycles_without_progress = 0
-                else:
-                    self._state.consecutive_failures += 1
-                    self._state.cycles_without_progress = (
-                        self._state.total_cycles - self._state.last_progress_cycle
-                    )
-
-                # Check for phase completion
-                if attempt.success:
-                    return self._create_phase_output(phase, phase_attempts)
-
-        return None
-
-    async def _execute_cycle_legacy(
-        self,
-        topology: TaskTopology,
-        phase: TopologyPhase,
-        action: PolicyAction,
-    ) -> AttemptSummary:
-        """Execute a single cycle (legacy mode)."""
-        cycle_start = datetime.now(timezone.utc)
-        cycle_num = self._state.total_cycles + 1
-
-        context = action.cycle_context
-        if context and self.config.on_cycle_start:
-            self.config.on_cycle_start(context)
-
-        logger.info(f"Executing cycle {cycle_num}: {phase.name}")
-
-        try:
-            await asyncio.sleep(0.1)  # Simulate work
-            success = self._state.consecutive_failures < 2
-
-            cycle_end = datetime.now(timezone.utc)
-            duration_ms = int((cycle_end - cycle_start).total_seconds() * 1000)
-
-            return AttemptSummary(
-                cycle_number=cycle_num,
-                phase_name=phase.name,
-                objective=context.cycle_objective if context else f"Execute {phase.name}",
-                success=success,
-                partial_progress=0.8 if not success else 1.0,
-                approach_taken=action.reasoning,
-                key_actions=["Executed phase agents", "Synthesized results"],
-                files_modified=[],
-                gates_passed=["syntax", "lint"] if success else [],
-                gates_failed=[] if success else ["test"],
-                tokens_used=50000,
-                duration_ms=duration_ms,
-                what_worked=["Parallel agent execution"] if success else [],
-                what_failed=[] if success else ["Initial approach"],
             )
 
-        except Exception as e:
-            logger.error(f"Cycle execution failed: {e}")
-            cycle_end = datetime.now(timezone.utc)
-            duration_ms = int((cycle_end - cycle_start).total_seconds() * 1000)
+        results = await asyncio.gather(*tasks, return_exceptions=True)
 
-            return AttemptSummary(
-                cycle_number=cycle_num,
-                phase_name=phase.name,
-                objective=context.cycle_objective if context else f"Execute {phase.name}",
-                success=False,
-                partial_progress=0.0,
-                approach_taken=action.reasoning,
-                key_actions=[],
-                files_modified=[],
-                gates_passed=[],
-                gates_failed=["execution_error"],
-                error_summary=str(e),
-                tokens_used=1000,
-                duration_ms=duration_ms,
-                what_failed=[str(e)],
+        # Pick winner by success + token efficiency
+        valid: list[tuple[int, PhaseOutput]] = []
+        for i, r in enumerate(results):
+            if isinstance(r, Exception):
+                logger.warning("Speculation candidate %d failed: %s", i, r)
+                continue
+            if r.success:
+                valid.append((i, r))
+
+        if valid:
+            # Prefer candidate with lowest token usage (most efficient success)
+            best_idx, best_result = min(valid, key=lambda x: x[1].token_usage)
+            if best_result.synthesized is not None:
+                self._hsm_context.intermediate_outputs[phase.name] = str(
+                    best_result.synthesized
+                )
+            # Update context metrics from winner
+            self._hsm_context.tokens_used += best_result.token_usage
+            self._hsm_context.time_elapsed_ms += best_result.duration_ms
+            self._hsm_context.phase_progress = 1.0
+            self._hsm_context.consecutive_failures = 0
+            self._hsm_context.files_created.extend(best_result.files_written)
+            logger.info(
+                "Speculation winner: candidate %d (tokens=%d)",
+                best_idx,
+                best_result.token_usage,
             )
-
-    async def _collect_signals_legacy(
-        self,
-        topology: TaskTopology,
-        phase: TopologyPhase,
-        phase_attempts: list[AttemptSummary],
-    ) -> PolicySignals:
-        """Collect signals (legacy mode)."""
-        # Compute phase completion
-        if phase_attempts:
-            last = phase_attempts[-1]
-            phase_completion = last.partial_progress if not last.success else 1.0
         else:
-            phase_completion = 0.0
-
-        # Compute gate pass rate
-        total_gates = 0
-        passed_gates = 0
-        latest_gate_summary: dict[str, Any] | None = None
-        blocking_failures: list[str] = []
-        informational_failures: list[str] = []
-        for attempt in phase_attempts:
-            total_gates += len(attempt.gates_passed) + len(attempt.gates_failed)
-            passed_gates += len(attempt.gates_passed)
-            if attempt.gate_summary:
-                latest_gate_summary = attempt.gate_summary
-            if attempt.blocking_failures:
-                blocking_failures.extend([str(name) for name in attempt.blocking_failures if name])
-            if attempt.informational_failures:
-                informational_failures.extend([str(name) for name in attempt.informational_failures if name])
-        gate_pass_rate = passed_gates / total_gates if total_gates > 0 else 0.0
-
-        signals = PolicySignals(
-            phase_completion=phase_completion,
-            gates_pass_rate=gate_pass_rate,
-            gate_summary=latest_gate_summary,
-            blocking_failures=list(dict.fromkeys(blocking_failures)),
-            informational_failures=list(dict.fromkeys(informational_failures)),
-            consecutive_failures=self._state.consecutive_failures,
-            cycles_without_progress=self._state.cycles_without_progress,
-        )
-
-        if self.config.collect_dynamics_signals:
-            signals = await self._augment_with_dynamics_legacy(signals)
-
-        return signals
-
-    async def _augment_with_dynamics_legacy(self, signals: PolicySignals) -> PolicySignals:
-        """Augment signals with dynamics data (legacy mode)."""
-        # Basic dynamics integration for legacy mode
-        return signals
+            logger.warning("All %d speculation candidates failed", parallelism)
+            self._hsm_context.consecutive_failures += 1
 
     # =========================================================================
     # Shared Helpers
@@ -1245,18 +986,17 @@ class CycleOrchestrator:
         policy_decisions: list[PolicyAction],
     ) -> CycleExecutionResult:
         """Create result for error case."""
-        state = self._state or LegacyCycleState()
         hsm_context = self._hsm_context
 
         return CycleExecutionResult(
             topology_name=topology.name,
             success=False,
-            total_cycles=hsm_context.cycle_count if hsm_context else state.total_cycles,
-            cycles_per_phase=hsm_context.get_data("cycles_per_phase", {}) if hsm_context else state.cycles_per_phase,
-            phase_outputs=list(state.phase_outputs.values()),
+            total_cycles=hsm_context.cycle_count if hsm_context else 0,
+            cycles_per_phase=hsm_context.get_data("cycles_per_phase", {}) if hsm_context else {},
+            phase_outputs=[],
             all_phases_completed=False,
             files_written=hsm_context.files_created if hsm_context else [],
-            total_tokens=hsm_context.tokens_used if hsm_context else state.tokens_used,
+            total_tokens=hsm_context.tokens_used if hsm_context else 0,
             total_time_ms=0,
             policy_decisions=policy_decisions,
             escalations=[],
