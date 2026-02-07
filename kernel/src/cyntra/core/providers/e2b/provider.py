@@ -60,6 +60,8 @@ class E2BProvider(SandboxProvider):
     """
 
     name = "e2b"
+    # E2B sandboxes use /home/user as home; all workspace paths are relative to this.
+    WORKSPACE_BASE = "/home/user/workspace"
     capabilities = ExecutionCapabilities(
         gpu=False,  # E2B sandboxes don't have GPU
         isolation_level="vm",
@@ -97,6 +99,7 @@ class E2BProvider(SandboxProvider):
 
         # Active sandboxes
         self._sandboxes: dict[str, Any] = {}  # sandbox_id -> Sandbox instance
+        self._sandbox_envs: dict[str, dict[str, str]] = {}  # sandbox_id -> env vars
         self._semaphore = asyncio.Semaphore(self.max_sandboxes)
 
     async def execute(
@@ -139,7 +142,7 @@ class E2BProvider(SandboxProvider):
 
                 # Clone repository if specified
                 if manifest.task.repo_url:
-                    await self._clone_repo(sandbox, manifest)
+                    await self._clone_repo(sandbox, manifest, run_id)
 
                 # Execute the toolchain
                 result = await self._execute_toolchain(sandbox, manifest, context)
@@ -147,10 +150,10 @@ class E2BProvider(SandboxProvider):
                 # Run quality gates
                 gate_results = []
                 if result["exit_code"] == 0:
-                    gate_results = await self._run_gates(sandbox, manifest)
+                    gate_results = await self._run_gates(sandbox, manifest, run_id)
 
                 # Collect artifacts
-                artifacts = await self._collect_artifacts(sandbox, context.artifact_store)
+                artifacts = await self._collect_artifacts(sandbox, context.artifact_store, run_id)
 
                 verification = self._build_gate_verification(gate_results)
                 all_gates_passed = bool(verification.get("all_passed", False))
@@ -249,6 +252,7 @@ class E2BProvider(SandboxProvider):
     async def _destroy_sandbox(self, sandbox_id: str) -> None:
         """Destroy an E2B sandbox."""
         sandbox = self._sandboxes.pop(sandbox_id, None)
+        self._sandbox_envs.pop(sandbox_id, None)
         if sandbox:
             loop = asyncio.get_event_loop()
             await loop.run_in_executor(None, sandbox.kill)
@@ -267,9 +271,9 @@ class E2BProvider(SandboxProvider):
         working_dir = manifest.runtime.working_dir
         if working_dir and working_dir.startswith("/workspace"):
             # Remap /workspace to /home/user/workspace for E2B compatibility
-            working_dir = working_dir.replace("/workspace", "/home/user/workspace", 1)
+            working_dir = working_dir.replace("/workspace", self.WORKSPACE_BASE, 1)
         else:
-            working_dir = working_dir or "/home/user/workspace"
+            working_dir = working_dir or self.WORKSPACE_BASE
 
         await loop.run_in_executor(
             None,
@@ -289,33 +293,70 @@ class E2BProvider(SandboxProvider):
         env_vars.setdefault("CYNTRA_RUN_ID", context.run_id)
         env_vars.setdefault("CYNTRA_RUN_DIR", str(run_dir))
 
-        # Set environment variables
-        for key, value in env_vars.items():
-            await loop.run_in_executor(
-                None,
-                lambda k=key, v=value: sandbox.commands.run(f"export {k}='{v}'")
+        # Inject CLI credentials (Claude Keychain, Codex auth.json) into sandbox
+        try:
+            from cyntra.core.providers.e2b.auth import (
+                build_credential_bundle,
+                inject_credentials_into_sandbox,
             )
 
-    async def _clone_repo(self, sandbox: Any, manifest: ToolchainManifest) -> None:
+            toolchain_name = getattr(manifest, "toolchain", None)
+            toolchains = [toolchain_name] if toolchain_name else None
+            bundle = build_credential_bundle(toolchains=toolchains)
+
+            # Merge credential env vars
+            env_vars.update(bundle.env_vars)
+
+            # Write credential files (e.g., ~/.codex/auth.json) into sandbox
+            if bundle.files:
+                await inject_credentials_into_sandbox(sandbox, bundle, context.run_id)
+
+        except Exception as e:
+            logger.warning("Failed to inject CLI credentials: %s", e)
+
+        # Store env vars so they can be passed via envs= to all subsequent
+        # sandbox.commands.run() calls (export in a subprocess is ephemeral).
+        self._sandbox_envs[context.run_id] = env_vars
+
+    def _run_sandbox_cmd(
+        self,
+        sandbox: Any,
+        cmd: str,
+        run_id: str | None = None,
+    ) -> Any:
+        """Run a command in the sandbox with stored environment variables.
+
+        This is a synchronous helper meant to be called inside
+        ``loop.run_in_executor``.  It passes the accumulated env vars
+        via the ``envs`` parameter so they persist across calls.
+        """
+        envs = self._sandbox_envs.get(run_id, {}) if run_id else {}
+        return sandbox.commands.run(cmd, envs=envs)
+
+    async def _clone_repo(
+        self, sandbox: Any, manifest: ToolchainManifest, run_id: str,
+    ) -> None:
         """Clone repository in sandbox."""
         loop = asyncio.get_event_loop()
 
         repo_url = manifest.task.repo_url
         branch = manifest.task.branch
-        working_dir = manifest.runtime.working_dir or "/home/user/workspace"
+        working_dir = manifest.runtime.working_dir or self.WORKSPACE_BASE
 
         cmd = f"git clone --depth 1 --branch {branch} {repo_url} {working_dir}"
 
         await loop.run_in_executor(
             None,
-            lambda c=cmd: sandbox.commands.run(c)
+            lambda c=cmd: self._run_sandbox_cmd(sandbox, c, run_id)
         )
 
         # Checkout specific commit if specified
         if manifest.task.commit:
             await loop.run_in_executor(
                 None,
-                lambda wd=working_dir, c=manifest.task.commit: sandbox.commands.run(f"cd {wd} && git checkout {c}")
+                lambda wd=working_dir, c=manifest.task.commit: self._run_sandbox_cmd(
+                    sandbox, f"cd {wd} && git checkout {c}", run_id
+                )
             )
 
     async def _execute_toolchain(
@@ -342,7 +383,9 @@ class E2BProvider(SandboxProvider):
             result = await asyncio.wait_for(
                 loop.run_in_executor(
                     None,
-                    lambda: sandbox.commands.run(f"cd {working_dir} && {cmd}")
+                    lambda: self._run_sandbox_cmd(
+                        sandbox, f"cd {working_dir} && {cmd}", context.run_id
+                    )
                 ),
                 timeout=manifest.runtime.timeout.total_seconds(),
             )
@@ -372,6 +415,7 @@ class E2BProvider(SandboxProvider):
         self,
         sandbox: Any,
         manifest: ToolchainManifest,
+        run_id: str,
     ) -> list[dict[str, Any]]:
         """Run quality gates in sandbox."""
         loop = asyncio.get_event_loop()
@@ -387,7 +431,7 @@ class E2BProvider(SandboxProvider):
                 result = await asyncio.wait_for(
                     loop.run_in_executor(
                         None,
-                        lambda c=cmd: sandbox.commands.run(c)
+                        lambda c=cmd: self._run_sandbox_cmd(sandbox, c, run_id)
                     ),
                     timeout=gate.timeout.total_seconds(),
                 )
@@ -461,22 +505,28 @@ class E2BProvider(SandboxProvider):
         self,
         sandbox: Any,
         artifact_store: Path | None,
+        run_id: str,
     ) -> dict[str, str]:
         """Collect artifacts from sandbox."""
         loop = asyncio.get_event_loop()
         artifacts = {}
+        output_dir = f"{self.WORKSPACE_BASE}/output"
 
         # List files in output directory
         try:
             result = await loop.run_in_executor(
                 None,
-                lambda: sandbox.commands.run("ls -la /workspace/output 2>/dev/null || echo 'No output dir'")
+                lambda: self._run_sandbox_cmd(
+                    sandbox,
+                    f"ls -la {output_dir} 2>/dev/null || echo 'No output dir'",
+                    run_id,
+                )
             )
 
             # For now, just record that artifacts exist
             # Full download would be done via sandbox.download_file()
             if "No output dir" not in result.stdout:
-                artifacts["output_available"] = "/workspace/output"
+                artifacts["output_available"] = output_dir
 
         except Exception as e:
             logger.warning(f"Failed to collect artifacts: {e}")
@@ -529,7 +579,7 @@ class E2BProvider(SandboxProvider):
     ) -> Path:
         """Create sandbox and return workspace path."""
         await self._create_sandbox(sandbox_id, manifest)
-        return Path("/workspace")
+        return Path(self.WORKSPACE_BASE)
 
     async def destroy_sandbox(self, sandbox_id: str) -> None:
         """Destroy sandbox."""
@@ -554,7 +604,7 @@ class E2BProvider(SandboxProvider):
             result = await loop.run_in_executor(
                 None,
                 lambda: sandbox.commands.run(
-                    f"cd /workspace && git add -A && git commit -m 'Snapshot {snapshot_id}' --allow-empty && git rev-parse HEAD"
+                    f"cd {self.WORKSPACE_BASE} && git add -A && git commit -m 'Snapshot {snapshot_id}' --allow-empty && git rev-parse HEAD"
                 )
             )
             return result.stdout.strip() or snapshot_id
@@ -575,7 +625,7 @@ class E2BProvider(SandboxProvider):
 
         await loop.run_in_executor(
             None,
-            lambda: sandbox.commands.run(f"cd /workspace && git checkout {snapshot_id}")
+            lambda: sandbox.commands.run(f"cd {self.WORKSPACE_BASE} && git checkout {snapshot_id}")
         )
 
     async def install_packages(

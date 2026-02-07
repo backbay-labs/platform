@@ -33,21 +33,8 @@ Compress observations and patterns into memory blocks.
 
 ## Usage
 
-Run via the Cyntra CLI skills system:
-
 ```bash
-# Run with default settings
-cd kernel && python -m cyntra.cli skills run sleeptime:memory-consolidator
-
-# Run with custom inputs
-cd kernel && python -m cyntra.cli skills run sleeptime:memory-consolidator \
-  --inputs-json '{"confidence_threshold": 0.8}'
-```
-
-The consolidator is also called as part of the PSN issue factory pipeline:
-
-```bash
-mise run psn-issue-factory  # Full pipeline: canary → consolidation → backlog
+python scripts/memory-consolidator.py [arguments]
 ```
 
 ---

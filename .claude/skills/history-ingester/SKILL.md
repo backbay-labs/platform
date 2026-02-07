@@ -34,21 +34,8 @@ Scan .cyntra/runs/ for recent completions not yet processed by sleeptime.
 
 ## Usage
 
-Run via the Cyntra CLI skills system:
-
 ```bash
-# Run with default settings
-cd kernel && python -m cyntra.cli skills run sleeptime:history-ingester
-
-# Run with custom inputs
-cd kernel && python -m cyntra.cli skills run sleeptime:history-ingester \
-  --inputs-json '{"max_runs": 10, "include_only": "failures"}'
-```
-
-Alternatively, use the PSN canary which includes history ingestion:
-
-```bash
-mise run psn-canary
+python scripts/history_ingester.py [arguments]
 ```
 
 ## Examples

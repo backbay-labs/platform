@@ -1,8 +1,0 @@
-{
-  "name": "baia-immersive-phase-a",
-  "description": "Phase A: Ambient Foundation - EpochParticles, breathing container, glass panels",
-  "version": "1.0.0",
-  "triggers": ["/baia-immersive-phase-a", "/baia-ambient"],
-  "category": "baia",
-  "workstream": true
-}

@@ -1,8 +1,0 @@
-{
-  "name": "baia-immersive-phase-b",
-  "description": "Phase B: Control Transformation - OrbSelector, EpochSlider, RuneToggle components",
-  "version": "1.0.0",
-  "triggers": ["/baia-immersive-phase-b", "/baia-controls"],
-  "category": "baia",
-  "workstream": true
-}

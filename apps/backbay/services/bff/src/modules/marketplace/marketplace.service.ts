@@ -8,7 +8,7 @@ import type {
   Offer,
   Task,
   IncidentVerdict,
-} from "@backbay/contract";
+} from "../../../../../../../../standalone/backbay-sdk/packages/contract/src";
 import { marketplaceRepository } from "./marketplace.repository";
 
 function id(prefix: string): string {
@@ -16,7 +16,10 @@ function id(prefix: string): string {
 }
 
 export const marketplaceService = {
-  async createOffer(identity: Identity, input: Omit<Offer, "offer_id" | "owner" | "status" | "created_at" | "updated_at">): Promise<Offer> {
+  async createOffer(
+    identity: Identity,
+    input: Omit<Offer, "offer_id" | "owner" | "status" | "created_at" | "updated_at">
+  ): Promise<Offer> {
     const offer: Offer = {
       offer_id: id("OFF"),
       owner: identity.userId,
@@ -55,7 +58,10 @@ export const marketplaceService = {
     return offer;
   },
 
-  async createTask(identity: Identity, input: Omit<Task, "task_id" | "requester" | "status" | "created_at" | "updated_at">): Promise<Task> {
+  async createTask(
+    identity: Identity,
+    input: Omit<Task, "task_id" | "requester" | "status" | "created_at" | "updated_at">
+  ): Promise<Task> {
     const offer = await marketplaceRepository.getOffer(input.offer_id);
     if (!offer) throw new NotFoundError("Offer", input.offer_id);
 
@@ -113,7 +119,10 @@ export const marketplaceService = {
     return updated;
   },
 
-  async completeTask(taskId: string, input: { receipt_hash: string; bundle_uri?: string }): Promise<Task> {
+  async completeTask(
+    taskId: string,
+    input: { receipt_hash: string; bundle_uri?: string }
+  ): Promise<Task> {
     const task = await this.getTask(taskId);
     if (task.status !== "claimed" && task.status !== "running") {
       throw new ConflictError(`Task ${taskId} cannot be completed (status=${task.status})`);
@@ -140,11 +149,23 @@ export const marketplaceService = {
 
   async listVerifierTasks(status?: "open" | "claimed" | "completed"): Promise<Task[]> {
     const mapped =
-      status === "open" ? "open" : status === "claimed" ? "claimed" : status === "completed" ? "completed" : undefined;
-    return marketplaceRepository.listVerifierTasks({ status: mapped as Task["status"] | undefined });
+      status === "open"
+        ? "open"
+        : status === "claimed"
+          ? "claimed"
+          : status === "completed"
+            ? "completed"
+            : undefined;
+    return marketplaceRepository.listVerifierTasks({
+      status: mapped as Task["status"] | undefined,
+    });
   },
 
-  async attestTask(taskId: string, input: { verdict: Attestation["verdict"]; signature: string; proof_pointer?: string }, verifier: string): Promise<Attestation> {
+  async attestTask(
+    taskId: string,
+    input: { verdict: Attestation["verdict"]; signature: string; proof_pointer?: string },
+    verifier: string
+  ): Promise<Attestation> {
     const task = await this.getTask(taskId);
     if (task.status !== "completed" && task.status !== "verified") {
       throw new ConflictError(`Task ${taskId} is not attestable (status=${task.status})`);
@@ -180,7 +201,10 @@ export const marketplaceService = {
     return created;
   },
 
-  async reportIncident(identity: Identity, input: Omit<Incident, "incident_id" | "reporter" | "status" | "created_at" | "updated_at">): Promise<Incident> {
+  async reportIncident(
+    identity: Identity,
+    input: Omit<Incident, "incident_id" | "reporter" | "status" | "created_at" | "updated_at">
+  ): Promise<Incident> {
     const incident: Incident = {
       incident_id: id("INC"),
       reporter: identity.userId,
@@ -232,7 +256,10 @@ export const marketplaceService = {
     return updated ?? incident;
   },
 
-  async grantDecrypt(incidentId: string, input: { recipient: string; expires_at: number }): Promise<Incident> {
+  async grantDecrypt(
+    incidentId: string,
+    input: { recipient: string; expires_at: number }
+  ): Promise<Incident> {
     const incident = await this.getIncident(incidentId);
     await marketplaceRepository.addDecryptGrant({
       incidentId,
@@ -411,9 +438,7 @@ export const atlasMarketplaceService = {
     let providers = [...MOCK_COMPUTE_PROVIDERS];
 
     if (query.agent_type) {
-      providers = providers.filter((p) =>
-        p.agent_types.includes(query.agent_type!)
-      );
+      providers = providers.filter((p) => p.agent_types.includes(query.agent_type!));
     }
     if (query.status) {
       providers = providers.filter((p) => p.status === query.status);
@@ -426,9 +451,7 @@ export const atlasMarketplaceService = {
   },
 
   async getComputeProvider(providerId: string): Promise<ComputeProvider> {
-    const provider = MOCK_COMPUTE_PROVIDERS.find(
-      (p) => p.provider_id === providerId
-    );
+    const provider = MOCK_COMPUTE_PROVIDERS.find((p) => p.provider_id === providerId);
     if (!provider) throw new NotFoundError("ComputeProvider", providerId);
     return provider;
   },
@@ -497,10 +520,7 @@ export const atlasMarketplaceService = {
     );
   },
 
-  async cancelSubscription(
-    identity: Identity,
-    subscriptionId: string
-  ): Promise<Subscription> {
+  async cancelSubscription(identity: Identity, subscriptionId: string): Promise<Subscription> {
     const subscription = subscriptions.get(subscriptionId);
     if (!subscription) throw new NotFoundError("Subscription", subscriptionId);
     if (subscription.user_id !== identity.userId) {
@@ -550,7 +570,8 @@ export const atlasMarketplaceService = {
     }
 
     const now = new Date();
-    const startDate = query.start_date || new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
+    const startDate =
+      query.start_date || new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
     const endDate = query.end_date || now.toISOString();
 
     return {
@@ -567,7 +588,12 @@ export const atlasMarketplaceService = {
 
   async recordUsage(
     identity: Identity,
-    input: { resource_type: "compute" | "signal" | "data"; resource_id: string; quantity: number; unit: string }
+    input: {
+      resource_type: "compute" | "signal" | "data";
+      resource_id: string;
+      quantity: number;
+      unit: string;
+    }
   ): Promise<UsageRecord> {
     // Calculate cost based on resource type
     let cost = 0;

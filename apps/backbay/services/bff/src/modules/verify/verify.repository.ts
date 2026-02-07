@@ -1,5 +1,9 @@
 import { db } from "../../core/db";
-import type { Dispute, Receipt, ReceiptStatus } from "@backbay/contract";
+import type {
+  Dispute,
+  Receipt,
+  ReceiptStatus,
+} from "../../../../../../../../standalone/backbay-sdk/packages/contract/src";
 
 function iso(value: Date): string {
   return value.toISOString();
@@ -150,7 +154,15 @@ export const verifyRepository = {
     return updated ?? receipt;
   },
 
-  async updateReceiptMeta(id: string, patch: Partial<Pick<ReceiptRecord, "anchors" | "receipt_hash" | "bundle_uri" | "ipfs_cid" | "eas_uid" | "canonical">>): Promise<ReceiptRecord | null> {
+  async updateReceiptMeta(
+    id: string,
+    patch: Partial<
+      Pick<
+        ReceiptRecord,
+        "anchors" | "receipt_hash" | "bundle_uri" | "ipfs_cid" | "eas_uid" | "canonical"
+      >
+    >
+  ): Promise<ReceiptRecord | null> {
     if (!db) {
       const current = memoryReceipts.get(id);
       if (!current) return null;

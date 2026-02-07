@@ -1,0 +1,37 @@
+$schema: "https://moonrepo.dev/schemas/project.json"
+
+language: "typescript"
+type: "application"
+
+tasks:
+  dev:
+    command: "bun run dev"
+    deps:
+      - "bb-ui:build"
+    options:
+      persistent: true
+      runInCI: false
+
+  build:
+    command: "bun run build"
+    deps:
+      - "bb-ui:build"
+    inputs:
+      - "src/**/*"
+      - "next.config.mjs"
+      - "tsconfig.json"
+    outputs:
+      - ".next"
+
+  typecheck:
+    command: "bun run typecheck"
+    deps:
+      - "bb-ui:build"
+    inputs:
+      - "src/**/*"
+      - "tsconfig.json"
+
+  lint:
+    command: "bunx eslint src/"
+    inputs:
+      - "src/**/*"

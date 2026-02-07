@@ -1,5 +1,9 @@
 import { db } from "../../core/db";
-import type { EventCategory, EventSeverity, LiveEvent } from "@backbay/contract";
+import type {
+  EventCategory,
+  EventSeverity,
+  LiveEvent,
+} from "../../../../../../../../standalone/backbay-sdk/packages/contract/src";
 
 function parseIsoDate(value: string): Date | null {
   const d = new Date(value);
@@ -7,7 +11,11 @@ function parseIsoDate(value: string): Date | null {
 }
 
 export const liveRepository = {
-  async list(params: { category?: EventCategory; limit: number; since?: string }): Promise<LiveEvent[]> {
+  async list(params: {
+    category?: EventCategory;
+    limit: number;
+    since?: string;
+  }): Promise<LiveEvent[]> {
     if (!db) return [];
 
     const sinceDate = params.since ? parseIsoDate(params.since) : null;
@@ -77,4 +85,3 @@ export const liveRepository = {
     };
   },
 };
-

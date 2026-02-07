@@ -1,8 +1,0 @@
-{
-  "name": "aegis-phase1-substrate",
-  "description": "Phase 1: Evidence Substrate - Benchmark corpus, verifier harness, reports",
-  "version": "1.0.0",
-  "triggers": ["/aegis-phase1", "/aegis-substrate"],
-  "category": "aegis",
-  "workstream": true
-}

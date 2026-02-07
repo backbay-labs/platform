@@ -1,4 +1,7 @@
-import type { Dispute, Receipt } from "@backbay/contract";
+import type {
+  Dispute,
+  Receipt,
+} from "../../../../../../../../standalone/backbay-sdk/packages/contract/src";
 import { randomUUID } from "crypto";
 import path from "node:path";
 import { env } from "../../lib/env";
@@ -71,7 +74,12 @@ const stubDisputes: Dispute[] = [
 ];
 
 export const verifyService = {
-  async listReceipts(params: { status?: Receipt["status"]; node_id?: string; job_id?: string; limit?: number }): Promise<Receipt[]> {
+  async listReceipts(params: {
+    status?: Receipt["status"];
+    node_id?: string;
+    job_id?: string;
+    limit?: number;
+  }): Promise<Receipt[]> {
     const limit = params.limit ?? 100;
     const receipts = await verifyRepository.listReceipts({
       status: params.status,
@@ -88,7 +96,15 @@ export const verifyService = {
     return stubReceipts.find((r) => r.id === id) ?? null;
   },
 
-  async ingestReceipt(input: Receipt & { receipt_hash?: string; bundle_uri?: string; ipfs_cid?: string; eas_uid?: string; canonical?: unknown }): Promise<Receipt> {
+  async ingestReceipt(
+    input: Receipt & {
+      receipt_hash?: string;
+      bundle_uri?: string;
+      ipfs_cid?: string;
+      eas_uid?: string;
+      canonical?: unknown;
+    }
+  ): Promise<Receipt> {
     const receipt = await verifyRepository.upsertReceipt(input);
     await liveService.ingest({
       event_id: `EVT-${receipt.id}`,
@@ -101,7 +117,12 @@ export const verifyService = {
     return receipt;
   },
 
-  async publishReceipt(receiptId: string): Promise<{ cid: string; attestationUid: string; explorerUrl?: string; ipfsGatewayUrl?: string }> {
+  async publishReceipt(receiptId: string): Promise<{
+    cid: string;
+    attestationUid: string;
+    explorerUrl?: string;
+    ipfsGatewayUrl?: string;
+  }> {
     const record = await verifyRepository.getReceiptRecord(receiptId);
     if (!record) throw new NotFoundError("Receipt", receiptId);
 
@@ -139,7 +160,10 @@ export const verifyService = {
     };
 
     const anchoredAt = new Date().toISOString();
-    const anchors = [...record.anchors, { provider: "ipfs" as const, uri: `ipfs://${payload.cid}`, anchored_at: anchoredAt }];
+    const anchors = [
+      ...record.anchors,
+      { provider: "ipfs" as const, uri: `ipfs://${payload.cid}`, anchored_at: anchoredAt },
+    ];
 
     await verifyRepository.updateReceiptMeta(receiptId, {
       ipfs_cid: payload.cid,
@@ -149,12 +173,12 @@ export const verifyService = {
 
     await liveService.ingest(
       {
-      event_id: `EVT-${receiptId}-anchored`,
-      category: "VERIFY",
-      title: `RECEIPT ANCHORED: ${receiptId}.`,
-      severity: "info",
-      timestamp: anchoredAt,
-      ref: { app: "verify", entity_type: "receipt", entity_id: receiptId },
+        event_id: `EVT-${receiptId}-anchored`,
+        category: "VERIFY",
+        title: `RECEIPT ANCHORED: ${receiptId}.`,
+        severity: "info",
+        timestamp: anchoredAt,
+        ref: { app: "verify", entity_type: "receipt", entity_id: receiptId },
       },
       { ipfs_cid: payload.cid, eas_uid: payload.attestationUid }
     );
@@ -162,7 +186,10 @@ export const verifyService = {
     return payload;
   },
 
-  async attestReceipt(receiptId: string, cid?: string): Promise<{ attestationUid: string; signature: string; explorerUrl?: string }> {
+  async attestReceipt(
+    receiptId: string,
+    cid?: string
+  ): Promise<{ attestationUid: string; signature: string; explorerUrl?: string }> {
     const record = await verifyRepository.getReceiptRecord(receiptId);
     if (!record) throw new NotFoundError("Receipt", receiptId);
     const canonical = record.canonical;
@@ -186,7 +213,11 @@ export const verifyService = {
       throw new ConflictError("Membrane attest failed", { status: response.status, body: text });
     }
 
-    const payload = (await response.json()) as { attestationUid: string; signature: string; explorerUrl?: string };
+    const payload = (await response.json()) as {
+      attestationUid: string;
+      signature: string;
+      explorerUrl?: string;
+    };
 
     await verifyRepository.updateReceiptMeta(receiptId, {
       ipfs_cid: record.ipfs_cid ?? resolvedCid,
@@ -195,12 +226,12 @@ export const verifyService = {
 
     await liveService.ingest(
       {
-      event_id: `EVT-${receiptId}-attested`,
-      category: "VERIFY",
-      title: `RECEIPT ATTESTED: ${receiptId}.`,
-      severity: "info",
-      timestamp: new Date().toISOString(),
-      ref: { app: "verify", entity_type: "receipt", entity_id: receiptId },
+        event_id: `EVT-${receiptId}-attested`,
+        category: "VERIFY",
+        title: `RECEIPT ATTESTED: ${receiptId}.`,
+        severity: "info",
+        timestamp: new Date().toISOString(),
+        ref: { app: "verify", entity_type: "receipt", entity_id: receiptId },
       },
       { eas_uid: payload.attestationUid }
     );
@@ -213,9 +244,17 @@ export const verifyService = {
     return disputes.length > 0 ? disputes : stubDisputes;
   },
 
-  async createDispute(params: { receipt_id: string; reason: string; id?: string }): Promise<Dispute> {
+  async createDispute(params: {
+    receipt_id: string;
+    reason: string;
+    id?: string;
+  }): Promise<Dispute> {
     const id = params.id ?? `DSP-${randomUUID().slice(0, 6)}`;
-    const dispute = await verifyRepository.createDispute({ id, receiptId: params.receipt_id, reason: params.reason });
+    const dispute = await verifyRepository.createDispute({
+      id,
+      receiptId: params.receipt_id,
+      reason: params.reason,
+    });
     await liveService.ingest({
       event_id: `EVT-${dispute.id}`,
       category: "VERIFY",

@@ -1,8 +1,0 @@
-{
-  "name": "aegis-phase2-market",
-  "description": "Phase 2: Verification Market - DA layer, task protocol, challenger incentives",
-  "version": "1.0.0",
-  "triggers": ["/aegis-phase2", "/aegis-market"],
-  "category": "aegis",
-  "workstream": true
-}

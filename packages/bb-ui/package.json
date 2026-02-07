@@ -97,6 +97,7 @@
     "build-storybook": "node scripts/storybook.mjs build"
   },
   "dependencies": {
+    "@backbay/contract": "workspace:*",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "tailwind-merge": "^3.4.0",

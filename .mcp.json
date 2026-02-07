@@ -9,7 +9,7 @@
     },
     "cyntra": {
       "command": "python",
-      "args": ["-m", "cyntra.mcp.server"],
+      "args": ["-m", "cyntra.infra.mcp.server"],
       "env": {
         "CYNTRA_CONFIG": ".cyntra/config.yaml",
         "PYTHONPATH": "kernel/src"
