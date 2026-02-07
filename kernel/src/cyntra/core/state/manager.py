@@ -619,6 +619,21 @@ class StateManager:
         This allows the kernel to track running status without dirtying
         the git working tree.
         """
+        # Ephemeral state can be left behind after crashes/interruptions. Clean up
+        # stale "running" entries whose workcell dirs no longer exist.
+        with contextlib.suppress(Exception):
+            workcells_dir = (
+                getattr(self.config, "workcells_dir", None) if self.config is not None else None
+            )
+            if not isinstance(workcells_dir, Path):
+                workcells_dir = self.repo_root / ".workcells"
+            active_workcell_ids: set[str] = set()
+            if workcells_dir.exists():
+                active_workcell_ids = {
+                    p.name for p in workcells_dir.iterdir() if p.is_dir() and not p.name.startswith(".")
+                }
+            self._ephemeral.cleanup_stale(active_workcell_ids)
+
         running_map = self._ephemeral.get_all_running()
 
         if not running_map:

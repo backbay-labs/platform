@@ -19,6 +19,7 @@ from enum import Enum
 from typing import Annotated, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Header, Query, status
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 logger = logging.getLogger(__name__)
@@ -373,11 +374,15 @@ async def update_offer(
     return Offer(**offer)
 
 
-@offers_router.delete("/{offer_id}", status_code=status.HTTP_204_NO_CONTENT)
+@offers_router.delete(
+    "/{offer_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_class=Response,
+)
 async def retire_offer(
     offer_id: str,
     x_cyntra_keyid: Annotated[str, Header()] = "",
-) -> None:
+) -> Response:
     """Retire an offer."""
     if offer_id not in _offers:
         raise HTTPException(
@@ -395,6 +400,7 @@ async def retire_offer(
 
     offer["status"] = OfferStatus.retired.value
     offer["updated_at"] = _now_iso()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 # ============================================================================

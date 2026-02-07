@@ -657,6 +657,13 @@ class Dispatcher:
         """Build task manifest for workcell."""
         # Get issue tags for routing
         tags = getattr(issue, "tags", []) or []
+        manifest_tags = list(tags)
+        # Ensure dk_* dimensions are always available to adapters (for routing, prompt genomes,
+        # knowledge injection, and reasoning-effort mapping).
+        if issue.dk_size and not any(t.startswith("dk_size:") for t in manifest_tags):
+            manifest_tags.append(f"dk_size:{issue.dk_size}")
+        if issue.dk_risk and not any(t.startswith("dk_risk:") for t in manifest_tags):
+            manifest_tags.append(f"dk_risk:{issue.dk_risk}")
 
         # Build quality gates based on issue tags (or explicit override on the issue).
         quality_gates = self._build_quality_gates(tags)
@@ -695,8 +702,12 @@ class Dispatcher:
                 "acceptance_criteria": issue.acceptance_criteria or [],
                 "context_files": issue.context_files or [],
                 "forbidden_paths": issue.dk_forbidden_paths or [],
+                "dk_priority": issue.dk_priority,
+                "dk_risk": issue.dk_risk,
+                "dk_size": issue.dk_size,
+                "dk_tool_hint": issue.dk_tool_hint,
                 "dk_estimated_tokens": issue.dk_estimated_tokens,
-                "tags": tags,  # Include tags for gate routing
+                "tags": manifest_tags,  # Include tags for gate routing + dk_* dimensions
             },
             "job_type": job_type,
             "toolchain": toolchain,

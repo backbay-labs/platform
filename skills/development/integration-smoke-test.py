@@ -28,7 +28,7 @@ def execute(
     artifacts: list[str] = []
 
     try:
-        from cyntra.kernel.config import KernelConfig
+        from cyntra.core.scheduler.routing import KernelConfig
 
         cfg_path = repo_root / ".cyntra" / "config.yaml"
         config = KernelConfig.load(cfg_path)
@@ -40,7 +40,7 @@ def execute(
         return {"success": True, "passed": False, "stages": stages, "artifacts": artifacts, "timeout": timeout}
 
     try:
-        from cyntra.skills.registry import SkillRegistry
+        from cyntra.domain.skills.registry import SkillRegistry
 
         registry = SkillRegistry(skills_root=repo_root / "skills")
         registry.load(strict=True)
@@ -50,7 +50,7 @@ def execute(
         stages["skills_error"] = str(e)
 
     try:
-        from cyntra.memory.database import MemoryDB
+        from cyntra.cognition.memory.database import MemoryDB
 
         db_path = repo_root / ".cyntra" / "memory" / "cyntra-mem.db"
         db = MemoryDB(db_path)
@@ -62,7 +62,7 @@ def execute(
         stages["memory_db_error"] = str(e)
 
     try:
-        from cyntra.state.manager import StateManager
+        from cyntra.core.state.manager import StateManager
 
         state = StateManager(repo_root=repo_root)
         graph = state.load_graph()
@@ -102,4 +102,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-

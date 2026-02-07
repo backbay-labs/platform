@@ -12,7 +12,9 @@ Can run in-process or spawn a background agent.
 
 from __future__ import annotations
 
+import contextlib
 import json
+import re
 import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -24,6 +26,8 @@ import structlog
 if TYPE_CHECKING:
     from cyntra.cognition.sleeptime.config import SleeptimeConfig
     from cyntra.cognition.strategy.profiles import DomainProfileStore
+    from cyntra.domain.skills.runner import SkillRunner
+    from cyntra.domain.skills.trace import TraceRecorder
 
 logger = structlog.get_logger(__name__)
 
@@ -189,10 +193,34 @@ class SleeptimeOrchestrator:
 
         self.state.save(self.state_path)
 
-        if self.should_trigger():
+        if self.should_trigger_on_workcell_complete():
             return self.consolidate()
 
         return None
+
+    def should_trigger_on_workcell_complete(self) -> bool:
+        """
+        Lightweight trigger check for the hot path.
+
+        On workcell completion we only trigger consolidation based on completion
+        count and failure streak. Idle-triggered and KernelGen-triggered
+        consolidation should run during idle periods (see runner watch-mode loop)
+        to avoid resetting counters immediately after every completion.
+        """
+        if not self.config.enabled:
+            return False
+
+        triggers = self.config.triggers
+
+        if self.state.completions_since_last_run >= triggers.on_workcell_complete:
+            logger.debug(f"Sleeptime trigger: {self.state.completions_since_last_run} completions")
+            return True
+
+        if self.state.consecutive_failures >= triggers.on_failure_streak:
+            logger.debug(f"Sleeptime trigger: {self.state.consecutive_failures} failures")
+            return True
+
+        return False
 
     def should_trigger(self) -> bool:
         """Check if consolidation should run."""
@@ -328,7 +356,10 @@ class SleeptimeOrchestrator:
                 raise_on_error=False,
             )
             ingest_result = ingest_run.output if isinstance(ingest_run.output, dict) else {}
-            runs_processed = len(ingest_result.get("run_summaries", []))
+            run_summaries = ingest_result.get("run_summaries", [])
+            if not isinstance(run_summaries, list):
+                run_summaries = []
+            runs_processed = len(run_summaries)
 
             # PSN loop: convert failed InvocationTraces → Beads repair backlog.
             try:
@@ -347,15 +378,6 @@ class SleeptimeOrchestrator:
                 # Never fail sleeptime consolidation on PSN backlog creation.
                 logger.debug("PSN backlog builder failed (non-fatal)", error=str(e))
 
-            if runs_processed < self.config.min_runs_for_patterns:
-                logger.info(f"Only {runs_processed} runs, skipping pattern extraction")
-                self._update_state_after_consolidation(runs_processed, 0, 0)
-                return ConsolidationResult(
-                    success=True,
-                    runs_processed=runs_processed,
-                    duration_ms=int((time.monotonic() - start_time) * 1000),
-                )
-
             # 1b. Causal attribution on ingested runs
             try:
                 from cyntra.cognition.attribution.engine import AttributionEngine
@@ -363,7 +385,7 @@ class SleeptimeOrchestrator:
                 attr_engine = AttributionEngine(
                     db_path=self.repo_root / ".cyntra" / "dynamics" / "cyntra.db",
                 )
-                attr_result = attr_engine.run(ingest_result.get("run_summaries", []))
+                attr_result = attr_engine.run(run_summaries)
                 logger.info(
                     "Attribution: %d attributions, %d persisted",
                     attr_result.attributions_count,
@@ -372,48 +394,256 @@ class SleeptimeOrchestrator:
             except Exception as e:
                 logger.debug("Attribution engine failed (non-fatal)", error=str(e))
 
-            # 2. Distill patterns
-            distill_run = runner.run(
-                "sleeptime:pattern-distiller",
-                inputs={
-                    "run_summaries": ingest_result.get("run_summaries", []),
-                    "min_frequency": self.config.pattern_min_frequency,
-                },
-                recorder=trace_recorder,
-                workcell_id="sleeptime",
-                raise_on_error=False,
-            )
-            patterns_result = distill_run.output if isinstance(distill_run.output, dict) else {}
-            patterns = patterns_result.get("patterns", [])
-            anti_patterns = patterns_result.get("anti_patterns", [])
+            # 1c. Build/update the compositional knowledge graph from attributions.
+            try:
+                from cyntra.cognition.knowledge.builder import (
+                    update_knowledge_graph_from_attributions,
+                )
 
-            # 3. Detect traps
-            traps_run = runner.run(
-                "sleeptime:trap-detector",
-                inputs={
-                    "dynamics_db_path": str(self.repo_root / ".cyntra/dynamics/transitions.db"),
-                },
-                recorder=trace_recorder,
-                workcell_id="sleeptime",
-                raise_on_error=False,
+                kg_result = update_knowledge_graph_from_attributions(
+                    db_path=self.repo_root / ".cyntra" / "dynamics" / "cyntra.db",
+                    since_timestamp=self.state.last_run_timestamp or None,
+                )
+                logger.info(
+                    "Knowledge graph: scanned=%d ingested=%d nodes+%d edges+%d edges~%d",
+                    kg_result.rows_scanned,
+                    kg_result.rows_ingested,
+                    kg_result.nodes_added,
+                    kg_result.edges_added,
+                    kg_result.edges_updated,
+                )
+            except Exception as e:
+                logger.debug("Knowledge graph builder failed (non-fatal)", error=str(e))
+
+            # 2. Distill patterns
+            patterns: list[dict[str, Any]] = []
+            anti_patterns: list[dict[str, Any]] = []
+            if runs_processed >= self.config.min_runs_for_patterns:
+                distill_run = runner.run(
+                    "sleeptime:pattern-distiller",
+                    inputs={
+                        "run_summaries": run_summaries,
+                        "min_frequency": self.config.pattern_min_frequency,
+                    },
+                    recorder=trace_recorder,
+                    workcell_id="sleeptime",
+                    raise_on_error=False,
+                )
+                patterns_result = distill_run.output if isinstance(distill_run.output, dict) else {}
+                patterns = patterns_result.get("patterns", [])
+                anti_patterns = patterns_result.get("anti_patterns", [])
+                if not isinstance(patterns, list):
+                    patterns = []
+                if not isinstance(anti_patterns, list):
+                    anti_patterns = []
+            else:
+                logger.info(
+                    "Only %d runs (< %d); skipping pattern distillation",
+                    runs_processed,
+                    self.config.min_runs_for_patterns,
+                )
+
+            # Best-effort: write scheduler-readable pattern files (aliases).
+            # Scheduler currently parses `anti_patterns.md` + `success_patterns.md`.
+            try:
+                self.learned_context_dir.mkdir(parents=True, exist_ok=True)
+
+                def _keywords_from_signature(signature: str, limit: int = 8) -> list[str]:
+                    import re
+
+                    parts = re.split(r"\s*->\s*|[^A-Za-z0-9_]+", signature)
+                    tokens = [p for p in parts if p]
+                    seen: set[str] = set()
+                    out: list[str] = []
+                    for token in tokens:
+                        key = token.lower()
+                        if key in seen:
+                            continue
+                        seen.add(key)
+                        out.append(token)
+                        if len(out) >= limit:
+                            break
+                    return out
+
+                success_tool_chains = [
+                    p
+                    for p in patterns
+                    if isinstance(p, dict)
+                    and p.get("pattern_type") == "tool_chains"
+                    and float(p.get("confidence") or 0.0) > 0.7
+                ]
+                gate_failures = [
+                    p
+                    for p in patterns
+                    if isinstance(p, dict) and p.get("pattern_type") == "gate_failures"
+                ]
+
+                success_lines = ["# Success Patterns", ""]
+                for pat in success_tool_chains[:25]:
+                    sig = str(pat.get("signature") or "").strip()
+                    if not sig:
+                        continue
+                    weight = float(pat.get("confidence") or 0.5)
+                    keywords = _keywords_from_signature(sig)
+                    success_lines.extend(
+                        [
+                            f"## {sig}",
+                            f"- Keywords: {', '.join(keywords)}" if keywords else "- Keywords:",
+                            f"- Weight: {weight:.2f}",
+                            "",
+                        ]
+                    )
+                (self.learned_context_dir / "success_patterns.md").write_text(
+                    "\n".join(success_lines).strip() + "\n",
+                    encoding="utf-8",
+                )
+
+                anti_lines = ["# Anti Patterns", ""]
+                for ap in anti_patterns[:25]:
+                    if not isinstance(ap, dict):
+                        continue
+                    sig = str(ap.get("signature") or "").strip()
+                    if not sig:
+                        continue
+                    weight = float(ap.get("failure_rate") or 0.5)
+                    keywords = _keywords_from_signature(sig)
+                    anti_lines.extend(
+                        [
+                            f"## {sig}",
+                            f"- Keywords: {', '.join(keywords)}" if keywords else "- Keywords:",
+                            f"- Weight: {weight:.2f}",
+                            "",
+                        ]
+                    )
+
+                # Gate failures act as global anti-pattern signals (gate_name keyword).
+                for pat in gate_failures[:10]:
+                    sig = str(pat.get("signature") or "").strip()
+                    if not sig:
+                        continue
+                    anti_lines.extend(
+                        [
+                            f"## Gate Failure: {sig}",
+                            f"- Keywords: {sig}",
+                            "- Weight: 0.60",
+                            "",
+                        ]
+                    )
+
+                (self.learned_context_dir / "anti_patterns.md").write_text(
+                    "\n".join(anti_lines).strip() + "\n",
+                    encoding="utf-8",
+                )
+            except Exception:
+                logger.debug(
+                    "Failed to write scheduler pattern aliases (non-fatal)", exc_info=True
+                )
+
+            # 3. Detect traps (requires a current dynamics report)
+            dynamics_db_path = self.repo_root / ".cyntra" / "dynamics" / "cyntra.db"
+            dynamics_report_path = (
+                self.repo_root / ".cyntra" / "dynamics" / "dynamics_report.json"
             )
-            traps_result = traps_run.output if isinstance(traps_run.output, dict) else {}
-            traps = traps_result.get("traps", [])
+            try:
+                from cyntra.cognition.dynamics.report import write_report
+
+                if dynamics_db_path.exists():
+                    write_report(dynamics_db_path, dynamics_report_path)
+            except Exception as e:
+                logger.debug("Failed to write dynamics report (non-fatal)", error=str(e))
+
+            traps: list[dict[str, Any]] = []
+            try:
+                (self.repo_root / ".cyntra" / "memory").mkdir(parents=True, exist_ok=True)
+                traps_run = runner.run(
+                    "sleeptime:trap-detector",
+                    inputs={
+                        "dynamics_report_path": str(dynamics_report_path),
+                        "memory_path": str(self.repo_root / ".cyntra" / "memory"),
+                    },
+                    recorder=trace_recorder,
+                    workcell_id="sleeptime",
+                    raise_on_error=False,
+                )
+                traps_result = traps_run.output if isinstance(traps_run.output, dict) else {}
+                traps = traps_result.get("traps_detected")
+                if traps is None:
+                    # Back-compat for older skill outputs.
+                    traps = traps_result.get("traps")
+                if not isinstance(traps, list):
+                    traps = []
+            except Exception as e:
+                logger.debug("Trap detection failed (non-fatal)", error=str(e))
+
+            # Persist traps to TransitionDB so scheduler + controller can act on them.
+            if traps and dynamics_db_path.exists():
+                try:
+                    from cyntra.cognition.dynamics.transition_db import TransitionDB
+
+                    db = TransitionDB(dynamics_db_path)
+                    try:
+                        for trap in traps[:50]:
+                            if not isinstance(trap, dict):
+                                continue
+                            state_id = str(trap.get("state_id") or "").strip()
+                            if not state_id:
+                                continue
+                            db.insert_trap_warning(
+                                state_id=state_id,
+                                trap_type="low_action" if "low_action" in str(trap.get("reason") or "") else "generic",
+                                source="sleeptime:trap-detector",
+                                severity="warning",
+                                message=str(trap.get("reason") or "").strip() or None,
+                                context=trap,
+                            )
+                    finally:
+                        db.close()
+
+                    # Refresh report so it includes trap_state_ids for the controller.
+                    with contextlib.suppress(Exception):
+                        from cyntra.cognition.dynamics.report import write_report
+
+                        write_report(dynamics_db_path, dynamics_report_path)
+                except Exception as e:
+                    logger.debug("Failed to persist trap warnings (non-fatal)", error=str(e))
 
             # 4. Update memory blocks
             blocks_updated = []
 
             # Write successful patterns
             if patterns:
-                successful = [p for p in patterns if p.get("confidence", 0) > 0.7]
-                if successful:
+                successful_entries: list[dict[str, Any]] = []
+                for pattern in patterns:
+                    if not isinstance(pattern, dict):
+                        continue
+                    try:
+                        confidence = float(pattern.get("confidence") or 0.0)
+                    except (TypeError, ValueError):
+                        confidence = 0.0
+                    if confidence <= 0.7:
+                        continue
+
+                    entry = dict(pattern)
+                    entry["confidence"] = confidence
+                    if "signature" not in entry and "pattern" not in entry:
+                        name = entry.get("name") or entry.get("id")
+                        if isinstance(name, str) and name.strip():
+                            entry["pattern"] = name.strip()
+                    successful_entries.append(entry)
+
+                successful_entries.sort(
+                    key=lambda e: float(e.get("confidence") or 0.0),
+                    reverse=True,
+                )
+
+                if successful_entries:
                     runner.run(
                         "sleeptime:memory-block-writer",
                         inputs={
                             "block_name": "successful_patterns",
                             "new_content": {
-                                "section": "Recommended Tool Chains",
-                                "entries": successful[:10],
+                                "section": "Successful Patterns",
+                                "entries": successful_entries[:10],
                             },
                             "max_block_size": self.config.blocks.max_size,
                         },
@@ -424,14 +654,26 @@ class SleeptimeOrchestrator:
                     blocks_updated.append("successful_patterns")
 
             # Write failure modes
+            failure_entries: list[dict[str, Any]] = []
+            if patterns:
+                failure_entries.extend(
+                    [
+                        p
+                        for p in patterns
+                        if isinstance(p, dict) and p.get("pattern_type") in ("error_signatures", "gate_failures")
+                    ][:10]
+                )
             if anti_patterns:
+                failure_entries.extend([p for p in anti_patterns if isinstance(p, dict)][:10])
+
+            if failure_entries:
                 runner.run(
                     "sleeptime:memory-block-writer",
                     inputs={
                         "block_name": "failure_modes",
                         "new_content": {
                             "section": "Common Failures",
-                            "entries": anti_patterns[:10],
+                            "entries": failure_entries[:20],
                         },
                         "max_block_size": self.config.blocks.max_size,
                     },
@@ -443,13 +685,28 @@ class SleeptimeOrchestrator:
 
             # Write trap signatures
             if traps:
+                trap_entries: list[dict[str, Any]] = []
+                for trap in traps[:10]:
+                    if not isinstance(trap, dict):
+                        continue
+                    state_id = str(trap.get("state_id") or "").strip()
+                    reason = str(trap.get("reason") or "").strip()
+                    recommendation = str(trap.get("recommendation") or "").strip()
+                    if not state_id:
+                        continue
+                    signature = f"{state_id}: {reason}" if reason else state_id
+                    entry: dict[str, Any] = {"signature": signature, "confidence": 0.8}
+                    if recommendation:
+                        entry["mitigation"] = recommendation
+                    trap_entries.append(entry)
+
                 runner.run(
                     "sleeptime:memory-block-writer",
                     inputs={
                         "block_name": "trap_signatures",
                         "new_content": {
                             "section": "Confirmed Traps",
-                            "entries": traps[:10],
+                            "entries": trap_entries,
                         },
                         "max_block_size": self.config.blocks.max_size,
                     },
@@ -544,33 +801,36 @@ class SleeptimeOrchestrator:
             from cyntra.cognition.dynamics.transition_db import TransitionDB
 
             db = TransitionDB(dynamics_db_path)
-            states = db.load_states()
-            if len(states) < 10:
-                return
+            try:
+                states = db.load_states()
+                # Cold-start friendly: fit as soon as we have >1 state.
+                if len(states) < 2:
+                    return
 
-            counts = db.transition_counts()
-            if not counts:
-                return
+                counts = db.transition_counts()
+                if not counts:
+                    return
 
-            from cyntra.cognition.dynamics.potential import estimate_potential
+                from cyntra.cognition.dynamics.potential import estimate_potential
 
-            potentials, _stderr, fit_info = estimate_potential(
-                counts=counts,
-                state_ids=set(states.keys()),
-            )
-            if potentials:
+                potentials, _stderr, fit_info = estimate_potential(
+                    counts=counts,
+                    state_ids=set(states.keys()),
+                )
+                edges_used = int(fit_info.get("edges_used") or 0)
+                if edges_used <= 0:
+                    # Avoid overwriting any prior fit with an uninformative all-zero solution.
+                    return
+
                 persisted = db.set_potentials(potentials)
                 logger.info(
                     "Fitted and persisted potentials for %d states (rmse=%.4f, edges=%d)",
                     persisted,
                     fit_info.get("rmse_logratio") or 0.0,
-                    fit_info.get("edges_used", 0),
+                    edges_used,
                 )
-            else:
-                logger.info(
-                    "Potential fitting returned empty (edges=%d)",
-                    fit_info.get("edges_used", 0),
-                )
+            finally:
+                db.close()
         except Exception:
             logger.warning("Potential fitting failed", exc_info=True)
 
@@ -748,7 +1008,7 @@ class SleeptimeOrchestrator:
             # Never fail sleeptime consolidation on self-tasking
             logger.debug("Self-tasking failed (non-fatal)", exc_info=True)
 
-    def _get_profile_store(self) -> "DomainProfileStore | None":
+    def _get_profile_store(self) -> DomainProfileStore | None:
         """Get or create a DomainProfileStore for gap analysis."""
         try:
             from cyntra.cognition.strategy.profiles import DomainProfileStore
@@ -791,11 +1051,36 @@ class SleeptimeOrchestrator:
             new_hints: list[PriorityHint] = []
 
             # Boost issues matching high-confidence success patterns
+            import re
+
+            def _keywords_from_signature(signature: str, limit: int = 10) -> list[str]:
+                parts = re.split(r"\s*->\s*|[^A-Za-z0-9_]+", signature)
+                tokens = [p for p in parts if p]
+                seen: set[str] = set()
+                out: list[str] = []
+                for token in tokens:
+                    key = token.lower()
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    out.append(token)
+                    if len(out) >= limit:
+                        break
+                return out
+
             for pattern in patterns:
-                confidence = pattern.get("confidence", 0.0)
+                if not isinstance(pattern, dict):
+                    continue
+                # Only tool chains are treated as "success patterns".
+                if pattern.get("pattern_type") != "tool_chains":
+                    continue
+                confidence = float(pattern.get("confidence") or 0.0)
                 if confidence <= 0.7:
                     continue
-                keywords = pattern.get("keywords", [])
+                keywords = pattern.get("keywords")
+                if not isinstance(keywords, list) or not keywords:
+                    signature = str(pattern.get("signature") or "")
+                    keywords = _keywords_from_signature(signature)
                 if not keywords:
                     continue
                 for issue in issues:
@@ -808,14 +1093,19 @@ class SleeptimeOrchestrator:
                                 issue_id=issue["id"],
                                 source="sleeptime",
                                 weight=weight,
-                                reason=f"success_pattern:{pattern.get('name', 'unknown')}",
+                                reason=f"success_pattern:{pattern.get('signature', 'unknown')}",
                             )
                         )
 
             # Deprioritize issues matching anti-patterns
             for pattern in anti_patterns:
-                weight_val = pattern.get("weight", 0.5)
-                keywords = pattern.get("keywords", [])
+                if not isinstance(pattern, dict):
+                    continue
+                weight_val = float(pattern.get("failure_rate") or pattern.get("weight") or 0.5)
+                keywords = pattern.get("keywords")
+                if not isinstance(keywords, list) or not keywords:
+                    signature = str(pattern.get("signature") or "")
+                    keywords = _keywords_from_signature(signature)
                 if not keywords:
                     continue
                 for issue in issues:
@@ -828,7 +1118,28 @@ class SleeptimeOrchestrator:
                                 issue_id=issue["id"],
                                 source="sleeptime_anti",
                                 weight=weight,
-                                reason=f"anti_pattern:{pattern.get('name', 'unknown')}",
+                                reason=f"anti_pattern:{pattern.get('signature', 'unknown')}",
+                            )
+                        )
+
+            # Gate failures are global anti-pattern signals (gate_name keyword).
+            for pattern in patterns:
+                if not isinstance(pattern, dict):
+                    continue
+                if pattern.get("pattern_type") != "gate_failures":
+                    continue
+                signature = str(pattern.get("signature") or "").strip()
+                if not signature:
+                    continue
+                for issue in issues:
+                    issue_text = f"{issue.get('title', '')} {issue.get('description', '')}".lower()
+                    if signature.lower() in issue_text:
+                        new_hints.append(
+                            PriorityHint(
+                                issue_id=issue["id"],
+                                source="sleeptime_gate",
+                                weight=0.6,
+                                reason=f"gate_failure:{signature}",
                             )
                         )
 
@@ -922,8 +1233,8 @@ class SleeptimeOrchestrator:
     def _run_kernelgen_pipeline(
         self,
         *,
-        runner: "SkillRunner",
-        trace_recorder: "TraceRecorder",
+        runner: SkillRunner,
+        trace_recorder: TraceRecorder,
     ) -> list[str]:
         """Run KernelGen sync/distill/benchmark/policy steps when triggered."""
         kernelgen_cfg = getattr(self.config, "kernelgen", None)
@@ -1061,67 +1372,36 @@ class SleeptimeOrchestrator:
         dynamics_dir = self.repo_root / ".cyntra" / "dynamics"
         dynamics_dir.mkdir(parents=True, exist_ok=True)
         report_path = dynamics_dir / "dynamics_report.json"
+        dynamics_db_path = dynamics_dir / "cyntra.db"
+        if not dynamics_db_path.exists():
+            return
 
-        # Load existing report or create new
-        existing: dict[str, Any] = {}
-        if report_path.exists():
-            try:
-                existing = json.loads(report_path.read_text())
-            except (json.JSONDecodeError, OSError):
-                existing = {}
+        try:
+            from cyntra.cognition.dynamics.report import build_report
 
-        # Calculate action rate adjustment based on traps found
-        # More traps = lower action rate = more exploration needed
-        action_summary = existing.get("action_summary", {})
-
-        if result.traps_found > 0:
-            # Decrease global action rate to trigger more exploration
-            current_rate = action_summary.get("global_action_rate", 0.5)
-            adjustment = min(0.1, result.traps_found * 0.02)
-            action_summary["global_action_rate"] = max(0.1, current_rate - adjustment)
-            action_summary["trap_adjustment"] = -adjustment
-            action_summary["last_trap_count"] = result.traps_found
-        elif result.patterns_found > 5:
-            # More patterns = system is learning well, can exploit more
-            current_rate = action_summary.get("global_action_rate", 0.5)
-            adjustment = min(0.05, result.patterns_found * 0.005)
-            action_summary["global_action_rate"] = min(0.9, current_rate + adjustment)
-            action_summary["pattern_adjustment"] = adjustment
-            action_summary["last_pattern_count"] = result.patterns_found
-
-        # Update domain-specific rates if we have them
-        by_domain = action_summary.get("by_domain", {})
-
-        # Check for domain-specific traps in learned context
-        trap_blocks_path = self.learned_context_dir / "trap_signatures.md"
-        if trap_blocks_path.exists():
-            trap_content = trap_blocks_path.read_text()
-            # Rough domain detection from trap content
-            if "fab" in trap_content.lower() or "asset" in trap_content.lower():
-                by_domain["fab_asset"] = max(0.2, by_domain.get("fab_asset", 0.5) - 0.1)
-            if "code" in trap_content.lower() or "test" in trap_content.lower():
-                by_domain["code"] = max(0.2, by_domain.get("code", 0.5) - 0.05)
-
-        action_summary["by_domain"] = by_domain
-        existing["action_summary"] = action_summary
-
-        # Add sleeptime metadata
-        existing["sleeptime"] = {
-            "last_consolidation": self.state.last_run_timestamp,
-            "total_consolidations": self.state.total_consolidations,
-            "patterns_found": result.patterns_found,
-            "traps_found": result.traps_found,
-            "blocks_updated": result.blocks_updated,
-        }
-
-        # Write updated report
-        report_path.write_text(json.dumps(existing, indent=2))
-        logger.info(
-            "Updated dynamics report from sleeptime",
-            action_rate=action_summary.get("global_action_rate"),
-            traps=result.traps_found,
-            patterns=result.patterns_found,
-        )
+            report = build_report(dynamics_db_path)
+            report["sleeptime"] = {
+                "last_consolidation": self.state.last_run_timestamp,
+                "total_consolidations": self.state.total_consolidations,
+                "patterns_found": result.patterns_found,
+                "traps_found": result.traps_found,
+                "blocks_updated": result.blocks_updated,
+            }
+            report_path.write_text(json.dumps(report, indent=2))
+            action_summary = report.get("action_summary") if isinstance(report, dict) else None
+            action_rate = (
+                action_summary.get("global_action_rate") if isinstance(action_summary, dict) else None
+            )
+            trap_state_ids = report.get("trap_state_ids") if isinstance(report, dict) else None
+            trap_count = len(trap_state_ids) if isinstance(trap_state_ids, list) else 0
+            logger.info(
+                "Updated dynamics report from sleeptime",
+                action_rate=action_rate,
+                traps=trap_count,
+                patterns=result.patterns_found,
+            )
+        except Exception:
+            logger.debug("Failed to update dynamics report (non-fatal)", exc_info=True)
 
     def update_trap_warnings_db(
         self,
@@ -1153,12 +1433,9 @@ class SleeptimeOrchestrator:
 
         try:
             trap_content = trap_path.read_text()
-            from datetime import timedelta
 
             # Parse trap entries from markdown
             # Expected format: - **state_id**: description
-            import re
-
             pattern = re.compile(r"-\s+\*\*([^*]+)\*\*:\s*(.+)")
             for match in pattern.finditer(trap_content):
                 state_id = match.group(1).strip()
@@ -1174,8 +1451,6 @@ class SleeptimeOrchestrator:
                     trap_type = "high_action"
 
                 # Set expiration (traps expire after 7 days unless refreshed)
-                from datetime import UTC, datetime
-
                 expires_at = (datetime.now(UTC) + timedelta(days=7)).isoformat()
 
                 transition_db.insert_trap_warning(

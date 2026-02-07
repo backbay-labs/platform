@@ -578,9 +578,17 @@ class CycleOrchestrator:
             if attempt.informational_failures:
                 informational_failures.extend([str(name) for name in attempt.informational_failures if name])
         gates_pass_rate = passed_gates / total_gates if total_gates > 0 else 0.0
+        # Use the hashed T1-style HSM state ID (not the human-readable state path)
+        # so learned policy adjustments can query potentials + transition counts.
+        hashed_state_id = self._hasher.hash_state(
+            task_state,
+            phase_state,
+            cycle_state,
+            self._hsm_context,
+        )
 
         return PolicySignals(
-            current_state_id=self._hsm.state_path,
+            current_state_id=hashed_state_id,
             state_potential=potential,
             trap_probability=trap_probability,
             phase_completion=self._hsm_context.phase_progress,

@@ -8,6 +8,7 @@ observations to the TransitionDB.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 from dataclasses import dataclass, field
@@ -80,6 +81,37 @@ class AttributionEngine:
 
         # Extract attributions
         attributions = self.extractor.extract_batch(run_summaries)
+
+        # Enrich evidence with run-level context so downstream systems (knowledge graph,
+        # gap analysis) can recover toolchain + gates without re-hydrating full telemetry.
+        run_by_id: dict[str, dict[str, Any]] = {}
+        for run in run_summaries:
+            run_id = run.get("run_id")
+            if isinstance(run_id, str) and run_id.strip() and isinstance(run, dict):
+                run_by_id[run_id.strip()] = run
+
+        if run_by_id and attributions:
+            for attr in attributions:
+                run = run_by_id.get(attr.run_id)
+                if not isinstance(run, dict):
+                    continue
+                evidence = dict(attr.evidence or {})
+                for key in (
+                    "issue_id",
+                    "toolchain",
+                    "genome_id",
+                    "outcome",
+                    "duration_ms",
+                    "job_type",
+                    "tags",
+                    "files_modified",
+                    "gate_results",
+                    "tool_sequence",
+                ):
+                    value = run.get(key)
+                    if value is not None and key not in evidence:
+                        evidence[key] = value
+                attr.evidence = evidence
 
         # Compute stats
         result = self._compute_stats(attributions)
@@ -178,6 +210,9 @@ class AttributionEngine:
         except Exception:
             logger.warning("Failed to persist attributions", exc_info=True)
             return 0
+        finally:
+            with contextlib.suppress(Exception):
+                db.close()
 
     def _seed_taxonomy(self, db: Any) -> None:
         """Insert taxonomy tags into mechanism_tags table if empty."""

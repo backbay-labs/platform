@@ -443,7 +443,10 @@ class KernelConfig:
         scheduling_data = data.get("scheduling") or {}
         toolchains_data = data.get("toolchains") or {}
         routing_data = data.get("routing") or {}
-        gates_data = data.get("gates") or {}
+        # Support both:
+        # - `gates:` (canonical)
+        # - `quality_gates:` (back-compat; used in repo-level .cyntra/config.yaml docs)
+        gates_data = data.get("gates") or data.get("quality_gates") or {}
         speculation_data = data.get("speculation") or {}
         control_data = data.get("control") or {}
         planner_data = data.get("planner") or {}

@@ -13,9 +13,10 @@ bl_info = {
 if "bpy" in locals():
     # reload logic (magic)
     import importlib
+    from . import spaceship_generator as spaceship_generator
     importlib.reload(spaceship_generator)
 else:
-    from . import spaceship_generator
+    from . import spaceship_generator as spaceship_generator
 
 import bpy
 from bpy.props import StringProperty, BoolProperty, IntProperty

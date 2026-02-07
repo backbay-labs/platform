@@ -31,11 +31,14 @@ class RunSummary:
     """Structured summary of a single run."""
 
     run_id: str
+    issue_id: str | None
     outcome: Literal["success", "failure", "timeout", "cancelled"]
     started_at: str
     duration_ms: int
+    job_type: str
     toolchain: str
     genome_id: str | None
+    tags: list[str]
     tool_sequence: list[str]
     tool_calls: list[ToolCall]
     error_signature: str | None
@@ -194,11 +197,18 @@ class HistoryIngester:
 
         return RunSummary(
             run_id=run_dir.name,
+            issue_id=str(meta.get("issue_id")) if meta.get("issue_id") else None,
             outcome=meta.get("outcome", "unknown"),
             started_at=meta.get("started_at", ""),
             duration_ms=meta.get("duration_ms", 0),
+            job_type=str(meta.get("job_type") or "code"),
             toolchain=meta.get("toolchain", "unknown"),
             genome_id=meta.get("genome_id"),
+            tags=[
+                str(t)
+                for t in (meta.get("tags") or [])
+                if isinstance(t, (str, int, float)) and str(t).strip()
+            ],
             tool_sequence=tool_sequence,
             tool_calls=tool_calls,
             error_signature=self.extract_error_signature(run_dir),

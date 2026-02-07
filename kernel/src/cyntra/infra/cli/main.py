@@ -86,9 +86,13 @@ def run(
     """Run the kernel loop."""
     from cyntra.core.runner import KernelRunner
 
+    # `cyntra run --dry-run` should behave like a one-cycle preview unless the
+    # user explicitly asks for watch mode.
+    effective_once = once or (dry_run and not watch)
+
     runner = KernelRunner(
         config_path=ctx.obj["config_path"],
-        single_cycle=once,
+        single_cycle=effective_once,
         target_issue=issue,
         universe_id=universe,
         max_concurrent=max_concurrent,
