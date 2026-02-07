@@ -7,7 +7,7 @@ variable "region" {
 variable "github_repo" {
   type        = string
   description = "GitHub repo in <owner>/<name> form allowed to push images."
-  default     = "ConnorWhelan11/cyntra"
+  default     = "backbay-labs/platform"
 }
 
 variable "github_branch" {

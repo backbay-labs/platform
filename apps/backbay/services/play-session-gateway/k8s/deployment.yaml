@@ -19,7 +19,7 @@ spec:
         workload: cpu
       containers:
         - name: gateway
-          image: 419659069643.dkr.ecr.us-east-1.amazonaws.com/backbay-play-session-gateway:latest
+          image: 398351901373.dkr.ecr.us-east-1.amazonaws.com/backbay-play-session-gateway:latest
           imagePullPolicy: Always
           env:
             - name: PLAY_GATEWAY_PORT

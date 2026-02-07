@@ -120,7 +120,7 @@ infra/scripts/aegisnet_smoketest.sh
 
 AegisNet runs from AWS ECR:
 
-- `419659069643.dkr.ecr.us-east-1.amazonaws.com/aegisnet:sha-…`
+- `398351901373.dkr.ecr.us-east-1.amazonaws.com/aegisnet:sha-…`
 
 The `sha-…` tags are pushed by GitHub Actions (`.github/workflows/aegisnet-image.yml`).
 

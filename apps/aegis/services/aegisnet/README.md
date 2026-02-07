@@ -42,7 +42,7 @@ The services and CLI are implemented in Rust under:
 
 Kubernetes deploys use AWS ECR images pinned to immutable tags:
 
-- `419659069643.dkr.ecr.us-east-1.amazonaws.com/aegisnet:sha-…`
+- `398351901373.dkr.ecr.us-east-1.amazonaws.com/aegisnet:sha-…`
   - `sha-…` is the 7‑char Git commit hash built by `.github/workflows/aegisnet-image.yml`
 
 ### Bootstrap keys (dev)

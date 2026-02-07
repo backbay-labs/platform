@@ -162,7 +162,7 @@ The **Proofs API** serves HTTP endpoints for checkpoint retrieval and RFC 6962 i
 | aegisnet-witness | 1 | `workload: cpu` |
 | aegisnet-proofs-api | 1 | `workload: cpu` |
 
-**Image:** `419659069643.dkr.ecr.us-east-1.amazonaws.com/aegisnet:sha-<7-char>`
+**Image:** `398351901373.dkr.ecr.us-east-1.amazonaws.com/aegisnet:sha-<7-char>`
 
 **Secrets:**
 - `aegisnet-log-key` - Ed25519 seed for checkpointer

@@ -49,9 +49,9 @@ jobs:
     runs-on: ubuntu-latest
     env:
       AWS_REGION: us-east-1
-      ECR_REGISTRY: 419659069643.dkr.ecr.us-east-1.amazonaws.com
+      ECR_REGISTRY: 398351901373.dkr.ecr.us-east-1.amazonaws.com
       ECR_REPO: backbay-bff
-      ROLE_TO_ASSUME: arn:aws:iam::419659069643:role/cyntra-github-actions-ecr
+      ROLE_TO_ASSUME: arn:aws:iam::398351901373:role/cyntra-github-actions-ecr
     steps:
       - uses: actions/checkout@v4
 
@@ -93,9 +93,9 @@ jobs:
     runs-on: ubuntu-latest
     env:
       AWS_REGION: us-east-1
-      ECR_REGISTRY: 419659069643.dkr.ecr.us-east-1.amazonaws.com
+      ECR_REGISTRY: 398351901373.dkr.ecr.us-east-1.amazonaws.com
       ECR_REPO: backbay-play-session-gateway
-      ROLE_TO_ASSUME: arn:aws:iam::419659069643:role/cyntra-github-actions-ecr
+      ROLE_TO_ASSUME: arn:aws:iam::398351901373:role/cyntra-github-actions-ecr
     steps:
       - uses: actions/checkout@v4
 
@@ -137,9 +137,9 @@ jobs:
     runs-on: ubuntu-latest
     env:
       AWS_REGION: us-east-1
-      ECR_REGISTRY: 419659069643.dkr.ecr.us-east-1.amazonaws.com
+      ECR_REGISTRY: 398351901373.dkr.ecr.us-east-1.amazonaws.com
       ECR_REPO: backbay-openrct2-adapter
-      ROLE_TO_ASSUME: arn:aws:iam::419659069643:role/cyntra-github-actions-ecr
+      ROLE_TO_ASSUME: arn:aws:iam::398351901373:role/cyntra-github-actions-ecr
     steps:
       - uses: actions/checkout@v4
 
@@ -181,9 +181,9 @@ jobs:
     runs-on: ubuntu-latest
     env:
       AWS_REGION: us-east-1
-      ECR_REGISTRY: 419659069643.dkr.ecr.us-east-1.amazonaws.com
+      ECR_REGISTRY: 398351901373.dkr.ecr.us-east-1.amazonaws.com
       ECR_REPO: backbay-bbdoom-adapter
-      ROLE_TO_ASSUME: arn:aws:iam::419659069643:role/cyntra-github-actions-ecr
+      ROLE_TO_ASSUME: arn:aws:iam::398351901373:role/cyntra-github-actions-ecr
     steps:
       - uses: actions/checkout@v4
 

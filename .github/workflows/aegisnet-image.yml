@@ -20,9 +20,9 @@ jobs:
     runs-on: ubuntu-latest
     env:
       AWS_REGION: us-east-1
-      ECR_REGISTRY: 419659069643.dkr.ecr.us-east-1.amazonaws.com
+      ECR_REGISTRY: 398351901373.dkr.ecr.us-east-1.amazonaws.com
       ECR_REPO: aegisnet
-      ROLE_TO_ASSUME: arn:aws:iam::419659069643:role/cyntra-github-actions-ecr
+      ROLE_TO_ASSUME: arn:aws:iam::398351901373:role/cyntra-github-actions-ecr
     steps:
       - uses: actions/checkout@v4
 
