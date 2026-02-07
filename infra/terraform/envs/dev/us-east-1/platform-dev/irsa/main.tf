@@ -466,7 +466,7 @@ module "karpenter" {
   role_name         = "${var.cluster_name}-karpenter"
   oidc_provider_arn = var.oidc_provider_arn
   oidc_issuer_url   = var.oidc_issuer_url
-  namespace         = "kube-system"
+  namespace         = "karpenter"
   service_account   = "karpenter"
   policy_json       = data.aws_iam_policy_document.karpenter.json
   tags              = var.tags

@@ -6,7 +6,7 @@ metadata:
 spec:
   amiSelectorTerms:
     - alias: al2023@latest
-  role: "KarpenterNodeRole-platform-dev"
+  role: "platform-dev-karpenter-node"
   subnetSelectorTerms:
     - id: subnet-0f44e2501cf125f20
     - id: subnet-055b05682aa739707

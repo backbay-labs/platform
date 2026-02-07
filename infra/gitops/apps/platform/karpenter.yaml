@@ -22,7 +22,7 @@ spec:
       values: |
         settings:
           clusterName: platform-dev
-          interruptionQueue: platform-dev-karpenter
+          interruptionQueue: platform-dev-karpenter-interruption
         serviceAccount:
           annotations:
             eks.amazonaws.com/role-arn: arn:aws:iam::398351901373:role/platform-dev-karpenter
