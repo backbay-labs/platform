@@ -19,7 +19,7 @@ spec:
         workload: cpu
       containers:
         - name: witness
-          image: 419659069643.dkr.ecr.us-east-1.amazonaws.com/aegisnet:sha-6bee063
+          image: 398351901373.dkr.ecr.us-east-1.amazonaws.com/aegisnet:sha-6bee063
           imagePullPolicy: Always
           command: ["/usr/local/bin/aegisnet-witness"]
           env:

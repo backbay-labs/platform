@@ -9,7 +9,7 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: https://github.com/ConnorWhelan11/cyntra.git
+    repoURL: https://github.com/backbay-labs/platform.git
     targetRevision: main
     path: apps/aegis/services/aegisnet/witness
   destination:

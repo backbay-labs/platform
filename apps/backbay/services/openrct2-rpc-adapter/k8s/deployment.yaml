@@ -19,7 +19,7 @@ spec:
         workload: cpu
       containers:
         - name: adapter
-          image: 419659069643.dkr.ecr.us-east-1.amazonaws.com/backbay-openrct2-adapter:latest
+          image: 398351901373.dkr.ecr.us-east-1.amazonaws.com/backbay-openrct2-adapter:latest
           imagePullPolicy: Always
           env:
             - name: PORT
