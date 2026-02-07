@@ -25,10 +25,11 @@ from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
 
-from cyntra.core.control.exploration_controller import ExplorationController
 from cyntra.cognition.dynamics.state_t1 import build_state_t1
 from cyntra.cognition.dynamics.transition_db import TransitionDB
-from cyntra.core.scheduler.routing import KernelConfig
+from cyntra.cognition.sleeptime import SleeptimeConfig, SleeptimeOrchestrator
+from cyntra.cognition.strategy.profiles import DomainProfileStore
+from cyntra.core.control.exploration_controller import ExplorationController
 from cyntra.core.dispatcher import Dispatcher, DispatchResult
 from cyntra.core.memory_integration import KernelMemoryBridge
 from cyntra.core.planner_integration import KernelPlannerIntegration, PlannerSelection
@@ -36,18 +37,19 @@ from cyntra.core.ralph import RalphConfig, RalphIntegration
 from cyntra.core.scheduler import (
     SchedulePlan,
     Scheduler,
-    SchedulingSignalsBuilder,
     SchedulingSignals,
+    SchedulingSignalsBuilder,
 )
+from cyntra.core.scheduler.routing import KernelConfig
 from cyntra.core.sentinel import create_sentinel_scheduler_from_config
+from cyntra.core.state.manager import StateManager
 from cyntra.core.strategy_integration import StrategyIntegration
 from cyntra.core.topology import create_topology_integration
 from cyntra.core.verifier import Verifier
-from cyntra.cognition.sleeptime import SleeptimeConfig, SleeptimeOrchestrator
-from cyntra.core.state.manager import StateManager
 from cyntra.core.workcell.manager import WorkcellManager
+
 try:
-    from cyntra.core.providers.e2b.provider import E2BProvider, E2B_AVAILABLE
+    from cyntra.core.providers.e2b.provider import E2B_AVAILABLE, E2BProvider
 except ImportError:
     E2B_AVAILABLE = False
     E2BProvider = None  # type: ignore[assignment,misc]
@@ -156,9 +158,21 @@ class KernelRunner:
         self.transition_db = TransitionDB(dynamics_db_path)
         self.strategy_integration = StrategyIntegration(self.transition_db)
 
+        # Domain profiles for token estimation and toolchain preferences
+        profiles_cache_dir = self.config.repo_root / ".cyntra" / "strategy"
+        self.domain_profile_store = DomainProfileStore(
+            transition_db=self.transition_db,
+            cache_dir=profiles_cache_dir,
+        )
+        self.domain_profile_store.rebuild()
+
         # Scheduler (pure core) and signals builder
         learned_context_dir = self.config.repo_root / ".cyntra" / "learned_context"
-        self.scheduler = Scheduler(self.config, transition_db=self.transition_db)
+        self.scheduler = Scheduler(
+            self.config,
+            transition_db=self.transition_db,
+            domain_profiles=self.domain_profile_store,
+        )
         self.scheduling_signals_builder = SchedulingSignalsBuilder(
             config=self.config,
             controller=self.controller,
@@ -622,9 +636,10 @@ class KernelRunner:
             )
 
             # Build manifest for E2B execution
-            from cyntra.core.manifests.schema import ToolchainManifest, TaskSpec, RuntimeConfig
-            from cyntra.core.providers.base import ExecutionContext
             from datetime import timedelta
+
+            from cyntra.core.manifests.schema import RuntimeConfig, TaskSpec, ToolchainManifest
+            from cyntra.core.providers.base import ExecutionContext
 
             task_spec = TaskSpec(
                 issue_id=issue.id,
@@ -2598,7 +2613,10 @@ class KernelRunner:
         if verification.get("all_passed") is True:
             return
 
-        from cyntra.core.runner.next_steps import generate_next_steps_bundle, render_next_steps_markdown
+        from cyntra.core.runner.next_steps import (
+            generate_next_steps_bundle,
+            render_next_steps_markdown,
+        )
 
         try:
             bundle = generate_next_steps_bundle(

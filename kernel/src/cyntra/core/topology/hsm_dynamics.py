@@ -396,7 +396,6 @@ class SQLiteDynamicsDB:
         from cyntra.cognition.dynamics.transition_db import TransitionDB as _TDB
 
         self._db: _TDB = transition_db
-        self._potentials: dict[str, float] = {}
 
     def log_transition(self, record: TransitionRecord) -> None:
         """Convert TransitionRecord to the dict format TransitionDB.insert_transition() expects."""
@@ -428,12 +427,12 @@ class SQLiteDynamicsDB:
         self._db.conn.commit()
 
     def get_potential(self, state_id: str) -> float | None:
-        """Get V(state) from in-memory potentials cache."""
-        return self._potentials.get(state_id)
+        """Get V(state) from the potentials table."""
+        return self._db.get_potential(state_id)
 
     def set_potential(self, state_id: str, value: float) -> None:
-        """Store V(state) in in-memory potentials cache."""
-        self._potentials[state_id] = value
+        """Persist V(state) to the potentials table."""
+        self._db.set_potential(state_id, value)
 
     def get_transition_count(self, from_id: str, to_id: str) -> int:
         """Query transition count directly from the SQLite transitions table."""

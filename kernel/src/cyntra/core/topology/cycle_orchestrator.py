@@ -37,24 +37,13 @@ from cyntra.core.topology.cycle import (
     PolicySignals,
     create_default_policy,
 )
-from cyntra.core.topology.orchestrator import (
-    OrchestratorConfig,
-    PhasedOrchestrator,
-)
-from cyntra.core.topology.schema import (
-    PhaseOutput,
-    TaskTopology,
-    TopologyPhase,
-    TopologyResult,
-)
-
-# HSM imports
-from cyntra.core.topology.hsm_schema import (
-    CycleState as HSMCycleState,
-    PhaseState,
-    StateContext,
-    TaskState,
-    TransitionResult,
+from cyntra.core.topology.hsm_dynamics import (
+    HSMDynamicsLogger,
+    HSMPotentialLookup,
+    HSMStateHasher,
+    InMemoryDynamicsDB,
+    SQLiteDynamicsDB,
+    create_dynamics_integration,
 )
 from cyntra.core.topology.hsm_engine import (
     CycleStateMachine,
@@ -68,13 +57,26 @@ from cyntra.core.topology.hsm_policy import (
     PolicyGuardAdapter,
     wrap_policy_for_hsm,
 )
-from cyntra.core.topology.hsm_dynamics import (
-    HSMDynamicsLogger,
-    HSMPotentialLookup,
-    HSMStateHasher,
-    InMemoryDynamicsDB,
-    SQLiteDynamicsDB,
-    create_dynamics_integration,
+
+# HSM imports
+from cyntra.core.topology.hsm_schema import (
+    CycleState as HSMCycleState,
+)
+from cyntra.core.topology.hsm_schema import (
+    PhaseState,
+    StateContext,
+    TaskState,
+    TransitionResult,
+)
+from cyntra.core.topology.orchestrator import (
+    OrchestratorConfig,
+    PhasedOrchestrator,
+)
+from cyntra.core.topology.schema import (
+    PhaseOutput,
+    TaskTopology,
+    TopologyPhase,
+    TopologyResult,
 )
 
 if TYPE_CHECKING:
@@ -458,6 +460,9 @@ class CycleOrchestrator:
         cycles_per_phase = {phase.name: 0 for phase in topology.phases}
         self._hsm_context.set_data("cycles_per_phase", cycles_per_phase)
 
+        # Populate memory hints from learned context
+        self._load_memory_hints()
+
         # Create HSM with configured limits
         self._hsm = create_default_hsm(
             max_cycles_per_phase=self.config.max_cycles_per_phase,
@@ -475,6 +480,62 @@ class CycleOrchestrator:
         self._aborted = False
 
         logger.debug(f"HSM initialized for {topology.name} with {len(topology.phases)} phases")
+
+    def _load_memory_hints(self) -> None:
+        """Load memory hints from learned context files into StateContext."""
+        if self._hsm_context is None:
+            return
+
+        kc = self.config.kernel_config
+        if kc is None:
+            return
+
+        learned_dir = kc.repo_root / ".cyntra" / "learned_context"
+        if not learned_dir.is_dir():
+            return
+
+        hints: list[dict[str, Any]] = []
+
+        # Parse failure_modes.md for anti-pattern hints
+        failure_modes_path = learned_dir / "failure_modes.md"
+        if failure_modes_path.exists():
+            try:
+                text = failure_modes_path.read_text(encoding="utf-8")
+                for line in text.splitlines():
+                    stripped = line.strip()
+                    if stripped.startswith("- **") and "**" in stripped[4:]:
+                        # Extract pattern name between ** markers
+                        end = stripped.index("**", 4)
+                        pattern = stripped[4:end]
+                        hints.append({
+                            "type": "anti_pattern",
+                            "pattern": pattern,
+                            "source": "failure_modes",
+                        })
+            except Exception:
+                logger.debug("Failed to parse failure_modes.md for hints")
+
+        # Parse successful_patterns.md for positive hints
+        success_path = learned_dir / "successful_patterns.md"
+        if success_path.exists():
+            try:
+                text = success_path.read_text(encoding="utf-8")
+                for line in text.splitlines():
+                    stripped = line.strip()
+                    if stripped.startswith("- **") and "**" in stripped[4:]:
+                        end = stripped.index("**", 4)
+                        pattern = stripped[4:end]
+                        hints.append({
+                            "type": "success_pattern",
+                            "pattern": pattern,
+                            "source": "successful_patterns",
+                        })
+            except Exception:
+                logger.debug("Failed to parse successful_patterns.md for hints")
+
+        if hints:
+            self._hsm_context.memory_hints = hints
+            logger.debug("Loaded %d memory hints into StateContext", len(hints))
 
     def _collect_hsm_signals(self, topology: TaskTopology) -> PolicySignals:
         """Collect signals for HSM mode."""
@@ -552,6 +613,10 @@ class CycleOrchestrator:
 
                 # Set context_prepared to allow cycle to start
                 self._hsm_context.set_data("context_prepared", True)
+
+        # Handle entering PREPARE state (cycle level) - refresh memory hints
+        elif to_state == HSMCycleState.PREPARE:
+            self._load_memory_hints()
 
         # Handle entering RUN state (cycle level) - execute the actual cycle
         elif to_state == HSMCycleState.RUN:
@@ -884,6 +949,35 @@ class CycleOrchestrator:
             else "unknown",
         )
 
+    @staticmethod
+    def _compute_gate_pass_rate(output: PhaseOutput) -> float:
+        """Compute gate pass rate from a PhaseOutput's agent outputs.
+
+        Scans verification metadata in agent_outputs for gate results.
+        Returns 1.0 for successful outputs with no gate data, 0.0 for failures.
+        """
+        if not output.success:
+            return 0.0
+
+        total_gates = 0
+        passed_gates = 0
+        for agent_out in output.agent_outputs:
+            verification = agent_out.get("verification") if isinstance(agent_out, dict) else None
+            if not isinstance(verification, dict):
+                continue
+            gates = verification.get("gates")
+            if isinstance(gates, dict):
+                for _name, gate_result in gates.items():
+                    if isinstance(gate_result, dict):
+                        total_gates += 1
+                        if gate_result.get("passed") is True:
+                            passed_gates += 1
+
+        if total_gates > 0:
+            return passed_gates / total_gates
+        # Successful with no gate data — treat as fully passing
+        return 1.0
+
     async def _run_speculation(
         self,
         topology: TaskTopology,
@@ -940,8 +1034,14 @@ class CycleOrchestrator:
                 valid.append((i, r))
 
         if valid:
-            # Prefer candidate with lowest token usage (most efficient success)
-            best_idx, best_result = min(valid, key=lambda x: x[1].token_usage)
+            # Prefer candidate with highest gate pass rate, then fewest tokens
+            best_idx, best_result = max(
+                valid,
+                key=lambda x: (
+                    self._compute_gate_pass_rate(x[1]),
+                    -x[1].token_usage,
+                ),
+            )
             if best_result.synthesized is not None:
                 self._hsm_context.intermediate_outputs[phase.name] = str(
                     best_result.synthesized
@@ -953,8 +1053,9 @@ class CycleOrchestrator:
             self._hsm_context.consecutive_failures = 0
             self._hsm_context.files_created.extend(best_result.files_written)
             logger.info(
-                "Speculation winner: candidate %d (tokens=%d)",
+                "Speculation winner: candidate %d (gate_pass_rate=%.2f, tokens=%d)",
                 best_idx,
+                self._compute_gate_pass_rate(best_result),
                 best_result.token_usage,
             )
         else:
