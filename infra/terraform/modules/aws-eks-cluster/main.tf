@@ -11,7 +11,7 @@ locals {
 
   tags = merge(
     {
-      "project" = "glia-fab"
+      "project" = "backbay"
       "stack"   = "aws-eks-cluster"
     },
     var.tags
@@ -72,7 +72,7 @@ module "eks" {
   eks_managed_node_groups = {
     cpu = {
       name           = "${var.cluster_name}-cpu"
-      ami_type       = "AL2_x86_64"
+      ami_type       = "AL2023_x86_64_STANDARD"
       instance_types = var.cpu_instance_types
 
       min_size     = var.cpu_min_size
@@ -91,7 +91,7 @@ module "eks" {
 
     gpu = {
       name           = "${var.cluster_name}-gpu"
-      ami_type       = "AL2_x86_64_GPU"
+      ami_type       = "AL2023_x86_64_NVIDIA"
       instance_types = var.gpu_instance_types
 
       min_size     = var.gpu_min_size

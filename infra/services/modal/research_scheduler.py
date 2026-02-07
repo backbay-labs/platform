@@ -50,11 +50,11 @@ research_image = (
     )
     .env({"PYTHONPATH": "/app/src"})
     .add_local_dir(
-        "/Users/connor/Medica/glia-fab/kernel/src",
+        "/Users/connor/Medica/backbay/platform/kernel/src",
         remote_path="/app/src",
     )
     .add_local_dir(
-        "/Users/connor/Medica/glia-fab/knowledge/research",
+        "/Users/connor/Medica/backbay/platform/knowledge/research",
         remote_path="/app/knowledge/research",
     )
 )

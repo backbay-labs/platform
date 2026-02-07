@@ -8,4 +8,4 @@ This was an initial scaffold. The repo now uses a modular layout:
 Start here:
 
 - `infra/README.md`
-- Example dev cluster env: `infra/terraform/envs/dev/us-east-1/glia-dev/`
+- Example dev cluster env: `infra/terraform/envs/dev/us-east-1/platform-dev/`

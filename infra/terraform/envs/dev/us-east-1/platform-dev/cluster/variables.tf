@@ -7,13 +7,13 @@ variable "region" {
 variable "cluster_name" {
   type        = string
   description = "EKS cluster name."
-  default     = "glia-dev"
+  default     = "platform-dev"
 }
 
 variable "kubernetes_version" {
   type        = string
   description = "EKS Kubernetes version."
-  default     = "1.29"
+  default     = "1.34"
 }
 
 variable "az_count" {

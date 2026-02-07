@@ -22,7 +22,7 @@ rustPlatform.buildRustPackage rec {
 
   meta = with lib; {
     description = "Aegis MicroVM Supervisor - Privileged Firecracker workcell manager";
-    homepage = "https://github.com/cyntra/glia-fab";
+    homepage = "https://github.com/backbay-labs/platform";
     license = licenses.mit;
     maintainers = [ ];
     mainProgram = "aegis-microvm-supervisor";

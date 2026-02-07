@@ -10,18 +10,18 @@ Terraform is split into:
 Provision EKS:
 
 ```bash
-cd infra/terraform/envs/dev/us-east-1/glia-dev/cluster
+cd infra/terraform/envs/dev/us-east-1/platform-dev/cluster
 terraform init
 terraform apply
 
-aws eks update-kubeconfig --region us-east-1 --name glia-dev
+aws eks update-kubeconfig --region us-east-1 --name platform-dev
 kubectl get nodes -o wide
 ```
 
 Create the ECR repo + GitHub Actions OIDC role (for pushing images):
 
 ```bash
-cd infra/terraform/envs/dev/us-east-1/glia-dev/registry
+cd infra/terraform/envs/dev/us-east-1/platform-dev/registry
 terraform init
 terraform apply
 ```
@@ -29,7 +29,7 @@ terraform apply
 Bootstrap Argo CD + root app-of-apps:
 
 ```bash
-cd infra/terraform/envs/dev/us-east-1/glia-dev/gitops
+cd infra/terraform/envs/dev/us-east-1/platform-dev/gitops
 terraform init
 terraform apply \
   -var="git_repo_url=$(git remote get-url origin)" \
@@ -64,7 +64,7 @@ Destroy in **reverse order** (gitops -> cluster). Keep registry unless you want 
 
 ```bash
 # 1. Destroy ArgoCD (cleans up managed workloads)
-cd infra/terraform/envs/dev/us-east-1/glia-dev/gitops
+cd infra/terraform/envs/dev/us-east-1/platform-dev/gitops
 terraform destroy -var="git_repo_url=$(git remote get-url origin)" -var="git_target_revision=main"
 
 # 2. Destroy EKS cluster
@@ -72,9 +72,9 @@ cd ../cluster
 terraform destroy
 ```
 
-See `infra/terraform/envs/dev/us-east-1/glia-dev/README.md` for cost breakdown.
+See `infra/terraform/envs/dev/us-east-1/platform-dev/README.md` for cost breakdown.
 
 ## Quota + alerts
 
 - Quick quota check: `infra/scripts/check_aws_quotas.sh us-east-1`
-- Infra alerts (Auto Scaling launch failures) are wired to an SNS topic output from the cluster env. Add email subscribers by setting `alert_email_subscriptions` in `infra/terraform/envs/dev/us-east-1/glia-dev/cluster` and re-applying.
+- Infra alerts (Auto Scaling launch failures) are wired to an SNS topic output from the cluster env. Add email subscribers by setting `alert_email_subscriptions` in `infra/terraform/envs/dev/us-east-1/platform-dev/cluster` and re-applying.

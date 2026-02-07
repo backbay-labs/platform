@@ -1,7 +1,7 @@
 locals {
   tags = merge(
     {
-      "project" = "glia-fab"
+      "project" = "backbay"
       "stack"   = "aws-autoscaling-alerts"
     },
     var.tags,

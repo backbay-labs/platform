@@ -18,7 +18,7 @@ infra/gitops/
 
 ## Example cluster overlay
 
-`infra/gitops/clusters/dev/us-east-1/glia-dev/kustomization.yaml` selects which apps run in that cluster.
+`infra/gitops/clusters/dev/us-east-1/platform-dev/kustomization.yaml` selects which apps run in that cluster.
 
 Note: Argo CD is configured with `--load-restrictor LoadRestrictionsNone` so cluster overlays can
 reference shared app definitions under `infra/gitops/apps/...`.

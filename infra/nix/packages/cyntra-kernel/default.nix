@@ -1,7 +1,7 @@
 # Cyntra Kernel Package
 #
 # The Python-based development kernel for AI agent orchestration.
-# This packages the kernel from the glia-fab monorepo.
+# This packages the kernel from the backbay monorepo.
 
 { lib
 , python311
@@ -25,7 +25,7 @@ in pythonPackages.buildPythonApplication rec {
   # Or fetch from GitHub:
   # src = fetchFromGitHub {
   #   owner = "cyntra";
-  #   repo = "glia-fab";
+  #   repo = "backbay";
   #   rev = "v${version}";
   #   sha256 = lib.fakeSha256;
   # };
@@ -96,7 +96,7 @@ EOF
 
   meta = with lib; {
     description = "Cyntra Development Kernel - AI agent orchestration system";
-    homepage = "https://github.com/cyntra/glia-fab";
+    homepage = "https://github.com/backbay-labs/platform";
     license = licenses.mit;
     maintainers = [ ];
     mainProgram = "cyntra";

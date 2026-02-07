@@ -18,7 +18,7 @@ Aegis Workbench OS is a declarative, reproducible operating system built on NixO
 
 ```bash
 # Clone the repo
-cd glia-fab/infra/nix
+cd backbay/infra/nix
 
 # Build and run workbench VM
 nix run .#vm-workbench
@@ -42,7 +42,7 @@ nix build .#iso
 ```bash
 # Add to your flake inputs
 {
-  inputs.aegis-nix.url = "github:cyntra/glia-fab?dir=infra/nix";
+  inputs.aegis-nix.url = "github:backbay-labs/platform?dir=infra/nix";
 }
 
 # Import modules
