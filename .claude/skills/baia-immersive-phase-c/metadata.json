@@ -1,8 +1,0 @@
-{
-  "name": "baia-immersive-phase-c",
-  "description": "Phase C: Input & Canvas Polish - WhisperInput, enhanced SigilCanvas states",
-  "version": "1.0.0",
-  "triggers": ["/baia-immersive-phase-c", "/baia-input"],
-  "category": "baia",
-  "workstream": true
-}

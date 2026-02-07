@@ -1,8 +1,0 @@
-{
-  "name": "aegis-phase3-capital",
-  "description": "Phase 3: Capitalization - Loss curves, underwriting, governance",
-  "version": "1.0.0",
-  "triggers": ["/aegis-phase3", "/aegis-capital"],
-  "category": "aegis",
-  "workstream": true
-}

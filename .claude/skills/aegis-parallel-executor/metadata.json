@@ -1,7 +1,0 @@
-{
-  "name": "aegis-parallel-executor",
-  "description": "Launch Aegis Net implementation phases in parallel workstreams",
-  "version": "1.0.0",
-  "triggers": ["/aegis", "/aegis-parallel", "/aegis-execute"],
-  "category": "aegis"
-}

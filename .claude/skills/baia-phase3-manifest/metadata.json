@@ -1,8 +1,0 @@
-{
-  "name": "baia-phase3-manifest",
-  "description": "Phase 3: Manifestation - 3D mesh, sound, print, crystallization",
-  "version": "1.0.0",
-  "triggers": ["/baia-phase3", "/baia-manifest"],
-  "category": "baia",
-  "workstream": true
-}

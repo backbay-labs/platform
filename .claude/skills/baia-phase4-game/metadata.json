@@ -1,8 +1,0 @@
-{
-  "name": "baia-phase4-game",
-  "description": "Phase 4: Game Integration - Assets, abilities, familiars, synergies",
-  "version": "1.0.0",
-  "triggers": ["/baia-phase4", "/baia-game"],
-  "category": "baia",
-  "workstream": true
-}
