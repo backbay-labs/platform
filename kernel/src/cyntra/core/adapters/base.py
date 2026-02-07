@@ -748,6 +748,10 @@ class ToolchainAdapter(ABC):
 
     def _get_patch_info(self, workcell_path: Path, manifest: dict) -> dict:
         """Get git patch information from a workcell."""
+        # Auto-commit any uncommitted changes left by the CLI tool
+        # so that diff stats reflect the actual work done
+        self._auto_commit_workcell(workcell_path, manifest)
+
         base_result = subprocess.run(
             ["git", "merge-base", "main", "HEAD"],
             cwd=workcell_path,
@@ -800,6 +804,50 @@ class ToolchainAdapter(ABC):
             "files_modified": files_modified,
             "forbidden_path_violations": violations,
         }
+
+    def _auto_commit_workcell(self, workcell_path: Path, manifest: dict) -> None:
+        """Auto-commit any uncommitted changes in the workcell.
+
+        CLI tools (codex, claude --print) may edit files without committing.
+        We need committed changes for git diff main...HEAD to work.
+        """
+        # Check for uncommitted changes (staged or unstaged)
+        status = subprocess.run(
+            ["git", "status", "--porcelain"],
+            cwd=workcell_path,
+            capture_output=True,
+            text=True,
+        )
+        if status.returncode != 0 or not status.stdout.strip():
+            return  # Clean or git error
+
+        # Filter out infrastructure files that the kernel deletes during setup
+        infra_prefixes = (".beads/", ".cyntra/", ".mise.toml", ".workcell", "telemetry.jsonl")
+        has_real_changes = False
+        for line in status.stdout.strip().split("\n"):
+            # git status --porcelain: first 2 chars are status, then space, then path
+            path = line[3:].strip()
+            if not any(path.startswith(p) for p in infra_prefixes):
+                has_real_changes = True
+                break
+
+        if not has_real_changes:
+            return
+
+        issue_id = manifest.get("issue", {}).get("id", "unknown")
+        subprocess.run(
+            ["git", "add", "-A"],
+            cwd=workcell_path,
+            capture_output=True,
+            text=True,
+        )
+        subprocess.run(
+            ["git", "commit", "-m", f"cyntra: auto-commit changes for {issue_id}",
+             "--no-verify"],
+            cwd=workcell_path,
+            capture_output=True,
+            text=True,
+        )
 
     def _parse_diff_stats(self, stat_output: str) -> tuple[int, int, int]:
         """Parse git diff --stat output."""

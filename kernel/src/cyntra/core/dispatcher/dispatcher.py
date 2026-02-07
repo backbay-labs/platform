@@ -495,12 +495,24 @@ class Dispatcher:
                     logger.error("No branch to merge")
                     return False
 
+                # Stash any local changes so merge can proceed in multi-agent envs
+                stashed = False
                 if not self._repo_is_clean(self.config.repo_root):
-                    self._set_merge_metadata(
-                        proof, status="failed", error="repo_dirty_pre_merge", branch=branch
+                    stash_result = subprocess.run(
+                        ["git", "stash", "push", "--include-untracked", "-m", f"cyntra-merge-{branch}"],
+                        cwd=self.config.repo_root,
+                        capture_output=True,
+                        text=True,
                     )
-                    logger.error("Repo dirty before merge", branch=branch)
-                    return False
+                    if stash_result.returncode == 0 and "No local changes" not in stash_result.stdout:
+                        stashed = True
+                        logger.info("Stashed local changes before merge", branch=branch)
+                    elif stash_result.returncode != 0:
+                        self._set_merge_metadata(
+                            proof, status="failed", error="stash_failed_pre_merge", branch=branch
+                        )
+                        logger.error("Failed to stash before merge", error=stash_result.stderr.strip(), branch=branch)
+                        return False
 
                 current_branch = self._get_current_branch(self.config.repo_root)
 
@@ -511,6 +523,8 @@ class Dispatcher:
                     text=True,
                 )
                 if checkout.returncode != 0:
+                    if stashed:
+                        subprocess.run(["git", "stash", "pop"], cwd=self.config.repo_root, capture_output=True, text=True)
                     self._set_merge_metadata(
                         proof,
                         status="failed",
@@ -541,6 +555,8 @@ class Dispatcher:
                             capture_output=True,
                             text=True,
                         )
+                    if stashed:
+                        subprocess.run(["git", "stash", "pop"], cwd=self.config.repo_root, capture_output=True, text=True)
                     error_summary = merge.stderr.strip() or "merge_failed"
                     self._set_merge_metadata(
                         proof,
@@ -558,6 +574,10 @@ class Dispatcher:
                         capture_output=True,
                         text=True,
                     )
+
+                if stashed:
+                    subprocess.run(["git", "stash", "pop"], cwd=self.config.repo_root, capture_output=True, text=True)
+                    logger.info("Restored stashed changes after merge", branch=branch)
 
                 self._set_merge_metadata(proof, status="success", branch=branch)
                 logger.info("Patch applied", branch=branch)
@@ -666,7 +686,7 @@ class Dispatcher:
             "run_id": run_id,
             "run_dir": str(run_dir),
             "workcell_id": workcell_id,
-            "branch_name": f"wc/{issue.id}/{workcell_id}",
+            "branch_name": f"wc/{issue.id}/{workcell_id.removeprefix(f'wc-{issue.id}-')}",
             "apply_patch": bool(getattr(issue, "dk_apply_patch", True)),
             "issue": {
                 "id": issue.id,
