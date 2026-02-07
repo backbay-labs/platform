@@ -1125,7 +1125,11 @@ class KernelRunner:
         # Create workcell BEFORE marking as running to prevent race condition
         # If creation fails, issue won't be in _running_tasks and can be rescheduled
         try:
-            workcell_path = self.workcell_manager.create(issue.id)
+            suggested_template = self.workcell_manager.suggest_template(
+                domain=self._infer_domain(issue),
+                tags=issue.tags,
+            )
+            workcell_path = self.workcell_manager.create(issue.id, template=suggested_template)
         except Exception as exc:
             self._handle_workcell_create_failure(issue, exc)
             return
@@ -1567,10 +1571,18 @@ class KernelRunner:
         # Create workcells BEFORE marking as running to prevent race condition
         # If all creations fail, issue won't be in _running_tasks and can be rescheduled
         workcells: list[tuple[str, str, Path]] = []
+        suggested_template = self.workcell_manager.suggest_template(
+            domain=self._infer_domain(issue),
+            tags=issue.tags,
+        )
         for toolchain in candidates:
             tag = f"spec-{toolchain}"
             try:
-                path = self.workcell_manager.create(issue.id, speculate_tag=tag)
+                path = self.workcell_manager.create(
+                    issue.id,
+                    speculate_tag=tag,
+                    template=suggested_template,
+                )
             except Exception as exc:
                 self.state_manager.add_event(
                     issue.id,

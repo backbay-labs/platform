@@ -359,6 +359,8 @@ class TemplateApplicator:
         self,
         workcell_path: Path,
         template: WorkcellTemplate,
+        *,
+        skip_sparse_checkout: bool = False,
     ) -> dict[str, str]:
         """
         Apply template to workcell.
@@ -372,7 +374,8 @@ class TemplateApplicator:
         )
 
         # 1. Configure sparse checkout
-        self.apply_sparse_checkout(workcell_path, template)
+        if not skip_sparse_checkout:
+            self.apply_sparse_checkout(workcell_path, template)
 
         # 2. Create symlinks
         self.create_symlinks(workcell_path, template)
@@ -417,6 +420,93 @@ AGENT_BROWSER_SETUP = (
 
 # Built-in templates for common use cases
 BUILTIN_TEMPLATES = {
+    "code": WorkcellTemplate(
+        id="code",
+        description="Code-first monorepo slice (excludes large fab assets)",
+        sparse_checkout=[
+            "apps/",
+            "crates/",
+            "docs/",
+            "infra/",
+            "kernel/",
+            "packages/",
+            "research/",
+            "scripts/",
+            "skills/",
+            ".github/",
+            ".moon/",
+            "AGENTS.md",
+            "CLAUDE.md",
+            "README.md",
+            "pyproject.toml",
+            "package.json",
+            "uv.lock",
+        ],
+        secrets=SecretConfig(
+            source=SecretSource.ENV,
+            inject=["ANTHROPIC_API_KEY", "OPENAI_API_KEY"],
+        ),
+        setup=[
+            AGENT_BROWSER_SETUP,
+        ],
+        tags=["code", "monorepo"],
+    ),
+    "docs": WorkcellTemplate(
+        id="docs",
+        description="Docs + kernel gates (minimal checkout)",
+        sparse_checkout=[
+            "docs/",
+            "kernel/",
+            ".github/",
+            ".moon/",
+            "AGENTS.md",
+            "CLAUDE.md",
+            "README.md",
+            "OPENCLAW_ARCHITECTURE.md",
+            "pyproject.toml",
+            "package.json",
+            "uv.lock",
+        ],
+        secrets=SecretConfig(
+            source=SecretSource.ENV,
+            inject=["ANTHROPIC_API_KEY", "OPENAI_API_KEY"],
+        ),
+        setup=[
+            AGENT_BROWSER_SETUP,
+        ],
+        tags=["docs"],
+    ),
+    "bench-evolution": WorkcellTemplate(
+        id="bench-evolution",
+        description="Bench + evolution workflows (minimal checkout)",
+        sparse_checkout=[
+            "benches/",
+            "benchmarks/",
+            "kernel/",
+            "crates/",
+            "docs/",
+            "prompts/",
+            "research/",
+            "scripts/",
+            "skills/",
+            ".github/",
+            ".moon/",
+            "AGENTS.md",
+            "CLAUDE.md",
+            "README.md",
+            "pyproject.toml",
+            "package.json",
+            "uv.lock",
+        ],
+        secrets=SecretConfig(
+            source=SecretSource.ENV,
+            inject=["ANTHROPIC_API_KEY", "OPENAI_API_KEY"],
+        ),
+        setup=[
+            AGENT_BROWSER_SETUP,
+        ],
+        tags=["bench", "evolution"],
+    ),
     "full": WorkcellTemplate(
         id="full",
         description="Full repository access (default)",
@@ -463,15 +553,28 @@ Type check: mypy kernel/src/cyntra/
         id="fab-asset",
         description="Fab asset generation and quality gating",
         sparse_checkout=[
-            "fab/",
+            "fab/ci/",
+            "fab/pipeline/",
+            "fab/projects/",
+            "fab/scripts/",
+            "fab/test/",
+            "fab/gates",
+            "fab/lookdev",
+            "fab/themes",
+            "fab/worlds",
+            "fab/library/godot/",
+            "fab/library/lookdev/",
+            "fab/library/meshes/",
+            "fab/library/shared/",
+            "fab/library/templates/",
+            "fab/library/terraform/",
             "kernel/src/cyntra/fab/",
-            "docs/fab-*.md",
-            ".cyntra/",
+            "docs/",
         ],
         symlinks=[
             SymlinkConfig(
-                path="fab/outora-library",
-                target="${REPO_ROOT}/fab/outora-library",
+                path="fab/library/assets",
+                target="${REPO_ROOT}/fab/library/assets",
             ),
         ],
         secrets=SecretConfig(
@@ -495,6 +598,51 @@ Do NOT modify: apps/, crates/, train/
             inject_files=["docs/fab-godot-marker-contract.md"],
         ),
         tags=["fab", "blender", "godot", "3d"],
+    ),
+    "fab-playtest": WorkcellTemplate(
+        id="fab-playtest",
+        description="Fab playtest + QA (minimal checkout)",
+        sparse_checkout=[
+            "fab/ci/",
+            "fab/pipeline/",
+            "fab/projects/",
+            "fab/scripts/",
+            "fab/test/",
+            "fab/gates",
+            "fab/lookdev",
+            "fab/themes",
+            "fab/worlds",
+            "fab/library/godot/",
+            "fab/library/lookdev/",
+            "fab/library/meshes/",
+            "fab/library/shared/",
+            "fab/library/templates/",
+            "fab/library/terraform/",
+            "kernel/",
+            "docs/",
+            ".github/",
+            ".moon/",
+            "AGENTS.md",
+            "CLAUDE.md",
+            "README.md",
+            "pyproject.toml",
+            "package.json",
+            "uv.lock",
+        ],
+        symlinks=[
+            SymlinkConfig(
+                path="fab/library/assets",
+                target="${REPO_ROOT}/fab/library/assets",
+            ),
+        ],
+        secrets=SecretConfig(
+            source=SecretSource.ENV,
+            inject=["ANTHROPIC_API_KEY", "OPENAI_API_KEY"],
+        ),
+        setup=[
+            AGENT_BROWSER_SETUP,
+        ],
+        tags=["fab", "playtest", "qa"],
     ),
     "app-desktop": WorkcellTemplate(
         id="app-desktop",

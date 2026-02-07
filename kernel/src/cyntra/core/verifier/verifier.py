@@ -2015,8 +2015,18 @@ class Verifier:
         # Best-effort: write tools.jsonl derived from telemetry.jsonl.
         try:
             tools_written = self._write_tools_log(run_dir, workcell_path)
+            if not tools_written and isinstance(proof.commands_executed, list):
+                tools_written = self._write_tools_log_from_commands(
+                    run_dir,
+                    proof.commands_executed,
+                    started_at=started_at if isinstance(started_at, str) else None,
+                )
             if tools_written:
-                logger.debug("Wrote tools.jsonl", run_dir=str(run_dir), tools=tools_written)
+                logger.debug(
+                    "Wrote tools.jsonl",
+                    run_dir=str(run_dir),
+                    tools=tools_written,
+                )
         except Exception:
             logger.debug("Failed to write tools.jsonl", run_dir=str(run_dir), exc_info=True)
 
@@ -2068,8 +2078,12 @@ class Verifier:
         return text
 
     def _write_tools_log(self, run_dir: Path, workcell_path: Path) -> int:
-        telemetry_path = workcell_path / "telemetry.jsonl"
-        if not telemetry_path.exists():
+        telemetry_candidates = [
+            workcell_path / "telemetry.jsonl",
+            run_dir / "telemetry.jsonl",
+        ]
+        telemetry_path = next((p for p in telemetry_candidates if p.exists()), None)
+        if telemetry_path is None:
             return 0
 
         tools_path = run_dir / "tools.jsonl"
@@ -2114,6 +2128,48 @@ class Verifier:
                 }
                 if "error" in event:
                     out_event["error"] = event.get("error")
+                out.write(json.dumps(out_event, sort_keys=True) + "\n")
+                written += 1
+
+        return written
+
+    def _write_tools_log_from_commands(
+        self,
+        run_dir: Path,
+        commands: list[dict[str, Any]],
+        *,
+        started_at: str | None,
+    ) -> int:
+        tools_path = run_dir / "tools.jsonl"
+        written = 0
+
+        # Overwrite (telemetry-derived log may exist but be empty).
+        with tools_path.open("w", encoding="utf-8") as out:
+            for cmd in commands:
+                if not isinstance(cmd, dict):
+                    continue
+                tool = cmd.get("tool") or cmd.get("command") or cmd.get("name")
+                if not isinstance(tool, str) or not tool.strip():
+                    continue
+                duration_ms = cmd.get("duration_ms", 0)
+                try:
+                    duration_ms = int(duration_ms)
+                except Exception:
+                    duration_ms = 0
+                exit_code = cmd.get("exit_code")
+                success = True
+                if exit_code is not None:
+                    try:
+                        success = int(exit_code) == 0
+                    except Exception:
+                        success = True
+
+                out_event = {
+                    "tool": tool.strip(),
+                    "timestamp": started_at or "",
+                    "duration_ms": duration_ms,
+                    "success": success,
+                }
                 out.write(json.dumps(out_event, sort_keys=True) + "\n")
                 written += 1
 

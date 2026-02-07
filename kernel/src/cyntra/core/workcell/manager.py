@@ -100,12 +100,33 @@ class WorkcellManager:
             speculate_tag=speculate_tag,
         )
 
-        # Create isolated worktree from main
+        # Resolve template up front so we can apply sparse checkout before the
+        # first checkout (prevents huge repos from exhausting disk space).
+        resolved_template: WorkcellTemplate | None = None
+        if template:
+            if isinstance(template, str):
+                # Check built-in templates first
+                if template in BUILTIN_TEMPLATES:
+                    resolved_template = BUILTIN_TEMPLATES[template]
+                else:
+                    # Try loading from .cyntra/workcell-templates/
+                    try:
+                        resolved_template = self.template_applicator.load_template(template)
+                    except ValueError:
+                        logger.warning(
+                            "Template not found, using full checkout",
+                            template=template,
+                        )
+            elif isinstance(template, WorkcellTemplate):
+                resolved_template = template
+
+        # Create isolated worktree from main (no checkout yet).
         result = subprocess.run(
             [
                 "git",
                 "worktree",
                 "add",
+                "--no-checkout",
                 str(workcell_path),
                 "-b",
                 branch_name,
@@ -119,6 +140,27 @@ class WorkcellManager:
         if result.returncode != 0:
             self._cleanup_failed_worktree(workcell_path, branch_name)
             raise RuntimeError(f"Failed to create worktree: {result.stderr}")
+
+        # Apply sparse checkout before checking out files.
+        applied_sparse = False
+        if resolved_template and resolved_template.sparse_checkout:
+            try:
+                self.template_applicator.apply_sparse_checkout(workcell_path, resolved_template)
+                applied_sparse = True
+            except Exception as exc:
+                self._cleanup_failed_worktree(workcell_path, branch_name)
+                raise RuntimeError(f"Failed to apply sparse checkout: {exc}") from exc
+
+        # Checkout the new branch (now constrained by sparse checkout if enabled).
+        checkout = subprocess.run(
+            ["git", "checkout", "--force", branch_name],
+            cwd=workcell_path,
+            capture_output=True,
+            text=True,
+        )
+        if checkout.returncode != 0:
+            self._cleanup_failed_worktree(workcell_path, branch_name)
+            raise RuntimeError(f"Failed to checkout worktree: {checkout.stderr}")
 
         # Remove .beads from workcell (kernel owns it)
         beads_path = workcell_path / ".beads"
@@ -145,31 +187,14 @@ class WorkcellManager:
         # even when prompts are uncommitted locally.
         self._sync_prompts(workcell_path)
 
-        # Resolve template
-        resolved_template: WorkcellTemplate | None = None
-        if template:
-            if isinstance(template, str):
-                # Check built-in templates first
-                if template in BUILTIN_TEMPLATES:
-                    resolved_template = BUILTIN_TEMPLATES[template]
-                else:
-                    # Try loading from .cyntra/workcell-templates/
-                    try:
-                        resolved_template = self.template_applicator.load_template(template)
-                    except ValueError:
-                        logger.warning(
-                            "Template not found, using full checkout",
-                            template=template,
-                        )
-            elif isinstance(template, WorkcellTemplate):
-                resolved_template = template
-
         # Apply template if specified
         workcell_env: dict[str, str] = {}
         if resolved_template:
             try:
                 workcell_env = self.template_applicator.apply_template(
-                    workcell_path, resolved_template
+                    workcell_path,
+                    resolved_template,
+                    skip_sparse_checkout=applied_sparse,
                 )
             except Exception as e:
                 logger.error(
@@ -486,6 +511,10 @@ class WorkcellManager:
         tags = tags or []
         tags_lower = [t.lower() for t in tags]
 
+        # Docs-only and documentation tasks
+        if any(t in tags_lower for t in ["docs", "documentation"]):
+            return "docs"
+
         # Check for specific patterns in tags
         if any(t in tags_lower for t in ["playtest", "nitrogen", "qa"]):
             return "fab-playtest"
@@ -496,8 +525,14 @@ class WorkcellManager:
         if any(t in tags_lower for t in ["desktop", "tauri", "react", "frontend"]):
             return "app-desktop"
 
+        if any(t in tags_lower for t in ["baia", "backbay", "imperium"]):
+            return "app-backbay"
+
+        if any(t in tags_lower for t in ["fab", "asset", "blender", "godot", "3d"]):
+            return "fab-asset"
+
         # Check domain
-        if domain == "fab":
+        if domain and domain.startswith("fab"):
             return "fab-asset"
 
         if domain == "code":
@@ -505,8 +540,8 @@ class WorkcellManager:
             if any(t in tags_lower for t in ["kernel", "cyntra", "workcell", "adapter"]):
                 return "kernel-dev"
 
-        # Default to full checkout
-        return "full"
+        # Default to a code-focused slice (avoids huge tracked binary assets).
+        return "code"
 
     def _sync_prompts(self, workcell_path: Path) -> None:
         """
