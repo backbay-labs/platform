@@ -197,7 +197,7 @@ class ClaudeAdapter(ToolchainAdapter):
 
         # Only compile with teams instructions when this task will actually
         # run in interactive mode (teams are unsupported in --print mode).
-        teams_active = self._resolve_execution_mode(manifest) == "interactive"
+        teams_active = self._resolve_execution_mode(manifest, workcell_path) == "interactive"
         for template in planner.templates:
             try:
                 skill = compiler.compile_template(template, teams_enabled=teams_active)
@@ -256,7 +256,7 @@ class ClaudeAdapter(ToolchainAdapter):
 
             if matching_template:
                 # Use the template skill name (not task-specific)
-                teams_active = self._resolve_execution_mode(manifest) == "interactive"
+                teams_active = self._resolve_execution_mode(manifest, workcell_path) == "interactive"
                 skill = compiler.compile_template(
                     matching_template, teams_enabled=teams_active,
                 )
@@ -328,7 +328,9 @@ class ClaudeAdapter(ToolchainAdapter):
     # Execution mode resolution
     # ------------------------------------------------------------------
 
-    def _resolve_execution_mode(self, manifest: dict) -> str:
+    def _resolve_execution_mode(
+        self, manifest: dict, workcell_path: Path | None = None,
+    ) -> str:
         """Determine whether to use interactive PTY or --print mode.
 
         Returns:
@@ -365,17 +367,19 @@ class ClaudeAdapter(ToolchainAdapter):
         if dk_size in ("L", "XL"):
             return "interactive"
 
-        if self._has_topology_match(manifest):
+        if self._has_topology_match(manifest, workcell_path):
             return "interactive"
 
         return "print"
 
-    def _has_topology_match(self, manifest: dict) -> bool:
+    def _has_topology_match(
+        self, manifest: dict, workcell_path: Path | None = None,
+    ) -> bool:
         """Check whether a topology template matches this manifest's issue."""
         if not self.enable_topology:
             return False
 
-        planner = self._get_topology_planner()
+        planner = self._get_topology_planner(workcell_path)
         if not planner:
             return False
 
@@ -531,7 +535,7 @@ class ClaudeAdapter(ToolchainAdapter):
         timeout: timedelta,
     ) -> PatchProof:
         """Execute task asynchronously, dispatching to print or interactive path."""
-        mode = self._resolve_execution_mode(manifest)
+        mode = self._resolve_execution_mode(manifest, workcell_path)
         if mode == "interactive":
             return await self._execute_interactive(manifest, workcell_path, timeout)
         return await self._execute_print(manifest, workcell_path, timeout)
@@ -1027,7 +1031,7 @@ class ClaudeAdapter(ToolchainAdapter):
         env["CLAUDE_CODE_EFFORT_LEVEL"] = effort
 
         # Determine if this execution is interactive from the manifest
-        is_interactive = self._resolve_execution_mode(manifest) == "interactive"
+        is_interactive = self._resolve_execution_mode(manifest, workcell_path) == "interactive"
 
         # Inject teams env vars if enabled or in interactive mode
         if self.teams_enabled or is_interactive:

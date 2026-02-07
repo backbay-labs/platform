@@ -195,6 +195,9 @@ class PTYSession:
                 timeout=self.timeout,
                 dimensions=(_DEFAULT_ROWS, _DEFAULT_COLS),
                 codec_errors="replace",
+                # Isolate the child in its own session/process group so that
+                # os.killpg during shutdown cannot accidentally kill the kernel.
+                preexec_fn=os.setsid,
             )
             if self._log_file:
                 child.logfile_read = self._log_file
