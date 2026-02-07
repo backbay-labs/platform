@@ -12,6 +12,7 @@ Responsibilities:
 from __future__ import annotations
 
 import json
+import os
 import time
 import subprocess
 import re
@@ -26,7 +27,7 @@ from typing import TYPE_CHECKING, Any
 import structlog
 
 from cyntra.core.adapters.base import PatchProof
-from cyntra.core.gates.runner import GateRunner, GateConfig
+from cyntra.core.gates.runner import GateRunner, GateConfig, GateResult
 from cyntra.core.gates.results import (
     build_verification_payload,
     default_blocking_for_gate_type,
@@ -882,7 +883,41 @@ class Verifier:
 
         def _matches(path: str, patterns: list[str]) -> bool:
             normalized = path.replace("\\", "/")
-            return any(fnmatch(normalized, pattern) for pattern in patterns)
+            posix = PurePosixPath(normalized)
+
+            def _pattern_variants(pattern: str) -> set[str]:
+                """
+                Expand `**` segments so `**/` can match zero path components.
+
+                pathlib's `PurePath.match("**/*.txt")` does NOT match "foo.txt"
+                at the repo root. Most users expect glob semantics where it does.
+                """
+                normalized_pattern = pattern.replace("\\", "/")
+                parts = normalized_pattern.split("/")
+                variants: set[str] = set()
+
+                def _walk(idx: int, acc: list[str]) -> None:
+                    if len(variants) >= 32:
+                        return
+                    if idx >= len(parts):
+                        if acc:
+                            variants.add("/".join(acc))
+                        return
+                    part = parts[idx]
+                    if part == "**":
+                        _walk(idx + 1, [*acc, part])
+                        _walk(idx + 1, acc)
+                    else:
+                        _walk(idx + 1, [*acc, part])
+
+                _walk(0, [])
+                return variants or {normalized_pattern}
+
+            for pattern in patterns:
+                for variant in _pattern_variants(pattern):
+                    if posix.match(variant):
+                        return True
+            return False
 
         candidates = list(changed_files)
         if include:
@@ -1873,6 +1908,7 @@ class Verifier:
             proof_path.write_text(json.dumps(proof.to_dict(), indent=2, default=str))
             logger.debug("Persisted proof", path=str(proof_path))
             self._persist_rollout(workcell_path)
+            self._persist_run_artifacts(proof, workcell_path)
         except Exception as e:
             logger.warning("Failed to persist proof", error=str(e))
 
@@ -1882,6 +1918,294 @@ class Verifier:
             write_rollout(workcell_path)
         except Exception as e:
             logger.warning("Failed to persist rollout", error=str(e))
+
+    def _persist_run_artifacts(self, proof: PatchProof, workcell_path: Path) -> None:
+        """Write run artifacts into ``CYNTRA_RUN_DIR`` for sleeptime ingestion."""
+        metadata = proof.metadata if isinstance(proof.metadata, dict) else {}
+        run_dir_value = metadata.get("run_dir")
+        if not isinstance(run_dir_value, str) or not run_dir_value.strip():
+            return
+        run_dir = Path(run_dir_value).expanduser()
+
+        try:
+            run_dir.mkdir(parents=True, exist_ok=True)
+        except Exception:
+            return
+
+        manifest = self._load_manifest(workcell_path)
+        issue = manifest.get("issue") if isinstance(manifest.get("issue"), dict) else {}
+
+        started_at = metadata.get("started_at")
+        completed_at = metadata.get("completed_at")
+        duration_ms = metadata.get("duration_ms")
+        if not isinstance(duration_ms, int):
+            try:
+                duration_ms = int(duration_ms)  # type: ignore[arg-type]
+            except Exception:
+                duration_ms = None
+
+        all_passed = False
+        verification = proof.verification if isinstance(proof.verification, dict) else {}
+        if verification:
+            all_passed = bool(verification.get("all_passed", False))
+
+        outcome = "failure"
+        if proof.status == "timeout":
+            outcome = "timeout"
+        elif proof.status == "cancelled":
+            outcome = "cancelled"
+        elif proof.status in ("success", "partial") and all_passed:
+            outcome = "success"
+
+        toolchain = manifest.get("toolchain")
+        if not isinstance(toolchain, str) or not toolchain.strip():
+            toolchain = metadata.get("toolchain")
+        toolchain = str(toolchain) if toolchain else "unknown"
+
+        toolchain_config = manifest.get("toolchain_config")
+        toolchain_config = toolchain_config if isinstance(toolchain_config, dict) else {}
+        genome_id = toolchain_config.get("prompt_genome_id") or metadata.get("prompt_genome_id")
+        if genome_id is not None and not isinstance(genome_id, str):
+            genome_id = str(genome_id)
+
+        tags = issue.get("tags") if isinstance(issue, dict) else None
+        tags_list = [t for t in tags if isinstance(t, str) and t.strip()] if isinstance(tags, list) else []
+
+        run_manifest: dict[str, object] = {
+            "run_id": metadata.get("run_id") or manifest.get("run_id") or workcell_path.name,
+            "issue_id": proof.issue_id,
+            "workcell_id": proof.workcell_id,
+            "job_type": manifest.get("job_type") or "code",
+            "toolchain": toolchain,
+            "genome_id": genome_id,
+            "outcome": outcome,
+            "status": proof.status,
+            "started_at": started_at,
+            "completed_at": completed_at,
+            "duration_ms": duration_ms,
+            "tags": tags_list,
+        }
+
+        try:
+            (run_dir / "manifest.json").write_text(
+                json.dumps(run_manifest, indent=2, sort_keys=True, default=str),
+                encoding="utf-8",
+            )
+        except Exception:
+            logger.debug("Failed to write run manifest", run_dir=str(run_dir), exc_info=True)
+
+        gate_bools = self._summarize_gate_bools(verification.get("gates") if isinstance(verification, dict) else None)
+        if gate_bools is not None:
+            try:
+                (run_dir / "gates.json").write_text(
+                    json.dumps(gate_bools, indent=2, sort_keys=True),
+                    encoding="utf-8",
+                )
+            except Exception:
+                logger.debug("Failed to write run gates", run_dir=str(run_dir), exc_info=True)
+
+        # Write changes.patch to support file extraction in sleeptime.
+        try:
+            patch_text = self._build_changes_patch(proof, workcell_path)
+            if patch_text:
+                (run_dir / "changes.patch").write_text(patch_text, encoding="utf-8")
+        except Exception:
+            logger.debug("Failed to write changes.patch", run_dir=str(run_dir), exc_info=True)
+
+        # Best-effort: write tools.jsonl derived from telemetry.jsonl.
+        try:
+            tools_written = self._write_tools_log(run_dir, workcell_path)
+            if not tools_written and isinstance(proof.commands_executed, list):
+                tools_written = self._write_tools_log_from_commands(
+                    run_dir,
+                    proof.commands_executed,
+                    started_at=started_at if isinstance(started_at, str) else None,
+                )
+            if tools_written:
+                logger.debug(
+                    "Wrote tools.jsonl",
+                    run_dir=str(run_dir),
+                    tools=tools_written,
+                )
+        except Exception:
+            logger.debug("Failed to write tools.jsonl", run_dir=str(run_dir), exc_info=True)
+
+        if outcome != "success":
+            try:
+                error_text = self._format_error_text(proof, verification)
+                if error_text:
+                    (run_dir / "error.txt").write_text(error_text, encoding="utf-8")
+            except Exception:
+                logger.debug("Failed to write error.txt", run_dir=str(run_dir), exc_info=True)
+
+    def _summarize_gate_bools(self, gates: Any) -> dict[str, bool] | None:
+        if not isinstance(gates, dict) or not gates:
+            return None
+        simplified: dict[str, bool] = {}
+        for name, result in gates.items():
+            if not isinstance(name, str) or not name.strip():
+                continue
+            if isinstance(result, dict) and "passed" in result:
+                simplified[name] = bool(result.get("passed", False))
+            elif isinstance(result, bool):
+                simplified[name] = result
+        return simplified or None
+
+    def _build_changes_patch(self, proof: PatchProof, workcell_path: Path) -> str | None:
+        patch = proof.patch if isinstance(proof.patch, dict) else {}
+        base_commit = patch.get("base_commit")
+        head_commit = patch.get("head_commit")
+        if isinstance(base_commit, str) and base_commit.strip() and isinstance(head_commit, str) and head_commit.strip():
+            rev_range = f"{base_commit.strip()}...{head_commit.strip()}"
+            cmd = ["git", "diff", rev_range]
+        else:
+            cmd = ["git", "diff", "main...HEAD"]
+
+        result = subprocess.run(
+            cmd,
+            cwd=workcell_path,
+            capture_output=True,
+            text=True,
+            timeout=15,
+            env={**os.environ, "LC_ALL": "C", "LANG": "C"},
+        )
+        if result.returncode not in (0, 1):
+            return None
+        text = result.stdout
+        # Avoid writing unbounded diffs into the run directory.
+        if len(text) > 2_000_000:
+            return text[:2_000_000] + "\n\n# [truncated]\n"
+        return text
+
+    def _write_tools_log(self, run_dir: Path, workcell_path: Path) -> int:
+        telemetry_candidates = [
+            workcell_path / "telemetry.jsonl",
+            run_dir / "telemetry.jsonl",
+        ]
+        telemetry_path = next((p for p in telemetry_candidates if p.exists()), None)
+        if telemetry_path is None:
+            return 0
+
+        tools_path = run_dir / "tools.jsonl"
+        written = 0
+
+        def _tool_from_event(event: dict[str, Any]) -> str | None:
+            event_type = str(event.get("type") or "")
+            if event_type == "file_read":
+                return "Read"
+            if event_type == "file_write":
+                return "Write"
+            if event_type in ("bash_command", "bash_output"):
+                return "Bash"
+            if event_type == "tool_call":
+                tool_name = event.get("tool") or event.get("tool_name")
+                if isinstance(tool_name, str) and tool_name.strip():
+                    return tool_name.strip()
+            return None
+
+        with telemetry_path.open("r", encoding="utf-8") as handle, tools_path.open(
+            "w", encoding="utf-8"
+        ) as out:
+            for line in handle:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    event = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if not isinstance(event, dict):
+                    continue
+                tool = _tool_from_event(event)
+                if not tool:
+                    continue
+
+                out_event = {
+                    "tool": tool,
+                    "timestamp": event.get("timestamp"),
+                    "duration_ms": event.get("duration_ms", 0),
+                    "success": event.get("success", True),
+                }
+                if "error" in event:
+                    out_event["error"] = event.get("error")
+                out.write(json.dumps(out_event, sort_keys=True) + "\n")
+                written += 1
+
+        return written
+
+    def _write_tools_log_from_commands(
+        self,
+        run_dir: Path,
+        commands: list[dict[str, Any]],
+        *,
+        started_at: str | None,
+    ) -> int:
+        tools_path = run_dir / "tools.jsonl"
+        written = 0
+
+        # Overwrite (telemetry-derived log may exist but be empty).
+        with tools_path.open("w", encoding="utf-8") as out:
+            for cmd in commands:
+                if not isinstance(cmd, dict):
+                    continue
+                tool = cmd.get("tool") or cmd.get("command") or cmd.get("name")
+                if not isinstance(tool, str) or not tool.strip():
+                    continue
+                duration_ms = cmd.get("duration_ms", 0)
+                try:
+                    duration_ms = int(duration_ms)
+                except Exception:
+                    duration_ms = 0
+                exit_code = cmd.get("exit_code")
+                success = True
+                if exit_code is not None:
+                    try:
+                        success = int(exit_code) == 0
+                    except Exception:
+                        success = True
+
+                out_event = {
+                    "tool": tool.strip(),
+                    "timestamp": started_at or "",
+                    "duration_ms": duration_ms,
+                    "success": success,
+                }
+                out.write(json.dumps(out_event, sort_keys=True) + "\n")
+                written += 1
+
+        return written
+
+    def _format_error_text(self, proof: PatchProof, verification: dict[str, Any]) -> str:
+        metadata = proof.metadata if isinstance(proof.metadata, dict) else {}
+        bits: list[str] = []
+
+        error = metadata.get("error")
+        if isinstance(error, str) and error.strip():
+            bits.append(error.strip())
+
+        blocking = verification.get("blocking_failures") if isinstance(verification, dict) else None
+        if isinstance(blocking, list) and blocking:
+            bits.append("")
+            bits.append("Blocking failures:")
+            for item in blocking[:20]:
+                bits.append(f"- {item}")
+
+        gates = verification.get("gates") if isinstance(verification, dict) else None
+        if isinstance(gates, dict):
+            failed = []
+            for name, result in gates.items():
+                if not isinstance(name, str):
+                    continue
+                if isinstance(result, dict) and result.get("passed") is False:
+                    summary = result.get("failure_summary") or result.get("reason") or "failed"
+                    failed.append((name, summary))
+            if failed:
+                bits.append("")
+                bits.append("Gate failures:")
+                for name, summary in failed[:20]:
+                    bits.append(f"- {name}: {summary}")
+
+        return "\n".join(bits).strip() + "\n"
 
     def vote(self, candidates: list[PatchProof]) -> PatchProof | None:
         """

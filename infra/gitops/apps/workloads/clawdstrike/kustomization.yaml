@@ -10,3 +10,7 @@ resources:
   - spine-proofs-api.yaml
   - tetragon-bridge.yaml
   - hubble-bridge.yaml
+  - tracing-policy-exec-monitor.yaml
+  - tracing-policy-file-integrity.yaml
+  - tracing-policy-network-egress.yaml
+  - tracing-policy-privilege-escalation.yaml

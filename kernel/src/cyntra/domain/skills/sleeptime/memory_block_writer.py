@@ -7,6 +7,7 @@ Handles merging, deduplication, size limits, and version history.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import shutil
@@ -195,6 +196,15 @@ class MemoryBlockWriter:
             lines.append(f"- **{entry['signature']}**")
         elif "pattern" in entry:
             lines.append(f"- **{entry['pattern']}**")
+        elif "state_id" in entry:
+            state_id = str(entry.get("state_id") or "").strip()
+            reason = str(entry.get("reason") or "").strip()
+            if not state_id:
+                lines.append(f"- {entry.get('content', str(entry))}")
+            elif reason:
+                lines.append(f"- **{state_id}**: {reason}")
+            else:
+                lines.append(f"- **{state_id}**")
         else:
             lines.append(f"- {entry.get('content', str(entry))}")
 
@@ -202,10 +212,17 @@ class MemoryBlockWriter:
             lines.append(f"  - Frequency: {entry['frequency']}")
         if "confidence" in entry:
             lines.append(f"  - Confidence: {entry['confidence']:.0%}")
+        if "failure_rate" in entry:
+            with contextlib.suppress(TypeError, ValueError):
+                lines.append(f"  - Failure rate: {float(entry['failure_rate']):.0%}")
         if "mitigation" in entry:
             lines.append(f"  - Mitigation: {entry['mitigation']}")
         if "suggested_avoidance" in entry:
             lines.append(f"  - Avoid: {entry['suggested_avoidance']}")
+        if "recommendation" in entry:
+            rec = str(entry.get("recommendation") or "").strip()
+            if rec:
+                lines.append(f"  - Recommendation: {rec}")
         if "source_runs" in entry and entry["source_runs"]:
             runs = entry["source_runs"][:3]
             lines.append(f"  - From: {', '.join(runs)}")

@@ -476,7 +476,15 @@ class PhasedOrchestrator:
 
         workcell_path = None
         try:
-            workcell_path = self._workcell_manager.create(issue.id, speculate_tag=tag)
+            suggested_template = self._workcell_manager.suggest_template(
+                domain="code",
+                tags=issue.tags,
+            )
+            workcell_path = self._workcell_manager.create(
+                issue.id,
+                speculate_tag=tag,
+                template=suggested_template,
+            )
             workcell_id = workcell_path.name
 
             cycle_context = self._context.get("cycle_context")

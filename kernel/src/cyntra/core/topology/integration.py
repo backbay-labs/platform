@@ -134,10 +134,27 @@ class TopologyIntegration:
             output_dir=self.config.output_dir or kernel_config.repo_root / "docs",
             keep_workcell_logs=self.config.keep_workcell_logs,
         )
+
+        # Default to a learned policy when we have persistent dynamics available.
+        learned_policy = None
+        try:
+            from cyntra.core.topology.cycle import create_learned_policy
+            from cyntra.core.topology.hsm_dynamics import SQLiteDynamicsDB
+
+            weights_path = kernel_config.repo_root / ".cyntra" / "state" / "policy_weights.json"
+            dynamics_db = SQLiteDynamicsDB(transition_db) if transition_db is not None else None
+            learned_policy = create_learned_policy(
+                dynamics_db=dynamics_db,
+                weights_path=weights_path,
+            )
+        except Exception:
+            learned_policy = None
+
         self.cycle_orchestrator = CycleOrchestrator(
             config=CycleOrchestratorConfig(
                 use_hsm=True,
                 orchestrator_config=orch_config,
+                policy=learned_policy,
                 enable_dynamics_logging=True,
                 transition_db=transition_db,
                 on_state_transition=self._on_hsm_transition,

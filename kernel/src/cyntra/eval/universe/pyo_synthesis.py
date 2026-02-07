@@ -22,11 +22,14 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
-from typing import Any, Callable
+from typing import TYPE_CHECKING, Any, Callable
 
 import structlog
 
 logger = structlog.get_logger()
+
+if TYPE_CHECKING:
+    from .music_theory import Chord, ChordProgression
 
 # Try to import pyo - graceful fallback if not available
 try:

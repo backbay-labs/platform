@@ -1,0 +1,23 @@
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: clawdstrike-exec-monitor
+  labels:
+    app.kubernetes.io/name: exec-monitor
+    app.kubernetes.io/part-of: clawdstrike
+    app.kubernetes.io/component: tetragon-policy
+spec:
+  kprobes:
+    - call: "sys_execve"
+      syscall: true
+      args:
+        - index: 0
+          type: "string"
+      selectors:
+        - matchNamespaces:
+            - namespace: clawdstrike
+              operator: In
+              values:
+                - clawdstrike
+          matchActions:
+            - action: Post

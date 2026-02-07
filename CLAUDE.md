@@ -186,6 +186,8 @@ toolchains:
     default_effort_level: "high"
 ```
 
+**Gate scoping**: each entry under `quality_gates` can be either a string command or an object like `{command: "...", paths: ["glob/**"], paths_exclude: [...]}`. When `paths` is set, the gate is skipped if the workcell diff doesn't touch matching files (keeps gates meaningful in a large monorepo with legacy failures).
+
 **Task routing**: Issues are routed by matching `routing.rules` against issue labels/tags. The `dk_tool_hint` label on an issue forces a specific toolchain. `dk_risk` and `dk_size` labels affect routing, effort levels, and speculation decisions:
 - **L/XL + low/medium risk** → Claude Opus 4.6 (fast, broad capability, future teams support)
 - **High risk** → Codex GPT-5.3 xhigh (maximum reasoning depth)

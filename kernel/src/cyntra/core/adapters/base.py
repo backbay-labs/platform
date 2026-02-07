@@ -250,6 +250,58 @@ class ToolchainAdapter(ABC):
 
         # Inject learned context from memory (claude-mem pattern)
         memory_context = manifest.get("memory_context", {})
+        if not isinstance(memory_context, dict):
+            memory_context = {}
+
+        learned_patterns = memory_context.get("learned_patterns")
+        if isinstance(learned_patterns, dict) and learned_patterns:
+            # Learned patterns are markdown blocks written by sleeptime.
+            # Render compact bullet excerpts for prompt injection.
+            parts.append("## Learned Context (Sleeptime)")
+            parts.append("*From `.cyntra/learned_context/` consolidation blocks:*")
+            parts.append("")
+
+            def _humanize_block_name(name: str) -> str:
+                return " ".join(bit.capitalize() for bit in name.replace("-", "_").split("_") if bit)
+
+            total_bullets = 0
+            max_total_bullets = 24
+            for block_name in sorted(learned_patterns.keys()):
+                if total_bullets >= max_total_bullets:
+                    break
+                content = learned_patterns.get(block_name)
+                if not isinstance(content, str) or not content.strip():
+                    continue
+
+                # Prefer top-level entries written by MemoryBlockWriter ("- **...**").
+                lines = [line.rstrip() for line in content.splitlines()]
+                excerpt: list[str] = []
+                i = 0
+                while i < len(lines) and len(excerpt) < 8 and total_bullets < max_total_bullets:
+                    line = lines[i].strip()
+                    if line.startswith("- **"):
+                        excerpt.append(f"- {line[2:].strip()}")
+                        total_bullets += 1
+                        # Include up to 1 sub-bullet if present (e.g., mitigation/reason).
+                        if i + 1 < len(lines):
+                            next_line = lines[i + 1]
+                            if next_line.startswith("  -") or next_line.startswith("\t-"):
+                                i += 1
+                                excerpt.append(next_line.rstrip())
+                    i += 1
+
+                if not excerpt:
+                    continue
+
+                parts.append(f"### {_humanize_block_name(str(block_name))}")
+                parts.extend(excerpt)
+                parts.append("")
+
+        kg_context = memory_context.get("knowledge_graph_context")
+        if isinstance(kg_context, str) and kg_context.strip():
+            parts.append(kg_context.strip())
+            parts.append("")
+
         if memory_context and memory_context.get("memory_available"):
             warnings = memory_context.get("warnings", [])
             patterns = memory_context.get("patterns", [])

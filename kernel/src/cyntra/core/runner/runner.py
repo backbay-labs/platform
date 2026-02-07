@@ -184,6 +184,7 @@ class KernelRunner:
         self.topology_integration = create_topology_integration(
             self.config,
             dispatcher=self.dispatcher,
+            transition_db=self.transition_db,
         )
         self.verifier = Verifier(self.config)
         self.planner_integration = KernelPlannerIntegration(self.config)
@@ -1124,7 +1125,11 @@ class KernelRunner:
         # Create workcell BEFORE marking as running to prevent race condition
         # If creation fails, issue won't be in _running_tasks and can be rescheduled
         try:
-            workcell_path = self.workcell_manager.create(issue.id)
+            suggested_template = self.workcell_manager.suggest_template(
+                domain=self._infer_domain(issue),
+                tags=issue.tags,
+            )
+            workcell_path = self.workcell_manager.create(issue.id, template=suggested_template)
         except Exception as exc:
             self._handle_workcell_create_failure(issue, exc)
             return
@@ -1267,6 +1272,25 @@ class KernelRunner:
                 memory_context["learned_patterns"] = {
                     k: v[:2000] for k, v in learned_context.items()
                 }
+
+            # Knowledge graph context injection (best-effort).
+            try:
+                job_type = manifest_base.get("job_type") if isinstance(manifest_base, dict) else None
+                if not isinstance(job_type, str) or not job_type.strip():
+                    job_type = "code"
+                kg_context = self._render_knowledge_graph_context(
+                    issue=issue,
+                    toolchain=toolchain,
+                    job_type=job_type,
+                )
+            except Exception:
+                kg_context = None
+
+            if kg_context:
+                if memory_context is None:
+                    memory_context = {}
+                # Cap to avoid oversized manifests.
+                memory_context["knowledge_graph_context"] = kg_context[:4000]
 
             # Run toolchain via async dispatch (pass memory context for injection)
             result = await self.dispatcher.dispatch_async(
@@ -1547,10 +1571,18 @@ class KernelRunner:
         # Create workcells BEFORE marking as running to prevent race condition
         # If all creations fail, issue won't be in _running_tasks and can be rescheduled
         workcells: list[tuple[str, str, Path]] = []
+        suggested_template = self.workcell_manager.suggest_template(
+            domain=self._infer_domain(issue),
+            tags=issue.tags,
+        )
         for toolchain in candidates:
             tag = f"spec-{toolchain}"
             try:
-                path = self.workcell_manager.create(issue.id, speculate_tag=tag)
+                path = self.workcell_manager.create(
+                    issue.id,
+                    speculate_tag=tag,
+                    template=suggested_template,
+                )
             except Exception as exc:
                 self.state_manager.add_event(
                     issue.id,
@@ -1810,6 +1842,107 @@ class KernelRunner:
                         )
                         winner_result = successful[0]
                         winner_path = workcell_by_id.get(winner_result.workcell_id)
+
+            # Speculation synthesis: persist cross-candidate learnings (best-effort).
+            try:
+                from cyntra.core.verifier.synthesis import SpeculationSynthesizer
+
+                candidate_payloads: list[dict[str, Any]] = []
+                result_by_workcell_id = {r.workcell_id: r for r in results}
+
+                for toolchain, tag, path in workcells:
+                    _ = toolchain, tag  # reserved for future synthesis evidence
+                    r = result_by_workcell_id.get(path.name)
+                    proof = r.proof if r else None
+
+                    gates_passed: list[str] = []
+                    gates_failed: list[str] = []
+                    gate_pass_rate = 0.0
+                    files_modified: list[str] = []
+                    token_usage = 0
+                    duration_ms = int(getattr(r, "duration_ms", 0) or 0) if r else 0
+                    tool_sequence: list[str] = []
+                    success = False
+
+                    if proof:
+                        if isinstance(proof.verification, dict):
+                            gates = proof.verification.get("gates", {})
+                            if isinstance(gates, dict):
+                                for gate_name, gate_result in gates.items():
+                                    if isinstance(gate_result, dict) and gate_result.get(
+                                        "passed", False
+                                    ):
+                                        gates_passed.append(gate_name)
+                                    elif isinstance(gate_result, dict):
+                                        gates_failed.append(gate_name)
+                            total = len(gates_passed) + len(gates_failed)
+                            gate_pass_rate = len(gates_passed) / max(total, 1)
+                            success = bool(proof.verification.get("all_passed", False))
+
+                        if isinstance(proof.patch, dict):
+                            raw_files = proof.patch.get("files_modified")
+                            if isinstance(raw_files, list):
+                                files_modified = [str(x) for x in raw_files if x]
+
+                        if isinstance(proof.metadata, dict):
+                            try:
+                                token_usage = int(proof.metadata.get("tokens_used") or 0)
+                            except (TypeError, ValueError):
+                                token_usage = 0
+                            try:
+                                duration_ms = int(proof.metadata.get("duration_ms") or duration_ms)
+                            except (TypeError, ValueError):
+                                pass
+
+                        if isinstance(proof.commands_executed, list):
+                            for cmd in proof.commands_executed[:50]:
+                                if not isinstance(cmd, dict):
+                                    continue
+                                tool = cmd.get("tool") or cmd.get("command") or cmd.get("name")
+                                if isinstance(tool, str) and tool.strip():
+                                    tool_sequence.append(tool.strip())
+
+                    candidate_payloads.append(
+                        {
+                            "success": success,
+                            "gate_pass_rate": gate_pass_rate,
+                            "tool_sequence": tool_sequence,
+                            "files_modified": files_modified,
+                            "gates_passed": gates_passed,
+                            "gates_failed": gates_failed,
+                            "token_usage": token_usage,
+                            "duration_ms": duration_ms,
+                        }
+                    )
+
+                winner_index = None
+                if winner_result:
+                    for idx, (_, _, path) in enumerate(workcells):
+                        if path.name == winner_result.workcell_id:
+                            winner_index = idx
+                            break
+
+                synthesizer = SpeculationSynthesizer(db_path=self.transition_db.db_path)
+                synthesis = synthesizer.synthesize(
+                    candidates=candidate_payloads,
+                    winner_index=winner_index,
+                    issue_id=issue.id,
+                    run_id=f"speculate_vote:{issue.id}",
+                )
+
+                if synthesis.observations:
+                    self.state_manager.add_event(
+                        issue.id,
+                        "speculate.synthesis",
+                        {
+                            "winner_index": synthesis.winner_index,
+                            "candidates": synthesis.candidates_count,
+                            "observations": len(synthesis.observations),
+                            "persisted": synthesis.persisted_count,
+                        },
+                    )
+            except Exception:
+                logger.debug("Speculation synthesis failed (non-fatal)", exc_info=True)
 
             # If still no winner, fail the issue using the first candidate (best-effort).
             if not winner_result or not winner_path:
@@ -2865,6 +2998,48 @@ class KernelRunner:
     def stop(self) -> None:
         """Stop the kernel loop."""
         self._running = False
+
+    def _render_knowledge_graph_context(
+        self,
+        *,
+        issue: "Issue",
+        toolchain: str,
+        job_type: str,
+    ) -> str | None:
+        """Render a compact knowledge graph prompt section for this issue."""
+        db_path = self.config.repo_root / ".cyntra" / "dynamics" / "cyntra.db"
+        if not db_path.exists():
+            return None
+
+        try:
+            from cyntra.cognition.dynamics.transition_db import TransitionDB
+            from cyntra.cognition.knowledge.graph import KnowledgeGraph
+            from cyntra.cognition.knowledge.injection import InjectionContext, KnowledgeInjector
+            from cyntra.infra.prompts.runtime import detect_domain
+        except Exception:
+            return None
+
+        tdb = TransitionDB(db_path)
+        try:
+            graph = KnowledgeGraph(tdb.conn)
+            graph.load()
+            if graph.node_count <= 0:
+                return None
+
+            injector = KnowledgeInjector(graph)
+            context = InjectionContext(
+                domain=detect_domain(job_type),
+                dk_size=getattr(issue, "dk_size", None),
+                dk_risk=getattr(issue, "dk_risk", None),
+                toolchain=toolchain,
+            )
+            rendered = injector.render_prompt_section(context, max_strategies=3)
+            return rendered.strip() if isinstance(rendered, str) and rendered.strip() else None
+        finally:
+            try:
+                tdb.close()
+            except Exception:
+                pass
 
     # ─────────────────────────────────────────────────────────────────
     # Dynamics Transition Tracking

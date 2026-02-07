@@ -1,0 +1,23 @@
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: clawdstrike-network-egress
+  labels:
+    app.kubernetes.io/name: network-egress
+    app.kubernetes.io/part-of: clawdstrike
+    app.kubernetes.io/component: tetragon-policy
+spec:
+  kprobes:
+    - call: "tcp_connect"
+      syscall: false
+      args:
+        - index: 0
+          type: "sock"
+      selectors:
+        - matchNamespaces:
+            - namespace: clawdstrike
+              operator: In
+              values:
+                - clawdstrike
+          matchActions:
+            - action: Post

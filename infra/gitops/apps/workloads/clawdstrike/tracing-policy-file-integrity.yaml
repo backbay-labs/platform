@@ -1,0 +1,38 @@
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: clawdstrike-file-integrity
+  labels:
+    app.kubernetes.io/name: file-integrity
+    app.kubernetes.io/part-of: clawdstrike
+    app.kubernetes.io/component: tetragon-policy
+spec:
+  kprobes:
+    - call: "security_file_open"
+      syscall: false
+      args:
+        - index: 0
+          type: "file"
+        - index: 1
+          type: "int"
+      selectors:
+        - matchNamespaces:
+            - namespace: clawdstrike
+              operator: In
+              values:
+                - clawdstrike
+          matchArgs:
+            - index: 0
+              operator: "Prefix"
+              values:
+                - "/etc/shadow"
+                - "/etc/passwd"
+                - "/etc/sudoers"
+                - "/root/.ssh/"
+                - "/var/run/secrets/"
+            - index: 1
+              operator: "Mask"
+              values:
+                - "1"
+          matchActions:
+            - action: Post

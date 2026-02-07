@@ -635,7 +635,11 @@ class Scheduler:
 
             if issue_adjustments:
                 total_delta = sum(d for _, d in issue_adjustments)
-                adjusted = max(0, min(4, base_priority + int(total_delta)))
+                # Convert fractional adjustments into an integer priority bucket (P0–P4).
+                # Use "half-up" rounding on the clamped float so smaller learned signals
+                # (e.g., ±0.5) can still move the bucket by 1.
+                adjusted_float = max(0.0, min(4.0, float(base_priority) + float(total_delta)))
+                adjusted = int(adjusted_float + 0.5)
                 adjustments.append(
                     PriorityAdjustment(
                         issue_id=issue.id,

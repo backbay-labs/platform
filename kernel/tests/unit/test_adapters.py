@@ -45,7 +45,7 @@ class TestCodexAdapter:
         adapter = CodexAdapter()
 
         assert adapter.name == "codex"
-        assert adapter.default_model == "gpt-5.2"
+        assert adapter.default_model == "gpt-5.3-codex"
         assert adapter.approval_mode == "full-auto"
 
     def test_init_custom_config(self) -> None:
@@ -206,7 +206,7 @@ class TestClaudeAdapter:
 
         assert adapter.name == "claude"
         assert adapter.default_model == "opus"
-        assert adapter.ultrathink is True
+        assert adapter.default_effort_level == "high"
         assert adapter.skip_permissions is True
 
     def test_estimate_cost(self, sample_manifest: dict) -> None:
