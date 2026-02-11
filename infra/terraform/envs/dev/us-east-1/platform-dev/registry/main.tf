@@ -8,6 +8,8 @@ locals {
   }
 }
 
+data "aws_caller_identity" "current" {}
+
 module "ecr_repos" {
   source   = "../../../../../modules/aws-ecr-repo"
   for_each = local.ecr_repos
@@ -18,6 +20,73 @@ module "ecr_repos" {
   image_tag_mutability = "IMMUTABLE"
 
   tags = var.tags
+}
+
+data "aws_iam_policy_document" "helm_smoke_assume_role" {
+  statement {
+    sid     = "GitHubActionsOidc"
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+
+    principals {
+      type        = "Federated"
+      identifiers = [module.github_actions_ecr_pusher.oidc_provider_arn]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:aud"
+      values   = ["sts.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringLike"
+      variable = "token.actions.githubusercontent.com:sub"
+      values = [
+        "repo:${var.helm_github_repo}:ref:refs/heads/${var.helm_github_branch}",
+        "repo:${var.helm_github_repo}:pull_request",
+      ]
+    }
+  }
+}
+
+resource "aws_iam_role" "github_actions_helm_smoke" {
+  name               = var.helm_github_role_name
+  assume_role_policy = data.aws_iam_policy_document.helm_smoke_assume_role.json
+  tags               = var.tags
+}
+
+data "aws_iam_policy_document" "helm_smoke_policy" {
+  statement {
+    sid = "EksDescribeCluster"
+    actions = [
+      "eks:DescribeCluster",
+    ]
+    resources = [
+      "arn:aws:eks:${var.region}:${data.aws_caller_identity.current.account_id}:cluster/${var.cluster_name}",
+    ]
+  }
+}
+
+resource "aws_iam_role_policy" "github_actions_helm_smoke" {
+  name   = "${var.helm_github_role_name}-eks"
+  role   = aws_iam_role.github_actions_helm_smoke.id
+  policy = data.aws_iam_policy_document.helm_smoke_policy.json
+}
+
+resource "aws_eks_access_entry" "github_actions_helm_smoke" {
+  cluster_name  = var.cluster_name
+  principal_arn = aws_iam_role.github_actions_helm_smoke.arn
+  type          = "STANDARD"
+}
+
+resource "aws_eks_access_policy_association" "github_actions_helm_smoke_admin" {
+  cluster_name  = var.cluster_name
+  principal_arn = aws_iam_role.github_actions_helm_smoke.arn
+  policy_arn    = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy"
+
+  access_scope {
+    type = "cluster"
+  }
 }
 
 module "github_actions_ecr_pusher" {
