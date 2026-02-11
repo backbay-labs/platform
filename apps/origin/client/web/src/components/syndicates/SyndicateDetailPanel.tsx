@@ -1,6 +1,6 @@
 import type { Syndicate, Person, Role, Ritual } from "@/types/syndicates";
 import { cn } from "@/lib/utils";
-import { GlowButton } from "@oos/ui";
+import { GlowButton } from "@backbay/glia";
 import { 
   Users, Calendar, Settings, Activity, Shield, MoreHorizontal, 
   UserPlus, LogOut, MessageSquare, Archive, Bell, VolumeX 

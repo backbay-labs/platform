@@ -1,4 +1,4 @@
-import { GlowButton } from "@oos/ui";
+import { GlowButton } from "@backbay/glia";
 import { cn } from "@/lib/utils";
 import { Plus } from "lucide-react";
 import type { FilterState, SyndicateMode, FocusTag, Cadence, AccessType, TimezoneBand } from "@/types/syndicates";

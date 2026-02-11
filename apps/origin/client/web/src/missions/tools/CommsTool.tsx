@@ -2,13 +2,13 @@
 
 /**
  * App-integrated CommsTool — Real chat using useChatRoom
- * Overrides the stub glia.comms tool from @oos/ui
+ * Overrides the stub glia.comms tool with a real implementation
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MessageSquare, Send, Users } from "lucide-react";
 
-import { useMissionRuntime, type MissionTool, type MissionToolRenderProps } from "@oos/ui";
+import { useMissionRuntime, type MissionTool, type MissionToolRenderProps } from "@/compat/oos-stubs";
 import { cn } from "@/lib/utils";
 import { useChatRoom } from "@/hooks/useChatRoom";
 import { getCurrentUser } from "@/lib/currentUser";

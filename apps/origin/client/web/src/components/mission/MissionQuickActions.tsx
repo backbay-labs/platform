@@ -1,7 +1,7 @@
 "use client";
 
 import type { Mission } from "@/types/missions";
-import { GlowButton } from "@oos/ui";
+import { GlowButton } from "@backbay/glia";
 import { AlarmClock, Clock3, Play, Zap } from "lucide-react";
 
 interface MissionQuickActionsProps {

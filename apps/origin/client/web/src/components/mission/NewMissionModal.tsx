@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { cn } from "@/lib/utils";
 import type { MissionDraftInput, Realm, VibePreset } from "@/types/missions";
-import { GlowButton } from "@oos/ui";
+import { GlowButton } from "@backbay/glia";
 
 type DurationChoice = 25 | 50 | "custom";
 

@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 import type { AccessType, Cadence, FocusTag, Syndicate } from "@/types/syndicates";
-import { GlowButton } from "@oos/ui";
+import { GlowButton } from "@backbay/glia";
 import { Check, ChevronLeft, ChevronRight, Copy, X } from "lucide-react";
 import { useState } from "react";
 import { people } from "./data";

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { parseAgUiEvent, type AgUiParsedEvent } from "./events";
 import { applyGliaWorkspacePatch } from "./jsonPatch";
-import type { GliaWorkspaceState } from "@oos/ui";
+import type { GliaWorkspaceState } from "@/compat/oos-stubs";
 
 type StreamStatus = "idle" | "connecting" | "open" | "closed" | "error";
 

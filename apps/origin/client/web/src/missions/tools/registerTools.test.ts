@@ -8,8 +8,8 @@ import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 // Use vi.hoisted for mock functions
 const mockRegisterTool = vi.hoisted(() => vi.fn());
 
-// Mock @oos/ui module
-vi.mock("@oos/ui", () => ({
+// Mock @/compat/oos-stubs module
+vi.mock("@/compat/oos-stubs", () => ({
   registerTool: mockRegisterTool,
   useMissionRuntime: () => ({
     state: { runId: "test-run" },

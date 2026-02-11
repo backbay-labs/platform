@@ -2,7 +2,7 @@
 
 import type { CapsuleKind, CapsuleTabState, ShelfMode, ShelfState } from "@/components/dock/types";
 import { cn } from "@/lib/utils";
-import { PixelatedCanvas } from "@oos/ui";
+import { PixelCanvas } from "@backbay/glia";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Bell,
@@ -176,7 +176,7 @@ function YouChip({
       )}
     >
       {/* Pixel avatar */}
-      <PixelatedCanvas
+      <PixelCanvas
         src={user.avatarUrl ?? "/images/cyber-avatar.jpg"}
         width={96}
         height={96}

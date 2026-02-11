@@ -8,7 +8,7 @@ import { coConspirators as initialData } from "@/data/co-conspirators";
 import { cn } from "@/lib/utils";
 import { useHudStore } from "@/state/hudStore";
 import type { FocusTag, LevelTag, ModeTag } from "@/types/co-conspirators";
-import { Sidebar, SidebarBody, SidebarLink, SidebarSection } from "@oos/ui";
+import { Sidebar, SidebarBody, SidebarLink, SidebarSection } from "@/compat/oos-stubs";
 import {
   BookOpen,
   Compass,

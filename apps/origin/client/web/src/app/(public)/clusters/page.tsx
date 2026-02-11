@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { motion } from "framer-motion";
-import type { ClusterId } from "@oos/ui";
+import type { ClusterId } from "@/compat/oos-stubs";
 
 // ============================================================================
 // Cluster Data

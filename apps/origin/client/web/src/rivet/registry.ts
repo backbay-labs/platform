@@ -19,7 +19,7 @@ import {
   createEmptySharedWorkspace,
   describePodWorkspacePatch,
 } from "@/lib/agui/podWorkspacePatch";
-import { sanitizeGliaWorkspaceState, type GliaWorkspaceState } from "@oos/ui";
+import { sanitizeGliaWorkspaceState, type GliaWorkspaceState } from "@/compat/oos-stubs";
 
 // ============ Legacy Types ============
 // These are kept for compatibility with existing hooks that import from

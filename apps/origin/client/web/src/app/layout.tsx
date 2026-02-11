@@ -1,7 +1,5 @@
 import { cn } from "@/lib/utils";
-import { FloatingNav } from "@oos/ui";
-import "@oos/ui/styles";
-import { Beaker, FileText, Home, Mic, User } from "lucide-react";
+import "@backbay/glia/styles";
 import { ThemeProvider } from "next-themes";
 import { Inter, Space_Grotesk } from "next/font/google";
 import "../styles/globals.css";
@@ -20,15 +18,6 @@ export const metadata = {
   title: "Out of Scope",
   description: "Neurodivergent minds, AI systems, and everything your spec forgot.",
 };
-
-// FloatingNav items for non-shell pages
-const navItems = [
-  { name: "Home", link: "/", icon: <Home className="w-4 h-4" /> },
-  { name: "Episodes", link: "/episodes", icon: <Mic className="w-4 h-4" /> },
-  { name: "Blog", link: "/blog", icon: <FileText className="w-4 h-4" /> },
-  { name: "About", link: "/about", icon: <User className="w-4 h-4" /> },
-  { name: "Lab", link: "/lab", icon: <Beaker className="w-4 h-4" /> },
-];
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

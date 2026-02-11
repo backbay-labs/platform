@@ -1,4 +1,4 @@
-import { FloatingNav } from "@oos/ui";
+import { FloatingNav } from "@/compat/oos-stubs";
 import { Beaker, FileText, Home, Mic, User } from "lucide-react";
 
 const navItems = [

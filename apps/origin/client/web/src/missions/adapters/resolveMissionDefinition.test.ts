@@ -13,8 +13,8 @@ vi.mock("@/lib/api", () => ({
   api: mockApi,
 }));
 
-// Mock @oos/ui module with fixture definitions
-vi.mock("@oos/ui", () => ({
+// Mock @/compat/oos-stubs module with fixture definitions
+vi.mock("@/compat/oos-stubs", () => ({
   missionDefinitions: [
     {
       id: "mission.test-solo-study",

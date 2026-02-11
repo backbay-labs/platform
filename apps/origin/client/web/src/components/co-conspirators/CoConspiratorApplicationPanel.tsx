@@ -1,4 +1,4 @@
-import { GlowButton } from "@oos/ui";
+import { GlowButton } from "@backbay/glia";
 import { motion } from "framer-motion";
 import {
     AlertTriangle,

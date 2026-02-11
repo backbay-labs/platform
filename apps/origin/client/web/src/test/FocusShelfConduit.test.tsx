@@ -2,9 +2,9 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@oos/ui", () => {
+vi.mock("@backbay/glia", () => {
   return {
-    PixelatedCanvas: () => <div data-testid="pixelated-canvas" />,
+    PixelCanvas: () => <div data-testid="pixelated-canvas" />,
   };
 });
 

@@ -2,7 +2,7 @@
 
 import { motion, AnimatePresence } from "framer-motion";
 import { X, Clock, Users, Calendar, MapPin, Tag, ArrowRight } from "lucide-react";
-import { GlowButton } from "@oos/ui";
+import { GlowButton } from "@backbay/glia";
 import type { DiscoverItem } from "./types";
 import { cn } from "@/lib/utils";
 

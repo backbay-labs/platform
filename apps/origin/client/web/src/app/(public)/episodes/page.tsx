@@ -7,7 +7,7 @@ import {
   EpisodeCard,
   EpisodeTimeline,
   FilterPills,
-} from "@oos/ui";
+} from "@/compat/oos-stubs";
 import { AnimatePresence, motion } from "framer-motion";
 import { useState } from "react";
 import { episodes } from "@/data/episodes";

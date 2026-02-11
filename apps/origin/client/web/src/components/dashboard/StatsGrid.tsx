@@ -1,7 +1,7 @@
 "use client";
 
 import type { ProgressSummary } from "@/types/api";
-import { KPIStat } from "@oos/ui";
+import { KPIStat } from "@backbay/glia";
 
 export function StatsGrid({ data }: { data: ProgressSummary }) {
   return (

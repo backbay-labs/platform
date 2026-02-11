@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 
-import { GlowButton } from "@oos/ui";
+import { GlowButton } from "@backbay/glia";
 import { PlugZap, RefreshCcw, Trash2 } from "lucide-react";
 
 import { useAgUiSseStream } from "@/lib/agui/useAgUiSseStream";

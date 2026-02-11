@@ -2,7 +2,7 @@
 
 import { selectMissionState, useMissionStore } from "@/state/missionStore";
 import type { Mission, MissionPhase } from "@/types/missions";
-import { GlowButton } from "@oos/ui";
+import { GlowButton } from "@backbay/glia";
 import { ArrowLeft, Crosshair, Lock } from "lucide-react";
 
 interface RealmMissionBarProps {

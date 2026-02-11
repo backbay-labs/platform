@@ -9,7 +9,8 @@ import { useHudStore } from "@/state/hudStore";
 import { useMissionManager } from "@/lib/missions";
 import { SoftWall } from "@/components/core/SoftWall";
 import { useAppUser } from "@/hooks/useAppUser";
-import { GlitchText, HoverTooltip, OutOfScopeScene, ScopeBox } from "@oos/ui";
+import { GlitchText } from "@backbay/glia";
+import { HoverTooltip, OutOfScopeScene, ScopeBox } from "@/compat/oos-stubs";
 import { ArrowRight } from "lucide-react";
 import { taglines } from "@/data/taglines";
 

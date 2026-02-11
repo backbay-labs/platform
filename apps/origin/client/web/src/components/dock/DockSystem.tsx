@@ -2,7 +2,7 @@
 
 import { cn } from "@/lib/utils";
 import { useUiPreferencesStore } from "@/state/uiPreferencesStore";
-import { PixelatedCanvas } from "@oos/ui";
+import { PixelCanvas } from "@backbay/glia";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowUpRight,
@@ -516,7 +516,7 @@ export function FocusShelf({
                     <div className="relative flex-1 min-h-[200px] -mx-3 -mt-3 mb-4 overflow-hidden rounded-b-2xl border-b border-cyan-neon/20 bg-[#020408]">
                       <div className="absolute inset-0 opacity-40 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] from-cyan-900/20 via-[#020408]/80 to-[#020408]" />
                       
-                      <PixelatedCanvas
+                      <PixelCanvas
                         src={user.avatarUrl ?? "/images/cyber-avatar.jpg"}
                         width={320}
                         height={320}

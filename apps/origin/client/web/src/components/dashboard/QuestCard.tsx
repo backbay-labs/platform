@@ -1,6 +1,6 @@
 "use client";
 
-import { StatBadge } from "@oos/ui";
+import { StatBadge } from "@backbay/glia";
 
 type Quest = { title: string; domain: string; duration: string; difficulty: "E" | "M" | "H" };
 

@@ -3,7 +3,7 @@ import { z } from "zod";
 import {
   sanitizeGliaWorkspaceState,
   type GliaWorkspaceState,
-} from "@oos/ui";
+} from "@/compat/oos-stubs";
 import { sanitizeJsonPatchOps, type JsonPatchOp } from "./jsonPatch";
 
 const RunStartedEventSchema = z.object({

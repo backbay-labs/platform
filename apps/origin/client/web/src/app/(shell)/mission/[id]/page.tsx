@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Mission Run Page — Renders the @oos/ui MissionShell
+ * Mission Run Page — Renders the MissionShell
  * Replaces the legacy HUD implementation
  */
 
@@ -14,14 +14,11 @@ import {
 } from "next/navigation";
 import type { Route } from "next";
 
+import { GlowButton } from "@backbay/glia";
 import {
-  // Runtime
   MissionRuntimeProvider,
-  // Shell
   MissionShell,
-  // UI
-  GlowButton,
-} from "@oos/ui";
+} from "@/compat/oos-stubs";
 
 import { ArrowLeft, AlertCircle } from "lucide-react";
 

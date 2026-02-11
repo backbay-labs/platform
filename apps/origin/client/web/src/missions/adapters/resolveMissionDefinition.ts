@@ -10,7 +10,7 @@ import type {
   MissionLayoutPresetId,
   MissionKind,
   MissionMode,
-} from "@oos/ui";
+} from "@/compat/oos-stubs";
 
 import type {
   MissionSummary,
@@ -219,14 +219,14 @@ export type ResolutionResult =
 // ─────────────────────────────────────────────────────────────────────────────
 
 // Import fixture definitions dynamically to avoid circular dependencies
-// These will be available after @oos/ui is rebuilt
+// Loaded dynamically to avoid circular dependencies
 let fixtureDefinitions: Map<string, MissionDefinition> | null = null;
 
 async function loadFixtureDefinitions(): Promise<Map<string, MissionDefinition>> {
   if (fixtureDefinitions) return fixtureDefinitions;
   
   try {
-    const { missionDefinitions } = await import("@oos/ui");
+    const { missionDefinitions } = await import("@/compat/oos-stubs");
     fixtureDefinitions = new Map(
       (missionDefinitions as MissionDefinition[]).map(d => [d.id, d])
     );

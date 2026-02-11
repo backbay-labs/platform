@@ -17,13 +17,11 @@ export async function initMissionSystem(): Promise<void> {
 
   try {
     // Dynamically import to handle build order
-    const ui = await import("@oos/ui");
+    const ui = await import("@/compat/oos-stubs");
     
-    // Call setupMissionSystem if it exists (may not be exported until @oos/ui is rebuilt)
+    // Call setupMissionSystem if it exists
     if (typeof ui.setupMissionSystem === "function") {
       ui.setupMissionSystem();
-    } else {
-      console.warn("[initMissionSystem] setupMissionSystem not found in @oos/ui - rebuild packages/ui");
     }
 
     // Register app-specific tool overrides (lazy imports to avoid Rivet init issues)

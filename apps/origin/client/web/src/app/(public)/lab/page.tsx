@@ -6,7 +6,7 @@ import { MissionHistoryList } from "@/components/mission/MissionHistoryList";
 import { NewMissionModal } from "@/components/mission/NewMissionModal";
 import { formatDuration, useMissionManager } from "@/lib/missions";
 import { type HudProfile } from "@/types/missions";
-import { GlowButton } from "@oos/ui";
+import { GlowButton } from "@backbay/glia";
 import { Calendar, Play, Sparkles, Zap } from "lucide-react";
 import type { Route } from "next";
 import { useRouter } from "next/navigation";
