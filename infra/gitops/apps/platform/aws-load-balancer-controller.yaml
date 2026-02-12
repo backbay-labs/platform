@@ -19,6 +19,7 @@ spec:
         clusterName: platform-dev
         region: us-east-1
         vpcId: ""  # auto-discovered from IMDS
+        enableCertManager: true
         serviceAccount:
           create: true
           name: aws-load-balancer-controller
@@ -33,3 +34,14 @@ spec:
     automated:
       prune: true
       selfHeal: true
+  ignoreDifferences:
+    - group: admissionregistration.k8s.io
+      kind: MutatingWebhookConfiguration
+      name: aws-load-balancer-webhook
+      jqPathExpressions:
+        - '.webhooks[].clientConfig.caBundle'
+    - group: admissionregistration.k8s.io
+      kind: ValidatingWebhookConfiguration
+      name: aws-load-balancer-webhook
+      jqPathExpressions:
+        - '.webhooks[].clientConfig.caBundle'
