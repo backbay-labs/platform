@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { sanitizeGliaWorkspaceState } from "@oos/ui";
+import { sanitizeGliaWorkspaceState } from "@/compat/oos-stubs";
 
 import { applyGliaWorkspacePatch, sanitizeJsonPatchOps } from "./jsonPatch";
 

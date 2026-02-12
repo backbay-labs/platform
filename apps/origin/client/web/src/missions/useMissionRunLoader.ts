@@ -6,7 +6,7 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
-import type { MissionDefinition, MissionRunId } from "@oos/ui";
+import type { MissionDefinition, MissionRunId } from "@/compat/oos-stubs";
 import {
   resolveMissionDefinition,
   type DefinitionSource,

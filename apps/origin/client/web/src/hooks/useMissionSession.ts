@@ -2,7 +2,7 @@
 
 /**
  * @deprecated This hook was designed for pod mission sync but is not currently used.
- * The new mission runtime uses @oos/ui MissionRuntimeProvider with local persistence.
+ * The new mission runtime uses MissionRuntimeProvider with local persistence.
  * This hook may be repurposed for pod event relay in v0.2 if needed.
  * See: docs/MISSION_INTEGRATION_SPEC.md Section 6.4 "Mission events syncing"
  */

@@ -2,7 +2,7 @@
 
 import { useCallback, useState, useMemo, useEffect, type Dispatch, type SetStateAction } from "react";
 import { cn } from "@/lib/utils";
-import { Sidebar, SidebarBody, SidebarLink, SidebarSection } from "@oos/ui";
+import { Sidebar, SidebarBody, SidebarLink, SidebarSection } from "@/compat/oos-stubs";
 import { 
   Zap, Radio, Link2, Users, Group, MessageSquare, Compass, 
   BookOpen, Flower, Moon 

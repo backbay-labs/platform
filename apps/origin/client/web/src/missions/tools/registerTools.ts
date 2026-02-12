@@ -1,9 +1,9 @@
 /**
  * Register app-integrated mission tools
- * Overrides the stub tools from @oos/ui with real implementations
+ * Overrides stub tools with real implementations
  */
 
-import { registerTool, type MissionTool } from "@oos/ui";
+import { registerTool, type MissionTool } from "@/compat/oos-stubs";
 
 // Track registration
 let isRegistered = false;
@@ -27,7 +27,7 @@ export async function registerAppTools(): Promise<void> {
       import("./GlyphWorkspaceTool"),
     ]);
 
-    // Register app-integrated tools (overrides @oos/ui stubs)
+    // Register app-integrated tools (overrides default stubs)
     const appTools: MissionTool[] = [
       AppCommsTool,
       AppMediaTool, // New media tool for pod missions

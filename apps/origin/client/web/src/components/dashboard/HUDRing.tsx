@@ -1,6 +1,6 @@
 "use client";
 
-import { HUDProgressRing } from "@oos/ui";
+import { HUDProgressRing } from "@backbay/glia";
 
 type Props = { value: number; label?: string };
 

@@ -1,8 +1,8 @@
 "use client";
 
 import { cn } from "@/lib/utils";
+import { BentoGrid } from "@backbay/glia";
 import {
-  BentoGrid,
   ConnectionCard,
   HeroParallax,
   Sidebar,
@@ -10,7 +10,7 @@ import {
   SidebarLink,
   SidebarSection,
   SideglyphCard,
-} from "@oos/ui";
+} from "@/compat/oos-stubs";
 import { motion } from "framer-motion";
 import {
   BookOpen,

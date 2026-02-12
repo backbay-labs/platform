@@ -1,7 +1,7 @@
 import {
   sanitizeGliaWorkspaceState,
   type GliaWorkspaceState,
-} from "@oos/ui";
+} from "@/compat/oos-stubs";
 import type { PodWorkspacePatch } from "@/types/pods";
 
 export function createEmptySharedWorkspace(params?: {

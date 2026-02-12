@@ -7,7 +7,7 @@ import {
   AgUiWorkspaceRenderer,
   sanitizeGliaWorkspaceState,
   type GliaWorkspaceState,
-} from "@oos/ui";
+} from "@/compat/oos-stubs";
 
 import { usePodWorkspace } from "@/hooks/usePodWorkspace";
 import { getCurrentUser } from "@/lib/currentUser";

@@ -33,7 +33,7 @@ import {
 
 import { cn } from "@/lib/utils";
 import { useHudStore } from "@/state/hudStore";
-import { Sidebar, SidebarBody, SidebarLink, SidebarSection } from "@oos/ui";
+import { Sidebar, SidebarBody, SidebarLink, SidebarSection } from "@/compat/oos-stubs";
 
 type Season = "Study" | "Ship" | "Recover";
 type TimeBudget = "< 30 min" | "1-2 hours" | "Weekend";

@@ -1,6 +1,6 @@
 "use client";
 
-import { GlowButton } from "@oos/ui";
+import { GlowButton } from "@backbay/glia";
 import { Flower, Plus, Sparkles } from "lucide-react";
 
 export default function AstrenGardenPage() {

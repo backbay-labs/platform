@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/utils";
-import { GlowButton } from "@oos/ui";
+import { GlowButton } from "@backbay/glia";
 import { motion } from "framer-motion";
 import { ArrowRight, Clock, Copy, MapPin, Play, Shuffle, Star, User, Users, Wrench, Zap } from "lucide-react";
 import type { BrainItem, DiscoverItem, MissionItem, Season, Socialness, TimeBudget, ToolItem } from "./types";

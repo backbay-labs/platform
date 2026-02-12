@@ -15,7 +15,7 @@ import {
   type AgUiWorkspaceAction,
   type MissionTool,
   type MissionToolRenderProps,
-} from "@oos/ui";
+} from "@/compat/oos-stubs";
 
 import { env } from "@/lib/env";
 import { getCurrentUser } from "@/lib/currentUser";

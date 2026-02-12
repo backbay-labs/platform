@@ -1,4 +1,4 @@
-import { HoverTooltip } from "@oos/ui";
+import { HoverTooltip } from "@/compat/oos-stubs";
 import React from "react";
 
 type IconProps = Omit<React.ComponentProps<"span">, "children">;

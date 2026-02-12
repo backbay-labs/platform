@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 import type { CoConspirator, MissionPack, StewardedSyndicate, LiveSession } from "@/types/co-conspirators";
-import { GlowButton } from "@oos/ui";
+import { GlowButton } from "@backbay/glia";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   BookOpen,

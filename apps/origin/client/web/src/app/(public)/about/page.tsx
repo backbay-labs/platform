@@ -1,5 +1,5 @@
 import { SystemDiagram } from "@/components/SystemDiagram";
-import { SpecStatusIndicator } from "@oos/ui";
+import { SpecStatusIndicator } from "@/compat/oos-stubs";
 import { CheckSquare, Square, Terminal } from "lucide-react";
 
 export default function AboutPage() {

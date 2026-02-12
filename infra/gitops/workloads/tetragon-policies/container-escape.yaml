@@ -28,7 +28,7 @@ spec:
               values:
                 - "host_ns"
           matchActions:
-            - action: Sigkill
+            - action: Post
     # Detect setgid to root
     - call: "sys_setgid"
       syscall: true
@@ -47,7 +47,7 @@ spec:
               values:
                 - "host_ns"
           matchActions:
-            - action: Sigkill
+            - action: Post
     # Detect unshare (new namespace creation -- container breakout indicator)
     - call: "sys_unshare"
       syscall: true

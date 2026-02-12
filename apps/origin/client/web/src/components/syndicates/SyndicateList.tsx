@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 import type { Syndicate } from "@/types/syndicates";
-import { GlowButton } from "@oos/ui";
+import { GlowButton } from "@backbay/glia";
 import { Clock, DoorOpen, Globe, Key, Lock, Users } from "lucide-react";
 
 interface SyndicateCardProps {

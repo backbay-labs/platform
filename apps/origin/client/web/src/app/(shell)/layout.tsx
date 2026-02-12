@@ -30,15 +30,15 @@ import { createMission } from "@/actions/missions";
 import { useAppUser } from "@/hooks/useAppUser";
 import { cn } from "@/lib/utils";
 import type { AppUser } from "@/types/appUser";
+import { useUiTheme } from "@backbay/glia";
 import {
   Sidebar,
   SidebarBody,
   ThemedAmbientLayer,
   useAmbientTokens,
-  useUiTheme,
   type DockItem,
   type RealmDef,
-} from "@oos/ui";
+} from "@/compat/oos-stubs";
 import { Play } from "lucide-react";
 import { UniverseDock } from "@/components/layout/UniverseDock";
 import { type NavUserContext, realmConfigs } from "@/config/nav";

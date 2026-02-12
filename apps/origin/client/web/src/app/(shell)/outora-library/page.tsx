@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo } from "react";
-import { GlowButton } from "@oos/ui";
+import { GlowButton } from "@backbay/glia";
 import { BookOpen, Search, Sparkles } from "lucide-react";
 import { useChatRoom } from "@/hooks/useChatRoom";
 import { useLobby } from "@/hooks/useLobby";

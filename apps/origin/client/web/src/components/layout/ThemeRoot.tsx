@@ -1,6 +1,6 @@
 "use client";
 
-import { UiThemeProvider, type UiThemeId } from "@oos/ui";
+import { UiThemeProvider, type UiThemeId } from "@backbay/glia";
 import { useUiPreferencesStore } from "@/state/uiPreferencesStore";
 import * as React from "react";
 

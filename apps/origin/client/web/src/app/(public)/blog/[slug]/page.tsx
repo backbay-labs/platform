@@ -1,5 +1,6 @@
 import { posts } from "@/data/posts";
-import { GlowButton, SpecStatusIndicator } from "@oos/ui";
+import { GlowButton } from "@backbay/glia";
+import { SpecStatusIndicator } from "@/compat/oos-stubs";
 import { ArrowLeft, Share2, Terminal } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";

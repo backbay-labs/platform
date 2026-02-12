@@ -32,6 +32,8 @@
     "@react-three/postprocessing": "^3.0.4",
     "@rivetkit/next-js": "^2.0.24",
     "@backbay/bb-ui": "workspace:*",
+    "@backbay/glia": "^0.2.0-alpha.7",
+    "@backbay/glia-three": "^0.2.0-alpha.5",
     "@supabase/ssr": "^0.5.1",
     "@supabase/supabase-js": "^2.49.1",
     "@tanstack/react-table": "^8.21.3",
