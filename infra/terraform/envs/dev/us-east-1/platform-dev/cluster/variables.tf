@@ -99,3 +99,21 @@ variable "alert_email_subscriptions" {
   description = "Email addresses to subscribe to infra alerts (Auto Scaling launch failures)."
   default     = []
 }
+
+variable "manage_private_dns_zone" {
+  type        = bool
+  description = "Whether Terraform manages the private DNS zone used by internal ingress records."
+  default     = true
+}
+
+variable "private_dns_zone_name" {
+  type        = string
+  description = "Private Route53 zone name associated with the cluster VPC."
+  default     = "dev.backbay.industries"
+}
+
+variable "private_dns_zone_comment" {
+  type        = string
+  description = "Comment attached to the private Route53 zone."
+  default     = "platform-dev private zone"
+}
