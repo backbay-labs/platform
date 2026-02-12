@@ -1,0 +1,26 @@
+# Workload: ClawdStrike all-on Helm deployment (GitOps source from clawdstrike repo).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: clawdstrike-helm
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/backbay-labs/clawdstrike.git
+    targetRevision: 8f8e1754ef255d35ec91697094be748fdfce4b22
+    path: infra/deploy/helm/clawdstrike
+    helm:
+      valueFiles:
+        - profiles/all-on-dev-platform.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: clawdstrike
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
