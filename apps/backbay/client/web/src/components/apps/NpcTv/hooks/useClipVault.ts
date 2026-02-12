@@ -12,11 +12,21 @@ import type { VideoClip } from '../types';
 // Types
 // =============================================================================
 
+/** Tracks which local clips have been uploaded to the server */
+export interface UploadedClipInfo {
+  serverClipId: string;
+  shareUrl: string;
+  ipfsCid: string | null;
+  attestationUid: string | null;
+}
+
 export interface ClipVaultState {
   clips: VideoClip[];
   loading: boolean;
   error: Error | null;
   totalSize: number; // bytes
+  /** Map of local clip ID → server upload info */
+  uploadedClips: Map<string, UploadedClipInfo>;
 }
 
 // =============================================================================
@@ -70,6 +80,7 @@ export function useClipVault() {
     loading: true,
     error: null,
     totalSize: 0,
+    uploadedClips: new Map(),
   });
 
   const dbRef = useRef<IDBDatabase | null>(null);
@@ -101,12 +112,13 @@ export function useClipVault() {
           const sortedClips = loadedClips.sort((a, b) => b.createdAt - a.createdAt);
           const totalSize = sortedClips.reduce((sum, clip) => sum + clip.size, 0);
 
-          setState({
+          setState((prev) => ({
             clips: sortedClips,
             loading: false,
             error: null,
             totalSize,
-          });
+            uploadedClips: prev.uploadedClips,
+          }));
         }
       } catch (err) {
         if (mounted) {
@@ -253,6 +265,41 @@ export function useClipVault() {
     };
   }, [state.clips.length, state.totalSize]);
 
+  /**
+   * Mark a local clip as uploaded to the server
+   */
+  const markAsUploaded = useCallback(
+    (
+      localClipId: string,
+      serverClipId: string,
+      shareUrl: string,
+      ipfsCid?: string | null,
+      attestationUid?: string | null
+    ) => {
+      setState((prev) => {
+        const uploadedClips = new Map(prev.uploadedClips);
+        uploadedClips.set(localClipId, {
+          serverClipId,
+          shareUrl,
+          ipfsCid: ipfsCid ?? null,
+          attestationUid: attestationUid ?? null,
+        });
+        return { ...prev, uploadedClips };
+      });
+    },
+    []
+  );
+
+  /**
+   * Check if a local clip has been uploaded
+   */
+  const getUploadInfo = useCallback(
+    (localClipId: string): UploadedClipInfo | undefined => {
+      return state.uploadedClips.get(localClipId);
+    },
+    [state.uploadedClips]
+  );
+
   return {
     ...state,
     saveClip,
@@ -260,6 +307,8 @@ export function useClipVault() {
     getClipBlob,
     clearAll,
     getStorageInfo,
+    markAsUploaded,
+    getUploadInfo,
   };
 }
 

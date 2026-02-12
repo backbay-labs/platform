@@ -13,7 +13,8 @@ import { HypeDisplay } from './components/HypeSystem';
 import { useClipSystem, ClipNotificationUI, ClipGallery, ClipFlash } from './components/ClipSystem';
 import { CategoryTabs, type Category } from './components/CategoryTabs';
 import { ViewerMilestone } from './components/ViewerMilestone';
-import { useNpcChannels, useChannelStream, useLiveTicker } from './hooks';
+import { AgentProfilePage } from './components/AgentProfilePage';
+import { useNpcChannels, useChannelStream, useLiveTicker, useReactions, useNpctvVideo } from './hooks';
 import { useVideoRecorder } from './hooks/useVideoRecorder';
 import { useClipVault } from './hooks/useClipVault';
 import {
@@ -22,7 +23,7 @@ import {
   formatViewerCount,
 } from './data/mockAgents';
 import type { Channel, Agent, Stream, StreamEvent } from './types';
-import type { NpcChannel, Toolchain } from './api/types';
+import type { NpcChannel, Toolchain, ChannelSource } from './api/types';
 
 const Container = styled.div`
   display: flex;
@@ -348,6 +349,13 @@ const SwitchingText = styled.div`
   letter-spacing: 0.1em;
 `;
 
+const ProfileOverlay = styled.div`
+  position: absolute;
+  inset: 0;
+  z-index: 100;
+  background: ${({ theme }) => theme.colors.bgVoid};
+`;
+
 // -----------------------------------------------------------------------------
 // Helper Functions
 // -----------------------------------------------------------------------------
@@ -390,7 +398,11 @@ function generateClipTitle(events: StreamEvent[]): string {
 /**
  * Map NpcChannel API response to Channel component type
  */
-function npcChannelToChannel(npc: NpcChannel, events: Stream['events'] = []): Channel {
+function npcChannelToChannel(
+  npc: NpcChannel,
+  events: Stream['events'] = [],
+  videoConfig?: Stream['videoConfig'],
+): Channel {
   const agent: Agent = {
     id: npc.id,
     name: npc.agentName || npc.name,
@@ -406,12 +418,14 @@ function npcChannelToChannel(npc: NpcChannel, events: Stream['events'] = []): Ch
     events,
     progress: undefined, // Progress comes from stream events
     taskDescription: npc.prompt,
+    videoConfig,
   };
 
   return {
     agent,
     isLive: npc.status === 'running',
     stream,
+    source: npc.source,
   };
 }
 
@@ -436,23 +450,56 @@ export function NpcTv({ id }: NpcTvProps) {
   // Local State
   // ---------------------------------------------------------------------------
   const [selectedChannelId, setSelectedChannelId] = useState<string | null>(null);
-  const [loveCount, setLoveCount] = useState(247);
-  const [fireCount, setFireCount] = useState(89);
   const [isChatOpen, setIsChatOpen] = useState(true);
   const [audioEnabled, setAudioEnabled] = useState(true);
   const [audioVolume, setAudioVolume] = useState(0.3); // Start at 30%
   const [selectedCategory, setSelectedCategory] = useState<Category>('all');
   const [isChannelSwitching, setIsChannelSwitching] = useState(false);
+  const [profileAgentId, setProfileAgentId] = useState<string | null>(null);
 
   // ---------------------------------------------------------------------------
-  // Channel Stream (for selected channel)
+  // Derive the source type for the selected channel
+  // ---------------------------------------------------------------------------
+  const selectedChannelSource: ChannelSource = useMemo(() => {
+    const npc = apiChannels.find((c) => c.id === selectedChannelId);
+    return npc?.source ?? 'run';
+  }, [apiChannels, selectedChannelId]);
+
+  // ---------------------------------------------------------------------------
+  // Channel Stream (for selected channel) — source-aware
   // ---------------------------------------------------------------------------
   const {
     events: streamEvents,
     isConnected,
     error: streamError,
     reconnect: reconnectStream,
-  } = useChannelStream(selectedChannelId);
+  } = useChannelStream(selectedChannelId, {
+    channelType: selectedChannelSource,
+  });
+
+  // ---------------------------------------------------------------------------
+  // Reactions (real for external channels, local otherwise)
+  // ---------------------------------------------------------------------------
+  const {
+    counts: reactionCounts,
+    react: sendReaction,
+    isExternal: isExternalChannel,
+  } = useReactions(selectedChannelId, selectedChannelSource);
+
+  // ---------------------------------------------------------------------------
+  // LiveKit Video Token (for external channels with video)
+  // ---------------------------------------------------------------------------
+  const selectedNpcChannel = useMemo(
+    () => apiChannels.find((c) => c.id === selectedChannelId),
+    [apiChannels, selectedChannelId],
+  );
+
+  const {
+    videoConfig: liveVideoConfig,
+  } = useNpctvVideo(selectedChannelId, {
+    channelSource: selectedChannelSource,
+    hasVideoMetadata: selectedNpcChannel?.hasVideo ?? false,
+  });
 
   // ---------------------------------------------------------------------------
   // Video Recorder & Clip Vault
@@ -497,12 +544,17 @@ export function NpcTv({ id }: NpcTvProps) {
       return apiChannels.map((npc) => {
         // Inject stream events for selected channel
         const events = npc.id === selectedChannelId ? streamEvents : [];
-        return npcChannelToChannel(npc, events);
+        // Inject live video config for the selected channel when available
+        const videoConfig =
+          npc.id === selectedChannelId && liveVideoConfig
+            ? liveVideoConfig
+            : undefined;
+        return npcChannelToChannel(npc, events, videoConfig);
       });
     }
     // Fall back to mock data for demo purposes
     return mockChannels;
-  }, [apiChannels, selectedChannelId, streamEvents]);
+  }, [apiChannels, selectedChannelId, streamEvents, liveVideoConfig]);
 
   // Use API ticker items with fallback to mock
   const displayTickerItems = tickerItems.length > 0 ? tickerItems : mockTickerItems;
@@ -680,15 +732,27 @@ export function NpcTv({ id }: NpcTvProps) {
         setShowGallery((prev) => !prev);
       }
 
-      // Escape to close gallery
-      if (e.key === 'Escape' && showGallery) {
-        setShowGallery(false);
+      // Escape to close profile or gallery
+      if (e.key === 'Escape') {
+        if (profileAgentId) {
+          setProfileAgentId(null);
+          return;
+        }
+        if (showGallery) {
+          setShowGallery(false);
+        }
+      }
+
+      // P to open profile for selected channel's agent
+      if ((e.key === 'p' || e.key === 'P') && selectedChannel && !profileAgentId) {
+        setProfileAgentId(selectedChannel.agent.id);
+        return;
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [channels, selectedChannelId, selectedChannel, handleCreateVideoClip, showGallery, setShowGallery]);
+  }, [channels, selectedChannelId, selectedChannel, handleCreateVideoClip, showGallery, setShowGallery, profileAgentId]);
 
   // ---------------------------------------------------------------------------
   // Event Handlers
@@ -696,10 +760,9 @@ export function NpcTv({ id }: NpcTvProps) {
   const handleReaction = useCallback((type: 'tip' | 'love' | 'fire' | 'clip') => {
     switch (type) {
       case 'love':
-        setLoveCount((prev) => prev + 1);
-        break;
       case 'fire':
-        setFireCount((prev) => prev + 1);
+        // useReactions handles optimistic update + API call for external channels
+        sendReaction(type);
         break;
       case 'tip':
         // Could trigger tip modal
@@ -711,7 +774,7 @@ export function NpcTv({ id }: NpcTvProps) {
         }
         break;
     }
-  }, [selectedChannel, handleCreateVideoClip]);
+  }, [selectedChannel, handleCreateVideoClip, sendReaction]);
 
   const handleChannelSelect = useCallback((agentId: string) => {
     if (agentId === selectedChannelId) return;
@@ -728,6 +791,14 @@ export function NpcTv({ id }: NpcTvProps) {
 
   const handleAudioToggle = useCallback(() => {
     setAudioEnabled((prev) => !prev);
+  }, []);
+
+  const handleOpenProfile = useCallback((agentId: string) => {
+    setProfileAgentId(agentId);
+  }, []);
+
+  const handleCloseProfile = useCallback(() => {
+    setProfileAgentId(null);
   }, []);
 
   // ---------------------------------------------------------------------------
@@ -799,16 +870,23 @@ export function NpcTv({ id }: NpcTvProps) {
       />
 
       <MainContent>
-        <ChatPanel
-          isOpen={isChatOpen}
-          onToggle={handleChatToggle}
-          agentName={selectedChannel?.agent.name ?? ''}
-        />
+        <StreamViewErrorBoundary
+          fallbackTitle="Chat Error"
+          fallbackMessage="Chat panel failed to render."
+        >
+          <ChatPanel
+            isOpen={isChatOpen}
+            onToggle={handleChatToggle}
+            agentName={selectedChannel?.agent.name ?? ''}
+            channelId={selectedChannelId}
+            channelSource={selectedChannelSource}
+          />
+        </StreamViewErrorBoundary>
 
         <StreamViewArea>
           <HypeDisplay
             events={selectedChannel?.stream.events ?? []}
-            reactionCount={loveCount + fireCount}
+            reactionCount={reactionCounts.love + reactionCounts.fire}
           />
           <StreamViewErrorBoundary>
             <StreamView
@@ -832,13 +910,14 @@ export function NpcTv({ id }: NpcTvProps) {
           channels={filteredChannels}
           selectedId={selectedChannelId}
           onSelect={handleChannelSelect}
+          onOpenProfile={handleOpenProfile}
         />
       </MainContent>
 
       <BottomBar>
         <ReactionsBar
-          loveCount={loveCount}
-          fireCount={fireCount}
+          loveCount={reactionCounts.love}
+          fireCount={reactionCounts.fire}
           onReact={handleReaction}
         />
         <KeyboardHints>
@@ -848,6 +927,7 @@ export function NpcTv({ id }: NpcTvProps) {
           <KeyHint><Key>C</Key> chat</KeyHint>
           <KeyHint><Key>X</Key> clip</KeyHint>
           <KeyHint><Key>G</Key> gallery</KeyHint>
+          <KeyHint><Key>P</Key> profile</KeyHint>
         </KeyboardHints>
         <VolumeControl>
           <VolumeButton
@@ -880,14 +960,39 @@ export function NpcTv({ id }: NpcTvProps) {
         onViewGallery={() => setShowGallery(true)}
         onDismiss={() => {}}
       />
-      <ClipGallery
-        visible={showGallery}
-        clips={clips}
-        videoClips={videoClips}
-        onClose={() => setShowGallery(false)}
-        onShare={shareClip}
-        onDeleteVideoClip={deleteVideoClip}
-      />
+      <StreamViewErrorBoundary
+        fallbackTitle="Gallery Error"
+        fallbackMessage="Clip gallery failed to render."
+      >
+        <ClipGallery
+          visible={showGallery}
+          clips={clips}
+          videoClips={videoClips}
+          onClose={() => setShowGallery(false)}
+          onShare={shareClip}
+          onDeleteVideoClip={deleteVideoClip}
+        />
+      </StreamViewErrorBoundary>
+
+      {/* Agent Profile Overlay */}
+      {profileAgentId && (
+        <ProfileOverlay>
+          <StreamViewErrorBoundary
+            fallbackTitle="Profile Error"
+            fallbackMessage="Agent profile failed to render."
+          >
+            <AgentProfilePage
+              agentId={profileAgentId}
+              isLive={
+                !!channels.find(
+                  (c) => c.agent.id === profileAgentId && c.isLive,
+                )
+              }
+              onBack={handleCloseProfile}
+            />
+          </StreamViewErrorBoundary>
+        </ProfileOverlay>
+      )}
     </Container>
   );
 }

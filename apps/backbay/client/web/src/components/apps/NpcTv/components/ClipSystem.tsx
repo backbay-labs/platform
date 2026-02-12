@@ -2,7 +2,8 @@
 
 import { useState, useCallback, useRef, useMemo } from 'react';
 import styled, { keyframes, css } from 'styled-components';
-import type { StreamEvent, VideoClip } from '../types';
+import type { StreamEvent, VideoClip, ClipUploadState } from '../types';
+import type { UploadedClipInfo } from '../hooks/useClipVault';
 
 // ============================================================================
 // Animations
@@ -471,6 +472,84 @@ const ClipSizeBadge = styled.span`
   color: white;
 `;
 
+// Share / Upload / Attestation UI
+const VerifiedBadge = styled.span`
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px;
+  background: rgba(34, 197, 94, 0.15);
+  color: #22c55e;
+  border: 1px solid rgba(34, 197, 94, 0.3);
+  border-radius: 3px;
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: 9px;
+  font-weight: ${({ theme }) => theme.fontWeights.bold};
+  text-transform: uppercase;
+`;
+
+const SharedBadge = styled.span`
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px;
+  background: rgba(59, 130, 246, 0.15);
+  color: #3b82f6;
+  border: 1px solid rgba(59, 130, 246, 0.3);
+  border-radius: 3px;
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: 9px;
+  font-weight: ${({ theme }) => theme.fontWeights.bold};
+  text-transform: uppercase;
+`;
+
+const ClipBadgeRow = styled.div`
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+`;
+
+const UploadProgressBar = styled.div<{ $progress: number }>`
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: rgba(0, 0, 0, 0.3);
+  overflow: hidden;
+
+  &::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: ${({ $progress }) => $progress}%;
+    background: ${({ theme }) => theme.colors.gold};
+    transition: width 0.3s ease;
+  }
+`;
+
+const ShareFeedback = styled.span`
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: ${({ theme }) => theme.fontSizes.xs};
+  color: #22c55e;
+  animation: ${slideUp} 0.3s ease-out;
+`;
+
+const NotificationProgress = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 8px;
+`;
+
+const ProgressText = styled.span`
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: ${({ theme }) => theme.fontSizes.xs};
+  color: ${({ theme }) => theme.colors.gold};
+`;
+
 // ============================================================================
 // Hook: useClipSystem
 // ============================================================================
@@ -587,6 +666,12 @@ interface ClipNotificationUIProps {
   onShare: () => void;
   onViewGallery: () => void;
   onDismiss?: () => void;
+  /** Upload + share handler for video clips (triggers server upload + share URL) */
+  onUploadAndShare?: () => void;
+  /** Current upload state for the notification clip */
+  uploadState?: ClipUploadState | null;
+  /** Whether the "Copy Link" text should show copied feedback */
+  linkCopied?: boolean;
 }
 
 export function ClipNotificationUI({
@@ -594,8 +679,15 @@ export function ClipNotificationUI({
   clip,
   onShare,
   onViewGallery,
+  onUploadAndShare,
+  uploadState,
+  linkCopied,
 }: ClipNotificationUIProps) {
   if (!clip) return null;
+
+  const isUploading = uploadState?.status === 'creating' ||
+    uploadState?.status === 'uploading' ||
+    uploadState?.status === 'attesting';
 
   return (
     <ClipNotification $visible={visible}>
@@ -603,9 +695,24 @@ export function ClipNotificationUI({
       <ClipInfo>
         <ClipTitle>Clip Saved!</ClipTitle>
         <ClipDuration>{clip.title} ({formatDuration(clip.duration)})</ClipDuration>
+        {isUploading && (
+          <NotificationProgress>
+            <ProgressText>Uploading {uploadState?.progress ?? 0}%</ProgressText>
+          </NotificationProgress>
+        )}
+        {linkCopied && <ShareFeedback>Link copied!</ShareFeedback>}
       </ClipInfo>
       <ClipActions>
-        <ClipButton onClick={onShare}>Copy Link</ClipButton>
+        {onUploadAndShare ? (
+          <ClipButton
+            onClick={onUploadAndShare}
+            disabled={isUploading}
+          >
+            {isUploading ? 'Uploading...' : uploadState?.status === 'done' ? 'Copied!' : 'Share'}
+          </ClipButton>
+        ) : (
+          <ClipButton onClick={onShare}>Copy Link</ClipButton>
+        )}
         <ClipButton $primary onClick={onViewGallery}>View</ClipButton>
       </ClipActions>
     </ClipNotification>
@@ -619,6 +726,12 @@ interface ClipGalleryProps {
   onClose: () => void;
   onShare: (clip: Clip) => void;
   onDeleteVideoClip?: (clipId: string) => void;
+  /** Upload + share handler for video clips */
+  onShareVideoClip?: (clip: VideoClip) => void;
+  /** Get upload info for a local clip (if it's been uploaded) */
+  getUploadInfo?: (clipId: string) => UploadedClipInfo | undefined;
+  /** Get in-progress upload state for a clip */
+  getUploadState?: (clipId: string) => ClipUploadState | undefined;
 }
 
 function formatFileSize(bytes: number): string {
@@ -634,9 +747,13 @@ export function ClipGallery({
   onClose,
   onShare,
   onDeleteVideoClip,
+  onShareVideoClip,
+  getUploadInfo,
+  getUploadState,
 }: ClipGalleryProps) {
   const [playingClip, setPlayingClip] = useState<VideoClip | null>(null);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
+  const [copiedClipId, setCopiedClipId] = useState<string | null>(null);
 
   // Create object URL when playing a clip
   const handlePlayVideoClip = useCallback((clip: VideoClip) => {
@@ -668,6 +785,20 @@ export function ClipGallery({
     URL.revokeObjectURL(url);
   }, []);
 
+  // Handle share: if already uploaded, copy share URL; otherwise trigger upload
+  const handleShareVideoClip = useCallback((clip: VideoClip) => {
+    const uploadInfo = getUploadInfo?.(clip.id);
+    if (uploadInfo?.shareUrl) {
+      // Already uploaded — copy the share URL
+      navigator.clipboard.writeText(uploadInfo.shareUrl);
+      setCopiedClipId(clip.id);
+      setTimeout(() => setCopiedClipId(null), 2000);
+    } else if (onShareVideoClip) {
+      // Not yet uploaded — trigger upload + share
+      onShareVideoClip(clip);
+    }
+  }, [getUploadInfo, onShareVideoClip]);
+
   // Combine and sort all clips by createdAt
   const allClips = useMemo(() => {
     const combined: Array<{ type: 'event'; clip: Clip } | { type: 'video'; clip: VideoClip }> = [
@@ -697,6 +828,12 @@ export function ClipGallery({
               allClips.map((item) => {
                 if (item.type === 'video') {
                   const clip = item.clip;
+                  const uploadInfo = getUploadInfo?.(clip.id);
+                  const uploadState = getUploadState?.(clip.id);
+                  const isThisUploading = uploadState?.status === 'creating' ||
+                    uploadState?.status === 'uploading' ||
+                    uploadState?.status === 'attesting';
+
                   return (
                     <ClipCardWrapper key={clip.id}>
                       <ClipCard onClick={() => handlePlayVideoClip(clip)}>
@@ -712,14 +849,37 @@ export function ClipGallery({
                           <PlayOverlay>
                             <PlayIcon>▶</PlayIcon>
                           </PlayOverlay>
+                          {isThisUploading && (
+                            <UploadProgressBar $progress={uploadState?.progress ?? 0} />
+                          )}
                         </ClipThumbnail>
                         <ClipMeta>
                           <ClipName>{clip.title}</ClipName>
                           <ClipAgent>{clip.agentName}</ClipAgent>
                           <ClipDate>{formatDate(clip.createdAt)}</ClipDate>
+                          <ClipBadgeRow>
+                            {uploadInfo?.attestationUid && (
+                              <VerifiedBadge>✓ Verified</VerifiedBadge>
+                            )}
+                            {uploadInfo?.shareUrl && (
+                              <SharedBadge>Shared</SharedBadge>
+                            )}
+                            {copiedClipId === clip.id && (
+                              <ShareFeedback>Link copied!</ShareFeedback>
+                            )}
+                          </ClipBadgeRow>
                         </ClipMeta>
                       </ClipCard>
                       <ClipCardActions>
+                        <ClipCardActionButton
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleShareVideoClip(clip);
+                          }}
+                          title={uploadInfo?.shareUrl ? 'Copy share link' : 'Upload & share'}
+                        >
+                          {isThisUploading ? '⏳' : '🔗'}
+                        </ClipCardActionButton>
                         <ClipCardActionButton
                           onClick={(e) => {
                             e.stopPropagation();
@@ -771,6 +931,11 @@ export function ClipGallery({
           <VideoPlayerContainer onClick={(e) => e.stopPropagation()}>
             <VideoElement src={videoUrl} controls autoPlay />
             <VideoControls>
+              {onShareVideoClip && (
+                <VideoControlButton onClick={() => handleShareVideoClip(playingClip)}>
+                  🔗 Share
+                </VideoControlButton>
+              )}
               <VideoControlButton onClick={() => handleDownload(playingClip)}>
                 ⬇ Download
               </VideoControlButton>

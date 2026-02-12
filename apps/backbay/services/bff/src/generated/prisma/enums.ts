@@ -435,3 +435,54 @@ export const VaultProposalType = {
 } as const
 
 export type VaultProposalType = (typeof VaultProposalType)[keyof typeof VaultProposalType]
+
+
+export const SigilStyle = {
+  gothic: 'gothic',
+  circuit: 'circuit',
+  runic: 'runic',
+  organic: 'organic'
+} as const
+
+export type SigilStyle = (typeof SigilStyle)[keyof typeof SigilStyle]
+
+
+export const SigilRarity = {
+  common: 'common',
+  uncommon: 'uncommon',
+  rare: 'rare',
+  legendary: 'legendary',
+  mythic: 'mythic'
+} as const
+
+export type SigilRarity = (typeof SigilRarity)[keyof typeof SigilRarity]
+
+
+export const RitualType = {
+  convergence: 'convergence',
+  lunar: 'lunar',
+  epoch_transition: 'epoch_transition',
+  flash: 'flash'
+} as const
+
+export type RitualType = (typeof RitualType)[keyof typeof RitualType]
+
+
+export const RitualStatus = {
+  pending: 'pending',
+  active: 'active',
+  completed: 'completed',
+  failed: 'failed'
+} as const
+
+export type RitualStatus = (typeof RitualStatus)[keyof typeof RitualStatus]
+
+
+export const SynchronicityType = {
+  same_element: 'same_element',
+  same_rarity: 'same_rarity',
+  semantic_match: 'semantic_match',
+  fork_convergence: 'fork_convergence'
+} as const
+
+export type SynchronicityType = (typeof SynchronicityType)[keyof typeof SynchronicityType]

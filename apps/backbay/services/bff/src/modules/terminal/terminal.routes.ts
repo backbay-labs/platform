@@ -147,6 +147,111 @@ export const terminalRoutes = new Elysia({
     }
   )
 
+  // SSE stream for a workcell — proxies to its active session's stream
+  .get(
+    "/workcells/:id/stream",
+    async ({ params, request, set }) => {
+      const workcell = store.getWorkcell(params.id);
+      if (!workcell) {
+        set.status = 404;
+        return { ok: false, error: "Workcell not found" };
+      }
+
+      const encoder = new TextEncoder();
+      const activeSession = store.getActiveSessionForWorkcell(params.id);
+
+      // If no active session, emit a single "no_session" event and close
+      if (!activeSession) {
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(
+              encoder.encode(
+                `event: no_session\ndata: ${JSON.stringify({
+                  workcellId: params.id,
+                  message: "No active session for this workcell",
+                })}\n\n`
+              )
+            );
+            controller.close();
+          },
+        });
+
+        const origin = request.headers.get("origin") || "http://localhost:3000";
+        return new Response(stream, {
+          headers: {
+            "Content-Type": "text/event-stream",
+            "Cache-Control": "no-cache",
+            Connection: "keep-alive",
+            "Access-Control-Allow-Origin": origin,
+            "Access-Control-Allow-Credentials": "true",
+          },
+        });
+      }
+
+      // Proxy to the active session's stream
+      const sessionId = activeSession.id;
+
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          // Send initial connection event with workcell + session info
+          controller.enqueue(
+            encoder.encode(
+              `event: connected\ndata: ${JSON.stringify({
+                workcellId: params.id,
+                session: activeSession,
+              })}\n\n`
+            )
+          );
+
+          // Send buffered history
+          const history = store.getSessionHistory(sessionId);
+          if (history.length > 0) {
+            controller.enqueue(
+              encoder.encode(
+                `event: output\ndata: ${JSON.stringify({
+                  type: "output",
+                  sessionId,
+                  data: history.join(""),
+                })}\n\n`
+              )
+            );
+          }
+
+          // Subscribe to session events
+          const unsubscribe = store.subscribeToSession(sessionId, (event) => {
+            controller.enqueue(
+              encoder.encode(
+                `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`
+              )
+            );
+          });
+
+          // Handle disconnect
+          request.signal.addEventListener("abort", () => {
+            unsubscribe();
+            controller.close();
+          });
+        },
+      });
+
+      const origin = request.headers.get("origin") || "http://localhost:3000";
+
+      return new Response(stream, {
+        headers: {
+          "Content-Type": "text/event-stream",
+          "Cache-Control": "no-cache",
+          Connection: "keep-alive",
+          "Access-Control-Allow-Origin": origin,
+          "Access-Control-Allow-Credentials": "true",
+        },
+      });
+    },
+    {
+      params: SessionIdParamSchema,
+      detail: { tags: ["terminal"], summary: "Workcell output stream (SSE) — proxies to active session" },
+    }
+  )
+
   // SSE stream for session output
   .get(
     "/sessions/:id/stream",

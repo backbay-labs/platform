@@ -37,6 +37,11 @@ const envSchema = z.object({
   AVATAR_NEURAL_TIMEOUT_MS: z.coerce.number().optional(),
 
   PROMETHEUS_METRICS_ENABLED: z.coerce.boolean().default(true),
+
+  // LiveKit (video streaming for NPC.tv)
+  LIVEKIT_URL: z.string().url().optional(),
+  LIVEKIT_API_KEY: z.string().optional(),
+  LIVEKIT_API_SECRET: z.string().optional(),
 });
 
 const parsedEnv = envSchema.safeParse(process.env);

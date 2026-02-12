@@ -244,6 +244,9 @@ const SSE_TOKEN_QUERY_PATHS = [
   /^\/api\/v1\/ops\/jobs\/[^/]+\/stream$/,
   /^\/api\/v1\/live\/stream$/,
   /^\/api\/v1\/projects\/[^/]+\/presence\/stream$/,
+  /^\/api\/v1\/npctv\/channels\/[^/]+\/stream$/,
+  /^\/api\/v1\/npctv\/channels\/[^/]+\/chat\/stream$/,
+  /^\/api\/v1\/terminal\/workcells\/[^/]+\/stream$/,
 ];
 
 function isAllowedSseTokenPath(pathname: string): boolean {

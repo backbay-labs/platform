@@ -5,9 +5,7 @@ generator client {
 }
 
 datasource db {
-  provider  = "postgresql"
-  url       = env("DATABASE_URL")
-  directUrl = env("DIRECT_URL")
+  provider = "postgresql"
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1267,4 +1265,99 @@ model RitualParticipant {
   @@index([ritualId])
   @@index([pubkey])
   @@map("ritual_participants")
+}
+
+// ---------------------------------------------------------------------------
+// NPC.tv – External channel registry, events, chat, reactions
+// ---------------------------------------------------------------------------
+
+model NpctvChannel {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name          String
+  category      String    @default("coding")
+  agentId       String?
+  apiKey        String    @unique @default(dbgenerated("gen_random_uuid()"))
+  status        String    @default("offline") // live | offline
+  metadata      Json?     @default("{}")
+  viewerCount   Int       @default(0)
+  lastHeartbeat DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  events       NpctvEvent[]
+  chatMessages NpctvChatMessage[]
+  reactions    NpctvReaction[]
+  clips        NpctvClip[]
+
+  @@map("npctv_channels")
+}
+
+model NpctvClip {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  channelId        String   @db.Uuid
+  title            String
+  agentName        String
+  duration         Float    // seconds
+  size             Int      // bytes
+  mimeType         String   @default("video/webm")
+
+  // IPFS
+  ipfsCid          String?  // IPFS content identifier
+  ipfsUrl          String?  // Gateway URL
+
+  // EAS attestation
+  attestationUid   String?  // EAS attestation UID
+  attestationChain String?  // e.g., "base-sepolia"
+
+  // Metadata
+  creatorId        String?  // User who clipped
+  metadata         Json?
+
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  channel          NpctvChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  @@index([channelId, createdAt])
+  @@map("npctv_clips")
+}
+
+model NpctvEvent {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  channelId String   @db.Uuid
+  type      String   // command | output | success | error | info | commentary
+  content   String
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  channel NpctvChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  @@index([channelId, createdAt])
+  @@map("npctv_events")
+}
+
+model NpctvChatMessage {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  channelId String   @db.Uuid
+  author    String
+  content   String
+  isAgent   Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  channel NpctvChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  @@index([channelId, createdAt])
+  @@map("npctv_chat_messages")
+}
+
+model NpctvReaction {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  channelId String   @db.Uuid
+  type      String   // love | fire | clip
+  createdAt DateTime @default(now())
+
+  channel NpctvChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  @@index([channelId])
+  @@map("npctv_reactions")
 }

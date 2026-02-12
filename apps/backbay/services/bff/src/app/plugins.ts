@@ -47,6 +47,7 @@ export const plugins = new Elysia({ name: "global-plugins" })
         "X-Request-ID",
         "X-Trace-ID",
         "X-Backbay-Ingest-Token",
+        "X-Api-Key",
       ],
     })
   )

@@ -135,6 +135,16 @@ export function getWorkcell(id: string): Workcell | undefined {
   return workcells.find((w) => w.id === id);
 }
 
+/** Find the active session (if any) bound to a given workcell ID. */
+export function getActiveSessionForWorkcell(workcellId: string): TerminalSession | undefined {
+  for (const entry of sessions.values()) {
+    if (entry.info.workcellId === workcellId && entry.info.status === "active") {
+      return entry.info;
+    }
+  }
+  return undefined;
+}
+
 // -----------------------------------------------------------------------------
 // Session Management
 // -----------------------------------------------------------------------------

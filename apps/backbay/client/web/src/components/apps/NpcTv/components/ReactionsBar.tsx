@@ -226,6 +226,7 @@ export function ReactionsBar({ loveCount, fireCount, onReact }: ReactionsBarProp
           $isAnimating={animatingButtons.has('tip')}
           onClick={() => handleReaction('tip', '💎')}
           title="Tip"
+          aria-label="Send tip reaction"
         >
           💎
         </ReactionButton>
@@ -247,6 +248,7 @@ export function ReactionsBar({ loveCount, fireCount, onReact }: ReactionsBarProp
           $isAnimating={animatingButtons.has('love')}
           onClick={() => handleReaction('love', '❤️')}
           title="Love"
+          aria-label="Send love reaction"
         >
           ❤️
         </ReactionButton>
@@ -271,6 +273,7 @@ export function ReactionsBar({ loveCount, fireCount, onReact }: ReactionsBarProp
           $isAnimating={animatingButtons.has('fire')}
           onClick={() => handleReaction('fire', '🔥')}
           title="Fire"
+          aria-label="Send fire reaction"
         >
           🔥
         </ReactionButton>
@@ -295,6 +298,7 @@ export function ReactionsBar({ loveCount, fireCount, onReact }: ReactionsBarProp
           $isAnimating={animatingButtons.has('clip')}
           onClick={() => handleReaction('clip', '🎬')}
           title="Clip"
+          aria-label="Create clip"
         >
           🎬
         </ReactionButton>
