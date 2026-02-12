@@ -10,7 +10,7 @@ spec:
   project: default
   source:
     repoURL: https://github.com/backbay-labs/clawdstrike.git
-    targetRevision: 8f8e1754e786152852da1be04a333e5f4758c04d
+    targetRevision: e364ccd27ce5ac7ba3dc0aa49083d5596a586360
     path: infra/deploy/helm/clawdstrike
     helm:
       valueFiles:
