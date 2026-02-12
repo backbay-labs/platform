@@ -202,3 +202,63 @@ export type VaultRealmInvite = Prisma.VaultRealmInviteModel
  * 
  */
 export type VaultAuditLog = Prisma.VaultAuditLogModel
+/**
+ * Model Sigil
+ * 
+ */
+export type Sigil = Prisma.SigilModel
+/**
+ * Model SigilView
+ * 
+ */
+export type SigilView = Prisma.SigilViewModel
+/**
+ * Model SigilShare
+ * 
+ */
+export type SigilShare = Prisma.SigilShareModel
+/**
+ * Model SynchronicityEvent
+ * 
+ */
+export type SynchronicityEvent = Prisma.SynchronicityEventModel
+/**
+ * Model SynchronicityEventSigil
+ * 
+ */
+export type SynchronicityEventSigil = Prisma.SynchronicityEventSigilModel
+/**
+ * Model Ritual
+ * 
+ */
+export type Ritual = Prisma.RitualModel
+/**
+ * Model RitualParticipant
+ * 
+ */
+export type RitualParticipant = Prisma.RitualParticipantModel
+/**
+ * Model NpctvChannel
+ * 
+ */
+export type NpctvChannel = Prisma.NpctvChannelModel
+/**
+ * Model NpctvClip
+ * 
+ */
+export type NpctvClip = Prisma.NpctvClipModel
+/**
+ * Model NpctvEvent
+ * 
+ */
+export type NpctvEvent = Prisma.NpctvEventModel
+/**
+ * Model NpctvChatMessage
+ * 
+ */
+export type NpctvChatMessage = Prisma.NpctvChatMessageModel
+/**
+ * Model NpctvReaction
+ * 
+ */
+export type NpctvReaction = Prisma.NpctvReactionModel

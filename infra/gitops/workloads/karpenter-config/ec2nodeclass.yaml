@@ -5,7 +5,8 @@ metadata:
   name: default
 spec:
   amiSelectorTerms:
-    - alias: al2023@latest
+    # Pin AMI family revision to avoid unreviewed node runtime drift from @latest.
+    - alias: al2023@v20260129
   role: "platform-dev-karpenter-node"
   subnetSelectorTerms:
     - id: subnet-0f44e2501cf125f20

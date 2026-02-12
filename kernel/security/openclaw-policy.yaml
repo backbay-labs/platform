@@ -1,0 +1,35 @@
+version: "clawdstrike-v1.0"
+extends: clawdstrike:ai-agent
+
+on_violation: cancel
+
+egress:
+  mode: allowlist
+  allowed_domains:
+    - "api.openai.com"
+    - "api.anthropic.com"
+    - "api.github.com"
+    - "github.com"
+    - "raw.githubusercontent.com"
+    - "registry.npmjs.org"
+    - "pypi.org"
+    - "files.pythonhosted.org"
+  denied_domains:
+    - "*.onion"
+    - "localhost"
+    - "127.*"
+    - "10.*"
+    - "192.168.*"
+
+filesystem:
+  forbidden_paths:
+    - "~/.ssh"
+    - "~/.aws"
+    - "~/.gnupg"
+    - "~/.config/gcloud"
+    - "~/.openclaw/credentials"
+    - "/etc/shadow"
+    - "/etc/passwd"
+    - ".env"
+    - "*.pem"
+    - "*.key"

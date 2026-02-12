@@ -1,16 +1,25 @@
 'use client';
 
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import styled, { keyframes } from 'styled-components';
+import { useChat } from '../hooks/useChat';
+import type { ChannelSource } from '../api/types';
 
-// Mock chat data
-interface ChatMessage {
+// ---------------------------------------------------------------------------
+// Display message type (unified for real + mock rendering)
+// ---------------------------------------------------------------------------
+
+interface DisplayMessage {
   id: string;
   username: string;
   color: string;
   text: string;
   timestamp: number;
 }
+
+// ---------------------------------------------------------------------------
+// Mock chat data (fallback for non-external channels)
+// ---------------------------------------------------------------------------
 
 const CHAT_COLORS = [
   '#FFD700', // gold
@@ -68,8 +77,6 @@ const MOCK_MESSAGES = [
   'debug time',
 ];
 
-const MOCK_EMOTES = ['LUL', 'Kappa', 'PogChamp', 'monkaS', 'KEKW', 'Jebaited'];
-
 function getColorForUsername(username: string): string {
   let hash = 0;
   for (let i = 0; i < username.length; i++) {
@@ -78,7 +85,7 @@ function getColorForUsername(username: string): string {
   return CHAT_COLORS[Math.abs(hash) % CHAT_COLORS.length];
 }
 
-function generateMockMessage(): ChatMessage {
+function generateMockMessage(): DisplayMessage {
   const username = MOCK_USERNAMES[Math.floor(Math.random() * MOCK_USERNAMES.length)];
   const text = MOCK_MESSAGES[Math.floor(Math.random() * MOCK_MESSAGES.length)];
   return {
@@ -90,8 +97,8 @@ function generateMockMessage(): ChatMessage {
   };
 }
 
-function generateInitialMessages(count: number): ChatMessage[] {
-  const messages: ChatMessage[] = [];
+function generateInitialMessages(count: number): DisplayMessage[] {
+  const messages: DisplayMessage[] = [];
   const now = Date.now();
   for (let i = 0; i < count; i++) {
     const msg = generateMockMessage();
@@ -102,7 +109,10 @@ function generateInitialMessages(count: number): ChatMessage[] {
   return messages;
 }
 
+// ---------------------------------------------------------------------------
 // Animations
+// ---------------------------------------------------------------------------
+
 const slideIn = keyframes`
   from {
     opacity: 0;
@@ -119,7 +129,10 @@ const fadeIn = keyframes`
   to { opacity: 1; }
 `;
 
+// ---------------------------------------------------------------------------
 // Styled components
+// ---------------------------------------------------------------------------
+
 const Container = styled.aside<{ $isOpen: boolean }>`
   display: flex;
   flex-direction: column;
@@ -189,6 +202,24 @@ const ViewerBadge = styled.span`
   font-family: ${({ theme }) => theme.fonts.mono};
   font-size: 9px;
   color: ${({ theme }) => theme.colors.textMuted};
+`;
+
+const ConnectionBadge = styled.span<{ $connected: boolean }>`
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: 8px;
+  color: ${({ $connected, theme }) =>
+    $connected ? '#4ade80' : theme.colors.textMuted};
+
+  &::before {
+    content: '';
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: ${({ $connected }) => ($connected ? '#4ade80' : '#666')};
+  }
 `;
 
 const MessageList = styled.div`
@@ -364,30 +395,84 @@ const MessageListWrapper = styled.div`
   overflow: hidden;
 `;
 
+// ---------------------------------------------------------------------------
+// Props
+// ---------------------------------------------------------------------------
+
 export interface ChatPanelProps {
   isOpen: boolean;
   onToggle: () => void;
   agentName: string;
+  /** The currently selected channel ID (null = no channel) */
+  channelId: string | null;
+  /** The channel source type for routing chat to the correct backend */
+  channelSource: ChannelSource;
 }
 
-export function ChatPanel({ isOpen, onToggle, agentName }: ChatPanelProps) {
-  const [messages, setMessages] = useState<ChatMessage[]>(() =>
+// ---------------------------------------------------------------------------
+// Component
+// ---------------------------------------------------------------------------
+
+export function ChatPanel({
+  isOpen,
+  onToggle,
+  agentName,
+  channelId,
+  channelSource,
+}: ChatPanelProps) {
+  // -------------------------------------------------------------------------
+  // Real chat hook (active for external channels, no-op for others)
+  // -------------------------------------------------------------------------
+  const {
+    messages: realMessages,
+    isConnected,
+    sendMessage,
+    isSupported,
+  } = useChat(channelId, channelSource);
+
+  // -------------------------------------------------------------------------
+  // Mock messages (fallback for non-external channels)
+  // -------------------------------------------------------------------------
+  const [mockMessages, setMockMessages] = useState<DisplayMessage[]>(() =>
     generateInitialMessages(12)
   );
+
+  // -------------------------------------------------------------------------
+  // Local state
+  // -------------------------------------------------------------------------
   const [inputValue, setInputValue] = useState('');
   const [isNearBottom, setIsNearBottom] = useState(true);
   const [hasNewMessages, setHasNewMessages] = useState(false);
+  const [isSending, setIsSending] = useState(false);
   const messageListRef = useRef<HTMLDivElement>(null);
-  const prevMessagesLengthRef = useRef(messages.length);
 
-  // Check if user is near the bottom (within 100px)
+  // -------------------------------------------------------------------------
+  // Unified display messages from either source
+  // -------------------------------------------------------------------------
+  const displayMessages: DisplayMessage[] = useMemo(() => {
+    if (isSupported) {
+      return realMessages.map((msg) => ({
+        id: msg.id,
+        username: msg.author,
+        color: getColorForUsername(msg.author),
+        text: msg.content,
+        timestamp: new Date(msg.createdAt).getTime(),
+      }));
+    }
+    return mockMessages;
+  }, [isSupported, realMessages, mockMessages]);
+
+  const prevMessageCountRef = useRef(displayMessages.length);
+
+  // -------------------------------------------------------------------------
+  // Scroll helpers
+  // -------------------------------------------------------------------------
   const checkIfNearBottom = useCallback(() => {
     if (!messageListRef.current) return true;
     const { scrollTop, scrollHeight, clientHeight } = messageListRef.current;
     return scrollHeight - scrollTop - clientHeight < 100;
   }, []);
 
-  // Handle scroll events
   const handleScroll = useCallback(() => {
     const nearBottom = checkIfNearBottom();
     setIsNearBottom(nearBottom);
@@ -396,7 +481,6 @@ export function ChatPanel({ isOpen, onToggle, agentName }: ChatPanelProps) {
     }
   }, [checkIfNearBottom]);
 
-  // Scroll to bottom
   const scrollToBottom = useCallback(() => {
     if (messageListRef.current) {
       messageListRef.current.scrollTo({
@@ -409,33 +493,72 @@ export function ChatPanel({ isOpen, onToggle, agentName }: ChatPanelProps) {
 
   // Auto-scroll to bottom on new messages (only if near bottom)
   useEffect(() => {
-    if (messages.length > prevMessagesLengthRef.current) {
+    if (displayMessages.length > prevMessageCountRef.current) {
       if (isNearBottom) {
-        // Auto-scroll if user was at the bottom
         if (messageListRef.current) {
           messageListRef.current.scrollTop = messageListRef.current.scrollHeight;
         }
       } else {
-        // Show "new messages" indicator
         setHasNewMessages(true);
       }
     }
-    prevMessagesLengthRef.current = messages.length;
-  }, [messages, isNearBottom]);
+    prevMessageCountRef.current = displayMessages.length;
+  }, [displayMessages.length, isNearBottom]);
 
-  // Generate new messages periodically
+  // -------------------------------------------------------------------------
+  // Mock message generation (only for non-external channels)
+  // -------------------------------------------------------------------------
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || isSupported) return;
 
     const interval = setInterval(() => {
       if (Math.random() > 0.4) {
-        setMessages((prev) => [...prev.slice(-100), generateMockMessage()]);
+        setMockMessages((prev) => [...prev.slice(-100), generateMockMessage()]);
       }
     }, 1500 + Math.random() * 2000);
 
     return () => clearInterval(interval);
-  }, [isOpen]);
+  }, [isOpen, isSupported]);
 
+  // Reset mock messages when switching to a different non-external channel
+  useEffect(() => {
+    if (!isSupported) {
+      setMockMessages(generateInitialMessages(12));
+    }
+    setInputValue('');
+  }, [channelId, isSupported]);
+
+  // -------------------------------------------------------------------------
+  // Send handler
+  // -------------------------------------------------------------------------
+  const handleSend = useCallback(async () => {
+    const trimmed = inputValue.trim();
+    if (!trimmed || !isSupported || isSending) return;
+
+    setIsSending(true);
+    try {
+      await sendMessage(trimmed);
+      setInputValue('');
+    } catch {
+      // useChat logs the error internally
+    } finally {
+      setIsSending(false);
+    }
+  }, [inputValue, isSupported, isSending, sendMessage]);
+
+  const handleKeyDown = useCallback(
+    (e: React.KeyboardEvent) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        handleSend();
+      }
+    },
+    [handleSend]
+  );
+
+  // -------------------------------------------------------------------------
+  // Helpers
+  // -------------------------------------------------------------------------
   const formatTime = (timestamp: number): string => {
     const date = new Date(timestamp);
     return date.toLocaleTimeString('en-US', {
@@ -445,6 +568,9 @@ export function ChatPanel({ isOpen, onToggle, agentName }: ChatPanelProps) {
     });
   };
 
+  // -------------------------------------------------------------------------
+  // Render
+  // -------------------------------------------------------------------------
   return (
     <Container $isOpen={isOpen}>
       <ToggleButton $isOpen={isOpen} onClick={onToggle} title={isOpen ? 'Hide chat' : 'Show chat'} />
@@ -453,10 +579,16 @@ export function ChatPanel({ isOpen, onToggle, agentName }: ChatPanelProps) {
         <>
           <Header>
             <HeaderTitle>Stream Chat</HeaderTitle>
-            <ViewerBadge>
-              <span style={{ fontSize: '8px' }}>&#x1F441;</span>
-              {messages.length > 50 ? '50+' : messages.length}
-            </ViewerBadge>
+            {isSupported ? (
+              <ConnectionBadge $connected={isConnected}>
+                {isConnected ? 'Live' : 'Connecting\u2026'}
+              </ConnectionBadge>
+            ) : (
+              <ViewerBadge>
+                <span style={{ fontSize: '8px' }}>&#x1F441;</span>
+                {displayMessages.length > 50 ? '50+' : displayMessages.length}
+              </ViewerBadge>
+            )}
           </Header>
 
           {agentName && (
@@ -467,7 +599,7 @@ export function ChatPanel({ isOpen, onToggle, agentName }: ChatPanelProps) {
 
           <MessageListWrapper>
             <MessageList ref={messageListRef} onScroll={handleScroll}>
-              {messages.map((msg) => (
+              {displayMessages.map((msg) => (
                 <MessageItem key={msg.id}>
                   <Username $color={msg.color}>{msg.username}</Username>
                   <MessageText>{msg.text}</MessageText>
@@ -485,12 +617,20 @@ export function ChatPanel({ isOpen, onToggle, agentName }: ChatPanelProps) {
           <InputArea>
             <ChatInput
               type="text"
-              placeholder="Chat disabled"
+              placeholder={isSupported ? 'Send a message\u2026' : 'Chat disabled'}
               value={inputValue}
               onChange={(e) => setInputValue(e.target.value)}
-              disabled
+              onKeyDown={handleKeyDown}
+              disabled={!isSupported || isSending}
+              aria-label="Chat message input"
             />
-            <SendButton disabled>Send</SendButton>
+            <SendButton
+              onClick={handleSend}
+              disabled={!isSupported || isSending || !inputValue.trim()}
+              aria-label="Send chat message"
+            >
+              {isSending ? '\u2026' : 'Send'}
+            </SendButton>
           </InputArea>
         </>
       )}

@@ -9,6 +9,11 @@ spec:
       labels:
         workload: cpu
     spec:
+      # Prevent workloads from landing on brand-new nodes before Cilium networking is ready.
+      startupTaints:
+        - key: node.cilium.io/agent-not-ready
+          value: "true"
+          effect: NoSchedule
       nodeClassRef:
         group: karpenter.k8s.aws
         kind: EC2NodeClass
@@ -27,8 +32,9 @@ spec:
           operator: In
           values: ["large", "xlarge", "2xlarge", "4xlarge"]
   disruption:
-    consolidationPolicy: WhenEmptyOrUnderutilized
-    consolidateAfter: 60s
+    # Reduce node churn while debugging cluster-node bootstrap stability.
+    consolidationPolicy: WhenEmpty
+    consolidateAfter: 10m
   limits:
     cpu: "256"
     memory: 1024Gi

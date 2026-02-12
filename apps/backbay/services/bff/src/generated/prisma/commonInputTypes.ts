@@ -1197,6 +1197,118 @@ export type EnumVaultInviteStatusWithAggregatesFilter<$PrismaModel = never> = {
   _max?: Prisma.NestedEnumVaultInviteStatusFilter<$PrismaModel>
 }
 
+export type EnumSigilStyleFilter<$PrismaModel = never> = {
+  equals?: $Enums.SigilStyle | Prisma.EnumSigilStyleFieldRefInput<$PrismaModel>
+  in?: $Enums.SigilStyle[] | Prisma.ListEnumSigilStyleFieldRefInput<$PrismaModel>
+  notIn?: $Enums.SigilStyle[] | Prisma.ListEnumSigilStyleFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumSigilStyleFilter<$PrismaModel> | $Enums.SigilStyle
+}
+
+export type EnumSigilRarityFilter<$PrismaModel = never> = {
+  equals?: $Enums.SigilRarity | Prisma.EnumSigilRarityFieldRefInput<$PrismaModel>
+  in?: $Enums.SigilRarity[] | Prisma.ListEnumSigilRarityFieldRefInput<$PrismaModel>
+  notIn?: $Enums.SigilRarity[] | Prisma.ListEnumSigilRarityFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumSigilRarityFilter<$PrismaModel> | $Enums.SigilRarity
+}
+
+export type EnumSigilStyleWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: $Enums.SigilStyle | Prisma.EnumSigilStyleFieldRefInput<$PrismaModel>
+  in?: $Enums.SigilStyle[] | Prisma.ListEnumSigilStyleFieldRefInput<$PrismaModel>
+  notIn?: $Enums.SigilStyle[] | Prisma.ListEnumSigilStyleFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumSigilStyleWithAggregatesFilter<$PrismaModel> | $Enums.SigilStyle
+  _count?: Prisma.NestedIntFilter<$PrismaModel>
+  _min?: Prisma.NestedEnumSigilStyleFilter<$PrismaModel>
+  _max?: Prisma.NestedEnumSigilStyleFilter<$PrismaModel>
+}
+
+export type EnumSigilRarityWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: $Enums.SigilRarity | Prisma.EnumSigilRarityFieldRefInput<$PrismaModel>
+  in?: $Enums.SigilRarity[] | Prisma.ListEnumSigilRarityFieldRefInput<$PrismaModel>
+  notIn?: $Enums.SigilRarity[] | Prisma.ListEnumSigilRarityFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumSigilRarityWithAggregatesFilter<$PrismaModel> | $Enums.SigilRarity
+  _count?: Prisma.NestedIntFilter<$PrismaModel>
+  _min?: Prisma.NestedEnumSigilRarityFilter<$PrismaModel>
+  _max?: Prisma.NestedEnumSigilRarityFilter<$PrismaModel>
+}
+
+export type EnumSynchronicityTypeFilter<$PrismaModel = never> = {
+  equals?: $Enums.SynchronicityType | Prisma.EnumSynchronicityTypeFieldRefInput<$PrismaModel>
+  in?: $Enums.SynchronicityType[] | Prisma.ListEnumSynchronicityTypeFieldRefInput<$PrismaModel>
+  notIn?: $Enums.SynchronicityType[] | Prisma.ListEnumSynchronicityTypeFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumSynchronicityTypeFilter<$PrismaModel> | $Enums.SynchronicityType
+}
+
+export type EnumSynchronicityTypeWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: $Enums.SynchronicityType | Prisma.EnumSynchronicityTypeFieldRefInput<$PrismaModel>
+  in?: $Enums.SynchronicityType[] | Prisma.ListEnumSynchronicityTypeFieldRefInput<$PrismaModel>
+  notIn?: $Enums.SynchronicityType[] | Prisma.ListEnumSynchronicityTypeFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumSynchronicityTypeWithAggregatesFilter<$PrismaModel> | $Enums.SynchronicityType
+  _count?: Prisma.NestedIntFilter<$PrismaModel>
+  _min?: Prisma.NestedEnumSynchronicityTypeFilter<$PrismaModel>
+  _max?: Prisma.NestedEnumSynchronicityTypeFilter<$PrismaModel>
+}
+
+export type EnumRitualTypeFilter<$PrismaModel = never> = {
+  equals?: $Enums.RitualType | Prisma.EnumRitualTypeFieldRefInput<$PrismaModel>
+  in?: $Enums.RitualType[] | Prisma.ListEnumRitualTypeFieldRefInput<$PrismaModel>
+  notIn?: $Enums.RitualType[] | Prisma.ListEnumRitualTypeFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumRitualTypeFilter<$PrismaModel> | $Enums.RitualType
+}
+
+export type EnumRitualStatusFilter<$PrismaModel = never> = {
+  equals?: $Enums.RitualStatus | Prisma.EnumRitualStatusFieldRefInput<$PrismaModel>
+  in?: $Enums.RitualStatus[] | Prisma.ListEnumRitualStatusFieldRefInput<$PrismaModel>
+  notIn?: $Enums.RitualStatus[] | Prisma.ListEnumRitualStatusFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumRitualStatusFilter<$PrismaModel> | $Enums.RitualStatus
+}
+
+export type EnumRitualTypeWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: $Enums.RitualType | Prisma.EnumRitualTypeFieldRefInput<$PrismaModel>
+  in?: $Enums.RitualType[] | Prisma.ListEnumRitualTypeFieldRefInput<$PrismaModel>
+  notIn?: $Enums.RitualType[] | Prisma.ListEnumRitualTypeFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumRitualTypeWithAggregatesFilter<$PrismaModel> | $Enums.RitualType
+  _count?: Prisma.NestedIntFilter<$PrismaModel>
+  _min?: Prisma.NestedEnumRitualTypeFilter<$PrismaModel>
+  _max?: Prisma.NestedEnumRitualTypeFilter<$PrismaModel>
+}
+
+export type EnumRitualStatusWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: $Enums.RitualStatus | Prisma.EnumRitualStatusFieldRefInput<$PrismaModel>
+  in?: $Enums.RitualStatus[] | Prisma.ListEnumRitualStatusFieldRefInput<$PrismaModel>
+  notIn?: $Enums.RitualStatus[] | Prisma.ListEnumRitualStatusFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumRitualStatusWithAggregatesFilter<$PrismaModel> | $Enums.RitualStatus
+  _count?: Prisma.NestedIntFilter<$PrismaModel>
+  _min?: Prisma.NestedEnumRitualStatusFilter<$PrismaModel>
+  _max?: Prisma.NestedEnumRitualStatusFilter<$PrismaModel>
+}
+
+export type UuidFilter<$PrismaModel = never> = {
+  equals?: string | Prisma.StringFieldRefInput<$PrismaModel>
+  in?: string[] | Prisma.ListStringFieldRefInput<$PrismaModel>
+  notIn?: string[] | Prisma.ListStringFieldRefInput<$PrismaModel>
+  lt?: string | Prisma.StringFieldRefInput<$PrismaModel>
+  lte?: string | Prisma.StringFieldRefInput<$PrismaModel>
+  gt?: string | Prisma.StringFieldRefInput<$PrismaModel>
+  gte?: string | Prisma.StringFieldRefInput<$PrismaModel>
+  mode?: Prisma.QueryMode
+  not?: Prisma.NestedUuidFilter<$PrismaModel> | string
+}
+
+export type UuidWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: string | Prisma.StringFieldRefInput<$PrismaModel>
+  in?: string[] | Prisma.ListStringFieldRefInput<$PrismaModel>
+  notIn?: string[] | Prisma.ListStringFieldRefInput<$PrismaModel>
+  lt?: string | Prisma.StringFieldRefInput<$PrismaModel>
+  lte?: string | Prisma.StringFieldRefInput<$PrismaModel>
+  gt?: string | Prisma.StringFieldRefInput<$PrismaModel>
+  gte?: string | Prisma.StringFieldRefInput<$PrismaModel>
+  mode?: Prisma.QueryMode
+  not?: Prisma.NestedUuidWithAggregatesFilter<$PrismaModel> | string
+  _count?: Prisma.NestedIntFilter<$PrismaModel>
+  _min?: Prisma.NestedStringFilter<$PrismaModel>
+  _max?: Prisma.NestedStringFilter<$PrismaModel>
+}
+
 export type NestedStringFilter<$PrismaModel = never> = {
   equals?: string | Prisma.StringFieldRefInput<$PrismaModel>
   in?: string[] | Prisma.ListStringFieldRefInput<$PrismaModel>
@@ -2315,6 +2427,116 @@ export type NestedEnumVaultInviteStatusWithAggregatesFilter<$PrismaModel = never
   _count?: Prisma.NestedIntFilter<$PrismaModel>
   _min?: Prisma.NestedEnumVaultInviteStatusFilter<$PrismaModel>
   _max?: Prisma.NestedEnumVaultInviteStatusFilter<$PrismaModel>
+}
+
+export type NestedEnumSigilStyleFilter<$PrismaModel = never> = {
+  equals?: $Enums.SigilStyle | Prisma.EnumSigilStyleFieldRefInput<$PrismaModel>
+  in?: $Enums.SigilStyle[] | Prisma.ListEnumSigilStyleFieldRefInput<$PrismaModel>
+  notIn?: $Enums.SigilStyle[] | Prisma.ListEnumSigilStyleFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumSigilStyleFilter<$PrismaModel> | $Enums.SigilStyle
+}
+
+export type NestedEnumSigilRarityFilter<$PrismaModel = never> = {
+  equals?: $Enums.SigilRarity | Prisma.EnumSigilRarityFieldRefInput<$PrismaModel>
+  in?: $Enums.SigilRarity[] | Prisma.ListEnumSigilRarityFieldRefInput<$PrismaModel>
+  notIn?: $Enums.SigilRarity[] | Prisma.ListEnumSigilRarityFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumSigilRarityFilter<$PrismaModel> | $Enums.SigilRarity
+}
+
+export type NestedEnumSigilStyleWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: $Enums.SigilStyle | Prisma.EnumSigilStyleFieldRefInput<$PrismaModel>
+  in?: $Enums.SigilStyle[] | Prisma.ListEnumSigilStyleFieldRefInput<$PrismaModel>
+  notIn?: $Enums.SigilStyle[] | Prisma.ListEnumSigilStyleFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumSigilStyleWithAggregatesFilter<$PrismaModel> | $Enums.SigilStyle
+  _count?: Prisma.NestedIntFilter<$PrismaModel>
+  _min?: Prisma.NestedEnumSigilStyleFilter<$PrismaModel>
+  _max?: Prisma.NestedEnumSigilStyleFilter<$PrismaModel>
+}
+
+export type NestedEnumSigilRarityWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: $Enums.SigilRarity | Prisma.EnumSigilRarityFieldRefInput<$PrismaModel>
+  in?: $Enums.SigilRarity[] | Prisma.ListEnumSigilRarityFieldRefInput<$PrismaModel>
+  notIn?: $Enums.SigilRarity[] | Prisma.ListEnumSigilRarityFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumSigilRarityWithAggregatesFilter<$PrismaModel> | $Enums.SigilRarity
+  _count?: Prisma.NestedIntFilter<$PrismaModel>
+  _min?: Prisma.NestedEnumSigilRarityFilter<$PrismaModel>
+  _max?: Prisma.NestedEnumSigilRarityFilter<$PrismaModel>
+}
+
+export type NestedEnumSynchronicityTypeFilter<$PrismaModel = never> = {
+  equals?: $Enums.SynchronicityType | Prisma.EnumSynchronicityTypeFieldRefInput<$PrismaModel>
+  in?: $Enums.SynchronicityType[] | Prisma.ListEnumSynchronicityTypeFieldRefInput<$PrismaModel>
+  notIn?: $Enums.SynchronicityType[] | Prisma.ListEnumSynchronicityTypeFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumSynchronicityTypeFilter<$PrismaModel> | $Enums.SynchronicityType
+}
+
+export type NestedEnumSynchronicityTypeWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: $Enums.SynchronicityType | Prisma.EnumSynchronicityTypeFieldRefInput<$PrismaModel>
+  in?: $Enums.SynchronicityType[] | Prisma.ListEnumSynchronicityTypeFieldRefInput<$PrismaModel>
+  notIn?: $Enums.SynchronicityType[] | Prisma.ListEnumSynchronicityTypeFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumSynchronicityTypeWithAggregatesFilter<$PrismaModel> | $Enums.SynchronicityType
+  _count?: Prisma.NestedIntFilter<$PrismaModel>
+  _min?: Prisma.NestedEnumSynchronicityTypeFilter<$PrismaModel>
+  _max?: Prisma.NestedEnumSynchronicityTypeFilter<$PrismaModel>
+}
+
+export type NestedEnumRitualTypeFilter<$PrismaModel = never> = {
+  equals?: $Enums.RitualType | Prisma.EnumRitualTypeFieldRefInput<$PrismaModel>
+  in?: $Enums.RitualType[] | Prisma.ListEnumRitualTypeFieldRefInput<$PrismaModel>
+  notIn?: $Enums.RitualType[] | Prisma.ListEnumRitualTypeFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumRitualTypeFilter<$PrismaModel> | $Enums.RitualType
+}
+
+export type NestedEnumRitualStatusFilter<$PrismaModel = never> = {
+  equals?: $Enums.RitualStatus | Prisma.EnumRitualStatusFieldRefInput<$PrismaModel>
+  in?: $Enums.RitualStatus[] | Prisma.ListEnumRitualStatusFieldRefInput<$PrismaModel>
+  notIn?: $Enums.RitualStatus[] | Prisma.ListEnumRitualStatusFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumRitualStatusFilter<$PrismaModel> | $Enums.RitualStatus
+}
+
+export type NestedEnumRitualTypeWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: $Enums.RitualType | Prisma.EnumRitualTypeFieldRefInput<$PrismaModel>
+  in?: $Enums.RitualType[] | Prisma.ListEnumRitualTypeFieldRefInput<$PrismaModel>
+  notIn?: $Enums.RitualType[] | Prisma.ListEnumRitualTypeFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumRitualTypeWithAggregatesFilter<$PrismaModel> | $Enums.RitualType
+  _count?: Prisma.NestedIntFilter<$PrismaModel>
+  _min?: Prisma.NestedEnumRitualTypeFilter<$PrismaModel>
+  _max?: Prisma.NestedEnumRitualTypeFilter<$PrismaModel>
+}
+
+export type NestedEnumRitualStatusWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: $Enums.RitualStatus | Prisma.EnumRitualStatusFieldRefInput<$PrismaModel>
+  in?: $Enums.RitualStatus[] | Prisma.ListEnumRitualStatusFieldRefInput<$PrismaModel>
+  notIn?: $Enums.RitualStatus[] | Prisma.ListEnumRitualStatusFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumRitualStatusWithAggregatesFilter<$PrismaModel> | $Enums.RitualStatus
+  _count?: Prisma.NestedIntFilter<$PrismaModel>
+  _min?: Prisma.NestedEnumRitualStatusFilter<$PrismaModel>
+  _max?: Prisma.NestedEnumRitualStatusFilter<$PrismaModel>
+}
+
+export type NestedUuidFilter<$PrismaModel = never> = {
+  equals?: string | Prisma.StringFieldRefInput<$PrismaModel>
+  in?: string[] | Prisma.ListStringFieldRefInput<$PrismaModel>
+  notIn?: string[] | Prisma.ListStringFieldRefInput<$PrismaModel>
+  lt?: string | Prisma.StringFieldRefInput<$PrismaModel>
+  lte?: string | Prisma.StringFieldRefInput<$PrismaModel>
+  gt?: string | Prisma.StringFieldRefInput<$PrismaModel>
+  gte?: string | Prisma.StringFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedUuidFilter<$PrismaModel> | string
+}
+
+export type NestedUuidWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: string | Prisma.StringFieldRefInput<$PrismaModel>
+  in?: string[] | Prisma.ListStringFieldRefInput<$PrismaModel>
+  notIn?: string[] | Prisma.ListStringFieldRefInput<$PrismaModel>
+  lt?: string | Prisma.StringFieldRefInput<$PrismaModel>
+  lte?: string | Prisma.StringFieldRefInput<$PrismaModel>
+  gt?: string | Prisma.StringFieldRefInput<$PrismaModel>
+  gte?: string | Prisma.StringFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedUuidWithAggregatesFilter<$PrismaModel> | string
+  _count?: Prisma.NestedIntFilter<$PrismaModel>
+  _min?: Prisma.NestedStringFilter<$PrismaModel>
+  _max?: Prisma.NestedStringFilter<$PrismaModel>
 }
 
 

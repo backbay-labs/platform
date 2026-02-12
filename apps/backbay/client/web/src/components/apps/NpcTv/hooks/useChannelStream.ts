@@ -16,6 +16,7 @@ import {
   createRunStream,
   createJobStream,
   createWorkcellStream,
+  createExternalChannelStream,
 } from '../api/client';
 import type { StreamEvent, RunStreamEvent } from '../api/types';
 
@@ -23,7 +24,7 @@ import type { StreamEvent, RunStreamEvent } from '../api/types';
 // Types
 // -----------------------------------------------------------------------------
 
-export type ChannelType = 'run' | 'job' | 'workcell';
+export type ChannelType = 'run' | 'job' | 'workcell' | 'external';
 
 export interface UseChannelStreamOptions {
   /** Type of channel to connect to */
@@ -195,6 +196,8 @@ export function useChannelStream(
           return createJobStream(id);
         case 'workcell':
           return createWorkcellStream(id);
+        case 'external':
+          return createExternalChannelStream(id);
         case 'run':
         default:
           return createRunStream(id);

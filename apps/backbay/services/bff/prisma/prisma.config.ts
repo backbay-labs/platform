@@ -1,10 +1,16 @@
 import { defineConfig } from "prisma/config";
 
+// NOTE: Prisma 7's jiti loader does not reliably execute side-effect imports
+// like `dotenv/config`. Set DATABASE_URL as an environment variable, or use
+// the --url flag:
+//   npx prisma db push --url "$(grep DATABASE_URL .env | cut -d= -f2-)"
+//
+// The convenience scripts in package.json handle this automatically.
+
 export default defineConfig({
   schema: "./schema.prisma",
-  
+
   datasource: {
-    // Using pooler connection (IPv4 compatible) for Supabase
-    url: "postgresql://postgres.vndmuqjtmdnqwvdoyvhu:Gxf98kZ_7uj.GM+@aws-0-us-west-2.pooler.supabase.com:5432/postgres",
+    url: process.env.DATABASE_URL ?? "",
   },
 });

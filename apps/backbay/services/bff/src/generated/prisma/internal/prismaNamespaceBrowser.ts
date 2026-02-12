@@ -87,7 +87,19 @@ export const ModelName = {
   VaultCouncilVote: 'VaultCouncilVote',
   VaultRealmMember: 'VaultRealmMember',
   VaultRealmInvite: 'VaultRealmInvite',
-  VaultAuditLog: 'VaultAuditLog'
+  VaultAuditLog: 'VaultAuditLog',
+  Sigil: 'Sigil',
+  SigilView: 'SigilView',
+  SigilShare: 'SigilShare',
+  SynchronicityEvent: 'SynchronicityEvent',
+  SynchronicityEventSigil: 'SynchronicityEventSigil',
+  Ritual: 'Ritual',
+  RitualParticipant: 'RitualParticipant',
+  NpctvChannel: 'NpctvChannel',
+  NpctvClip: 'NpctvClip',
+  NpctvEvent: 'NpctvEvent',
+  NpctvChatMessage: 'NpctvChatMessage',
+  NpctvReaction: 'NpctvReaction'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -96,12 +108,12 @@ export type ModelName = (typeof ModelName)[keyof typeof ModelName]
  * Enums
  */
 
-export const TransactionIsolationLevel = {
+export const TransactionIsolationLevel = runtime.makeStrictEnum({
   ReadUncommitted: 'ReadUncommitted',
   ReadCommitted: 'ReadCommitted',
   RepeatableRead: 'RepeatableRead',
   Serializable: 'Serializable'
-} as const
+} as const)
 
 export type TransactionIsolationLevel = (typeof TransactionIsolationLevel)[keyof typeof TransactionIsolationLevel]
 
@@ -708,6 +720,184 @@ export const VaultAuditLogScalarFieldEnum = {
 export type VaultAuditLogScalarFieldEnum = (typeof VaultAuditLogScalarFieldEnum)[keyof typeof VaultAuditLogScalarFieldEnum]
 
 
+export const SigilScalarFieldEnum = {
+  id: 'id',
+  seed: 'seed',
+  intention: 'intention',
+  style: 'style',
+  complexity: 'complexity',
+  rarity: 'rarity',
+  creatorPubkey: 'creatorPubkey',
+  signature: 'signature',
+  contentHash: 'contentHash',
+  epochId: 'epochId',
+  epochStateHash: 'epochStateHash',
+  svgData: 'svgData',
+  traits: 'traits',
+  parentId: 'parentId',
+  views: 'views',
+  uniqueViewers: 'uniqueViewers',
+  shares: 'shares',
+  forks: 'forks',
+  interpretation: 'interpretation',
+  interpretedAt: 'interpretedAt',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type SigilScalarFieldEnum = (typeof SigilScalarFieldEnum)[keyof typeof SigilScalarFieldEnum]
+
+
+export const SigilViewScalarFieldEnum = {
+  id: 'id',
+  sigilId: 'sigilId',
+  viewerId: 'viewerId',
+  ipHash: 'ipHash',
+  createdAt: 'createdAt'
+} as const
+
+export type SigilViewScalarFieldEnum = (typeof SigilViewScalarFieldEnum)[keyof typeof SigilViewScalarFieldEnum]
+
+
+export const SigilShareScalarFieldEnum = {
+  id: 'id',
+  sigilId: 'sigilId',
+  sharerId: 'sharerId',
+  format: 'format',
+  platform: 'platform',
+  createdAt: 'createdAt'
+} as const
+
+export type SigilShareScalarFieldEnum = (typeof SigilShareScalarFieldEnum)[keyof typeof SigilShareScalarFieldEnum]
+
+
+export const SynchronicityEventScalarFieldEnum = {
+  id: 'id',
+  type: 'type',
+  strength: 'strength',
+  detectedAt: 'detectedAt',
+  metadata: 'metadata',
+  notified: 'notified',
+  createdAt: 'createdAt'
+} as const
+
+export type SynchronicityEventScalarFieldEnum = (typeof SynchronicityEventScalarFieldEnum)[keyof typeof SynchronicityEventScalarFieldEnum]
+
+
+export const SynchronicityEventSigilScalarFieldEnum = {
+  eventId: 'eventId',
+  sigilId: 'sigilId',
+  creatorPubkey: 'creatorPubkey'
+} as const
+
+export type SynchronicityEventSigilScalarFieldEnum = (typeof SynchronicityEventSigilScalarFieldEnum)[keyof typeof SynchronicityEventSigilScalarFieldEnum]
+
+
+export const RitualScalarFieldEnum = {
+  id: 'id',
+  type: 'type',
+  intention: 'intention',
+  creatorPubkey: 'creatorPubkey',
+  scheduledAt: 'scheduledAt',
+  startedAt: 'startedAt',
+  completedAt: 'completedAt',
+  minParticipants: 'minParticipants',
+  maxParticipants: 'maxParticipants',
+  status: 'status',
+  resultSigilId: 'resultSigilId',
+  epochId: 'epochId',
+  metadata: 'metadata',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type RitualScalarFieldEnum = (typeof RitualScalarFieldEnum)[keyof typeof RitualScalarFieldEnum]
+
+
+export const RitualParticipantScalarFieldEnum = {
+  id: 'id',
+  ritualId: 'ritualId',
+  pubkey: 'pubkey',
+  sigilId: 'sigilId',
+  intention: 'intention',
+  joinedAt: 'joinedAt'
+} as const
+
+export type RitualParticipantScalarFieldEnum = (typeof RitualParticipantScalarFieldEnum)[keyof typeof RitualParticipantScalarFieldEnum]
+
+
+export const NpctvChannelScalarFieldEnum = {
+  id: 'id',
+  name: 'name',
+  category: 'category',
+  agentId: 'agentId',
+  apiKey: 'apiKey',
+  status: 'status',
+  metadata: 'metadata',
+  viewerCount: 'viewerCount',
+  lastHeartbeat: 'lastHeartbeat',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type NpctvChannelScalarFieldEnum = (typeof NpctvChannelScalarFieldEnum)[keyof typeof NpctvChannelScalarFieldEnum]
+
+
+export const NpctvClipScalarFieldEnum = {
+  id: 'id',
+  channelId: 'channelId',
+  title: 'title',
+  agentName: 'agentName',
+  duration: 'duration',
+  size: 'size',
+  mimeType: 'mimeType',
+  ipfsCid: 'ipfsCid',
+  ipfsUrl: 'ipfsUrl',
+  attestationUid: 'attestationUid',
+  attestationChain: 'attestationChain',
+  creatorId: 'creatorId',
+  metadata: 'metadata',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type NpctvClipScalarFieldEnum = (typeof NpctvClipScalarFieldEnum)[keyof typeof NpctvClipScalarFieldEnum]
+
+
+export const NpctvEventScalarFieldEnum = {
+  id: 'id',
+  channelId: 'channelId',
+  type: 'type',
+  content: 'content',
+  metadata: 'metadata',
+  createdAt: 'createdAt'
+} as const
+
+export type NpctvEventScalarFieldEnum = (typeof NpctvEventScalarFieldEnum)[keyof typeof NpctvEventScalarFieldEnum]
+
+
+export const NpctvChatMessageScalarFieldEnum = {
+  id: 'id',
+  channelId: 'channelId',
+  author: 'author',
+  content: 'content',
+  isAgent: 'isAgent',
+  createdAt: 'createdAt'
+} as const
+
+export type NpctvChatMessageScalarFieldEnum = (typeof NpctvChatMessageScalarFieldEnum)[keyof typeof NpctvChatMessageScalarFieldEnum]
+
+
+export const NpctvReactionScalarFieldEnum = {
+  id: 'id',
+  channelId: 'channelId',
+  type: 'type',
+  createdAt: 'createdAt'
+} as const
+
+export type NpctvReactionScalarFieldEnum = (typeof NpctvReactionScalarFieldEnum)[keyof typeof NpctvReactionScalarFieldEnum]
+
+
 export const SortOrder = {
   asc: 'asc',
   desc: 'desc'
@@ -717,15 +907,15 @@ export type SortOrder = (typeof SortOrder)[keyof typeof SortOrder]
 
 
 export const NullableJsonNullValueInput = {
-  DbNull: 'DbNull',
-  JsonNull: 'JsonNull'
+  DbNull: DbNull,
+  JsonNull: JsonNull
 } as const
 
 export type NullableJsonNullValueInput = (typeof NullableJsonNullValueInput)[keyof typeof NullableJsonNullValueInput]
 
 
 export const JsonNullValueInput = {
-  JsonNull: 'JsonNull'
+  JsonNull: JsonNull
 } as const
 
 export type JsonNullValueInput = (typeof JsonNullValueInput)[keyof typeof JsonNullValueInput]
@@ -748,9 +938,9 @@ export type NullsOrder = (typeof NullsOrder)[keyof typeof NullsOrder]
 
 
 export const JsonNullValueFilter = {
-  DbNull: 'DbNull',
-  JsonNull: 'JsonNull',
-  AnyNull: 'AnyNull'
+  DbNull: DbNull,
+  JsonNull: JsonNull,
+  AnyNull: AnyNull
 } as const
 
 export type JsonNullValueFilter = (typeof JsonNullValueFilter)[keyof typeof JsonNullValueFilter]

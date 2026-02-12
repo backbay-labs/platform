@@ -1,3 +1,5 @@
+import type { ChannelSource } from './api/types';
+
 export interface Agent {
   id: string;
   name: string;
@@ -11,7 +13,7 @@ export interface Agent {
 export interface StreamEvent {
   id: string;
   timestamp: number;
-  type: 'command' | 'output' | 'success' | 'error' | 'info';
+  type: 'command' | 'output' | 'success' | 'error' | 'info' | 'commentary';
   content: string;
 }
 
@@ -33,6 +35,8 @@ export interface Channel {
   agent: Agent;
   isLive: boolean;
   stream: Stream;
+  /** Which type of channel this is (run, job, workcell, external) */
+  source: ChannelSource;
 }
 
 /**
@@ -53,4 +57,39 @@ export interface VideoClip {
   size: number;
   /** MIME type (e.g., 'video/webm;codecs=vp9,opus') */
   mimeType: string;
+}
+
+/**
+ * Server-side clip record returned from the BFF
+ */
+export interface ClipRecord {
+  id: string;
+  channelId: string;
+  title: string;
+  agentName: string;
+  duration: number;
+  size: number;
+  mimeType: string;
+  ipfsCid: string | null;
+  ipfsUrl: string | null;
+  attestationUid: string | null;
+  attestationChain: string | null;
+  creatorId: string | null;
+  metadata: unknown;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/**
+ * Upload state for tracking clip upload progress
+ */
+export interface ClipUploadState {
+  localClipId: string;
+  serverClipId: string | null;
+  shareUrl: string | null;
+  ipfsCid: string | null;
+  attestationUid: string | null;
+  status: 'idle' | 'creating' | 'uploading' | 'attesting' | 'done' | 'error';
+  progress: number; // 0-100
+  error: string | null;
 }

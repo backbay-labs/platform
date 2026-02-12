@@ -30,3 +30,22 @@ module "infra_alerts" {
   email_subscriptions = var.alert_email_subscriptions
   tags                = var.tags
 }
+
+resource "aws_route53_zone" "private_platform" {
+  count = var.manage_private_dns_zone ? 1 : 0
+
+  name    = trimsuffix(var.private_dns_zone_name, ".")
+  comment = var.private_dns_zone_comment
+
+  vpc {
+    vpc_id     = module.eks_cluster.vpc_id
+    vpc_region = var.region
+  }
+
+  tags = merge(var.tags, {
+    Name        = trimsuffix(var.private_dns_zone_name, ".")
+    Environment = "dev"
+    Cluster     = var.cluster_name
+    ManagedBy   = "terraform"
+  })
+}

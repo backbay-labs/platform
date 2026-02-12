@@ -1,0 +1,116 @@
+{
+  "id": "cyntra-bridge",
+  "version": "0.1.0",
+  "name": "Cyntra Bridge",
+  "description": "Safe operator bridge from OpenClaw to Cyntra kernel status/scheduling/dispatch operations.",
+  "main": "./plugin.js",
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "kernel": {
+        "type": "object",
+        "properties": {
+          "root": {
+            "type": "string",
+            "description": "Absolute path to platform/kernel"
+          },
+          "configPath": {
+            "type": "string",
+            "description": "Absolute path to Cyntra config YAML"
+          }
+        }
+      },
+      "mcp": {
+        "type": "object",
+        "properties": {
+          "command": {
+            "type": "string",
+            "default": "python3"
+          },
+          "args": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Reserved for native MCP mode; currently informational"
+          }
+        }
+      },
+      "allowedTools": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "dispatch": {
+        "type": "object",
+        "properties": {
+          "requireApproval": {
+            "type": "boolean",
+            "default": true
+          },
+          "allowedStatuses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": [
+              "in_progress"
+            ]
+          }
+        }
+      },
+      "timeouts": {
+        "type": "object",
+        "properties": {
+          "pythonMs": {
+            "type": "integer",
+            "default": 30000
+          },
+          "eventsLimitMax": {
+            "type": "integer",
+            "default": 100
+          }
+        }
+      }
+    }
+  },
+  "hooks": [
+    {
+      "event": "agent:bootstrap",
+      "handler": "./hooks/agent-bootstrap/handler.js"
+    },
+    {
+      "event": "tool_result_persist",
+      "handler": "./hooks/tool-audit/handler.js"
+    }
+  ],
+  "tools": [
+    {
+      "name": "cyntra_status",
+      "handler": "./plugin.js"
+    },
+    {
+      "name": "cyntra_ready",
+      "handler": "./plugin.js"
+    },
+    {
+      "name": "cyntra_schedule",
+      "handler": "./plugin.js"
+    },
+    {
+      "name": "cyntra_events",
+      "handler": "./plugin.js"
+    },
+    {
+      "name": "cyntra_dispatch_safe",
+      "handler": "./plugin.js"
+    }
+  ],
+  "commands": [
+    {
+      "name": "cyntra",
+      "description": "Cyntra kernel operator commands"
+    }
+  ]
+}

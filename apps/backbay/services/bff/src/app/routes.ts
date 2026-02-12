@@ -43,6 +43,9 @@ import { synchronicityRoutes } from "../modules/synchronicity/synchronicity.rout
 import { ritualsRoutes } from "../modules/rituals/rituals.routes";
 import { interpretationRoutes } from "../modules/interpretation/interpretation.routes";
 
+// NPC.tv – External agent channel streaming
+import { npctvRoutes } from "../modules/npctv/npctv.routes";
+
 export const moduleRoutes = new Elysia({
   name: "module-routes",
   prefix: "/api/v1",
@@ -84,4 +87,6 @@ export const moduleRoutes = new Elysia({
   .use(sigilsRoutes)
   .use(synchronicityRoutes)
   .use(ritualsRoutes)
-  .use(interpretationRoutes);
+  .use(interpretationRoutes)
+  // NPC.tv agent channel streaming
+  .use(npctvRoutes);

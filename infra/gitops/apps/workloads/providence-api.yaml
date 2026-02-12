@@ -1,0 +1,23 @@
+# Workload: Providence API (Cybersecurity cluster economy primitives).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: providence-api
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/backbay-labs/providence.git
+    targetRevision: main
+    path: apps/providence/services/api/k8s
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: providence
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

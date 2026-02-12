@@ -4,6 +4,7 @@ import { useRef, useEffect, useState, useCallback } from 'react';
 import styled, { keyframes, css } from 'styled-components';
 import type { Stream, StreamEvent } from '../types';
 import { VideoStreamPlayer } from './VideoStreamPlayer';
+import { SyntheticTerminalRenderer } from './SyntheticTerminalRenderer';
 import type { LiveKitStatus } from '@/hooks/useLiveKitRoom';
 
 // Scanline animation for CRT effect
@@ -210,7 +211,7 @@ const EventList = styled.div`
   }
 `;
 
-const eventTypeColors = {
+const eventTypeColors: Record<StreamEvent['type'], ReturnType<typeof css>> = {
   command: css`
     color: #d4a84b;
     text-shadow: 0 0 8px rgba(212, 168, 75, 0.5), 0 0 2px rgba(212, 168, 75, 0.8);
@@ -230,6 +231,10 @@ const eventTypeColors = {
   info: css`
     color: #60a5fa;
     text-shadow: 0 0 8px rgba(96, 165, 250, 0.5), 0 0 2px rgba(96, 165, 250, 0.8);
+  `,
+  commentary: css`
+    color: #c084fc;
+    text-shadow: 0 0 8px rgba(192, 132, 252, 0.5), 0 0 2px rgba(192, 132, 252, 0.8);
   `,
 };
 
@@ -337,6 +342,18 @@ const VideoContainer = styled.div`
   position: absolute;
   inset: 0;
   z-index: 1;
+`;
+
+const SyntheticVideoContainer = styled.div`
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+`;
+
+const SyntheticSplitContainer = styled.div`
+  flex: 1;
+  min-height: 0;
+  position: relative;
 `;
 
 const TerminalOverlay = styled.div<{ $videoActive: boolean }>`
@@ -543,12 +560,8 @@ export function StreamView({
     [onVideoStatusChange]
   );
 
-  // Auto-switch to terminal when video disconnects
-  useEffect(() => {
-    if (!hasVideo && viewMode === 'video') {
-      setViewMode('terminal');
-    }
-  }, [hasVideo, viewMode]);
+  // Synthetic terminal video is available for all channels, so we no longer
+  // force-switch to terminal mode when there's no LiveKit video.
 
   if (!stream) {
     return (
@@ -562,9 +575,14 @@ export function StreamView({
   }
 
   const hasProgress = stream.progress !== undefined && stream.progress >= 0;
-  const showVideoPlayer = hasVideo && viewMode !== 'terminal';
+  const showLiveKitVideo = hasVideo && viewMode !== 'terminal';
+  const showSyntheticVideo = !hasVideo && viewMode !== 'terminal';
   const showTerminal = viewMode !== 'video';
   const showDisconnected = connectionError && !isConnected;
+
+  // In split mode with synthetic video, we show the renderer in the top
+  // portion and the regular EventList in the bottom.
+  const isSyntheticSplit = !hasVideo && viewMode === 'split';
 
   return (
     <Container>
@@ -585,38 +603,36 @@ export function StreamView({
         </DisconnectedOverlay>
       )}
 
-      {/* View mode toggle (only show if video is available) */}
-      {hasVideo && (
-        <ViewModeToggle>
-          <ViewModeButton
-            $active={viewMode === 'video'}
-            onClick={() => setViewMode('video')}
-            title="Video only"
-            aria-label="Video only mode"
-          >
-            &#9654;
-          </ViewModeButton>
-          <ViewModeButton
-            $active={viewMode === 'split'}
-            onClick={() => setViewMode('split')}
-            title="Split view"
-            aria-label="Split view mode"
-          >
-            &#9638;
-          </ViewModeButton>
-          <ViewModeButton
-            $active={viewMode === 'terminal'}
-            onClick={() => setViewMode('terminal')}
-            title="Terminal only"
-            aria-label="Terminal only mode"
-          >
-            &#9633;
-          </ViewModeButton>
-        </ViewModeToggle>
-      )}
+      {/* View mode toggle — always visible (synthetic video makes all modes useful) */}
+      <ViewModeToggle>
+        <ViewModeButton
+          $active={viewMode === 'video'}
+          onClick={() => setViewMode('video')}
+          title="Video only"
+          aria-label="Video only mode"
+        >
+          &#9654;
+        </ViewModeButton>
+        <ViewModeButton
+          $active={viewMode === 'split'}
+          onClick={() => setViewMode('split')}
+          title="Split view"
+          aria-label="Split view mode"
+        >
+          &#9638;
+        </ViewModeButton>
+        <ViewModeButton
+          $active={viewMode === 'terminal'}
+          onClick={() => setViewMode('terminal')}
+          title="Terminal only"
+          aria-label="Terminal only mode"
+        >
+          &#9633;
+        </ViewModeButton>
+      </ViewModeToggle>
 
-      {/* Video player layer */}
-      {showVideoPlayer && (
+      {/* LiveKit video player layer (only when real video is available) */}
+      {showLiveKitVideo && (
         <VideoContainer>
           <VideoStreamPlayer
             config={stream.videoConfig || null}
@@ -628,9 +644,68 @@ export function StreamView({
         </VideoContainer>
       )}
 
-      {/* Terminal overlay (full or partial) */}
-      {showTerminal && (
-        <TerminalOverlay $videoActive={showVideoPlayer && videoConnected}>
+      {/* Synthetic terminal video — full-frame when viewMode is 'video' */}
+      {showSyntheticVideo && viewMode === 'video' && (
+        <SyntheticVideoContainer>
+          <SyntheticTerminalRenderer
+            events={stream.events}
+            agentName={agentName}
+            onMediaStreamReady={onMediaStreamReady}
+          />
+        </SyntheticVideoContainer>
+      )}
+
+      {/* Split mode with synthetic video: renderer on top, EventList below */}
+      {isSyntheticSplit && (
+        <>
+          <SyntheticSplitContainer>
+            <SyntheticTerminalRenderer
+              events={stream.events}
+              agentName={agentName}
+              width={1280}
+              height={400}
+              onMediaStreamReady={onMediaStreamReady}
+            />
+          </SyntheticSplitContainer>
+          <TerminalOverlay $videoActive={true}>
+            <TaskHeader>
+              <AgentBadge>{agentName}</AgentBadge>
+              {stream.taskDescription && (
+                <TaskDescription>{stream.taskDescription}</TaskDescription>
+              )}
+              {hasProgress && (
+                <ProgressContainer>
+                  <ProgressBar>
+                    <ProgressFill $percent={stream.progress!} />
+                  </ProgressBar>
+                  <ProgressLabel>{Math.round(stream.progress!)}%</ProgressLabel>
+                </ProgressContainer>
+              )}
+            </TaskHeader>
+
+            <EventList ref={eventListRef}>
+              {stream.events.length === 0 ? (
+                <EventRow $type="info">
+                  <EventContent>
+                    Waiting for activity<Cursor />
+                  </EventContent>
+                </EventRow>
+              ) : (
+                stream.events.map((event) => (
+                  <EventRow key={event.id} $type={event.type}>
+                    <Timestamp>{formatTimestamp(event.timestamp)}</Timestamp>
+                    <EventContent>{event.content}</EventContent>
+                  </EventRow>
+                ))
+              )}
+            </EventList>
+          </TerminalOverlay>
+        </>
+      )}
+
+      {/* Terminal overlay — full when in terminal mode, or bottom portion with LiveKit split */}
+      {showTerminal && !isSyntheticSplit && (
+        <TerminalOverlay $videoActive={showLiveKitVideo && videoConnected}>
           <TaskHeader>
             <AgentBadge>{agentName}</AgentBadge>
             {stream.taskDescription && (

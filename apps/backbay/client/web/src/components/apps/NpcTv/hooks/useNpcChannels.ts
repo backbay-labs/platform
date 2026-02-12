@@ -16,6 +16,7 @@ import {
   fetchActiveRuns,
   fetchOpsJobs,
   fetchWorkcells,
+  fetchExternalChannelsAsNpc,
 } from '../api/client';
 import type { NpcChannel } from '../api/types';
 
@@ -74,17 +75,18 @@ export function useNpcChannels(
     if (!enabled) return;
 
     try {
-      // Fetch all sources in parallel
-      const [runs, jobs, workcells] = await Promise.all([
+      // Fetch all sources in parallel (including external channels)
+      const [runs, jobs, workcells, external] = await Promise.all([
         fetchActiveRuns(),
         fetchOpsJobs(),
         fetchWorkcells(),
+        fetchExternalChannelsAsNpc(),
       ]);
 
       if (!isMountedRef.current) return;
 
       // Combine all channels
-      let combined: NpcChannel[] = [...runs, ...jobs, ...workcells];
+      let combined: NpcChannel[] = [...runs, ...jobs, ...workcells, ...external];
 
       // Apply status filter if provided
       if (statusFilter && statusFilter.length > 0) {
@@ -93,8 +95,11 @@ export function useNpcChannels(
         );
       }
 
-      // Sort by update time (most recent first)
+      // Sort: live/running channels first, then by update time (most recent first)
       combined.sort((a, b) => {
+        const aLive = a.status === 'running' ? 0 : 1;
+        const bLive = b.status === 'running' ? 0 : 1;
+        if (aLive !== bLive) return aLive - bLive;
         const dateA = new Date(a.updatedAt).getTime();
         const dateB = new Date(b.updatedAt).getTime();
         return dateB - dateA;

@@ -177,16 +177,28 @@ const EmptyState = styled.div`
   color: ${({ theme }) => theme.colors.textMuted};
 `;
 
+const AgentNameLink = styled.span`
+  cursor: pointer;
+  transition: color 0.15s ease;
+
+  &:hover {
+    text-decoration: underline;
+    text-decoration-color: ${({ theme }) => theme.colors.gold};
+  }
+`;
+
 interface ChannelSidebarProps {
   channels: Channel[];
   selectedId: string | null;
   onSelect: (agentId: string) => void;
+  onOpenProfile?: (agentId: string) => void;
 }
 
 export function ChannelSidebar({
   channels,
   selectedId,
   onSelect,
+  onOpenProfile,
 }: ChannelSidebarProps) {
   const truncateActivity = (activity: string, maxLength = 28) => {
     if (activity.length <= maxLength) return activity;
@@ -210,7 +222,15 @@ export function ChannelSidebar({
               <ChannelHeader>
                 <LiveDot $isLive={channel.isLive} />
                 <AgentName $selected={selectedId === channel.agent.id}>
-                  {channel.agent.name}
+                  <AgentNameLink
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onOpenProfile?.(channel.agent.id);
+                    }}
+                    title="View agent profile"
+                  >
+                    {channel.agent.name}
+                  </AgentNameLink>
                 </AgentName>
                 <ViewerCount>
                   <EyeIcon>&#x1F441;</EyeIcon>

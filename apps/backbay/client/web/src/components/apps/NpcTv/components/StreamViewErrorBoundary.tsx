@@ -66,6 +66,10 @@ const RetryButton = styled.button`
 interface Props {
   children: ReactNode;
   onRetry?: () => void;
+  /** Optional fallback title (default: "Stream Error") */
+  fallbackTitle?: string;
+  /** Optional fallback message */
+  fallbackMessage?: string;
 }
 
 interface State {
@@ -95,14 +99,15 @@ export class StreamViewErrorBoundary extends Component<Props, State> {
 
   render(): ReactNode {
     if (this.state.hasError) {
+      const title = this.props.fallbackTitle ?? 'Stream Error';
+      const message =
+        this.props.fallbackMessage ??
+        'Failed to render stream data. This may be due to corrupted or unexpected data from the channel.';
       return (
         <ErrorContainer>
           <ErrorIcon>&#9888;</ErrorIcon>
-          <ErrorTitle>Stream Error</ErrorTitle>
-          <ErrorMessage>
-            Failed to render stream data. This may be due to corrupted or
-            unexpected data from the channel.
-          </ErrorMessage>
+          <ErrorTitle>{title}</ErrorTitle>
+          <ErrorMessage>{message}</ErrorMessage>
           <RetryButton onClick={this.handleRetry}>
             Retry
           </RetryButton>
