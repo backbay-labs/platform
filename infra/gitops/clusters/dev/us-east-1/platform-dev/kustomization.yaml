@@ -18,7 +18,6 @@ resources:
   - ../../../../apps/platform/karpenter.yaml
   - ../../../../apps/platform/kuberay-operator.yaml
   - ../../../../apps/platform/spire.yaml
-  - ../../../../apps/platform/nats-jetstream.yaml
   - ../../../../apps/platform/cilium.yaml
   - ../../../../apps/platform/tetragon.yaml
   # --- Platform: wave 2 (application layer) ---
