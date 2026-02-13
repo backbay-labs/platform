@@ -27,6 +27,7 @@ spec:
 
         routingMode: native
         enableIPv4Masquerade: false
+        ipv4NativeRoutingCIDR: "10.40.0.0/16"
 
         # Keep kube-proxy in chaining phase
         kubeProxyReplacement: false
@@ -89,11 +90,16 @@ spec:
         encryption:
           enabled: true
           type: wireguard
+          wireguard:
+            persistentKeepalive: 10s
 
         # --- Scheduling ---
-        nodeSelector:
-          workload: cpu
         tolerations:
+          # If the Cilium agent fails, nodes are tainted with this key; tolerate it so
+          # the agent can reschedule and recover instead of deadlocking.
+          - key: node.cilium.io/agent-not-ready
+            operator: Exists
+            effect: NoSchedule
           - key: workload
             operator: Equal
             value: gpu
