@@ -142,6 +142,37 @@ spec:
       name: hubble-server-certs
       jsonPointers:
         - /data
+    # DaemonSets include a few non-converging defaults / omitempty fields that
+    # drift between Helm output and the API representation (e.g. `readOnly:
+    # false` is dropped, empty resources become `{}`, default dnsPolicy).
+    - group: apps
+      kind: DaemonSet
+      namespace: kube-system
+      name: cilium
+      jqPathExpressions:
+        - .spec.revisionHistoryLimit
+        - .spec.template.spec.dnsPolicy
+        - .spec.template.spec.containers[].resources
+        - .spec.template.spec.initContainers[].resources
+        - .spec.template.spec.containers[].terminationMessagePath
+        - .spec.template.spec.initContainers[].terminationMessagePath
+        - .spec.template.spec.containers[].volumeMounts[].readOnly
+        - .spec.template.spec.containers[].startupProbe.timeoutSeconds
+    - group: apps
+      kind: DaemonSet
+      namespace: kube-system
+      name: cilium-envoy
+      jqPathExpressions:
+        - .spec.revisionHistoryLimit
+        - .spec.updateStrategy.rollingUpdate.maxSurge
+        - .spec.template.metadata.annotations
+        - .spec.template.spec.dnsPolicy
+        - .spec.template.spec.schedulerName
+        - .spec.template.spec.serviceAccount
+        - .spec.template.spec.containers[].resources
+        - .spec.template.spec.containers[].terminationMessagePath
+        - .spec.template.spec.containers[].volumeMounts[].readOnly
+        - .spec.template.spec.containers[].startupProbe.timeoutSeconds
   syncPolicy:
     automated:
       prune: true
