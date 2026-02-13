@@ -14,8 +14,10 @@ resource "aws_security_group_rule" "node_wireguard_ingress_self" {
   from_port = 51871
   to_port   = 51871
 
-  self        = true
-  description = "Cilium WireGuard encrypted traffic between worker nodes"
+  # Use explicit SG->SG reference (instead of `self = true`) so we can import
+  # existing rules without forcing replacement in state reconciliation.
+  source_security_group_id = module.eks.node_security_group_id
+  description              = "Cilium WireGuard encrypted traffic between worker nodes"
 }
 
 resource "aws_security_group_rule" "node_wireguard_ingress_from_cluster_primary" {
@@ -41,4 +43,3 @@ resource "aws_security_group_rule" "cluster_primary_wireguard_ingress_from_node_
   source_security_group_id = module.eks.node_security_group_id
   description              = "Cilium WireGuard encrypted traffic from node SG"
 }
-
