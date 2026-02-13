@@ -13,6 +13,9 @@ spec:
     - id: subnet-055b05682aa739707
     - id: subnet-08781ffeb4fdd5930
   securityGroupSelectorTerms:
+    # Attach both the EKS-managed node SG and the cluster primary SG.
+    # This avoids "mixed SG" connectivity issues across managed nodes and Karpenter nodes.
+    - id: sg-0fee244ef6b81e1a7
     - id: sg-02feefad972726605
   tags:
     karpenter.sh/discovery: platform-dev
