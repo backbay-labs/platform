@@ -16,7 +16,7 @@ spec:
   source:
     repoURL: https://helm.cilium.io
     chart: cilium
-    targetRevision: 1.19.0
+    targetRevision: 1.18.6
     helm:
       values: |
         # --- CNI chaining: Cilium alongside aws-vpc-cni ---
