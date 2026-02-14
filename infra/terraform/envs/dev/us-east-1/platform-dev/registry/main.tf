@@ -121,3 +121,40 @@ module "github_actions_ecr_pusher" {
 
   tags = var.tags
 }
+
+# Grant the ECR pusher role EKS access so CI can restart deployments
+# after pushing new images.
+
+data "aws_iam_policy_document" "ecr_pusher_eks" {
+  statement {
+    sid = "EksDescribeCluster"
+    actions = [
+      "eks:DescribeCluster",
+    ]
+    resources = [
+      "arn:aws:eks:${var.region}:${data.aws_caller_identity.current.account_id}:cluster/${var.cluster_name}",
+    ]
+  }
+}
+
+resource "aws_iam_role_policy" "ecr_pusher_eks" {
+  name   = "${var.github_role_name}-eks"
+  role   = var.github_role_name
+  policy = data.aws_iam_policy_document.ecr_pusher_eks.json
+}
+
+resource "aws_eks_access_entry" "ecr_pusher" {
+  cluster_name  = var.cluster_name
+  principal_arn = module.github_actions_ecr_pusher.role_arn
+  type          = "STANDARD"
+}
+
+resource "aws_eks_access_policy_association" "ecr_pusher_admin" {
+  cluster_name  = var.cluster_name
+  principal_arn = module.github_actions_ecr_pusher.role_arn
+  policy_arn    = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy"
+
+  access_scope {
+    type = "cluster"
+  }
+}
