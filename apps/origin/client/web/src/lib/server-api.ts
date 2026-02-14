@@ -1,6 +1,6 @@
 import "server-only";
 
-import { createServerApi } from "@oos/api-client";
+import { createServerApi } from "@backbay/api-client";
 import { cookies } from "next/headers";
 import { createSupabaseServerClient } from "./supabaseClient";
 import { env } from "./env";

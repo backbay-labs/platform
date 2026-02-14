@@ -146,12 +146,12 @@ export function SyndicateCard({
         {!isMember && !syndicate.archived && (
            <div className="ml-auto">
              {syndicate.access === "open" && onJoin && (
-               <GlowButton glow="none" variant="outline" className="h-6 px-3 text-[10px]" onClick={(e) => { e.stopPropagation(); onJoin(syndicate.id); }}>
+               <GlowButton glow="none" variant="outline" className="h-6 px-3 text-[10px]" onClick={(e: React.MouseEvent) => { e.stopPropagation(); onJoin(syndicate.id); }}>
                  Join
                </GlowButton>
              )}
              {syndicate.access === "request" && onRequest && (
-               <GlowButton glow="none" variant="outline" className="h-6 px-3 text-[10px]" onClick={(e) => { e.stopPropagation(); onRequest(syndicate.id); }}>
+               <GlowButton glow="none" variant="outline" className="h-6 px-3 text-[10px]" onClick={(e: React.MouseEvent) => { e.stopPropagation(); onRequest(syndicate.id); }}>
                  Request
                </GlowButton>
              )}

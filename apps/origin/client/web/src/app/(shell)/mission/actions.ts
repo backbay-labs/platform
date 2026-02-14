@@ -1,7 +1,7 @@
 "use server";
 
 import { api } from "@/lib/server-api";
-import type { MissionSummary, MissionStatus, PaginatedResponse } from "@oos/contract";
+import type { MissionSummary, MissionStatus, PaginatedResponse } from "@backbay/contract";
 
 export async function listMissions(query?: {
   status?: MissionStatus;

@@ -1,7 +1,7 @@
 "use server";
 
 import { api } from "@/lib/server-api";
-import type { MissionSummary } from "@oos/contract";
+import type { MissionSummary } from "@backbay/contract";
 
 export interface CreateMissionInput {
   title: string;

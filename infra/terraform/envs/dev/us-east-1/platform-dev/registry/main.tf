@@ -5,6 +5,8 @@ locals {
     backbay-play-session-gateway = "backbay-play-session-gateway"
     backbay-openrct2-adapter     = "backbay-openrct2-adapter"
     backbay-bbdoom-adapter       = "backbay-bbdoom-adapter"
+    origin-bff                   = "origin-bff"
+    origin-agents-api            = "origin-agents-api"
   }
 }
 

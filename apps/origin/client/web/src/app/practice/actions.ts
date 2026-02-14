@@ -7,7 +7,7 @@ import type {
   StartSessionRequest,
   SubmitAnswerRequest,
   PaginatedResponse,
-} from "@oos/contract";
+} from "@backbay/contract";
 
 export async function listSessions(query?: {
   status?: string;

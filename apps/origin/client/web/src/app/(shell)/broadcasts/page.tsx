@@ -1,3 +1,5 @@
+"use client";
+
 import { Radio } from "lucide-react";
 import { PlaceholderPage } from "@/components/layout/PlaceholderPage";
 

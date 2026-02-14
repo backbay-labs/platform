@@ -1,3 +1,5 @@
+"use client";
+
 import { Map } from "lucide-react";
 import { PlaceholderPage } from "@/components/layout/PlaceholderPage";
 

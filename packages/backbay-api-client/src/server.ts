@@ -1,18 +1,31 @@
 import { edenTreaty } from "@elysiajs/eden";
-import type { App } from "@backbay/bff";
 import type {
+  Answer,
   Attestation,
   AttestationRequest,
+  CreateMissionRequest,
+  DomainProgress,
   HealthResponse,
   Incident,
   IncidentCreateRequest,
   IncidentVerifyRequest,
   LiveEvent,
   MeResponse,
+  Milestone,
+  OriginMeResponse,
+  MissionStatus,
+  MissionSummary,
   Node,
+  ObjectiveProgress,
   Offer,
   OfferCreateRequest,
+  PaginatedResponse,
+  PracticeSession,
+  ProgressOverview,
   ReadyResponse,
+  StartSessionRequest,
+  StreaksResponse,
+  SubmitAnswerRequest,
   SuccessResponse,
   Task,
   TaskClaimRequest,
@@ -66,7 +79,8 @@ export const createServerApi = (opts: CreateServerApiOptions = {}) => {
     throw new Error("BACKBAY_BFF_URL is required to create the Backbay API client.");
   }
 
-  const client = edenTreaty<App>(baseUrl);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const client = edenTreaty<any>(baseUrl) as ReturnType<typeof edenTreaty<any>> & Record<string, any>;
 
   return {
     system: {
@@ -247,6 +261,124 @@ export const createServerApi = (opts: CreateServerApiOptions = {}) => {
           const res = await client.api.market.incidents({ incident_id }).verify.post({ headers, body });
           if (res.error) throw toError(res.error);
           return res.data as Incident;
+        },
+      },
+    },
+
+    // ── Origin-specific endpoints ─────────────────────────────────────────
+
+    auth: {
+      me: async (): Promise<OriginMeResponse> => {
+        const headers = await resolveHeaders(opts.getToken, opts.getCookies);
+        const res = await client.api.v1.me.get({ headers });
+        if (res.error) throw toError(res.error);
+        return (res.data as SuccessResponse<OriginMeResponse>).data;
+      },
+    },
+
+    mission: {
+      list: async (query?: { status?: MissionStatus; page?: number; pageSize?: number }): Promise<PaginatedResponse<MissionSummary>> => {
+        const headers = await resolveHeaders(opts.getToken, opts.getCookies);
+        const res = await client.api.v1.missions.get({ headers, query });
+        if (res.error) throw toError(res.error);
+        return (res.data as SuccessResponse<PaginatedResponse<MissionSummary>>).data;
+      },
+      create: async (body: CreateMissionRequest): Promise<MissionSummary> => {
+        const headers = await resolveHeaders(opts.getToken, opts.getCookies);
+        const res = await client.api.v1.missions.post({ headers, body });
+        if (res.error) throw toError(res.error);
+        return (res.data as SuccessResponse<MissionSummary>).data;
+      },
+      get: async (id: string): Promise<MissionSummary> => {
+        const headers = await resolveHeaders(opts.getToken, opts.getCookies);
+        const res = await client.api.v1.missions({ id }).get({ headers });
+        if (res.error) throw toError(res.error);
+        return (res.data as SuccessResponse<MissionSummary>).data;
+      },
+    },
+
+    practice: {
+      sessions: {
+        list: async (query?: { status?: string; page?: number; pageSize?: number }): Promise<PaginatedResponse<PracticeSession>> => {
+          const headers = await resolveHeaders(opts.getToken, opts.getCookies);
+          const res = await client.api.v1.practice.sessions.get({ headers, query });
+          if (res.error) throw toError(res.error);
+          return (res.data as SuccessResponse<PaginatedResponse<PracticeSession>>).data;
+        },
+        get: async (id: string): Promise<PracticeSession> => {
+          const headers = await resolveHeaders(opts.getToken, opts.getCookies);
+          const res = await client.api.v1.practice.sessions({ id }).get({ headers });
+          if (res.error) throw toError(res.error);
+          return (res.data as SuccessResponse<PracticeSession>).data;
+        },
+        start: async (body: StartSessionRequest): Promise<PracticeSession> => {
+          const headers = await resolveHeaders(opts.getToken, opts.getCookies);
+          const res = await client.api.v1.practice.sessions.post({ headers, body });
+          if (res.error) throw toError(res.error);
+          return (res.data as SuccessResponse<PracticeSession>).data;
+        },
+        complete: async (id: string): Promise<PracticeSession> => {
+          const headers = await resolveHeaders(opts.getToken, opts.getCookies);
+          const res = await client.api.v1.practice.sessions({ id }).complete.post({ headers });
+          if (res.error) throw toError(res.error);
+          return (res.data as SuccessResponse<PracticeSession>).data;
+        },
+        abandon: async (id: string): Promise<PracticeSession> => {
+          const headers = await resolveHeaders(opts.getToken, opts.getCookies);
+          const res = await client.api.v1.practice.sessions({ id }).abandon.post({ headers });
+          if (res.error) throw toError(res.error);
+          return (res.data as SuccessResponse<PracticeSession>).data;
+        },
+      },
+      answers: {
+        submit: async (sessionId: string, body: SubmitAnswerRequest): Promise<Answer> => {
+          const headers = await resolveHeaders(opts.getToken, opts.getCookies);
+          const res = await client.api.v1.practice.sessions({ id: sessionId }).answers.post({ headers, body });
+          if (res.error) throw toError(res.error);
+          return (res.data as SuccessResponse<Answer>).data;
+        },
+      },
+    },
+
+    progress: {
+      overview: {
+        get: async (): Promise<ProgressOverview> => {
+          const headers = await resolveHeaders(opts.getToken, opts.getCookies);
+          const res = await client.api.v1.progress.overview.get({ headers });
+          if (res.error) throw toError(res.error);
+          return (res.data as SuccessResponse<ProgressOverview>).data;
+        },
+      },
+      domains: {
+        list: async (): Promise<DomainProgress[]> => {
+          const headers = await resolveHeaders(opts.getToken, opts.getCookies);
+          const res = await client.api.v1.progress.domains.get({ headers });
+          if (res.error) throw toError(res.error);
+          return (res.data as SuccessResponse<DomainProgress[]>).data;
+        },
+      },
+      objectives: {
+        list: async (query?: { domainId?: string }): Promise<ObjectiveProgress[]> => {
+          const headers = await resolveHeaders(opts.getToken, opts.getCookies);
+          const res = await client.api.v1.progress.objectives.get({ headers, query });
+          if (res.error) throw toError(res.error);
+          return (res.data as SuccessResponse<ObjectiveProgress[]>).data;
+        },
+      },
+      streaks: {
+        get: async (): Promise<StreaksResponse> => {
+          const headers = await resolveHeaders(opts.getToken, opts.getCookies);
+          const res = await client.api.v1.progress.streaks.get({ headers });
+          if (res.error) throw toError(res.error);
+          return (res.data as SuccessResponse<StreaksResponse>).data;
+        },
+      },
+      milestones: {
+        list: async (): Promise<Milestone[]> => {
+          const headers = await resolveHeaders(opts.getToken, opts.getCookies);
+          const res = await client.api.v1.progress.milestones.get({ headers });
+          if (res.error) throw toError(res.error);
+          return (res.data as SuccessResponse<Milestone[]>).data;
         },
       },
     },

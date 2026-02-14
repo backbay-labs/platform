@@ -1,3 +1,5 @@
+"use client";
+
 import { Hammer } from "lucide-react";
 import { PlaceholderPage } from "@/components/layout/PlaceholderPage";
 import { realmConfigs } from "@/config/nav";

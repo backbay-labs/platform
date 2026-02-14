@@ -15,7 +15,7 @@ import {
   type AgUiWorkspaceAction,
   type MissionTool,
   type MissionToolRenderProps,
-} from "@/compat/oos-stubs";
+} from "@/compat/stubs";
 
 import { env } from "@/lib/env";
 import { getCurrentUser } from "@/lib/currentUser";
@@ -42,7 +42,7 @@ function compactEventForStorage(event: AgUiParsedEvent): Record<string, unknown>
         panels: event.content.panels.length,
         toasts: event.content.toasts.length,
         highlights: event.content.highlights.length,
-        panelKinds: Array.from(new Set(event.content.panels.map((p) => p.kind))),
+        panelKinds: Array.from(new Set(event.content.panels.map((p: any) => p.kind))),
       },
     };
   }

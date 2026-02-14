@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import type { ClaimGuestResponse } from "@oos/contract";
+import type { ClaimGuestResponse } from "@backbay/contract";
 import { env } from "@/lib/env";
 import { createSupabaseServerClient } from "@/lib/supabaseClient";
 

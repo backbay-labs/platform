@@ -13,7 +13,6 @@
     "verbatimModuleSyntax": true,
     "baseUrl": ".",
     "paths": {
-      "@backbay/bff": ["../../apps/backbay/services/bff/src/index.ts"],
       "@backbay/contract": ["../backbay-contract/src/index.ts"]
     }
   },

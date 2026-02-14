@@ -18,7 +18,7 @@ import { GlowButton } from "@backbay/glia";
 import {
   MissionRuntimeProvider,
   MissionShell,
-} from "@/compat/oos-stubs";
+} from "@/compat/stubs";
 
 import { ArrowLeft, AlertCircle } from "lucide-react";
 

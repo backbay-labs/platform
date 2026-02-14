@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MessageSquare, Send, Users } from "lucide-react";
 
-import { useMissionRuntime, type MissionTool, type MissionToolRenderProps } from "@/compat/oos-stubs";
+import { useMissionRuntime, type MissionTool, type MissionToolRenderProps } from "@/compat/stubs";
 import { cn } from "@/lib/utils";
 import { useChatRoom } from "@/hooks/useChatRoom";
 import { getCurrentUser } from "@/lib/currentUser";

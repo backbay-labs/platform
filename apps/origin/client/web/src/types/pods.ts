@@ -1,4 +1,4 @@
-import type { GliaWorkspaceState } from "@/compat/oos-stubs";
+import type { GliaWorkspaceState } from "@/compat/stubs";
 
 export type PodMemberRole = "host" | "member";
 export type PodMemberPresenceState = "online" | "offline";

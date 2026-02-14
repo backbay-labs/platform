@@ -1,7 +1,7 @@
 import {
   sanitizeGliaWorkspaceState,
   type GliaWorkspaceState,
-} from "@/compat/oos-stubs";
+} from "@/compat/stubs";
 import type { PodWorkspacePatch } from "@/types/pods";
 
 export function createEmptySharedWorkspace(params?: {
@@ -43,7 +43,7 @@ export function applyPodWorkspacePatch(
       ? {
           ...base,
           panels: [
-            ...base.panels.filter((panel) => panel.id !== patch.panelId),
+            ...base.panels.filter((panel: any) => panel.id !== patch.panelId),
             {
               id: patch.panelId,
               kind: "focus_timer",

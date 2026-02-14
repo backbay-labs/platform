@@ -1,4 +1,4 @@
-import type { EpisodeTrack } from "@/compat/oos-stubs";
+import type { EpisodeTrack } from "@/compat/stubs";
 
 export interface Episode {
   id: string;

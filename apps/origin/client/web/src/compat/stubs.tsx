@@ -3,7 +3,7 @@
 import React from "react";
 
 // ---------------------------------------------------------------------------
-// Stub components — app-specific @oos/ui components that have no glia equivalent
+// Stub components — app-specific components that have no glia equivalent
 // ---------------------------------------------------------------------------
 
 export function FloatingNav(_props: { navItems: any[] }) {
@@ -50,7 +50,7 @@ export function SideglyphCard(_props: any) {
   return null;
 }
 
-export function MissionRuntimeProvider({ children }: { children: React.ReactNode }) {
+export function MissionRuntimeProvider({ children, ...rest }: { children: React.ReactNode; [key: string]: any }) {
   return <>{children}</>;
 }
 
@@ -63,6 +63,14 @@ export function ThemedAmbientLayer() {
 }
 
 export function AgUiWorkspaceRenderer(_props: any) {
+  return null;
+}
+
+export function GlyphScene(_props: any) {
+  return null;
+}
+
+export function ClusterHeroPage(_props: any) {
   return null;
 }
 
@@ -86,6 +94,14 @@ export function SidebarModule(_props: any) {
   return null;
 }
 
+export function SidebarFeaturedCard(_props: any) {
+  return null;
+}
+
+export function SidebarRealmsSection({ children }: any) {
+  return <>{children}</>;
+}
+
 export function HoverTooltip({ children }: any) {
   return <>{children}</>;
 }
@@ -94,8 +110,8 @@ export function HoverTooltip({ children }: any) {
 // Stub hooks
 // ---------------------------------------------------------------------------
 
-export function useMissionRuntime() {
-  return {};
+export function useMissionRuntime(): Record<string, any> {
+  return { dispatch: () => {}, state: {}, config: {} };
 }
 
 export function useAmbientTokens() {
@@ -105,21 +121,40 @@ export function useAmbientTokens() {
   };
 }
 
+export function useSidebar() {
+  return { open: true, setOpen: () => {} };
+}
+
 // ---------------------------------------------------------------------------
 // Stub functions
 // ---------------------------------------------------------------------------
 
 export function registerTool(_tool: any) {}
 
+export function setupMissionSystem() {}
+
 export function sanitizeGliaWorkspaceState(state: any) {
   return state;
 }
 
 // ---------------------------------------------------------------------------
+// Stub constants
+// ---------------------------------------------------------------------------
+
+export const missionDefinitions: MissionDefinition[] = [];
+
+export const CLUSTER_CONFIGS: Record<string, { name: string; tagline: string; [key: string]: any }> = {
+  alexandria: { name: "Alexandria", tagline: "Knowledge & Research" },
+  alpha: { name: "Alpha", tagline: "Quant Finance" },
+  opus: { name: "Opus", tagline: "Healthcare" },
+  baia: { name: "Baia", tagline: "Art, Gaming & Culture" },
+};
+
+// ---------------------------------------------------------------------------
 // Stub types
 // ---------------------------------------------------------------------------
 
-export type EpisodeTrack = { id: string; title: string; [key: string]: any };
+export type EpisodeTrack = string;
 export type MissionDefinition = { id: string; title: string; [key: string]: any };
 export type MissionRunId = string;
 export type MissionTool = any;

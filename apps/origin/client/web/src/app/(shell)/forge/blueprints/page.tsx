@@ -1,3 +1,5 @@
+"use client";
+
 import { LayoutGrid } from "lucide-react";
 import { PlaceholderPage } from "@/components/layout/PlaceholderPage";
 

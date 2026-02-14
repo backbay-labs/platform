@@ -3,7 +3,7 @@ import {
   ClusterHeroPage,
   CLUSTER_CONFIGS,
   type ClusterId,
-} from "@/compat/oos-stubs";
+} from "@/compat/stubs";
 
 // ============================================================================
 // Static Params Generation

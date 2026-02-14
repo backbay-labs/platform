@@ -25,6 +25,7 @@ resources:
   - ../../../../apps/platform/keda.yaml
   - ../../../../apps/platform/velero.yaml
   - ../../../../apps/platform/reloader.yaml
+  - ../../../../apps/platform/cluster-secret-store.yaml
   # --- Workloads: wave 3 (config) ---
   - ../../../../apps/workloads/karpenter-config.yaml
   - ../../../../apps/workloads/cert-manager-config.yaml
@@ -43,3 +44,9 @@ resources:
   - ../../../../apps/workloads/backbay-play-session-gateway.yaml
   - ../../../../apps/workloads/backbay-openrct2-adapter.yaml
   - ../../../../apps/workloads/backbay-bbdoom-adapter.yaml
+  # Origin infrastructure (wave 2 — secrets before workloads)
+  - ../../../../apps/workloads/origin-secrets.yaml
+  # Origin services (wave 3)
+  - ../../../../apps/workloads/origin-redis.yaml
+  - ../../../../apps/workloads/origin-bff.yaml
+  - ../../../../apps/workloads/origin-agents-api.yaml

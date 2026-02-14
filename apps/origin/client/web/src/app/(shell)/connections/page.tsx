@@ -10,7 +10,7 @@ import {
   SidebarLink,
   SidebarSection,
   SideglyphCard,
-} from "@/compat/oos-stubs";
+} from "@/compat/stubs";
 import { motion } from "framer-motion";
 import {
   BookOpen,

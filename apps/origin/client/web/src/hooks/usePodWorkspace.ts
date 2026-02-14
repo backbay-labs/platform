@@ -8,7 +8,7 @@ import type {
   PodWorkspacePatch,
   PodWorkspaceProposal,
 } from "@/types/pods";
-import type { GliaWorkspaceState } from "@/compat/oos-stubs";
+import type { GliaWorkspaceState } from "@/compat/stubs";
 
 interface UsePodWorkspaceOptions {
   podId: string;

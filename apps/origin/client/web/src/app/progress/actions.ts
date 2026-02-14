@@ -7,7 +7,7 @@ import type {
   ObjectiveProgress,
   StreaksResponse,
   Milestone,
-} from "@oos/contract";
+} from "@backbay/contract";
 
 export async function getProgressOverview(): Promise<ProgressOverview> {
   const client = api();

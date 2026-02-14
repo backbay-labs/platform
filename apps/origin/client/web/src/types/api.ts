@@ -1,6 +1,6 @@
 /**
- * Re-export API types from @oos/contract for backward compatibility.
- * Prefer importing directly from @oos/contract in new code.
+ * Re-export API types from @backbay/contract for backward compatibility.
+ * Prefer importing directly from @backbay/contract in new code.
  */
 export type {
   // Common
@@ -19,8 +19,8 @@ export type {
   StreakInfo,
   StreaksResponse,
   Milestone,
-  // Content
-  Domain,
+  // Content (renamed in @backbay/contract)
+  ContentDomain as Domain,
   Topic,
   Objective,
   Question,
@@ -28,28 +28,28 @@ export type {
   QuestionDifficulty,
   Resource,
   ResourceType,
-  // Practice
-  SessionStatus,
+  // Practice (renamed in @backbay/contract)
+  PracticeSessionStatus as SessionStatus,
   PracticeSession,
   Answer,
   PracticeEvent,
-  EventType,
+  PracticeEventType as EventType,
   StartSessionRequest,
   SubmitAnswerRequest,
-  // Agent
+  // Agent / Conversation
   Conversation,
   ConversationIntent,
   ConversationMode,
   ConversationStatus,
-  Message,
+  ConversationMessage as Message,
   MessageRole,
-  Recommendation,
-  RecommendationType,
+  ConversationRecommendation as Recommendation,
+  OriginRecommendationType as RecommendationType,
   RecommendationStatus,
   // System
   HealthResponse,
   HealthStatus,
-} from "@oos/contract";
+} from "@backbay/contract";
 
 /**
  * UI-specific quest type (not from API).

@@ -79,7 +79,7 @@ export function AgUiViewerClient({ streamUrl }: { streamUrl: string }) {
   const { status, events, dropped, workspace, narrative, clear } =
     useAgUiSseStream(streamUrl);
 
-  const focusTimers = (workspace?.panels ?? []).filter((p) => p.kind === "focus_timer");
+  const focusTimers = (workspace?.panels ?? []).filter((p: any) => p.kind === "focus_timer");
   const toasts = workspace?.toasts ?? [];
 
   return (
@@ -130,7 +130,7 @@ export function AgUiViewerClient({ streamUrl }: { streamUrl: string }) {
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <div className="space-y-4">
             {focusTimers.length > 0 ? (
-              focusTimers.map((panel) => (
+              focusTimers.map((panel: any) => (
                 <FocusTimerPreview
                   key={panel.id}
                   durationSeconds={panel.props.durationSeconds}
@@ -157,7 +157,7 @@ export function AgUiViewerClient({ streamUrl }: { streamUrl: string }) {
                   toasts
                 </p>
                 <div className="mt-3 space-y-2">
-                  {toasts.map((toast) => (
+                  {toasts.map((toast: any) => (
                     <div
                       key={toast.id}
                       className="rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm"

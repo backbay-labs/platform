@@ -17,7 +17,7 @@ export async function initMissionSystem(): Promise<void> {
 
   try {
     // Dynamically import to handle build order
-    const ui = await import("@/compat/oos-stubs");
+    const ui = await import("@/compat/stubs");
     
     // Call setupMissionSystem if it exists
     if (typeof ui.setupMissionSystem === "function") {

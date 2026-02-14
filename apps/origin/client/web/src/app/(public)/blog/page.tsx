@@ -3,10 +3,10 @@
 import { posts } from "@/data/posts";
 import { Environment } from "@react-three/drei";
 import { Canvas } from "@react-three/fiber";
-import type { GraphEdge, GraphNode, GraphSnapshot } from "@/compat/oos-stubs";
+import type { GraphEdge, GraphNode, GraphSnapshot } from "@/compat/stubs";
 import { GlowButton } from "@backbay/glia";
 import { Graph3D } from "@backbay/glia-three";
-import { FilterPills, SpecStatusIndicator } from "@/compat/oos-stubs";
+import { FilterPills, SpecStatusIndicator } from "@/compat/stubs";
 import { motion } from "framer-motion";
 import { ArrowRight, Calendar, Clock } from "lucide-react";
 import Link from "next/link";

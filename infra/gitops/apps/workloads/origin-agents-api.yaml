@@ -1,0 +1,23 @@
+# Workload: Origin Agents API (FastAPI agent runtime).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: origin-agents-api
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/backbay-labs/origin.git
+    targetRevision: main
+    path: platform/services/agents-api/k8s
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: origin
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

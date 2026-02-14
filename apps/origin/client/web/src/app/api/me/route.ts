@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import type { MeResponse } from "@oos/contract";
+import type { OriginMeResponse } from "@backbay/contract";
 import { mapMeToAppUser } from "@/lib/appUser";
 import { env } from "@/lib/env";
 import { createSupabaseServerClient } from "@/lib/supabaseClient";
@@ -56,7 +56,7 @@ export async function GET() {
     );
   }
 
-  const json = (await res.json()) as { data: MeResponse };
+  const json = (await res.json()) as { data: OriginMeResponse };
   const appUser = mapMeToAppUser(json.data);
 
   // Create response with AppUser data

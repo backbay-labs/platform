@@ -10,7 +10,7 @@ import Link from "next/link";
 import { ArrowRight, Clock, LayoutGrid, Users, User } from "lucide-react";
 
 import { GlowButton } from "@backbay/glia";
-import type { MissionDefinition } from "@/compat/oos-stubs";
+import type { MissionDefinition } from "@/compat/stubs";
 import { initMissionSystem } from "@/missions/setup";
 import { cn } from "@/lib/utils";
 
@@ -128,7 +128,7 @@ export default function MissionTemplatesPage() {
         await initMissionSystem();
 
         // Import fixture definitions
-        const { missionDefinitions } = await import("@/compat/oos-stubs");
+        const { missionDefinitions } = await import("@/compat/stubs");
         setDefinitions(missionDefinitions as MissionDefinition[]);
       } catch (error) {
         console.error("[MissionTemplatesPage] Failed to load templates:", error);

@@ -19,7 +19,7 @@ import {
   Video,
 } from "lucide-react";
 
-import { useMissionRuntime, type MissionTool, type MissionToolRenderProps } from "@/compat/oos-stubs";
+import { useMissionRuntime, type MissionTool, type MissionToolRenderProps } from "@/compat/stubs";
 import { cn } from "@/lib/utils";
 import { useMediaRoom, type MediaRoomController } from "@/hooks/useMediaRoom";
 import { getCurrentUser } from "@/lib/currentUser";

@@ -1,6 +1,5 @@
 import { posts } from "@/data/posts";
-import { GlowButton } from "@backbay/glia";
-import { SpecStatusIndicator } from "@/compat/oos-stubs";
+import { SpecStatusIndicator } from "@/compat/stubs";
 import { ArrowLeft, Share2, Terminal } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -106,9 +105,9 @@ export default async function BlogPostPage({
              <div className="text-sm text-neutral-500 font-mono">
                 Last updated: {post.publishedAt}
              </div>
-             <GlowButton variant="outline" className="gap-2">
+             <button className="inline-flex items-center gap-2 rounded-md border border-white/20 px-4 py-2 text-sm text-white hover:bg-white/10 transition-colors">
                 <Share2 className="w-4 h-4" /> Share Incident Report
-             </GlowButton>
+             </button>
           </div>
         </article>
 

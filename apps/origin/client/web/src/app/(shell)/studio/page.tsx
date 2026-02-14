@@ -1,3 +1,5 @@
+"use client";
+
 import { Wrench } from "lucide-react";
 import { PlaceholderPage } from "@/components/layout/PlaceholderPage";
 

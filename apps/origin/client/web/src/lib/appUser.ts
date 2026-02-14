@@ -1,8 +1,8 @@
-import type { MeResponse } from "@oos/contract";
+import type { OriginMeResponse } from "@backbay/contract";
 import { api } from "./server-api";
 import type { AppUser } from "@/types/appUser";
 
-export function mapMeToAppUser(me: MeResponse): AppUser {
+export function mapMeToAppUser(me: OriginMeResponse): AppUser {
   if (me.userKind === "guest") {
     return {
       kind: "guest",

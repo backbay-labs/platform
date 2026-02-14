@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { sanitizeGliaWorkspaceState, type GliaWorkspaceState } from "@/compat/oos-stubs";
+import { sanitizeGliaWorkspaceState, type GliaWorkspaceState } from "@/compat/stubs";
 
 export const MAX_JSON_PATCH_OPS = 50;
 export const MAX_JSON_PATCH_BYTES = 50_000;

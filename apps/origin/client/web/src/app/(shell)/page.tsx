@@ -10,7 +10,7 @@ import { useMissionManager } from "@/lib/missions";
 import { SoftWall } from "@/components/core/SoftWall";
 import { useAppUser } from "@/hooks/useAppUser";
 import { GlitchText } from "@backbay/glia";
-import { HoverTooltip, OutOfScopeScene, ScopeBox } from "@/compat/oos-stubs";
+import { HoverTooltip, OutOfScopeScene, ScopeBox } from "@/compat/stubs";
 import { ArrowRight } from "lucide-react";
 import { taglines } from "@/data/taglines";
 

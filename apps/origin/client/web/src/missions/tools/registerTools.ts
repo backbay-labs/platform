@@ -3,7 +3,7 @@
  * Overrides stub tools with real implementations
  */
 
-import { registerTool, type MissionTool } from "@/compat/oos-stubs";
+import { registerTool, type MissionTool } from "@/compat/stubs";
 
 // Track registration
 let isRegistered = false;

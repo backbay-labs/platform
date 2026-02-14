@@ -2,6 +2,7 @@
 const nextConfig = {
   reactStrictMode: false,
   typedRoutes: true,
+  transpilePackages: ["@backbay/api-client", "@backbay/contract", "@backbay/glia", "@backbay/glia-three"],
   experimental: {
     optimizePackageImports: [
       "lucide-react",

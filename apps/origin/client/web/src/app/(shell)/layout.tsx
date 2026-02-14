@@ -38,7 +38,7 @@ import {
   useAmbientTokens,
   type DockItem,
   type RealmDef,
-} from "@/compat/oos-stubs";
+} from "@/compat/stubs";
 import { Play } from "lucide-react";
 import { UniverseDock } from "@/components/layout/UniverseDock";
 import { type NavUserContext, realmConfigs } from "@/config/nav";

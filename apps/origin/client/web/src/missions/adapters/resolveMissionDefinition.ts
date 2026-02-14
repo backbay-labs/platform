@@ -10,13 +10,13 @@ import type {
   MissionLayoutPresetId,
   MissionKind,
   MissionMode,
-} from "@/compat/oos-stubs";
+} from "@/compat/stubs";
 
 import type {
   MissionSummary,
   MissionItem,
   PaginatedResponse,
-} from "@oos/contract";
+} from "@backbay/contract";
 
 import { api } from "@/lib/api";
 
@@ -226,7 +226,7 @@ async function loadFixtureDefinitions(): Promise<Map<string, MissionDefinition>>
   if (fixtureDefinitions) return fixtureDefinitions;
   
   try {
-    const { missionDefinitions } = await import("@/compat/oos-stubs");
+    const { missionDefinitions } = await import("@/compat/stubs");
     fixtureDefinitions = new Map(
       (missionDefinitions as MissionDefinition[]).map(d => [d.id, d])
     );

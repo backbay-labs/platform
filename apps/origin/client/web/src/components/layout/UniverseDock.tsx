@@ -24,7 +24,7 @@ import {
   SidebarRealmsSection,
   SidebarSection,
   useSidebar,
-} from "@/compat/oos-stubs";
+} from "@/compat/stubs";
 
 // ============================================================================
 // TYPES

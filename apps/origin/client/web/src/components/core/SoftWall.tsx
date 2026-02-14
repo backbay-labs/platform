@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { Route } from "next";
-import type { CreditsState } from "@oos/contract";
+import type { CreditsState } from "@backbay/contract";
 import { ArrowRight } from "lucide-react";
 
 interface SoftWallProps {

@@ -79,7 +79,7 @@ export function ThemeRoot({ children, forceTheme, season }: ThemeRootProps) {
   // Sync theme changes back to store
   const handleThemeChange = React.useCallback(
     (themeId: UiThemeId) => {
-      setThemeSkin(themeId);
+      setThemeSkin(themeId as "nebula" | "solarpunk");
     },
     [setThemeSkin]
   );
