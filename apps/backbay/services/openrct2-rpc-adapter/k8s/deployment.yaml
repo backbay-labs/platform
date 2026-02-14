@@ -19,7 +19,7 @@ spec:
         workload: cpu
       containers:
         - name: adapter
-          image: 398351901373.dkr.ecr.us-east-1.amazonaws.com/backbay-openrct2-adapter:sha-09699ae
+          image: 398351901373.dkr.ecr.us-east-1.amazonaws.com/backbay-openrct2-adapter:sha-8295710
           env:
             - name: PORT
               value: "9877"
