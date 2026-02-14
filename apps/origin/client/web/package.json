@@ -17,7 +17,7 @@
     "@backbay/api-client": "^0.1.0-alpha.1",
     "@backbay/bb-ui": "workspace:*",
     "@backbay/contract": "^0.1.0-alpha.2",
-    "@backbay/glia": "^0.2.0-alpha.7",
+    "@backbay/glia": "^0.2.0-alpha.8",
     "@backbay/glia-three": "^0.2.0-alpha.5",
     "@livekit/components-react": "^2.5.7",
     "@nivo/radar": "^0.99.0",
