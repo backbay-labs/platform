@@ -19,7 +19,7 @@ spec:
         workload: cpu
       containers:
         - name: gateway
-          image: 398351901373.dkr.ecr.us-east-1.amazonaws.com/backbay-play-session-gateway:sha-117c1e5
+          image: 398351901373.dkr.ecr.us-east-1.amazonaws.com/backbay-play-session-gateway:sha-0d14eef
           env:
             - name: PLAY_GATEWAY_PORT
               value: "7345"
