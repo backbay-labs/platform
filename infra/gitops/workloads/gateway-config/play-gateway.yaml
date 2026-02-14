@@ -1,17 +1,40 @@
+# EnvoyProxy: configure the play-gateway's LB as internet-facing.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyProxy
+metadata:
+  name: play-proxy
+  namespace: gateway
+spec:
+  provider:
+    type: Kubernetes
+    kubernetes:
+      envoyService:
+        annotations:
+          service.beta.kubernetes.io/aws-load-balancer-scheme: internet-facing
+          service.beta.kubernetes.io/aws-load-balancer-type: external
+          service.beta.kubernetes.io/aws-load-balancer-nlb-target-type: ip
+---
+# GatewayClass: internet-facing variant using the play-proxy config.
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: envoy-public
+spec:
+  controllerName: gateway.envoyproxy.io/gatewayclass-controller
+  parametersRef:
+    group: gateway.envoyproxy.io
+    kind: EnvoyProxy
+    name: play-proxy
+    namespace: gateway
+---
 # Gateway: internet-facing NLB for play services only.
-# Separate from the internal platform-gateway so only play
-# endpoints are publicly exposed.
 apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
 metadata:
   name: play-gateway
   namespace: gateway
-  annotations:
-    service.beta.kubernetes.io/aws-load-balancer-scheme: internet-facing
-    service.beta.kubernetes.io/aws-load-balancer-type: external
-    service.beta.kubernetes.io/aws-load-balancer-nlb-target-type: ip
 spec:
-  gatewayClassName: envoy
+  gatewayClassName: envoy-public
   listeners:
     - name: http
       protocol: HTTP
