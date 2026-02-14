@@ -1,6 +1,9 @@
 output "repository_urls" {
   description = "ECR repository URLs by name."
-  value       = { for k, v in module.ecr_repos : k => v.repository_url }
+  value = merge(
+    { for k, v in module.ecr_repos : k => v.repository_url },
+    { for k, v in module.ecr_repos_mutable : k => v.repository_url },
+  )
 }
 
 output "github_actions_role_arn" {
