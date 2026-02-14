@@ -1,0 +1,26 @@
+# HTTPRoute: route play traffic through the public play-gateway
+# to the play-session-gateway service in the backbay namespace.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: play-session-gateway
+  namespace: backbay
+spec:
+  parentRefs:
+    - name: play-gateway
+      namespace: gateway
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /play-sessions
+      backendRefs:
+        - name: backbay-play-session-gateway
+          port: 7345
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /play-assets
+      backendRefs:
+        - name: backbay-play-session-gateway
+          port: 7345

@@ -6,3 +6,5 @@ resources:
   - gatewayclass.yaml
   - gateway.yaml
   - httproute-bff.yaml
+  - play-gateway.yaml
+  - httproute-play.yaml
