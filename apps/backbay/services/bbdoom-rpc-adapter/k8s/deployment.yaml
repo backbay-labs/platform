@@ -19,7 +19,7 @@ spec:
         workload: cpu
       containers:
         - name: adapter
-          image: 398351901373.dkr.ecr.us-east-1.amazonaws.com/backbay-bbdoom-adapter:sha-8b78c94
+          image: 398351901373.dkr.ecr.us-east-1.amazonaws.com/backbay-bbdoom-adapter:sha-d7ef677
           env:
             - name: PORT
               value: "9888"
