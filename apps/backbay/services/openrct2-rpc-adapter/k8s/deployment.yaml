@@ -19,7 +19,7 @@ spec:
         workload: cpu
       containers:
         - name: adapter
-          image: 398351901373.dkr.ecr.us-east-1.amazonaws.com/backbay-openrct2-adapter:sha-8295710
+          image: 398351901373.dkr.ecr.us-east-1.amazonaws.com/backbay-openrct2-adapter:sha-237f922
           env:
             - name: PORT
               value: "9877"
@@ -41,6 +41,9 @@ spec:
               value: "30"
             - name: OPENRCT2_STREAM_VIDEO_KBPS
               value: "2500"
+            - name: OPENRCT2_ASSET_GATEWAY_URL
+              value: http://backbay-play-session-gateway.backbay.svc.cluster.local:7345
+
           ports:
             - name: http
               containerPort: 9877
