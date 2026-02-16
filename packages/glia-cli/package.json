@@ -17,7 +17,7 @@
     "commander": "^12.1.0",
     "execa": "^9.5.2",
     "ink": "^4.4.1",
-    "react": "^18.3.1",
+    "react": "^19.2.4",
     "clipboardy": "^4.0.0"
   },
   "devDependencies": {
