@@ -50,3 +50,5 @@ resources:
   - ../../../../apps/workloads/origin-redis.yaml
   - ../../../../apps/workloads/origin-bff.yaml
   - ../../../../apps/workloads/origin-agents-api.yaml
+  # Providence infrastructure
+  - ../../../../apps/workloads/livekit.yaml

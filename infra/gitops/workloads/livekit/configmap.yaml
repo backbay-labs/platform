@@ -1,0 +1,17 @@
+# LiveKit server configuration.
+# API keys are injected via the livekit-keys secret (managed by ExternalSecret).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: livekit-config
+data:
+  config.yaml: |
+    port: 7880
+    rtc:
+      port_range_start: 50000
+      port_range_end: 60000
+      tcp_port: 7881
+      use_external_ip: true
+    logging:
+      level: info
+    # keys are loaded from the LIVEKIT_KEYS env var at runtime
