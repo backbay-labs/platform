@@ -226,7 +226,47 @@ class Verifier:
         # Load gates from manifest (manifest-driven gates)
         gates_config = self._load_gates_from_manifest(workcell_path)
 
-        changed_files = self._get_changed_files(proof)
+        changed_files = self._get_changed_files(proof, workcell_path)
+        manifest = self._load_manifest(workcell_path)
+        zero_diff_gate: dict[str, Any] | None = None
+        if not changed_files:
+            zero_diff_reason = self._resolve_zero_diff_allow_reason(manifest)
+            if not zero_diff_reason:
+                results = {
+                    "nonzero-diff": self._normalize_gate_result(
+                        name="nonzero-diff",
+                        result={
+                            "passed": False,
+                            "reason": "zero_diff_without_justification",
+                            "duration_ms": 0,
+                            "blocking": True,
+                        },
+                        gate_type="policy",
+                    )
+                }
+                verification = build_verification_payload(results)
+                verification["all_passed"] = False
+                proof.verification = verification
+                self._persist_proof(proof, workcell_path)
+                emit_gates_event(
+                    logs_dir=logs_dir,
+                    workcell_id=workcell_id,
+                    passed=False,
+                    results=verification.get("gates", {}),
+                    summary=verification.get("gate_summary"),
+                )
+                return False
+            zero_diff_gate = self._normalize_gate_result(
+                name="nonzero-diff",
+                result={
+                    "passed": True,
+                    "skipped": True,
+                    "reason": f"zero_diff_allowed:{zero_diff_reason}",
+                    "duration_ms": 0,
+                    "blocking": True,
+                },
+                gate_type="policy",
+            )
 
         diff_gates: dict[str, Any] = {}
         fab_gates: dict[str, Any] = {}
@@ -247,6 +287,8 @@ class Verifier:
                 code_gates[name] = cfg
 
         results: dict[str, dict[str, Any]] = {}
+        if zero_diff_gate is not None:
+            results["nonzero-diff"] = zero_diff_gate
         if diff_gates:
             diff_results = self._run_diff_gates(
                 diff_gates,
@@ -927,12 +969,65 @@ class Verifier:
 
         return candidates
 
-    def _get_changed_files(self, proof: PatchProof) -> list[str]:
+    def _get_changed_files(self, proof: PatchProof, workcell_path: Path) -> list[str]:
         patch = proof.patch if isinstance(proof.patch, dict) else {}
         files = patch.get("files_modified")
-        if not isinstance(files, list):
-            return []
-        return [str(f) for f in files if isinstance(f, str) and f.strip()]
+        if isinstance(files, list):
+            normalized = [str(f).strip() for f in files if isinstance(f, str) and f.strip()]
+            if normalized:
+                return sorted(set(normalized))
+
+        candidates: list[str] = []
+        commands = [
+            ["git", "diff", "--name-only", "main...HEAD"],
+            ["git", "diff", "--name-only", "HEAD"],
+            ["git", "ls-files", "--others", "--exclude-standard"],
+        ]
+        for cmd in commands:
+            try:
+                result = subprocess.run(
+                    cmd,
+                    cwd=workcell_path,
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
+                )
+            except Exception:
+                continue
+            if result.returncode not in (0, 1):
+                continue
+            for line in result.stdout.splitlines():
+                rel = line.strip()
+                if rel:
+                    candidates.append(rel)
+        return sorted(set(candidates))
+
+    def _resolve_zero_diff_allow_reason(self, manifest: dict[str, Any]) -> str:
+        if os.environ.get("CYNTRA_ALLOW_ZERO_DIFF", "").strip().lower() in {"1", "true", "yes", "on"}:
+            return "env:CYNTRA_ALLOW_ZERO_DIFF"
+
+        issue = manifest.get("issue") if isinstance(manifest, dict) else None
+        if isinstance(issue, dict):
+            issue_reason = str(issue.get("noop_justification") or "").strip()
+            if issue_reason:
+                return issue_reason
+            issue_tags = issue.get("tags")
+            if isinstance(issue_tags, list):
+                normalized_tags = {str(tag).strip() for tag in issue_tags if str(tag).strip()}
+                if "allow-zero-diff" in normalized_tags:
+                    return "issue.tags includes allow-zero-diff"
+
+        top_reason = str(manifest.get("noop_justification") or "").strip() if isinstance(manifest, dict) else ""
+        if top_reason:
+            return top_reason
+
+        top_tags = manifest.get("tags") if isinstance(manifest, dict) else None
+        if isinstance(top_tags, list):
+            normalized_tags = {str(tag).strip() for tag in top_tags if str(tag).strip()}
+            if "allow-zero-diff" in normalized_tags:
+                return "manifest.tags includes allow-zero-diff"
+
+        return ""
 
     def _extract_gate_paths(self, gate_config: Any) -> tuple[list[str] | None, list[str] | None]:
         if not isinstance(gate_config, dict):

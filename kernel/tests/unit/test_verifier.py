@@ -46,6 +46,104 @@ def test_verifier_never_passes_failed_execution(tmp_path: Path) -> None:
     assert (workcell_path / "proof.json").exists()
 
 
+def test_verifier_blocks_zero_diff_without_noop_justification(tmp_path: Path) -> None:
+    config = KernelConfig(
+        repo_root=tmp_path,
+        max_concurrent_workcells=1,
+        toolchain_priority=["codex"],
+        post_execution_hooks=PostExecutionHooksConfig(enabled=False),
+        gates=GatesConfig(
+            test_command='python -c "import sys; sys.exit(0)"',
+            typecheck_command='python -c "import sys; sys.exit(0)"',
+            lint_command='python -c "import sys; sys.exit(0)"',
+        ),
+    )
+    verifier = Verifier(config)
+
+    workcell_path = tmp_path / "wc-zero-diff-blocked"
+    workcell_path.mkdir(parents=True, exist_ok=True)
+    (workcell_path / "manifest.json").write_text(
+        json.dumps(
+            {
+                "workcell_id": "wc-zero-diff-blocked",
+                "issue": {"id": "1001", "title": "Zero diff blocked"},
+                "quality_gates": {"noop": 'python -c "import sys; sys.exit(0)"'},
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    proof = PatchProof(
+        schema_version="1.0.0",
+        workcell_id="wc-zero-diff-blocked",
+        issue_id="1001",
+        status="success",
+        patch={"files_modified": []},
+        verification={},
+        metadata={},
+    )
+
+    passed = verifier.verify(proof, workcell_path)
+
+    assert passed is False
+    assert isinstance(proof.verification, dict)
+    gates = proof.verification.get("gates") or {}
+    assert gates["nonzero-diff"]["passed"] is False
+    assert gates["nonzero-diff"]["reason"] == "zero_diff_without_justification"
+    assert "nonzero-diff" in (proof.verification.get("blocking_failures") or [])
+
+
+def test_verifier_allows_zero_diff_with_explicit_noop_justification(tmp_path: Path) -> None:
+    config = KernelConfig(
+        repo_root=tmp_path,
+        max_concurrent_workcells=1,
+        toolchain_priority=["codex"],
+        post_execution_hooks=PostExecutionHooksConfig(enabled=False),
+        gates=GatesConfig(
+            test_command='python -c "import sys; sys.exit(0)"',
+            typecheck_command='python -c "import sys; sys.exit(0)"',
+            lint_command='python -c "import sys; sys.exit(0)"',
+        ),
+    )
+    verifier = Verifier(config)
+
+    workcell_path = tmp_path / "wc-zero-diff-allowed"
+    workcell_path.mkdir(parents=True, exist_ok=True)
+    (workcell_path / "manifest.json").write_text(
+        json.dumps(
+            {
+                "workcell_id": "wc-zero-diff-allowed",
+                "issue": {
+                    "id": "1002",
+                    "title": "Zero diff allowed",
+                    "noop_justification": "No-op expected: reconciliation-only pass",
+                },
+                "quality_gates": {"noop": 'python -c "import sys; sys.exit(0)"'},
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    proof = PatchProof(
+        schema_version="1.0.0",
+        workcell_id="wc-zero-diff-allowed",
+        issue_id="1002",
+        status="success",
+        patch={"files_modified": []},
+        verification={},
+        metadata={},
+    )
+
+    passed = verifier.verify(proof, workcell_path)
+
+    assert passed is True
+    assert isinstance(proof.verification, dict)
+    gates = proof.verification.get("gates") or {}
+    assert gates["nonzero-diff"]["passed"] is True
+    assert gates["nonzero-diff"]["skipped"] is True
+    assert str(gates["nonzero-diff"]["reason"]).startswith("zero_diff_allowed:")
+
+
 def test_verifier_runs_psn_skill_tests_for_psn_skill_edits(tmp_path: Path) -> None:
     config = KernelConfig(
         repo_root=tmp_path,
