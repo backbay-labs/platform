@@ -1,6 +1,7 @@
 """Tests for the Verifier."""
 
 import json
+import subprocess
 from pathlib import Path
 
 from cyntra.core.adapters.base import PatchProof
@@ -142,6 +143,62 @@ def test_verifier_allows_zero_diff_with_explicit_noop_justification(tmp_path: Pa
     assert gates["nonzero-diff"]["passed"] is True
     assert gates["nonzero-diff"]["skipped"] is True
     assert str(gates["nonzero-diff"]["reason"]).startswith("zero_diff_allowed:")
+
+
+def test_verifier_prefers_git_diff_over_patch_metadata_for_zero_diff_detection(tmp_path: Path) -> None:
+    config = KernelConfig(
+        repo_root=tmp_path,
+        max_concurrent_workcells=1,
+        toolchain_priority=["codex"],
+        post_execution_hooks=PostExecutionHooksConfig(enabled=False),
+        gates=GatesConfig(
+            test_command='python -c "import sys; sys.exit(0)"',
+            typecheck_command='python -c "import sys; sys.exit(0)"',
+            lint_command='python -c "import sys; sys.exit(0)"',
+        ),
+    )
+    verifier = Verifier(config)
+
+    workcell_path = tmp_path / "wc-zero-diff-git-truth"
+    workcell_path.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["git", "init"], cwd=workcell_path, check=True, capture_output=True)
+    subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=workcell_path, check=True, capture_output=True)
+    subprocess.run(["git", "config", "user.name", "Verifier Test"], cwd=workcell_path, check=True, capture_output=True)
+    (workcell_path / "tracked.txt").write_text("seed\n", encoding="utf-8")
+    subprocess.run(["git", "add", "tracked.txt"], cwd=workcell_path, check=True, capture_output=True)
+    subprocess.run(["git", "commit", "-m", "seed"], cwd=workcell_path, check=True, capture_output=True)
+    subprocess.run(["git", "branch", "-M", "main"], cwd=workcell_path, check=True, capture_output=True)
+
+    (workcell_path / "manifest.json").write_text(
+        json.dumps(
+            {
+                "workcell_id": "wc-zero-diff-git-truth",
+                "issue": {"id": "1003", "title": "Prefer git diff truth"},
+                "quality_gates": {"noop": 'python -c "import sys; sys.exit(0)"'},
+            }
+        ),
+        encoding="utf-8",
+    )
+    subprocess.run(["git", "add", "manifest.json"], cwd=workcell_path, check=True, capture_output=True)
+    subprocess.run(["git", "commit", "-m", "add manifest"], cwd=workcell_path, check=True, capture_output=True)
+
+    proof = PatchProof(
+        schema_version="1.0.0",
+        workcell_id="wc-zero-diff-git-truth",
+        issue_id="1003",
+        status="success",
+        patch={"files_modified": ["tracked.txt"]},
+        verification={},
+        metadata={},
+    )
+
+    passed = verifier.verify(proof, workcell_path)
+
+    assert passed is False
+    assert isinstance(proof.verification, dict)
+    gates = proof.verification.get("gates") or {}
+    assert gates["nonzero-diff"]["passed"] is False
+    assert gates["nonzero-diff"]["reason"] == "zero_diff_without_justification"
 
 
 def test_verifier_runs_psn_skill_tests_for_psn_skill_edits(tmp_path: Path) -> None:

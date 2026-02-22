@@ -970,14 +970,8 @@ class Verifier:
         return candidates
 
     def _get_changed_files(self, proof: PatchProof, workcell_path: Path) -> list[str]:
-        patch = proof.patch if isinstance(proof.patch, dict) else {}
-        files = patch.get("files_modified")
-        if isinstance(files, list):
-            normalized = [str(f).strip() for f in files if isinstance(f, str) and f.strip()]
-            if normalized:
-                return sorted(set(normalized))
-
         candidates: list[str] = []
+        repo_probe_succeeded = False
         commands = [
             ["git", "diff", "--name-only", "main...HEAD"],
             ["git", "diff", "--name-only", "HEAD"],
@@ -996,11 +990,24 @@ class Verifier:
                 continue
             if result.returncode not in (0, 1):
                 continue
+            repo_probe_succeeded = True
             for line in result.stdout.splitlines():
                 rel = line.strip()
                 if rel:
                     candidates.append(rel)
-        return sorted(set(candidates))
+        if candidates:
+            return sorted(set(candidates))
+        if repo_probe_succeeded:
+            return []
+
+        patch = proof.patch if isinstance(proof.patch, dict) else {}
+        files = patch.get("files_modified")
+        if isinstance(files, list):
+            normalized = [str(f).strip() for f in files if isinstance(f, str) and f.strip()]
+            if normalized:
+                return sorted(set(normalized))
+
+        return []
 
     def _resolve_zero_diff_allow_reason(self, manifest: dict[str, Any]) -> str:
         if os.environ.get("CYNTRA_ALLOW_ZERO_DIFF", "").strip().lower() in {"1", "true", "yes", "on"}:
