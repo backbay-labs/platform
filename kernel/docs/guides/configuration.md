@@ -46,6 +46,16 @@ toolchains:
     timeout_minutes: 30
     config:
       approval_mode: "full-auto"
+      json_output: true
+      quiescence_timeout_seconds: 300 # Base prompt/output heartbeat window
+      quiescence_timeout_seconds_by_reasoning_effort:
+        medium: 240
+        high: 420
+      quiescence_timeout_seconds_by_model:
+        gpt-5.3-codex: 420
+      stall_confirmation_seconds: 5 # Re-check idle window before declaring stall
+      post_exit_stream_drain_seconds: 30 # Allow stdout/stderr drain after process exit
+      stall_exit_grace_seconds: 15 # Final grace before hard kill/retry
 
   claude:
     enabled: true
@@ -234,6 +244,9 @@ failure_handling:
     try_different_toolchain_on_failure: true
     add_context_on_low_confidence: true
 ```
+
+Codex stall supervision and operator recovery commands are documented in
+[`docs/guides/codex-stall-recovery.md`](./codex-stall-recovery.md).
 
 ## Environment Variables
 

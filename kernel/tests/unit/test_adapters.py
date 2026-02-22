@@ -1,9 +1,14 @@
 """Tests for toolchain adapters."""
 
+import asyncio
+from datetime import UTC, datetime
+
 import pytest
 
 from cyntra.core.adapters import ClaudeAdapter, CodexAdapter, CrushAdapter, get_adapter
 from cyntra.core.adapters.base import PatchProof
+from cyntra.core.adapters.codex import CodexOutputStallError, _has_meaningful_output
+from cyntra.core.adapters.telemetry import TelemetryWriter
 
 
 @pytest.fixture
@@ -37,6 +42,60 @@ def sample_manifest() -> dict:
     }
 
 
+class _FakeStdin:
+    def __init__(self) -> None:
+        self.buffer = b""
+        self.closed = False
+
+    def write(self, data: bytes) -> None:
+        self.buffer += data
+
+    async def drain(self) -> None:
+        return
+
+    def close(self) -> None:
+        self.closed = True
+
+
+class _SequencedStream:
+    def __init__(self, sequence: list[tuple[float, bytes]]) -> None:
+        self._sequence = list(sequence)
+
+    async def read(self, _size: int) -> bytes:
+        if not self._sequence:
+            return b""
+        delay, payload = self._sequence.pop(0)
+        if delay > 0:
+            await asyncio.sleep(delay)
+        return payload
+
+
+class _FakeProcess:
+    def __init__(
+        self,
+        *,
+        stdout_sequence: list[tuple[float, bytes]],
+        stderr_sequence: list[tuple[float, bytes]] | None = None,
+        wait_delay_seconds: float = 0.0,
+        exit_code: int = 0,
+    ) -> None:
+        self.stdin = _FakeStdin()
+        self.stdout = _SequencedStream(stdout_sequence)
+        self.stderr = _SequencedStream(stderr_sequence or [(0.0, b"")])
+        self.returncode: int | None = None
+        self._wait_delay_seconds = wait_delay_seconds
+        self._exit_code = exit_code
+
+    async def wait(self) -> int:
+        if self._wait_delay_seconds > 0:
+            await asyncio.sleep(self._wait_delay_seconds)
+        self.returncode = self._exit_code
+        return self._exit_code
+
+    def kill(self) -> None:
+        self.returncode = -9
+
+
 class TestCodexAdapter:
     """Tests for CodexAdapter."""
 
@@ -47,6 +106,9 @@ class TestCodexAdapter:
         assert adapter.name == "codex"
         assert adapter.default_model == "gpt-5.3-codex"
         assert adapter.approval_mode == "full-auto"
+        assert adapter.quiescence_timeout_seconds == 300.0
+        assert adapter.stall_exit_grace_seconds == 15.0
+        assert adapter.post_exit_stream_drain_seconds == 30.0
 
     def test_init_custom_config(self) -> None:
         """Should accept custom config."""
@@ -54,11 +116,45 @@ class TestCodexAdapter:
             {
                 "model": "gpt-4o",
                 "approval_mode": "suggest",
+                "quiescence_timeout_seconds": "45",
+                "stall_confirmation_seconds": "1.5",
+                "stall_exit_grace_seconds": "9",
+                "post_exit_stream_drain_seconds": "12",
             }
         )
 
         assert adapter.default_model == "gpt-4o"
         assert adapter.approval_mode == "suggest"
+        assert adapter.quiescence_timeout_seconds == 45.0
+        assert adapter.stall_confirmation_seconds == 1.5
+        assert adapter.stall_exit_grace_seconds == 9.0
+        assert adapter.post_exit_stream_drain_seconds == 12.0
+
+    def test_resolve_quiescence_timeout_with_effort_and_model_overrides(self, sample_manifest: dict) -> None:
+        """Model policy should override effort/default timeout when configured."""
+        adapter = CodexAdapter(
+            {
+                "quiescence_timeout_seconds": 90,
+                "quiescence_timeout_seconds_by_reasoning_effort": {"medium": 180},
+                "quiescence_timeout_seconds_by_model": {"gpt-5.2": 360},
+            }
+        )
+        timeout = adapter._resolve_quiescence_timeout_seconds(sample_manifest)
+        assert timeout == 360.0
+
+    def test_resolve_quiescence_timeout_ignores_invalid_policy_values(self) -> None:
+        """Invalid timeout map values should be skipped safely."""
+        adapter = CodexAdapter(
+            {
+                "quiescence_timeout_seconds": 75,
+                "quiescence_timeout_seconds_by_model": {
+                    "gpt-5.3-codex": "bad",
+                    "gpt-5.2-codex": -1,
+                    "gpt-5.2": 240,
+                },
+            }
+        )
+        assert adapter.quiescence_timeout_seconds_by_model == {"gpt-5.2": 240.0}
 
     def test_build_prompt(self, sample_manifest: dict) -> None:
         """Should build a well-formatted prompt."""
@@ -94,6 +190,7 @@ class TestCodexAdapter:
         assert "--sandbox" in cmd
         assert "workspace-write" in cmd
         assert "--full-auto" in cmd
+        assert "--json" in cmd
         assert "--config" in cmd
         assert any("model_reasoning_effort" in str(x) for x in cmd)
         assert "--model" in cmd
@@ -195,6 +292,85 @@ class TestCodexAdapter:
 
         risk = adapter._classify_risk(patch_info, {})
         assert risk == "low"
+
+    def test_stall_timeout_proof_has_deterministic_reason(self, sample_manifest: dict) -> None:
+        """Stall timeout proofs should expose a stable machine-readable reason."""
+        adapter = CodexAdapter()
+        proof = adapter._create_stall_timeout_proof(
+            sample_manifest,
+            datetime.now(UTC),
+            heartbeat_timeout_seconds=37.5,
+        )
+
+        assert proof.status == "timeout"
+        assert proof.metadata.get("timeout_reason") == "prompt_stall_no_output"
+        assert proof.metadata.get("heartbeat_timeout_seconds") == 37.5
+        assert proof.verification.get("blocking_failures") == ["prompt_stall_no_output"]
+
+    def test_has_meaningful_output_filters_spinner_and_whitespace(self) -> None:
+        """Heartbeat should ignore spinner/control frames and blank chunks."""
+        assert _has_meaningful_output("\x1b[2K\r") is False
+        assert _has_meaningful_output(" \n\t\r ") is False
+        assert _has_meaningful_output("updated 2 files") is True
+
+    @pytest.mark.asyncio
+    async def test_stream_output_allows_post_exit_stdout_drain(self, tmp_path) -> None:
+        """Completion should not be misclassified as stall while stdout drains post-exit."""
+        adapter = CodexAdapter(
+            {
+                "quiescence_timeout_seconds": 0.05,
+                "stall_confirmation_seconds": 0.0,
+                "post_exit_stream_drain_seconds": 0.4,
+            }
+        )
+        telemetry = TelemetryWriter(tmp_path / "telemetry.jsonl")
+        process = _FakeProcess(
+            stdout_sequence=[(0.12, b"final assistant summary"), (0.0, b"")],
+            stderr_sequence=[(0.0, b"")],
+            wait_delay_seconds=0.01,
+            exit_code=0,
+        )
+
+        stdout, stderr = await adapter._stream_output_with_telemetry(
+            process=process,
+            telemetry=telemetry,
+            stdin_data=b"prompt",
+            timeout_seconds=2.0,
+            quiescence_timeout_seconds=0.05,
+        )
+
+        assert "final assistant summary" in stdout
+        assert stderr == ""
+
+    @pytest.mark.asyncio
+    async def test_stream_output_stalls_when_post_exit_stream_never_drains(self, tmp_path) -> None:
+        """When stdout remains stuck after process exit, raise deterministic stall error."""
+        adapter = CodexAdapter(
+            {
+                "quiescence_timeout_seconds": 0.05,
+                "stall_confirmation_seconds": 0.0,
+                "post_exit_stream_drain_seconds": 0.05,
+                "stall_exit_grace_seconds": 0.02,
+            }
+        )
+        telemetry = TelemetryWriter(tmp_path / "telemetry.jsonl")
+        process = _FakeProcess(
+            stdout_sequence=[(0.5, b"late output that should not arrive in time")],
+            stderr_sequence=[(0.0, b"")],
+            wait_delay_seconds=0.01,
+            exit_code=0,
+        )
+
+        with pytest.raises(CodexOutputStallError) as exc_info:
+            await adapter._stream_output_with_telemetry(
+                process=process,
+                telemetry=telemetry,
+                stdin_data=b"prompt",
+                timeout_seconds=2.0,
+                quiescence_timeout_seconds=0.05,
+            )
+
+        assert exc_info.value.timeout_seconds == pytest.approx(0.05, abs=0.02)
 
 
 class TestClaudeAdapter:

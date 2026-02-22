@@ -7,8 +7,10 @@ https://github.com/openai/codex
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import os
+import re
 import shutil
 import subprocess
 from datetime import UTC, datetime, timedelta
@@ -20,11 +22,35 @@ from cyntra.core.adapters.base import CostEstimate, PatchProof, ToolchainAdapter
 from cyntra.core.adapters.telemetry import TelemetryWriter, resolve_kernel_events_path
 
 logger = structlog.get_logger()
+_ANSI_ESCAPE_RE = re.compile(r"\x1B\[[0-?]*[ -/]*[@-~]")
 
 
 def _utc_now() -> datetime:
     """Get current UTC time as timezone-aware datetime."""
     return datetime.now(UTC)
+
+
+def _has_meaningful_output(chunk: str) -> bool:
+    """
+    Return True when stdout content reflects semantic progress.
+
+    Codex can emit spinner/control frames that should not reset quiescence timers.
+    """
+    if not chunk:
+        return False
+    sanitized = _ANSI_ESCAPE_RE.sub("", chunk)
+    sanitized = sanitized.replace("\r", "")
+    return bool(sanitized.strip())
+
+
+class CodexOutputStallError(TimeoutError):
+    """Raised when a Codex subprocess emits no output for too long."""
+
+    def __init__(self, timeout_seconds: float) -> None:
+        self.timeout_seconds = float(timeout_seconds)
+        super().__init__(
+            f"No Codex output observed for {self.timeout_seconds:.1f}s after prompt dispatch"
+        )
 
 
 class CodexAdapter(ToolchainAdapter):
@@ -69,6 +95,43 @@ class CodexAdapter(ToolchainAdapter):
         self.reasoning_effort_map: dict[str, str] = self.config.get(
             "reasoning_effort_map", {}
         )
+        heartbeat_timeout_raw = self.config.get(
+            "quiescence_timeout_seconds",
+            self.config.get("heartbeat_timeout_seconds", 300),
+        )
+        try:
+            self.quiescence_timeout_seconds = float(heartbeat_timeout_raw)
+        except (TypeError, ValueError):
+            self.quiescence_timeout_seconds = 300.0
+        if self.quiescence_timeout_seconds < 0:
+            self.quiescence_timeout_seconds = 0.0
+        self.quiescence_timeout_seconds_by_model = self._parse_timeout_map(
+            self.config.get("quiescence_timeout_seconds_by_model")
+        )
+        self.quiescence_timeout_seconds_by_reasoning_effort = self._parse_timeout_map(
+            self.config.get("quiescence_timeout_seconds_by_reasoning_effort")
+        )
+        stall_confirmation_raw = self.config.get("stall_confirmation_seconds", 3.0)
+        try:
+            self.stall_confirmation_seconds = float(stall_confirmation_raw)
+        except (TypeError, ValueError):
+            self.stall_confirmation_seconds = 3.0
+        if self.stall_confirmation_seconds < 0:
+            self.stall_confirmation_seconds = 0.0
+        stall_exit_grace_raw = self.config.get("stall_exit_grace_seconds", 15.0)
+        try:
+            self.stall_exit_grace_seconds = float(stall_exit_grace_raw)
+        except (TypeError, ValueError):
+            self.stall_exit_grace_seconds = 15.0
+        if self.stall_exit_grace_seconds < 0:
+            self.stall_exit_grace_seconds = 0.0
+        post_exit_drain_raw = self.config.get("post_exit_stream_drain_seconds", 30.0)
+        try:
+            self.post_exit_stream_drain_seconds = float(post_exit_drain_raw)
+        except (TypeError, ValueError):
+            self.post_exit_stream_drain_seconds = 30.0
+        if self.post_exit_stream_drain_seconds < 0:
+            self.post_exit_stream_drain_seconds = 0.0
         # Codex CLI v0.77+ uses `--sandbox` and `--full-auto`. Keep `approval_mode` as a
         # backward-compatible alias for config.
         self.approval_mode = self.config.get("approval_mode", "full-auto")
@@ -81,6 +144,7 @@ class CodexAdapter(ToolchainAdapter):
                 self.ask_for_approval = "on-request"
             else:
                 self.ask_for_approval = "never"
+        self.use_json_output = bool(self.config.get("json_output", True))
         self._available: bool | None = None
 
     @property
@@ -242,11 +306,13 @@ class CodexAdapter(ToolchainAdapter):
 
         # Build command
         cmd = self._build_command(model, sampling=sampling, manifest=manifest)
+        quiescence_timeout_seconds = self._resolve_quiescence_timeout_seconds(manifest)
 
         logger.info(
             "Executing Codex (async)",
             workcell_id=workcell_id,
             model=model,
+            quiescence_timeout_seconds=quiescence_timeout_seconds,
         )
 
         aegis_run = await self._start_aegis_run(manifest, workcell_path)
@@ -281,6 +347,7 @@ class CodexAdapter(ToolchainAdapter):
                 telemetry,
                 prompt.encode(),
                 timeout.total_seconds(),
+                quiescence_timeout_seconds=quiescence_timeout_seconds,
             )
 
             completed_at = _utc_now()
@@ -305,6 +372,19 @@ class CodexAdapter(ToolchainAdapter):
                 status=proof.status,
                 exit_code=process.returncode or 0,
                 duration_ms=duration_ms,
+            )
+
+        except CodexOutputStallError as exc:
+            logger.error(
+                "Codex execution stalled after prompt dispatch",
+                workcell_id=workcell_id,
+                heartbeat_timeout_seconds=exc.timeout_seconds,
+            )
+            telemetry.error("prompt_stall_no_output")
+            proof = self._create_stall_timeout_proof(
+                manifest,
+                started_at,
+                heartbeat_timeout_seconds=exc.timeout_seconds,
             )
 
         except TimeoutError:
@@ -386,6 +466,53 @@ class CodexAdapter(ToolchainAdapter):
             model=model,
         )
 
+    @staticmethod
+    def _parse_timeout_map(raw: object) -> dict[str, float]:
+        """Parse timeout override maps from adapter config."""
+        if not isinstance(raw, dict):
+            return {}
+        parsed: dict[str, float] = {}
+        for key, value in raw.items():
+            if not isinstance(key, str):
+                continue
+            try:
+                timeout = float(value)
+            except (TypeError, ValueError):
+                continue
+            if timeout <= 0:
+                continue
+            parsed[key] = timeout
+        return parsed
+
+    def _resolve_quiescence_timeout_seconds(self, manifest: dict | None = None) -> float:
+        """
+        Resolve quiescence timeout using optional model/effort policy overrides.
+
+        Resolution order:
+        1. base adapter timeout
+        2. reasoning-effort override (if configured)
+        3. model override (if configured)
+        """
+        resolved = self.quiescence_timeout_seconds
+        manifest = manifest or {}
+
+        reasoning_effort = self._resolve_reasoning_effort(manifest)
+        effort_override = self.quiescence_timeout_seconds_by_reasoning_effort.get(reasoning_effort)
+        if effort_override is not None:
+            resolved = effort_override
+
+        tc_config = manifest.get("toolchain_config", {}) if isinstance(manifest, dict) else {}
+        model = self.default_model
+        if isinstance(tc_config, dict):
+            model = str(tc_config.get("model") or self.default_model)
+        model_override = self.quiescence_timeout_seconds_by_model.get(model)
+        if model_override is not None:
+            resolved = model_override
+
+        if resolved < 0:
+            return 0.0
+        return float(resolved)
+
     def _resolve_reasoning_effort(self, manifest: dict) -> str:
         """Resolve reasoning effort from issue tags/labels or config defaults."""
         issue = manifest.get("issue", {})
@@ -433,6 +560,9 @@ class CodexAdapter(ToolchainAdapter):
             else:
                 cmd.append("--full-auto")
 
+        if self.use_json_output:
+            cmd.append("--json")
+
         reasoning_effort = self._resolve_reasoning_effort(manifest or {})
         if reasoning_effort:
             cmd.extend(
@@ -465,6 +595,8 @@ class CodexAdapter(ToolchainAdapter):
         telemetry: TelemetryWriter,
         stdin_data: bytes,
         timeout_seconds: float,
+        *,
+        quiescence_timeout_seconds: float | None = None,
     ) -> tuple[str, str]:
         """
         Stream process output while emitting telemetry events.
@@ -473,45 +605,181 @@ class CodexAdapter(ToolchainAdapter):
         """
         stdout_lines: list[str] = []
         stderr_lines: list[str] = []
+        loop = asyncio.get_running_loop()
+        effective_quiescence_timeout = (
+            self.quiescence_timeout_seconds
+            if quiescence_timeout_seconds is None
+            else float(quiescence_timeout_seconds)
+        )
+        if effective_quiescence_timeout < 0:
+            effective_quiescence_timeout = 0.0
+        last_output_at = loop.time()
+
+        def mark_activity() -> None:
+            nonlocal last_output_at
+            last_output_at = loop.time()
 
         async def write_stdin() -> None:
             """Write prompt to stdin and close."""
             if process.stdin:
-                process.stdin.write(stdin_data)
-                await process.stdin.drain()
+                try:
+                    process.stdin.write(stdin_data)
+                    await process.stdin.drain()
+                except (BrokenPipeError, ConnectionResetError):
+                    # Process may exit before prompt write completes.
+                    return
                 process.stdin.close()
 
         async def read_stdout() -> None:
-            """Read stdout line by line."""
+            """Read stdout in chunks to avoid line-length overrun errors."""
             if not process.stdout:
                 return
-            async for line in process.stdout:
-                decoded = line.decode("utf-8", errors="replace")
+            while True:
+                chunk = await process.stdout.read(8192)
+                if not chunk:
+                    break
+                decoded = chunk.decode("utf-8", errors="replace")
                 stdout_lines.append(decoded)
-                # Emit as response chunk
+                if _has_meaningful_output(decoded):
+                    mark_activity()
                 telemetry.response_chunk(content=decoded.rstrip())
 
         async def read_stderr() -> None:
-            """Read stderr line by line."""
+            """Read stderr in chunks to avoid line-length overrun errors."""
             if not process.stderr:
                 return
-            async for line in process.stderr:
-                decoded = line.decode("utf-8", errors="replace")
+            while True:
+                chunk = await process.stderr.read(8192)
+                if not chunk:
+                    break
+                decoded = chunk.decode("utf-8", errors="replace")
                 stderr_lines.append(decoded)
+                if _has_meaningful_output(decoded):
+                    mark_activity()
 
-        # Run all in parallel with timeout
-        try:
-            await asyncio.wait_for(
-                asyncio.gather(write_stdin(), read_stdout(), read_stderr(), process.wait()),
-                timeout=timeout_seconds,
+        async def monitor_stall(
+            stdout_task: asyncio.Task[None],
+            stderr_task: asyncio.Task[None],
+            wait_task: asyncio.Task[int],
+        ) -> None:
+            """Fail fast when no output is observed after prompt dispatch."""
+            if effective_quiescence_timeout <= 0:
+                return
+            check_interval = min(1.0, max(0.2, effective_quiescence_timeout / 5.0))
+            process_exit_observed_at: float | None = None
+            while True:
+                # Treat stream completion as terminal; otherwise keep watching for stalls
+                # even if the direct process handle exits but descendants hold pipes open.
+                if stdout_task.done() and stderr_task.done() and wait_task.done():
+                    return
+                if wait_task.done() and process_exit_observed_at is None:
+                    process_exit_observed_at = loop.time()
+                    # Direct process exit is progress; allow a bounded drain window for
+                    # stdout/stderr readers to consume final buffered output.
+                    mark_activity()
+                if process_exit_observed_at is not None and not (stdout_task.done() and stderr_task.done()):
+                    drain_idle_for = loop.time() - process_exit_observed_at
+                    if drain_idle_for >= self.post_exit_stream_drain_seconds:
+                        raise CodexOutputStallError(self.post_exit_stream_drain_seconds)
+                    await asyncio.sleep(min(check_interval, 1.0))
+                    continue
+                idle_for = loop.time() - last_output_at
+                if idle_for >= effective_quiescence_timeout:
+                    # Confirm stall before failing to avoid races where output arrives near
+                    # timeout boundary but has not yet been reflected in last_output_at.
+                    if self.stall_confirmation_seconds > 0:
+                        prior_activity_at = last_output_at
+                        await asyncio.sleep(self.stall_confirmation_seconds)
+                        idle_for = loop.time() - last_output_at
+                        if last_output_at > prior_activity_at:
+                            continue
+                        if idle_for < effective_quiescence_timeout:
+                            continue
+                        if stdout_task.done() and stderr_task.done() and wait_task.done():
+                            return
+                    raise CodexOutputStallError(effective_quiescence_timeout)
+                await asyncio.sleep(check_interval)
+
+        stdin_task = asyncio.create_task(write_stdin())
+        stdout_task = asyncio.create_task(read_stdout())
+        stderr_task = asyncio.create_task(read_stderr())
+        wait_task = asyncio.create_task(process.wait())
+        monitor_task = asyncio.create_task(
+            monitor_stall(
+                stdout_task=stdout_task,
+                stderr_task=stderr_task,
+                wait_task=wait_task,
             )
-        except TimeoutError:
-            # Kill the process
-            process.kill()
-            await process.wait()
+        )
+
+        tasks = [stdin_task, stdout_task, stderr_task, wait_task, monitor_task]
+
+        try:
+            await asyncio.wait_for(asyncio.gather(*tasks), timeout=timeout_seconds)
+        except CodexOutputStallError:
+            # If the process is about to finish, give it a short grace period so we
+            # do not discard valid completions that arrive near the stall boundary.
+            if self.stall_exit_grace_seconds > 0:
+                with contextlib.suppress(asyncio.TimeoutError, Exception):
+                    await asyncio.wait_for(
+                        asyncio.shield(wait_task), timeout=self.stall_exit_grace_seconds
+                    )
+                if wait_task.done() and process.returncode is not None:
+                    streams_drained = False
+                    with contextlib.suppress(asyncio.TimeoutError, Exception):
+                        await asyncio.wait_for(
+                            asyncio.gather(stdout_task, stderr_task),
+                            timeout=self.stall_exit_grace_seconds,
+                        )
+                        streams_drained = stdout_task.done() and stderr_task.done()
+                    if streams_drained:
+                        return "".join(stdout_lines), "".join(stderr_lines)
+            with contextlib.suppress(ProcessLookupError):
+                process.kill()
+            with contextlib.suppress(Exception):
+                await process.wait()
             raise
+        except TimeoutError:
+            with contextlib.suppress(ProcessLookupError):
+                process.kill()
+            with contextlib.suppress(Exception):
+                await process.wait()
+            raise
+        finally:
+            for task in tasks:
+                if not task.done():
+                    task.cancel()
+            for task in tasks:
+                with contextlib.suppress(asyncio.CancelledError, Exception):
+                    await task
 
         return "".join(stdout_lines), "".join(stderr_lines)
+
+    def _create_stall_timeout_proof(
+        self,
+        manifest: dict,
+        started_at: datetime,
+        *,
+        heartbeat_timeout_seconds: float,
+    ) -> PatchProof:
+        """Build timeout proof with deterministic deadlock reason metadata."""
+        proof = self._create_timeout_proof(manifest, started_at)
+
+        metadata = proof.metadata if isinstance(proof.metadata, dict) else {}
+        metadata.update(
+            {
+                "error": "Execution stalled after prompt dispatch (no output heartbeat)",
+                "timeout_reason": "prompt_stall_no_output",
+                "heartbeat_timeout_seconds": float(heartbeat_timeout_seconds),
+            }
+        )
+        proof.metadata = metadata
+
+        verification = proof.verification if isinstance(proof.verification, dict) else {}
+        verification["blocking_failures"] = ["prompt_stall_no_output"]
+        proof.verification = verification
+
+        return proof
 
     def _save_logs(self, logs_dir: Path, stdout: str, stderr: str) -> None:
         """Save stdout and stderr to log files."""
@@ -538,13 +806,43 @@ class CodexAdapter(ToolchainAdapter):
         # Try to parse JSON output from stdout (if codex outputs JSON)
         codex_output: dict = {}
         if stdout.strip():
-            # Look for JSON in the last line or the entire output
-            for candidate in [stdout.strip(), stdout.strip().split("\n")[-1]]:
+            # First, attempt JSONL event parsing (used by codex --json).
+            parsed_events: list[dict] = []
+            for line in stdout.splitlines():
+                candidate = line.strip()
+                if not candidate:
+                    continue
                 try:
-                    codex_output = json.loads(candidate)
-                    break
+                    event = json.loads(candidate)
                 except json.JSONDecodeError:
                     continue
+                if isinstance(event, dict):
+                    parsed_events.append(event)
+
+            if parsed_events:
+                for event in parsed_events:
+                    if event.get("type") == "turn.completed" and isinstance(event.get("usage"), dict):
+                        usage = event["usage"]
+                        codex_output["tokens_used"] = usage.get(
+                            "output_tokens", usage.get("total_tokens")
+                        )
+                        codex_output["usage"] = usage
+                    item = event.get("item")
+                    if (
+                        event.get("type") == "item.completed"
+                        and isinstance(item, dict)
+                        and item.get("type") == "agent_message"
+                    ):
+                        codex_output["final_message"] = item.get("text")
+
+            # Fallback for non-JSONL output.
+            if not codex_output:
+                for candidate in [stdout.strip(), stdout.strip().split("\n")[-1]]:
+                    try:
+                        codex_output = json.loads(candidate)
+                        break
+                    except json.JSONDecodeError:
+                        continue
 
         # Get git patch info
         patch_info = self._get_patch_info(workcell_path, manifest)
@@ -601,4 +899,3 @@ class CodexAdapter(ToolchainAdapter):
             confidence=confidence,
             risk_classification=self._classify_risk(patch_info, manifest),
         )
-
