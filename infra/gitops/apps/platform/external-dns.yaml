@@ -18,6 +18,8 @@ spec:
       values: |
         provider:
           name: aws
+        domainFilters:
+          - dev.backbay.io
         env:
           - name: AWS_DEFAULT_REGION
             value: us-east-1
