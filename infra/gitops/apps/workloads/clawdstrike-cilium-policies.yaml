@@ -1,0 +1,22 @@
+# Workload: CiliumNetworkPolicy manifests for clawdstrike namespace segmentation.
+# Deployed before services (sync-wave 2) to ensure policies are in place when pods start.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: clawdstrike-cilium-policies
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/backbay-labs/clawdstrike.git
+    targetRevision: main
+    path: infra/deploy/cilium-policies
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: clawdstrike
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

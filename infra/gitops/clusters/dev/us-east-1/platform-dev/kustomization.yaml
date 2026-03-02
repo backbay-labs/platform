@@ -31,6 +31,7 @@ resources:
   - ../../../../apps/workloads/cert-manager-config.yaml
   - ../../../../apps/workloads/gateway-config.yaml
   - ../../../../apps/workloads/tetragon-policies.yaml
+  - ../../../../apps/workloads/clawdstrike-cilium-policies.yaml
   # --- Workloads ---
   - ../../../../apps/workloads/ray-verl.yaml
   # Replaced by clawdstrike-helm
