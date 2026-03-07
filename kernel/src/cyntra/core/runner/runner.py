@@ -698,11 +698,19 @@ class KernelRunner:
                     )
                     self._stats["issues_completed"] += 1
 
-                    # Record success in Ralph
+                    # Record success in Ralph with concrete file-change evidence.
+                    files_changed_for_ralph: list[str] = []
+                    if isinstance(result.proof, dict):
+                        patch = result.proof.get("patch")
+                        if isinstance(patch, dict):
+                            raw_files = patch.get("files_modified")
+                            if isinstance(raw_files, list):
+                                files_changed_for_ralph = [str(path) for path in raw_files if path]
                     self.ralph.after_dispatch(
                         issue=issue,
                         toolchain=f"e2b:{toolchain}",
                         success=True,
+                        files_changed=files_changed_for_ralph,
                     )
                     self.ralph.on_success(issue)
                 else:
@@ -1040,11 +1048,17 @@ class KernelRunner:
                     },
                 )
 
+                files_changed_for_ralph: list[str] = []
+                raw_files = getattr(topology_result, "all_files_written", None)
+                if isinstance(raw_files, list):
+                    files_changed_for_ralph = [str(path) for path in raw_files if path]
+
                 self.ralph.after_dispatch(
                     issue=issue,
                     toolchain=toolchain_hint,
                     success=True,
                     response_text=str(topology_result.final_output or ""),
+                    files_changed=files_changed_for_ralph,
                     tokens_used=tokens_used,
                 )
                 self.ralph.on_success(issue)
@@ -1367,10 +1381,17 @@ class KernelRunner:
                     from_state = self._workcell_from_states.get(workcell_id, {})
                     state_id = from_state.get("state_id")
                     session_id = self.memory_bridge.get_session_id(workcell_id)
+                    files_changed_for_ralph: list[str] = []
+                    if result.proof and isinstance(result.proof.patch, dict):
+                        raw_files = result.proof.patch.get("files_modified")
+                        if isinstance(raw_files, list):
+                            files_changed_for_ralph = [str(path) for path in raw_files if path]
+
                     self.ralph.after_dispatch(
                         issue=issue,
                         toolchain=result.toolchain,
                         success=success_for_ralph,
+                        files_changed=files_changed_for_ralph,
                         error=merge_error,
                         tokens_used=tokens_used,
                         state_id=state_id,

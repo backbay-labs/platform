@@ -39,5 +39,13 @@
   ],
   "exclude": [
     "node_modules"
+  ],
+  "references": [
+    {
+      "path": "../../../../packages/backbay-contract"
+    },
+    {
+      "path": "../../../../packages/bb-ui"
+    }
   ]
 }

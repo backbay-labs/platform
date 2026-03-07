@@ -257,6 +257,9 @@ class TestIntegrationWithStateManager:
         beads_dir.mkdir()
         cyntra_dir = tmp_path / ".cyntra"
         cyntra_dir.mkdir()
+        workcells_dir = tmp_path / ".workcells"
+        workcells_dir.mkdir()
+        (workcells_dir / "wc-test-1").mkdir()
 
         # Create issue
         (beads_dir / "issues.jsonl").write_text(
@@ -305,6 +308,33 @@ class TestIntegrationWithStateManager:
         # Canonical file should be updated
         content = (beads_dir / "issues.jsonl").read_text()
         assert '"status": "done"' in content
+
+    def test_ready_status_clears_ephemeral_running(self, tmp_path: Path) -> None:
+        """Should clear ephemeral running state when status changes to ready."""
+        from cyntra.core.state.manager import StateManager
+
+        beads_dir = tmp_path / ".beads"
+        beads_dir.mkdir()
+        cyntra_dir = tmp_path / ".cyntra"
+        cyntra_dir.mkdir()
+
+        (beads_dir / "issues.jsonl").write_text(
+            '{"id": "test-1", "title": "Test Issue", "status": "open"}\n'
+        )
+
+        sm = StateManager(repo_root=tmp_path)
+        sm._bd_available = False
+
+        assert sm.update_issue("test-1", status="running", workcell_id="wc-test-1")
+        assert sm._ephemeral.is_running("test-1")
+
+        assert sm.update_issue("test-1", status="ready")
+        assert not sm._ephemeral.is_running("test-1")
+
+        graph = sm.load_graph()
+        issue = graph.get_issue("test-1")
+        assert issue is not None
+        assert issue.status == "ready"
 
     def test_no_dirty_repo_during_execution(self, tmp_path: Path) -> None:
         """Should not dirty git repo during normal execution."""

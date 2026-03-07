@@ -497,8 +497,9 @@ class StateManager:
             self.invalidate_cache()
             return True
 
-        # Terminal states: clear ephemeral and update canonical file
-        if status in ("done", "failed", "open"):
+        # Any explicit non-running status should clear ephemeral running state.
+        # This prevents stale running entries after transitions like ready/escalated.
+        if status is not None:
             self._ephemeral.mark_complete(issue_id)
 
         if self.bd_available:

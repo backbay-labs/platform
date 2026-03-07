@@ -479,6 +479,135 @@ class TestKernelgenCheckDue:
 
 
 # ---------------------------------------------------------------------------
+# Evolution Input Contract Tests
+# ---------------------------------------------------------------------------
+
+
+class TestEvolutionInputContract:
+    """Tests for sleeptime prompt-evolution skill wiring."""
+
+    def test_collect_failed_rollout_inputs_filters_passed(
+        self, tmp_repo: Path, mock_config: SleeptimeConfig
+    ) -> None:
+        """Only failed rollouts should be collected for reflection."""
+        orchestrator = SleeptimeOrchestrator(mock_config, tmp_repo)
+
+        failed_dir = tmp_repo / ".cyntra" / "archives" / "wc-failed"
+        failed_dir.mkdir(parents=True)
+        (failed_dir / "rollout.json").write_text(
+            json.dumps(
+                {
+                    "policy": {"prompt_genome_id": "genome-a"},
+                    "outcomes": {"verification": {"all_passed": False}},
+                }
+            )
+        )
+
+        passed_dir = tmp_repo / ".cyntra" / "archives" / "wc-passed"
+        passed_dir.mkdir(parents=True)
+        (passed_dir / "rollout.json").write_text(
+            json.dumps(
+                {
+                    "policy": {"prompt_genome_id": "genome-b"},
+                    "outcomes": {"verification": {"all_passed": True}},
+                }
+            )
+        )
+
+        rollout_paths, genome_id = orchestrator._collect_failed_rollout_inputs(max_rollouts=10)
+
+        assert len(rollout_paths) == 1
+        assert "wc-failed" in rollout_paths[0]
+        assert genome_id == "genome-a"
+
+    def test_try_run_evolution_uses_schema_compatible_inputs(
+        self, tmp_repo: Path, mock_config: SleeptimeConfig
+    ) -> None:
+        """Evolution should call skills with declared input keys."""
+        mock_config.evolution.enabled = True
+        mock_config.evolution.consolidation_threshold = 1
+        orchestrator = SleeptimeOrchestrator(mock_config, tmp_repo)
+        orchestrator.state.consolidations_since_last_evolution = 1
+        orchestrator.state.save(orchestrator.state_path)
+
+        rollout_dir = tmp_repo / ".cyntra" / "archives" / "wc-failed"
+        rollout_dir.mkdir(parents=True)
+        (rollout_dir / "rollout.json").write_text(
+            json.dumps(
+                {
+                    "policy": {"prompt_genome_id": "genome-test"},
+                    "outcomes": {"verification": {"all_passed": False}},
+                }
+            )
+        )
+
+        genome_path = tmp_repo / "prompts" / "code" / "codex" / "genome-test.yaml"
+        genome_path.parent.mkdir(parents=True)
+        genome_path.write_text(
+            "\n".join(
+                [
+                    "genome_id: genome-test",
+                    "system_prompt: test",
+                    "instruction_blocks: []",
+                    "tool_use_rules: []",
+                ]
+            )
+            + "\n"
+        )
+
+        captured_calls: list[tuple[str, dict[str, Any]]] = []
+
+        def run_side_effect(skill_name: str, **kwargs: Any) -> MagicMock:
+            captured_calls.append((skill_name, dict(kwargs.get("inputs") or {})))
+            result = MagicMock()
+            result.success = True
+            if skill_name == "evolution:rollout-reflector":
+                result.output = {"success": True, "patches": [{"target": "system_prompt"}]}
+            elif skill_name == "evolution:genome-mutator":
+                result.output = {"success": True, "genome_id": "mutated-genome"}
+            elif skill_name == "evolution:pareto-frontier-updater":
+                result.output = {"success": True, "frontier_size": 1}
+            else:
+                result.output = {"success": True}
+            return result
+
+        mock_skill_runner = MagicMock()
+        mock_skill_runner.run.side_effect = run_side_effect
+
+        with patch(
+            "cyntra.domain.skills.runner.SkillRunner",
+            return_value=mock_skill_runner,
+        ):
+            with patch("cyntra.domain.skills.trace.TraceRecorder"):
+                orchestrator._try_run_evolution()
+
+        call_map = {name: inputs for name, inputs in captured_calls}
+
+        reflector_inputs = call_map["evolution:rollout-reflector"]
+        assert set(reflector_inputs.keys()) == {"rollout_paths", "genome_id", "reflection_depth"}
+        assert "rollouts_dir" not in reflector_inputs
+        assert "depth" not in reflector_inputs
+        assert "max_rollouts" not in reflector_inputs
+
+        mutator_inputs = call_map["evolution:genome-mutator"]
+        assert set(mutator_inputs.keys()) == {
+            "genome_path",
+            "mutation_type",
+            "mutation_spec",
+            "output_path",
+        }
+        assert "reflections" not in mutator_inputs
+        assert "prompts_dir" not in mutator_inputs
+        assert "max_mutations" not in mutator_inputs
+
+        pareto_inputs = call_map["evolution:pareto-frontier-updater"]
+        assert set(pareto_inputs.keys()) == {"frontier_path", "new_genomes"}
+        assert "mutations" not in pareto_inputs
+
+        assert orchestrator.state.consolidations_since_last_evolution == 0
+
+
+# ---------------------------------------------------------------------------
 # ConsolidationResult Tests
 # ---------------------------------------------------------------------------
 

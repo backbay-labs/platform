@@ -801,11 +801,44 @@ class ToolchainAdapter(ABC):
     def _get_patch_info(self, workcell_path: Path, manifest: dict) -> dict:
         """Get git patch information from a workcell."""
         # Auto-commit any uncommitted changes left by the CLI tool
-        # so that diff stats reflect the actual work done
+        # so that diff stats reflect the actual work done.
         self._auto_commit_workcell(workcell_path, manifest)
 
+        # Resolve diff base from workcell marker first, then integration branch fallbacks.
+        marker_data: dict[str, Any] = {}
+        marker_path = workcell_path / ".workcell"
+        if marker_path.exists():
+            try:
+                marker_data = json.loads(marker_path.read_text(encoding="utf-8"))
+            except Exception:
+                marker_data = {}
+
+        base_candidates: list[str] = []
+        for candidate in (
+            marker_data.get("parent_commit"),
+            marker_data.get("base_ref"),
+            manifest.get("base_ref"),
+            os.environ.get("CYNTRA_INTEGRATION_BRANCH"),
+            "main",
+            "master",
+        ):
+            if candidate and str(candidate).strip():
+                base_candidates.append(str(candidate).strip())
+
+        diff_base = "HEAD"
+        for candidate in base_candidates:
+            verify = subprocess.run(
+                ["git", "rev-parse", "--verify", "--quiet", candidate],
+                cwd=workcell_path,
+                capture_output=True,
+                text=True,
+            )
+            if verify.returncode == 0:
+                diff_base = candidate
+                break
+
         base_result = subprocess.run(
-            ["git", "merge-base", "main", "HEAD"],
+            ["git", "merge-base", diff_base, "HEAD"],
             cwd=workcell_path,
             capture_output=True,
             text=True,
@@ -820,8 +853,9 @@ class ToolchainAdapter(ABC):
         )
         head_commit = head_result.stdout.strip() if head_result.returncode == 0 else ""
 
+        diff_range = f"{diff_base}...HEAD"
         stat_result = subprocess.run(
-            ["git", "diff", "--stat", "main...HEAD"],
+            ["git", "diff", "--stat", diff_range],
             cwd=workcell_path,
             capture_output=True,
             text=True,
@@ -830,7 +864,7 @@ class ToolchainAdapter(ABC):
         files_changed, insertions, deletions = self._parse_diff_stats(stat_result.stdout)
 
         files_result = subprocess.run(
-            ["git", "diff", "--name-only", "main...HEAD"],
+            ["git", "diff", "--name-only", diff_range],
             cwd=workcell_path,
             capture_output=True,
             text=True,
@@ -848,6 +882,7 @@ class ToolchainAdapter(ABC):
             "branch": manifest.get("branch_name", ""),
             "base_commit": base_commit,
             "head_commit": head_commit,
+            "diff_base": diff_base,
             "diff_stats": {
                 "files_changed": files_changed,
                 "insertions": insertions,
@@ -861,7 +896,7 @@ class ToolchainAdapter(ABC):
         """Auto-commit any uncommitted changes in the workcell.
 
         CLI tools (codex, claude --print) may edit files without committing.
-        We need committed changes for git diff main...HEAD to work.
+        We need committed changes for git diff <base>...HEAD to work.
         """
         # Check for uncommitted changes (staged or unstaged)
         status = subprocess.run(

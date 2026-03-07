@@ -10,9 +10,12 @@ spec:
   project: default
   source:
     repoURL: https://github.com/backbay-labs/clawdstrike.git
-    targetRevision: main
+    targetRevision: feature/tui-operator-rc
     path: infra/deploy/helm/clawdstrike
     helm:
+      parameters:
+        - name: controlApi.image.tag
+          value: 0a326559d72d
       valueFiles:
         - profiles/all-on-dev-platform.yaml
   destination:

@@ -105,14 +105,15 @@ class WorkcellManager:
         resolved_template: WorkcellTemplate | None = None
         if template:
             if isinstance(template, str):
-                # Check built-in templates first
-                if template in BUILTIN_TEMPLATES:
-                    resolved_template = BUILTIN_TEMPLATES[template]
-                else:
-                    # Try loading from .cyntra/workcell-templates/
-                    try:
-                        resolved_template = self.template_applicator.load_template(template)
-                    except ValueError:
+                # Allow repo-local templates to override built-ins so each
+                # repository can tailor sparse checkout behavior safely.
+                try:
+                    resolved_template = self.template_applicator.load_template(template)
+                except ValueError:
+                    # Fallback to built-in templates if no repo-local override exists.
+                    if template in BUILTIN_TEMPLATES:
+                        resolved_template = BUILTIN_TEMPLATES[template]
+                    else:
                         logger.warning(
                             "Template not found, using full checkout",
                             template=template,
@@ -120,7 +121,10 @@ class WorkcellManager:
             elif isinstance(template, WorkcellTemplate):
                 resolved_template = template
 
-        # Create isolated worktree from main (no checkout yet).
+        base_ref = self._resolve_base_ref()
+
+        # Create isolated worktree from the configured integration branch/ref
+        # (no checkout yet).
         result = subprocess.run(
             [
                 "git",
@@ -130,7 +134,7 @@ class WorkcellManager:
                 str(workcell_path),
                 "-b",
                 branch_name,
-                "main",
+                base_ref,
             ],
             cwd=self.repo_root,
             capture_output=True,
@@ -208,7 +212,8 @@ class WorkcellManager:
             "id": workcell_name,
             "issue_id": issue_id,
             "created": timestamp,
-            "parent_commit": self._get_main_head(),
+            "parent_commit": self._get_base_head(base_ref),
+            "base_ref": base_ref,
             "speculate_tag": speculate_tag,
             "branch_name": branch_name,
             "template": resolved_template.id if resolved_template else None,
@@ -287,10 +292,47 @@ class WorkcellManager:
 
         return json.loads(marker_path.read_text())
 
-    def _get_main_head(self) -> str:
-        """Get the current HEAD of main branch."""
+    def _resolve_base_ref(self) -> str:
+        """
+        Resolve the branch/ref used as the workcell integration baseline.
+
+        Resolution order:
+        1. `CYNTRA_INTEGRATION_BRANCH` environment override.
+        2. Current branch in `repo_root` (if not detached).
+        3. Existing local branch `main`, then `master`.
+        4. `HEAD` fallback.
+        """
+        env_ref = (os.environ.get("CYNTRA_INTEGRATION_BRANCH") or "").strip()
+        if env_ref:
+            return env_ref
+
+        current = subprocess.run(
+            ["git", "rev-parse", "--abbrev-ref", "HEAD"],
+            cwd=self.repo_root,
+            capture_output=True,
+            text=True,
+        )
+        if current.returncode == 0:
+            branch = current.stdout.strip()
+            if branch and branch != "HEAD":
+                return branch
+
+        for candidate in ("main", "master"):
+            exists = subprocess.run(
+                ["git", "show-ref", "--verify", f"refs/heads/{candidate}"],
+                cwd=self.repo_root,
+                capture_output=True,
+                text=True,
+            )
+            if exists.returncode == 0:
+                return candidate
+
+        return "HEAD"
+
+    def _get_base_head(self, base_ref: str) -> str:
+        """Get the current HEAD SHA for a resolved baseline ref."""
         result = subprocess.run(
-            ["git", "rev-parse", "main"],
+            ["git", "rev-parse", base_ref],
             cwd=self.repo_root,
             capture_output=True,
             text=True,

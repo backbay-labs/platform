@@ -4,19 +4,19 @@
  */
 
 export const COLORS = {
-  // Base palette
-  background: "#0a0a0f",
-  surface: "#12121a",
-  surfaceAlt: "#1a1a24",
+  // Base palette (Backbay: black glass / charcoal)
+  background: "#111114",
+  surface: "#1a1918",
+  surfaceAlt: "#222120",
   border: "rgba(255, 255, 255, 0.08)",
   borderSubtle: "rgba(255, 255, 255, 0.04)",
-  text: "#e8e8ed",
-  textMuted: "#8b8b9e",
-  textSubtle: "#5a5a6e",
+  text: "#f0ebe3",
+  textMuted: "#8a8278",
+  textSubtle: "#5a5650",
 
-  // Accent colors (oklch converted to hex for video rendering)
-  accent: "#7c5cff", // purple
-  accentGlow: "rgba(124, 92, 255, 0.4)",
+  // Accent colors (Backbay gold + crimson)
+  accent: "#c9a84c", // Backbay gold
+  accentGlow: "rgba(201, 168, 76, 0.4)",
 
   // Status colors
   success: "#34d399",
@@ -55,7 +55,7 @@ export const FONTS = {
 
 export const GRADIENTS = {
   // Background gradients
-  darkRadial: `radial-gradient(ellipse 80% 80% at 50% -20%, rgba(124, 92, 255, 0.15), transparent)`,
+  darkRadial: `radial-gradient(ellipse 80% 80% at 50% -20%, rgba(201, 168, 76, 0.12), transparent)`,
   darkVignette: `radial-gradient(ellipse at center, transparent 0%, ${COLORS.background} 100%)`,
   surfaceGlow: `linear-gradient(135deg, rgba(255,255,255,0.03) 0%, transparent 50%)`,
 
@@ -78,6 +78,62 @@ export const TIMING = {
   stagger: 3, // 0.1s between items
   spring: 20, // 0.67s for spring animations
   pulse: 30, // 1s for pulse cycle
+} as const;
+
+// Cinema palette colors for NPC.tv compositions
+export const CINEMA_COLORS = {
+  news: {
+    bg: "#1a0a0a",
+    fg: "#ffffff",
+    accent1: "#dc2626",
+    accent2: "#fbbf24",
+    surface: "#2a1010",
+  },
+  neon: {
+    bg: "#000000",
+    fg: "#e0e0ff",
+    accent1: "#a855f7",
+    accent2: "#06b6d4",
+    surface: "#0a0a1a",
+  },
+  corporate: {
+    bg: "#f8fafc",
+    fg: "#0f172a",
+    accent1: "#2563eb",
+    accent2: "#0ea5e9",
+    surface: "#ffffff",
+  },
+  cinematic: {
+    bg: "#1c1410",
+    fg: "#f5e6d3",
+    accent1: "#d97706",
+    accent2: "#92400e",
+    surface: "#2a1f18",
+  },
+  retro: {
+    bg: "#2d2418",
+    fg: "#e8d5b7",
+    accent1: "#c2410c",
+    accent2: "#a16207",
+    surface: "#3d3020",
+  },
+  backbay: {
+    bg: "#111114",
+    fg: "#f0ebe3",
+    accent1: "#c9a84c",
+    accent2: "#8b1a1a",
+    surface: "#1a1918",
+  },
+} as const;
+
+// Cinema timing constants (in frames at 30fps)
+export const CINEMA_TIMING = {
+  newsSegment: 450,
+  tutorialStepDefault: 150,
+  showIntro: 300,
+  productSpotlight: 900,
+  podcastClipBase: 30,
+  dataReport: 1800,
 } as const;
 
 // Layout constants

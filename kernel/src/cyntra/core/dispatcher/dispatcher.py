@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import os
 import subprocess
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -470,7 +471,7 @@ class Dispatcher:
         )
 
     def apply_patch(self, proof: PatchProof, workcell_path: Path) -> bool:
-        """Apply the workcell's patch to main."""
+        """Apply the workcell's patch to the integration branch (main)."""
         lock_path = self.config.repo_root / ".cyntra" / "locks" / "merge.lock"
         lock = FileLock(lock_path, timeout=120.0)
         with lock.locked(exclusive=True) as acquired:
@@ -495,48 +496,70 @@ class Dispatcher:
                     logger.error("No branch to merge")
                     return False
 
-                # Stash any local changes so merge can proceed in multi-agent envs
+                target_branch = self._resolve_integration_branch()
+                merge_repo_root = self._get_branch_worktree(target_branch) or self.config.repo_root
+                restore_branch = self._get_current_branch(merge_repo_root)
+
+                # Stash local changes only in the worktree where merge runs.
                 stashed = False
-                if not self._repo_is_clean(self.config.repo_root):
+                if not self._repo_is_clean(merge_repo_root):
                     stash_result = subprocess.run(
                         ["git", "stash", "push", "--include-untracked", "-m", f"cyntra-merge-{branch}"],
-                        cwd=self.config.repo_root,
+                        cwd=merge_repo_root,
                         capture_output=True,
                         text=True,
                     )
                     if stash_result.returncode == 0 and "No local changes" not in stash_result.stdout:
                         stashed = True
-                        logger.info("Stashed local changes before merge", branch=branch)
+                        logger.info(
+                            "Stashed local changes before merge",
+                            branch=branch,
+                            merge_repo_root=str(merge_repo_root),
+                        )
                     elif stash_result.returncode != 0:
                         self._set_merge_metadata(
                             proof, status="failed", error="stash_failed_pre_merge", branch=branch
                         )
-                        logger.error("Failed to stash before merge", error=stash_result.stderr.strip(), branch=branch)
+                        logger.error(
+                            "Failed to stash before merge",
+                            error=stash_result.stderr.strip(),
+                            branch=branch,
+                            merge_repo_root=str(merge_repo_root),
+                        )
                         return False
 
-                current_branch = self._get_current_branch(self.config.repo_root)
-
-                checkout = subprocess.run(
-                    ["git", "checkout", "main"],
-                    cwd=self.config.repo_root,
-                    capture_output=True,
-                    text=True,
-                )
-                if checkout.returncode != 0:
-                    if stashed:
-                        subprocess.run(["git", "stash", "pop"], cwd=self.config.repo_root, capture_output=True, text=True)
-                    self._set_merge_metadata(
-                        proof,
-                        status="failed",
-                        error=f"checkout_main_failed: {checkout.stderr.strip()}",
-                        branch=branch,
+                if restore_branch != target_branch:
+                    checkout = subprocess.run(
+                        ["git", "checkout", target_branch],
+                        cwd=merge_repo_root,
+                        capture_output=True,
+                        text=True,
                     )
-                    logger.error("Failed to checkout main", error=checkout.stderr)
-                    return False
+                    if checkout.returncode != 0:
+                        if stashed:
+                            subprocess.run(
+                                ["git", "stash", "pop"],
+                                cwd=merge_repo_root,
+                                capture_output=True,
+                                text=True,
+                            )
+                        self._set_merge_metadata(
+                            proof,
+                            status="failed",
+                            error=f"checkout_target_failed: {checkout.stderr.strip()}",
+                            branch=branch,
+                        )
+                        logger.error(
+                            "Failed to checkout integration branch",
+                            error=checkout.stderr.strip(),
+                            target_branch=target_branch,
+                            merge_repo_root=str(merge_repo_root),
+                        )
+                        return False
 
                 merge = subprocess.run(
                     ["git", "merge", branch, "--no-ff", "-m", f"Merge {branch}"],
-                    cwd=self.config.repo_root,
+                    cwd=merge_repo_root,
                     capture_output=True,
                     text=True,
                 )
@@ -544,19 +567,24 @@ class Dispatcher:
                 if merge.returncode != 0:
                     subprocess.run(
                         ["git", "merge", "--abort"],
-                        cwd=self.config.repo_root,
+                        cwd=merge_repo_root,
                         capture_output=True,
                         text=True,
                     )
-                    if current_branch and current_branch != "main":
+                    if restore_branch and restore_branch != target_branch:
                         subprocess.run(
-                            ["git", "checkout", current_branch],
-                            cwd=self.config.repo_root,
+                            ["git", "checkout", restore_branch],
+                            cwd=merge_repo_root,
                             capture_output=True,
                             text=True,
                         )
                     if stashed:
-                        subprocess.run(["git", "stash", "pop"], cwd=self.config.repo_root, capture_output=True, text=True)
+                        subprocess.run(
+                            ["git", "stash", "pop"],
+                            cwd=merge_repo_root,
+                            capture_output=True,
+                            text=True,
+                        )
                     error_summary = merge.stderr.strip() or "merge_failed"
                     self._set_merge_metadata(
                         proof,
@@ -567,26 +595,108 @@ class Dispatcher:
                     logger.error("Failed to merge", error=error_summary, branch=branch)
                     return False
 
-                if current_branch and current_branch != "main":
+                if restore_branch and restore_branch != target_branch:
                     subprocess.run(
-                        ["git", "checkout", current_branch],
-                        cwd=self.config.repo_root,
+                        ["git", "checkout", restore_branch],
+                        cwd=merge_repo_root,
                         capture_output=True,
                         text=True,
                     )
 
                 if stashed:
-                    subprocess.run(["git", "stash", "pop"], cwd=self.config.repo_root, capture_output=True, text=True)
-                    logger.info("Restored stashed changes after merge", branch=branch)
+                    subprocess.run(
+                        ["git", "stash", "pop"],
+                        cwd=merge_repo_root,
+                        capture_output=True,
+                        text=True,
+                    )
+                    logger.info(
+                        "Restored stashed changes after merge",
+                        branch=branch,
+                        merge_repo_root=str(merge_repo_root),
+                    )
 
                 self._set_merge_metadata(proof, status="success", branch=branch)
-                logger.info("Patch applied", branch=branch)
+                logger.info(
+                    "Patch applied",
+                    branch=branch,
+                    target_branch=target_branch,
+                    merge_repo_root=str(merge_repo_root),
+                )
                 return True
 
             except Exception as e:
                 self._set_merge_metadata(proof, status="failed", error=str(e))
                 logger.error("Failed to apply patch", error=str(e))
                 return False
+
+    def _get_branch_worktree(self, branch: str) -> Path | None:
+        """
+        Return a worktree path where `branch` is currently checked out.
+
+        Uses `git worktree list --porcelain` and matches entries with
+        `branch refs/heads/<branch>`.
+        """
+        result = subprocess.run(
+            ["git", "worktree", "list", "--porcelain"],
+            cwd=self.config.repo_root,
+            capture_output=True,
+            text=True,
+        )
+        if result.returncode != 0:
+            return None
+
+        target_ref = f"refs/heads/{branch}"
+        current_path: Path | None = None
+        current_ref: str | None = None
+
+        for raw_line in result.stdout.splitlines():
+            line = raw_line.strip()
+            if not line:
+                if current_path and current_ref == target_ref:
+                    return current_path
+                current_path = None
+                current_ref = None
+                continue
+
+            if line.startswith("worktree "):
+                current_path = Path(line.removeprefix("worktree ").strip())
+            elif line.startswith("branch "):
+                current_ref = line.removeprefix("branch ").strip()
+
+        if current_path and current_ref == target_ref:
+            return current_path
+        return None
+
+    def _resolve_integration_branch(self) -> str:
+        """
+        Resolve the target integration branch for merges.
+
+        Resolution order:
+        1. `CYNTRA_INTEGRATION_BRANCH` environment override.
+        2. Current branch in repo root (if not detached).
+        3. Existing local branch `main`, then `master`.
+        4. Fallback `main`.
+        """
+        env_branch = (os.environ.get("CYNTRA_INTEGRATION_BRANCH") or "").strip()
+        if env_branch:
+            return env_branch
+
+        current = self._get_current_branch(self.config.repo_root)
+        if current and current != "HEAD":
+            return current
+
+        for candidate in ("main", "master"):
+            exists = subprocess.run(
+                ["git", "show-ref", "--verify", f"refs/heads/{candidate}"],
+                cwd=self.config.repo_root,
+                capture_output=True,
+                text=True,
+            )
+            if exists.returncode == 0:
+                return candidate
+
+        return "main"
 
     def _repo_is_clean(self, repo_root: Path) -> bool:
         result = subprocess.run(

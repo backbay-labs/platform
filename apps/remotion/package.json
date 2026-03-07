@@ -8,20 +8,30 @@
     "render": "tsx render.ts",
     "test": "vitest run",
     "test:watch": "vitest",
-    "upgrade": "remotion upgrade"
+    "upgrade": "remotion upgrade",
+    "board": "bun run board:build && bun run board:server",
+    "board:build": "bun build board/src/main.tsx --outdir board/dist --target browser --sourcemap=external",
+    "board:server": "bun board/server.ts",
+    "board:ui": "vite --config board/vite.config.ts"
   },
   "dependencies": {
     "@remotion/cli": "^4.0.0",
+    "@remotion/player": "^4.0.0",
     "@remotion/renderer": "^4.0.0",
+    "esbuild-wasm": "0.25.0",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
-    "remotion": "^4.0.0"
+    "remotion": "^4.0.0",
+    "zod": "3.23.8"
   },
   "devDependencies": {
     "@remotion/bundler": "^4.0.0",
     "@types/react": "^18.2.0",
+    "@vitejs/plugin-react": "^4.3.0",
+    "concurrently": "^9.0.0",
     "tsx": "^4.7.0",
     "typescript": "^5.3.0",
+    "vite": "^6.0.0",
     "vitest": "^2.0.0"
   }
 }

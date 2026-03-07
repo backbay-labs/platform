@@ -95,3 +95,5 @@ export interface RunFilmProps {
   /** Video settings */
   settings: RenderSettings;
 }
+
+export * from "./cinema-types";

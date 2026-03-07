@@ -853,6 +853,69 @@ class SleeptimeOrchestrator:
         except Exception:
             logger.debug("Topology template generation failed (non-fatal)", exc_info=True)
 
+    def _collect_failed_rollout_inputs(self, max_rollouts: int = 20) -> tuple[list[str], str]:
+        """Collect failed rollout paths plus a best-effort genome id for reflection."""
+        roots = [self.rollouts_dir, self.repo_root / ".cyntra" / "archives"]
+        candidates: list[tuple[float, Path, str | None]] = []
+        seen_paths: set[str] = set()
+
+        for root in roots:
+            if not root.exists():
+                continue
+            for rollout_path in root.rglob("rollout.json"):
+                rollout_key = str(rollout_path.resolve())
+                if rollout_key in seen_paths:
+                    continue
+                seen_paths.add(rollout_key)
+
+                try:
+                    rollout = json.loads(rollout_path.read_text())
+                except (json.JSONDecodeError, OSError):
+                    continue
+
+                outcomes = rollout.get("outcomes") if isinstance(rollout, dict) else {}
+                verification = outcomes.get("verification") if isinstance(outcomes, dict) else {}
+                all_passed = bool(verification.get("all_passed", False))
+                if all_passed:
+                    continue
+
+                policy = rollout.get("policy") if isinstance(rollout, dict) else {}
+                genome_raw = policy.get("prompt_genome_id") if isinstance(policy, dict) else None
+                genome_id = (
+                    str(genome_raw).strip()
+                    if isinstance(genome_raw, str) and str(genome_raw).strip()
+                    else None
+                )
+
+                try:
+                    mtime = rollout_path.stat().st_mtime
+                except OSError:
+                    mtime = 0.0
+                candidates.append((mtime, rollout_path, genome_id))
+
+        candidates.sort(key=lambda item: item[0], reverse=True)
+        selected = candidates[: max(1, int(max_rollouts))]
+
+        rollout_paths = [str(path) for _, path, _ in selected]
+        genome_id = next((gid for _, _, gid in selected if gid), "unknown")
+        return rollout_paths, genome_id
+
+    def _resolve_prompt_genome_path(self, genome_id: str) -> Path | None:
+        """Resolve `prompts/<domain>/<toolchain>/<genome_id>.yaml` if present."""
+        genome_key = str(genome_id or "").strip()
+        if not genome_key or genome_key == "unknown":
+            return None
+
+        prompts_root = self.repo_root / "prompts"
+        if not prompts_root.exists():
+            return None
+
+        for ext in ("yaml", "yml"):
+            matches = sorted(prompts_root.glob(f"*/*/{genome_key}.{ext}"))
+            if matches:
+                return matches[0]
+        return None
+
     def _try_run_evolution(self) -> None:
         """Trigger prompt evolution when consolidation threshold is reached."""
         evo_cfg = getattr(self.config, "evolution", None)
@@ -878,49 +941,75 @@ class SleeptimeOrchestrator:
             evolved_prompts_dir = self.repo_root / evo_cfg.evolved_prompts_dir
             evolved_prompts_dir.mkdir(parents=True, exist_ok=True)
 
+            rollout_paths, genome_id = self._collect_failed_rollout_inputs(max_rollouts=20)
+            if not rollout_paths:
+                logger.info("Prompt evolution skipped: no failed rollouts available")
+                self.state.consolidations_since_last_evolution = 0
+                self.state.save(self.state_path)
+                return
+
             # Step 1: Reflect on failed trajectories
             reflect_run = runner.run(
                 "evolution:rollout-reflector",
                 inputs={
-                    "rollouts_dir": str(self.rollouts_dir),
-                    "depth": evo_cfg.reflection_depth,
-                    "max_rollouts": 20,
+                    "rollout_paths": rollout_paths,
+                    "genome_id": genome_id,
+                    "reflection_depth": evo_cfg.reflection_depth,
                 },
                 recorder=trace_recorder,
                 workcell_id="sleeptime-evolution",
                 raise_on_error=False,
             )
-            reflections = (
-                reflect_run.output.get("reflections", [])
-                if isinstance(reflect_run.output, dict)
-                else []
-            )
+            reflect_output = reflect_run.output if isinstance(reflect_run.output, dict) else {}
+            patches = reflect_output.get("patches") if isinstance(reflect_output, dict) else []
+            if not isinstance(patches, list):
+                patches = []
 
-            # Step 2: Mutate genomes based on reflections
-            mutate_run = runner.run(
-                "evolution:genome-mutator",
-                inputs={
-                    "reflections": reflections,
-                    "prompts_dir": str(evolved_prompts_dir),
-                    "max_mutations": 3,
-                },
-                recorder=trace_recorder,
-                workcell_id="sleeptime-evolution",
-                raise_on_error=False,
-            )
-            mutations = (
-                mutate_run.output.get("mutations", [])
-                if isinstance(mutate_run.output, dict)
-                else []
-            )
+            # Step 2: Mutate genome with schema-compatible inputs (best effort)
+            mutations: list[dict[str, Any]] = []
+            genome_path = self._resolve_prompt_genome_path(genome_id)
+            if genome_path is not None:
+                mutation_strength = min(1.5, max(0.4, 0.4 + (0.1 * len(patches))))
+                mutate_run = runner.run(
+                    "evolution:genome-mutator",
+                    inputs={
+                        "genome_path": str(genome_path),
+                        "mutation_type": "random",
+                        "mutation_spec": {"mutation_strength": mutation_strength},
+                        "output_path": str(evolved_prompts_dir),
+                    },
+                    recorder=trace_recorder,
+                    workcell_id="sleeptime-evolution",
+                    raise_on_error=False,
+                )
+                mutate_output = mutate_run.output if isinstance(mutate_run.output, dict) else {}
+                mutated_genome_id = (
+                    str(mutate_output.get("genome_id") or "").strip()
+                    if isinstance(mutate_output, dict)
+                    else ""
+                )
+                if mutate_run.success and mutated_genome_id:
+                    mutations.append(
+                        {
+                            "genome_id": mutated_genome_id,
+                            "quality": min(1.0, 0.5 + (0.05 * len(patches))),
+                            "cost": 1.0,
+                            "determinism": 0.8,
+                        }
+                    )
+            else:
+                logger.info(
+                    "Prompt evolution skipped genome mutation: genome path not found",
+                    genome_id=genome_id,
+                )
 
             # Step 3: Update Pareto frontier
             if mutations:
                 runner.run(
                     "evolution:pareto-frontier-updater",
                     inputs={
-                        "mutations": mutations,
                         "frontier_path": str(self.repo_root / evo_cfg.frontier_path),
+                        "new_genomes": mutations,
                     },
                     recorder=trace_recorder,
                     workcell_id="sleeptime-evolution",
@@ -932,8 +1021,8 @@ class SleeptimeOrchestrator:
             self.state.save(self.state_path)
 
             logger.info(
-                "Prompt evolution complete: %d reflections, %d mutations",
-                len(reflections),
+                "Prompt evolution complete: %d rollout patches, %d mutations",
+                len(patches),
                 len(mutations),
             )
         except Exception:
