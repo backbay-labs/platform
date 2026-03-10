@@ -15,7 +15,7 @@ spec:
     helm:
       parameters:
         - name: controlApi.image.tag
-          value: b797585abd2f
+          value: e8a6168f1f93
       valueFiles:
         - profiles/all-on-dev-platform.yaml
   destination:
