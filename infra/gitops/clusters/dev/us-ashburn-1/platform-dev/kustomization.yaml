@@ -23,7 +23,8 @@ resources:
   - ../../../../apps/platform/external-secrets-oci.yaml
   - ../../../../apps/platform/kuberay-operator.yaml
   - ../../../../apps/platform/monitoring-oci.yaml
-  # Wave 2 (utilities)
+  # Wave 2 (utilities + dependent CRs)
   - ../../../../apps/platform/envoy-gateway.yaml
+  - ../../../../apps/platform/external-secrets-store-oci.yaml
   - ../../../../apps/platform/reloader.yaml
   - ../../../../apps/platform/velero-oci.yaml

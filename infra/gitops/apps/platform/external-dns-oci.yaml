@@ -35,7 +35,6 @@ spec:
         extraArgs:
           - --oci-compartment-ocid=ocid1.tenancy.oc1..aaaaaaaa4vx6ocy4ybo3lc6kgy25vbvhzhjv2ybx74mm2dk5zm7t33l37lxa
           - --oci-auth-instance-principal
-          - --oci-zone-cache-duration=0s
 
         domainFilters:
           - dev.backbay.io

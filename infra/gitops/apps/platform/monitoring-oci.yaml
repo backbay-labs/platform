@@ -1,9 +1,16 @@
 # Platform addon: cluster observability (Prometheus + Alertmanager + Grafana).
 #
-# Differs from the AWS monitoring.yaml: that one disabled CRD rendering and
-# installed CRDs out of band because legacy Argo CD's client-side apply blew
-# the annotation-size limit. Here we let helm render CRDs and rely on the
-# ServerSideApply syncOption to install them safely.
+# CRDs are NOT rendered by this Application. The kube-prometheus-stack chart
+# emits enough CRD bulk that argocd-repo-server's helm parser nil-derefs
+# while diffing them, even with ServerSideApply (verified on argo-cd 6.7.14).
+# Install CRDs once, out of band:
+#
+#   helm template kube-prometheus-stack \
+#     --repo https://prometheus-community.github.io/helm-charts \
+#     --version 81.2.0 --include-crds | \
+#     kubectl apply --server-side -f -
+#
+# The CRDs upgrade with chart bumps and need a manual re-run to follow.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -18,9 +25,10 @@ spec:
     chart: kube-prometheus-stack
     targetRevision: 81.2.0
     helm:
+      skipCrds: true
       values: |
         crds:
-          enabled: true
+          enabled: false
         prometheus:
           prometheusSpec:
             serviceMonitorSelectorNilUsesHelmValues: false
