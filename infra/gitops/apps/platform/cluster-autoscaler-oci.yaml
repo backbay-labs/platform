@@ -31,7 +31,7 @@ spec:
           tag: v1.34.0
 
         extraArgs:
-          v: "4"
+          v: "6"
           stderrthreshold: "info"
           logtostderr: "true"
           balance-similar-node-groups: "true"
