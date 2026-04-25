@@ -11,5 +11,8 @@ spec:
       name: letsencrypt-staging-account-key
     solvers:
       - http01:
-          ingress:
-            ingressClassName: envoy
+          gatewayHTTPRoute:
+            parentRefs:
+              - name: platform-gateway
+                namespace: gateway
+                kind: Gateway

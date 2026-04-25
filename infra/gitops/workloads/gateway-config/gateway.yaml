@@ -1,4 +1,15 @@
 # Gateway: platform edge gateway listening on HTTP (80) and HTTPS (443).
+#
+# The cert-manager.io/cluster-issuer annotation tells cert-manager (Gateway
+# API integration, GA in v1.15+) to issue a Certificate per TLS listener
+# that has a hostname + certificateRef. The corresponding Secret is created
+# in this namespace.
+#
+# Add new HTTPS listeners as we expose more hostnames. Each one needs:
+#   - hostname: <fqdn>
+#   - certificateRefs: [{kind: Secret, name: <fqdn-tls>}]
+# external-dns picks the hostname up off the HTTPRoute and writes the A
+# record in OCI DNS. NS delegation at the registrar must already be live.
 apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
 metadata:
@@ -15,14 +26,15 @@ spec:
       allowedRoutes:
         namespaces:
           from: All
-    - name: https
+    - name: https-grafana
       protocol: HTTPS
       port: 443
+      hostname: grafana.dev.backbay.io
       tls:
         mode: Terminate
         certificateRefs:
           - kind: Secret
-            name: platform-gateway-tls
+            name: grafana-tls
       allowedRoutes:
         namespaces:
           from: All

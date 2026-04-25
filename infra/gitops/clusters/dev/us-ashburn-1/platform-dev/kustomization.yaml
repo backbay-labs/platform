@@ -29,3 +29,6 @@ resources:
   - ../../../../apps/platform/keda.yaml
   - ../../../../apps/platform/reloader.yaml
   - ../../../../apps/platform/velero-oci.yaml
+  # Wave 3 (gateway + cert-manager config + per-host routes)
+  - ../../../../apps/workloads/cert-manager-config.yaml
+  - ../../../../apps/workloads/gateway-config.yaml

@@ -1,0 +1,22 @@
+# HTTPRoute: route grafana.dev.backbay.io traffic to the kube-prometheus-stack
+# Grafana service. external-dns watches this resource and creates the
+# matching A record in the OCI DNS zone.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: grafana
+  namespace: monitoring
+spec:
+  parentRefs:
+    - name: platform-gateway
+      namespace: gateway
+  hostnames:
+    - grafana.dev.backbay.io
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      backendRefs:
+        - name: monitoring-grafana
+          port: 80
