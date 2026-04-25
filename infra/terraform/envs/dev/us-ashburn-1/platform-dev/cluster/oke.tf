@@ -112,6 +112,14 @@ resource "oci_containerengine_node_pool" "default" {
     freeform_tags = local.network_tags
   }
 
+  # Tag every node with workload=cpu so the existing app yamls
+  # (cert-manager, metrics-server, reloader, ...) schedule on autoscaled
+  # nodes too, not just the ones we labeled by hand at bring-up.
+  initial_node_labels {
+    key   = "workload"
+    value = "cpu"
+  }
+
   node_source_details {
     image_id    = local.resolved_node_image_id
     source_type = "IMAGE"
@@ -124,4 +132,11 @@ resource "oci_containerengine_node_pool" "default" {
   }
 
   freeform_tags = local.network_tags
+
+  # cluster-autoscaler updates this resource's size attribute directly via
+  # the OCI API. Without this, every terraform plan would re-pin the size
+  # back to var.node_pool_size and fight the autoscaler.
+  lifecycle {
+    ignore_changes = [node_config_details[0].size]
+  }
 }

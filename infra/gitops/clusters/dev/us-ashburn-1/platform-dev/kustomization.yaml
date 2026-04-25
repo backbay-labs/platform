@@ -17,5 +17,7 @@ resources:
   # Wave 0 (foundations)
   - ../../../../apps/platform/cert-manager.yaml
   - ../../../../apps/platform/metrics-server.yaml
+  # Wave 1 (autoscaling — OCI replacement for AWS karpenter)
+  - ../../../../apps/platform/cluster-autoscaler-oci.yaml
   # Wave 2 (utilities)
   - ../../../../apps/platform/reloader.yaml

@@ -1,0 +1,76 @@
+# Platform addon: cluster-autoscaler for OKE.
+#
+# Drop-in replacement for the AWS Karpenter app on OCI. Authenticates to OCI
+# via instance principal — see the dynamic-group + policy provisioned in
+# infra/terraform/envs/dev/us-ashburn-1/platform-dev/cluster/iam.tf.
+#
+# The --nodes argument pins the autoscaler to a specific node pool by OCID:
+#   min:max:<nodepool-ocid>
+# Bounds chosen to keep the cluster reactive without runaway spend.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cluster-autoscaler-oci
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  project: default
+  source:
+    repoURL: https://kubernetes.github.io/autoscaler
+    chart: cluster-autoscaler
+    targetRevision: 9.46.6
+    helm:
+      values: |
+        cloudProvider: oci
+        autoDiscovery:
+          clusterName: platform-dev
+
+        # Image tag must match the cluster's Kubernetes minor version.
+        image:
+          tag: v1.34.0
+
+        extraArgs:
+          v: "4"
+          stderrthreshold: "info"
+          logtostderr: "true"
+          balance-similar-node-groups: "true"
+          expander: least-waste
+          skip-nodes-with-system-pods: "false"
+
+        # Pinned-pool form: <min>:<max>:<nodepool-ocid>
+        # Pool is the default node pool created by the cluster terraform env.
+        autoscalingGroups:
+          - name: ocid1.nodepool.oc1.iad.aaaaaaaajbx3kg7u4ujni2ksbsegqh4xy33c54ryiraqunnm5njii5mrc6ua
+            minSize: 2
+            maxSize: 4
+
+        # Instance principal auth — see iam.tf in the cluster env.
+        extraEnv:
+          OCI_USE_INSTANCE_PRINCIPAL: "true"
+          OCI_REGION: us-ashburn-1
+
+        rbac:
+          create: true
+          serviceAccount:
+            create: true
+            name: cluster-autoscaler
+
+        nodeSelector:
+          workload: cpu
+
+        priorityClassName: system-cluster-critical
+
+        podDisruptionBudget:
+          maxUnavailable: 1
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kube-system
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
