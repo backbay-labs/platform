@@ -1,0 +1,21 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# OCI OKE cluster: dev / us-ashburn-1 / platform-dev
+#
+# Started as a strict subset of the AWS app-of-apps. Things omitted on purpose:
+#   - aws-load-balancer-controller: OCI's CCM handles Service type=LoadBalancer
+#   - karpenter / karpenter-config: AWS-only; OKE uses cluster-autoscaler
+#   - cilium / tetragon: cluster runs Flannel; revisit if/when we swap CNI
+#   - external-dns / external-secrets: backend wiring (Route53, Secrets Manager) needs OCI equivalents
+#   - spire / monitoring / velero / kuberay-operator: deferred until needed
+#   - All workloads/* (backbay/origin/aegis/clawdstrike/etc.): explicitly out of scope here
+#
+# Add apps here as we port them.
+
+resources:
+  # Wave 0 (foundations)
+  - ../../../../apps/platform/cert-manager.yaml
+  - ../../../../apps/platform/metrics-server.yaml
+  # Wave 2 (utilities)
+  - ../../../../apps/platform/reloader.yaml
