@@ -26,12 +26,17 @@ spec:
         autoDiscovery:
           clusterName: platform-dev
 
-        # Image tag must match the cluster's Kubernetes minor version.
+        # Image tag pinned older than the cluster's k8s minor: v1.34.0's
+        # bundled OCI Go SDK silently fails GetNodePool (cache.go:55) even
+        # when instance principal auth works (verified via Python SDK from
+        # a pod on the same node). v1.32.1 is the last known-good upstream
+        # tag for OCI; cluster-autoscaler is forward-compatible with newer
+        # k8s minors per the policy doc.
         image:
-          tag: v1.34.0
+          tag: v1.32.1
 
         extraArgs:
-          v: "6"
+          v: "4"
           stderrthreshold: "info"
           logtostderr: "true"
           balance-similar-node-groups: "true"
