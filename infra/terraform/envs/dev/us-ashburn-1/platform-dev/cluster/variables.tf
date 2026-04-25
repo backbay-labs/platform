@@ -38,6 +38,12 @@ variable "tags" {
   default     = {}
 }
 
+variable "dns_zone_name" {
+  type        = string
+  description = "Public DNS zone managed by external-dns. Requires NS delegation at the registrar before records resolve from the internet."
+  default     = "dev.backbay.io"
+}
+
 # -- Networking ---------------------------------------------------------------
 
 variable "vcn_cidr" {

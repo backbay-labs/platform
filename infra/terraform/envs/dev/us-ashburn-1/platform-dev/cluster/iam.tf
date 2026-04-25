@@ -40,6 +40,21 @@ resource "oci_identity_policy" "cluster_autoscaler" {
   freeform_tags = local.network_tags
 }
 
+# external-dns → OCI DNS. Manage records under any zone in the tenancy.
+# Tighten to a target.dns-zone.id condition for production.
+resource "oci_identity_policy" "external_dns" {
+  compartment_id = var.tenancy_ocid
+  name           = "${var.cluster_name}-external-dns"
+  description    = "Permissions for external-dns running on ${var.cluster_name} workers"
+
+  statements = [
+    "Allow dynamic-group ${oci_identity_dynamic_group.oke_workers.name} to use dns-zones in tenancy",
+    "Allow dynamic-group ${oci_identity_dynamic_group.oke_workers.name} to manage dns-records in tenancy",
+  ]
+
+  freeform_tags = local.network_tags
+}
+
 # external-secrets-operator → OCI Vault. Read-only on secret values; the
 # operator never writes back, so no manage verbs.
 resource "oci_identity_policy" "external_secrets" {
