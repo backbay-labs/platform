@@ -17,6 +17,12 @@ spec:
       values: |
         crds:
           enabled: true
+        # Enable the gateway-shim controller — watches Gateways with the
+        # cert-manager.io/cluster-issuer annotation and synthesises a
+        # Certificate per TLS listener. Disabled by default in 1.17.x even
+        # though the underlying feature gate is GA.
+        extraArgs:
+          - --enable-gateway-api=true
         nodeSelector:
           workload: cpu
         webhook:
