@@ -1,4 +1,9 @@
-# Platform addon: AegisNet Plane B backbone (NATS + JetStream).
+# Platform addon: NATS + JetStream backbone.
+#
+# Originally provisioned as the AegisNet Plane B; on OCI it doubles as the
+# event source for KEDA queue-depth scalers. PVCs land on the default OCI
+# block-volume StorageClass (oci-bv) — 3 × 10Gi for dev, plenty for early
+# JetStream streams.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -14,6 +19,13 @@ spec:
     targetRevision: 2.12.3
     helm:
       values: |
+        # OL8 nodes run CRI-O with short_name_mode=enforcing — every image
+        # the chart ships (nats, reloader, exporter, nats-box) needs to
+        # be fully qualified. global.image.registry prepends to all of
+        # them in one go.
+        global:
+          image:
+            registry: docker.io
         config:
           cluster:
             enabled: true
@@ -22,7 +34,7 @@ spec:
             enabled: true
             fileStore:
               pvc:
-                size: 50Gi
+                size: 10Gi
         promExporter:
           enabled: true
           podMonitor:
