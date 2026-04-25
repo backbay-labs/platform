@@ -58,7 +58,7 @@ variable "argocd_namespace" {
 
 variable "argocd_chart_version" {
   type    = string
-  default = "6.7.14"
+  default = "7.9.1"
 }
 
 variable "argocd_server_service_type" {

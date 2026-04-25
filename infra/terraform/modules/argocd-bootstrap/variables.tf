@@ -45,7 +45,7 @@ variable "argocd_namespace" {
 variable "argocd_chart_version" {
   type        = string
   description = "Argo CD Helm chart version."
-  default     = "6.7.14"
+  default     = "7.9.1"
 }
 
 variable "argocd_apps_chart_version" {
