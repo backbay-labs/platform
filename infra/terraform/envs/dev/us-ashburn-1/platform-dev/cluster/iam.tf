@@ -39,3 +39,19 @@ resource "oci_identity_policy" "cluster_autoscaler" {
 
   freeform_tags = local.network_tags
 }
+
+# external-secrets-operator → OCI Vault. Read-only on secret values; the
+# operator never writes back, so no manage verbs.
+resource "oci_identity_policy" "external_secrets" {
+  compartment_id = var.tenancy_ocid
+  name           = "${var.cluster_name}-external-secrets"
+  description    = "Read access from ${var.cluster_name} workers to OCI Vault secrets"
+
+  statements = [
+    "Allow dynamic-group ${oci_identity_dynamic_group.oke_workers.name} to read vaults in tenancy",
+    "Allow dynamic-group ${oci_identity_dynamic_group.oke_workers.name} to read secret-family in tenancy",
+    "Allow dynamic-group ${oci_identity_dynamic_group.oke_workers.name} to use keys in tenancy",
+  ]
+
+  freeform_tags = local.network_tags
+}
