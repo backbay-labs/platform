@@ -15,6 +15,11 @@ variable "tenancy_ocid" {
   description = "Tenancy OCID. Also used as the root compartment OCID."
 }
 
+variable "csk_user_ocid" {
+  type        = string
+  description = "User OCID that Customer Secret Keys (e.g., for Velero S3-compat auth) are created on. Use a dedicated service user for production; in dev this is typically the developer's user."
+}
+
 variable "compartment_ocid" {
   type        = string
   description = "Compartment OCID where resources will be created. Defaults to the root (tenancy) compartment when null."

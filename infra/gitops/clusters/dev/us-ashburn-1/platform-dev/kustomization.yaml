@@ -24,3 +24,4 @@ resources:
   # Wave 2 (utilities)
   - ../../../../apps/platform/envoy-gateway.yaml
   - ../../../../apps/platform/reloader.yaml
+  - ../../../../apps/platform/velero-oci.yaml

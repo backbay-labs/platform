@@ -1,0 +1,81 @@
+# Platform addon: cluster backup & disaster recovery to OCI Object Storage.
+#
+# Differs from the AWS velero.yaml: uses velero-plugin-for-aws pointed at
+# OCI's S3-compatible endpoint instead of native S3.
+#
+# PREREQUISITES (handled by cluster terraform):
+#   1. Bucket platform-dev-velero (versioning on)
+#   2. Customer Secret Key on the developer's user
+#
+# RUNTIME SECRET (created out-of-band, not in git):
+#   kubectl -n velero create secret generic cloud-credentials \
+#     --from-file=cloud=<aws-creds-file>
+#
+#   The file uses the standard AWS shared-credentials format:
+#     [default]
+#     aws_access_key_id=<terraform output velero_access_key_id>
+#     aws_secret_access_key=<terraform output velero_secret_access_key>
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: velero
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  project: default
+  source:
+    repoURL: https://vmware-tanzu.github.io/helm-charts
+    chart: velero
+    targetRevision: 8.2.0
+    helm:
+      values: |
+        upgradeCRDs: false
+        nodeSelector:
+          workload: cpu
+
+        # Reference the secret created by hand in the velero namespace.
+        credentials:
+          existingSecret: cloud-credentials
+
+        initContainers:
+          - name: velero-plugin-for-aws
+            image: velero/velero-plugin-for-aws:v1.11.0
+            volumeMounts:
+              - mountPath: /target
+                name: plugins
+
+        configuration:
+          backupStorageLocation:
+            - name: default
+              provider: aws
+              bucket: platform-dev-velero
+              config:
+                region: us-ashburn-1
+                s3ForcePathStyle: "true"
+                s3Url: https://idsyv4k1f5hj.compat.objectstorage.us-ashburn-1.oraclecloud.com
+                # OCI's S3 compat layer rejects the SDK's default checksum trailers.
+                checksumAlgorithm: ""
+          # OCI block volume snapshots aren't wired up here — Velero will fall
+          # back to filesystem-level backup via Restic/Kopia for PVCs that
+          # opt in. Add a volumeSnapshotLocation when you want full-PV
+          # snapshot integration through the OCI CSI driver.
+
+        schedules:
+          daily-full:
+            disabled: false
+            schedule: "0 3 * * *"
+            template:
+              ttl: 168h  # 7 days
+              storageLocation: default
+              includedNamespaces:
+                - "*"
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: velero
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
