@@ -2,8 +2,9 @@
 #
 # Originally provisioned as the AegisNet Plane B; on OCI it doubles as the
 # event source for KEDA queue-depth scalers. PVCs land on the default OCI
-# block-volume StorageClass (oci-bv) — 3 × 10Gi for dev, plenty for early
-# JetStream streams.
+# block-volume StorageClass (oci-bv). Note that 10Gi requested becomes
+# 50Gi provisioned — OCI block volumes have a 50GB floor regardless of
+# the PVC claim — so cluster size is 3 × 50Gi (~$3.83/mo).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
