@@ -26,5 +26,6 @@ resources:
   # Wave 2 (utilities + dependent CRs)
   - ../../../../apps/platform/envoy-gateway.yaml
   - ../../../../apps/platform/external-secrets-store-oci.yaml
+  - ../../../../apps/platform/keda.yaml
   - ../../../../apps/platform/reloader.yaml
   - ../../../../apps/platform/velero-oci.yaml
