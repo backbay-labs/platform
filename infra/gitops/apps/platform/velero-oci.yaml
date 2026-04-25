@@ -31,6 +31,13 @@ spec:
     helm:
       values: |
         upgradeCRDs: false
+
+        # OL8 nodes run CRI-O with short_name_mode=enforcing — fully
+        # qualify every image we set, both the main container and the
+        # AWS plugin init container below.
+        image:
+          repository: docker.io/velero/velero
+
         nodeSelector:
           workload: cpu
 
