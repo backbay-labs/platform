@@ -1,0 +1,60 @@
+# Platform addon: cluster observability (Prometheus + Alertmanager + Grafana).
+#
+# Differs from the AWS monitoring.yaml: that one disabled CRD rendering and
+# installed CRDs out of band because legacy Argo CD's client-side apply blew
+# the annotation-size limit. Here we let helm render CRDs and rely on the
+# ServerSideApply syncOption to install them safely.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: monitoring
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  project: default
+  source:
+    repoURL: https://prometheus-community.github.io/helm-charts
+    chart: kube-prometheus-stack
+    targetRevision: 81.2.0
+    helm:
+      values: |
+        crds:
+          enabled: true
+        prometheus:
+          prometheusSpec:
+            serviceMonitorSelectorNilUsesHelmValues: false
+            podMonitorSelectorNilUsesHelmValues: false
+            ruleSelectorNilUsesHelmValues: false
+            nodeSelector:
+              workload: cpu
+            # Trim retention + storage requests to fit the dev pool.
+            retention: 7d
+            resources:
+              requests:
+                cpu: 100m
+                memory: 512Mi
+        alertmanager:
+          alertmanagerSpec:
+            nodeSelector:
+              workload: cpu
+        grafana:
+          nodeSelector:
+            workload: cpu
+          # Default dev creds — override before exposing to the internet.
+          adminPassword: admin
+        kube-state-metrics:
+          nodeSelector:
+            workload: cpu
+        prometheus-node-exporter:
+          # node-exporter is a DaemonSet on every node — leave nodeSelector unset.
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
