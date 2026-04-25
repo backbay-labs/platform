@@ -39,8 +39,11 @@ spec:
           existingSecret: cloud-credentials
 
         initContainers:
+          # Fully qualify the registry: OL8 nodes run CRI-O with
+          # short_name_mode=enforcing, which rejects unqualified
+          # docker hub references with "ambiguous list" errors.
           - name: velero-plugin-for-aws
-            image: velero/velero-plugin-for-aws:v1.11.0
+            image: docker.io/velero/velero-plugin-for-aws:v1.11.0
             volumeMounts:
               - mountPath: /target
                 name: plugins
