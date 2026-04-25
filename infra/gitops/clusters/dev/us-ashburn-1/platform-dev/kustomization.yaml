@@ -19,5 +19,7 @@ resources:
   - ../../../../apps/platform/metrics-server.yaml
   # Wave 1 (autoscaling — OCI replacement for AWS karpenter)
   - ../../../../apps/platform/cluster-autoscaler-oci.yaml
+  - ../../../../apps/platform/kuberay-operator.yaml
   # Wave 2 (utilities)
+  - ../../../../apps/platform/envoy-gateway.yaml
   - ../../../../apps/platform/reloader.yaml
