@@ -5,48 +5,60 @@ Terraform is split into:
 - `infra/terraform/modules/*` reusable building blocks
 - `infra/terraform/envs/*` the only directories you `terraform apply`
 
-## Example: bring up a dev cluster + Argo CD (AWS)
+State lives in OCI Object Storage (S3-compat). Auth is provided via env vars
+sourced from repo `.env`:
 
-Provision EKS:
+- `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` — an OCI Customer Secret Key.
+- `AWS_REQUEST_CHECKSUM_CALCULATION=when_required` and
+  `AWS_RESPONSE_CHECKSUM_VALIDATION=when_required` — disables aws-sdk-go-v2's
+  default CRC32 trailers, which OCI's S3 compat layer rejects.
 
 ```bash
-cd infra/terraform/envs/dev/us-east-1/platform-dev/cluster
-terraform init
-terraform apply
-
-aws eks update-kubeconfig --region us-east-1 --name platform-dev
-kubectl get nodes -o wide
+set -a; source .env; set +a
 ```
 
-Create the ECR repo + GitHub Actions OIDC role (for pushing images):
+## Bring up the dev cluster (OCI / us-ashburn-1)
+
+Provision OKE + networking + IAM:
 
 ```bash
-cd infra/terraform/envs/dev/us-east-1/platform-dev/registry
+cd infra/terraform/envs/dev/us-ashburn-1/platform-dev/cluster
 terraform init
 terraform apply
+
+oci ce cluster create-kubeconfig \
+  --cluster-id "$(terraform output -raw cluster_id)" \
+  --file $HOME/.kube/config \
+  --region us-ashburn-1 \
+  --token-version 2.0.0 \
+  --kube-endpoint PUBLIC_ENDPOINT
+kubectl get nodes -o wide
 ```
 
 Bootstrap Argo CD + root app-of-apps:
 
 ```bash
-cd infra/terraform/envs/dev/us-east-1/platform-dev/gitops
+cd ../gitops
 terraform init
-terraform apply \
-  -var="git_repo_url=$(git remote get-url origin)" \
-  -var="git_target_revision=main"
+terraform apply
 
-kubectl -n argocd get svc argocd-server
-kubectl -n argocd get applications
+# Private repo? Argo CD needs repo credentials. Add the secret manually:
+kubectl create secret generic repo-credentials -n argocd \
+  --from-literal=url=https://github.com/<org>/<repo>.git \
+  --from-literal=username=x-access-token \
+  --from-literal=password=<GH_PAT>
+kubectl label secret repo-credentials -n argocd \
+  argocd.argoproj.io/secret-type=repository
+
+kubectl -n argocd port-forward svc/argocd-server 8080:443
 ```
 
-### Notes (private repos + monorepos)
+Initial admin password:
 
-- If `git_repo_url` is a private repo, Argo CD needs repo credentials. The quick/manual option is a secret in `argocd`:
-  - `kubectl -n argocd create secret generic repo-credentials --from-literal=url=... --from-literal=username=x-access-token --from-literal=password=...`
-  - `kubectl -n argocd label secret repo-credentials argocd.argoproj.io/secret-type=repository`
-- Terraform can also create the repo secret via `repo_basic_auth` in the `gitops/` env; bump `repo_basic_auth_revision` when rotating credentials.
-- If the repo you point at does **not** contain `infra/gitops/clusters/<env>/<region>/<cluster>`, the root app will stay in `ComparisonError` (`app path does not exist`). Commit/push your `infra/gitops` changes first (or point at a branch that has them).
-- This Argo CD bootstrap currently sets repo-server `--allow-oob-symlinks` and disables git submodules to make monorepos work. Prefer a dedicated GitOps repo long-term.
+```bash
+kubectl -n argocd get secret argocd-initial-admin-secret \
+  -o jsonpath='{.data.password}' | base64 -d; echo
+```
 
 ## Adding a new cluster
 
@@ -56,25 +68,24 @@ Copy the example env folder and change defaults:
 infra/terraform/envs/<env>/<region>/<cluster>/
 ```
 
-Then set the GitOps root path (`gitops_path`) to the matching folder in `infra/gitops/clusters/...`.
+Then create a matching GitOps overlay at:
 
-## Teardown (destroy cluster)
+```
+infra/gitops/clusters/<env>/<region>/<cluster>/kustomization.yaml
+```
 
-Destroy in **reverse order** (gitops -> cluster). Keep registry unless you want to lose images.
+referencing only the platform/workload apps that should run there.
+
+## Teardown
+
+Destroy in **reverse order** (gitops → cluster). The bucket holding tfstate
+should normally be kept; remove it explicitly only when retiring an
+environment.
 
 ```bash
-# 1. Destroy ArgoCD (cleans up managed workloads)
-cd infra/terraform/envs/dev/us-east-1/platform-dev/gitops
-terraform destroy -var="git_repo_url=$(git remote get-url origin)" -var="git_target_revision=main"
+cd infra/terraform/envs/dev/us-ashburn-1/platform-dev/gitops
+terraform destroy
 
-# 2. Destroy EKS cluster
 cd ../cluster
 terraform destroy
 ```
-
-See `infra/terraform/envs/dev/us-east-1/platform-dev/README.md` for cost breakdown.
-
-## Quota + alerts
-
-- Quick quota check: `infra/scripts/check_aws_quotas.sh us-east-1`
-- Infra alerts (Auto Scaling launch failures) are wired to an SNS topic output from the cluster env. Add email subscribers by setting `alert_email_subscriptions` in `infra/terraform/envs/dev/us-east-1/platform-dev/cluster` and re-applying.
