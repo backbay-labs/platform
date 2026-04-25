@@ -1,0 +1,17 @@
+# EnvoyProxy: defaults for proxy pods spawned by every Gateway in this class.
+#
+# Pin the proxy image with a fully-qualified docker.io reference. OL8 nodes
+# run CRI-O with short_name_mode=enforcing, which rejects unqualified
+# envoyproxy/envoy:* references with "ambiguous list" errors.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyProxy
+metadata:
+  name: envoy-defaults
+  namespace: envoy-gateway-system
+spec:
+  provider:
+    type: Kubernetes
+    kubernetes:
+      envoyDeployment:
+        container:
+          image: docker.io/envoyproxy/envoy:distroless-v1.32.1
