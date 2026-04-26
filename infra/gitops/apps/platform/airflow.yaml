@@ -70,18 +70,20 @@ spec:
         scheduler:
           nodeSelector:
             workload: cpu
+          # subPath mount (single-file) is required because mounting a
+          # ConfigMap as a directory under /opt/airflow/dags makes the
+          # DAG processor choke on the kubelet ..data symlinks
+          # ("Detected recursive loop when walking DAG directory").
+          # Tradeoff: ConfigMap changes don't propagate without a
+          # pod rollout-restart.
           extraVolumes:
             - name: smoke-dag
               configMap:
                 name: smoke-dag
-                # Only expose the DAG file (consumer.py is for the
-                # operator-spawned pod, not airflow itself).
-                items:
-                  - key: smoke_pipeline.py
-                    path: smoke_pipeline.py
           extraVolumeMounts:
             - name: smoke-dag
-              mountPath: /opt/airflow/dags/smoke
+              mountPath: /opt/airflow/dags/smoke_pipeline.py
+              subPath: smoke_pipeline.py
               readOnly: true
 
         triggerer:
@@ -95,36 +97,40 @@ spec:
         dagProcessor:
           nodeSelector:
             workload: cpu
+          # subPath mount (single-file) is required because mounting a
+          # ConfigMap as a directory under /opt/airflow/dags makes the
+          # DAG processor choke on the kubelet ..data symlinks
+          # ("Detected recursive loop when walking DAG directory").
+          # Tradeoff: ConfigMap changes don't propagate without a
+          # pod rollout-restart.
           extraVolumes:
             - name: smoke-dag
               configMap:
                 name: smoke-dag
-                # Only expose the DAG file (consumer.py is for the
-                # operator-spawned pod, not airflow itself).
-                items:
-                  - key: smoke_pipeline.py
-                    path: smoke_pipeline.py
           extraVolumeMounts:
             - name: smoke-dag
-              mountPath: /opt/airflow/dags/smoke
+              mountPath: /opt/airflow/dags/smoke_pipeline.py
+              subPath: smoke_pipeline.py
               readOnly: true
 
         # apiServer renders the UI for Airflow 3.x (replaces webserver).
         apiServer:
           nodeSelector:
             workload: cpu
+          # subPath mount (single-file) is required because mounting a
+          # ConfigMap as a directory under /opt/airflow/dags makes the
+          # DAG processor choke on the kubelet ..data symlinks
+          # ("Detected recursive loop when walking DAG directory").
+          # Tradeoff: ConfigMap changes don't propagate without a
+          # pod rollout-restart.
           extraVolumes:
             - name: smoke-dag
               configMap:
                 name: smoke-dag
-                # Only expose the DAG file (consumer.py is for the
-                # operator-spawned pod, not airflow itself).
-                items:
-                  - key: smoke_pipeline.py
-                    path: smoke_pipeline.py
           extraVolumeMounts:
             - name: smoke-dag
-              mountPath: /opt/airflow/dags/smoke
+              mountPath: /opt/airflow/dags/smoke_pipeline.py
+              subPath: smoke_pipeline.py
               readOnly: true
 
         # KubernetesExecutor uses the workers section to template the
@@ -132,18 +138,20 @@ spec:
         # need source DAGs, but mounting keeps imports working if the
         # task references the DAG module.
         workers:
+          # subPath mount (single-file) is required because mounting a
+          # ConfigMap as a directory under /opt/airflow/dags makes the
+          # DAG processor choke on the kubelet ..data symlinks
+          # ("Detected recursive loop when walking DAG directory").
+          # Tradeoff: ConfigMap changes don't propagate without a
+          # pod rollout-restart.
           extraVolumes:
             - name: smoke-dag
               configMap:
                 name: smoke-dag
-                # Only expose the DAG file (consumer.py is for the
-                # operator-spawned pod, not airflow itself).
-                items:
-                  - key: smoke_pipeline.py
-                    path: smoke_pipeline.py
           extraVolumeMounts:
             - name: smoke-dag
-              mountPath: /opt/airflow/dags/smoke
+              mountPath: /opt/airflow/dags/smoke_pipeline.py
+              subPath: smoke_pipeline.py
               readOnly: true
 
         # No git-sync; DAGs are mounted via the per-component
