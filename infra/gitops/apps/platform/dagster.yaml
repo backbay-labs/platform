@@ -24,6 +24,18 @@ spec:
         dagsterWebserver:
           nodeSelector:
             workload: cpu
+          # Chart 1.13.2 requires either dagster-user-deployments to be
+          # enabled OR a workspace stub on the webserver, otherwise its
+          # configmap-workspace.yaml template raises:
+          #   "dagster-user-deployments subchart cannot be enabled if
+          #    workspace.yaml is not created"
+          # which surfaces in argocd as "Unknown / ComparisonError".
+          # Empty servers list is the documented escape hatch — webserver
+          # comes up with no code locations until we add real ones.
+          workspace:
+            enabled: true
+            servers: []
+            externalConfigmap: ~
         dagsterDaemon:
           nodeSelector:
             workload: cpu
@@ -35,8 +47,15 @@ spec:
         # No user-code deployment yet — the chart's example image path
         # (/example_project/example_repo/repo.py) doesn't load cleanly on
         # 1.13.2. Add real code-locations here once we have them.
+        #
+        # enableSubchart: false is required alongside enabled: false to
+        # avoid the confusingly-worded chart fail:
+        #   "dagster-user-deployments subchart cannot be enabled if
+        #    workspace.yaml is not created"
+        # The real condition is `not enabled AND enableSubchart`.
         dagster-user-deployments:
           enabled: false
+          enableSubchart: false
   destination:
     server: https://kubernetes.default.svc
     namespace: dagster
