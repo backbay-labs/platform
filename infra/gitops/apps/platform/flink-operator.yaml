@@ -44,6 +44,10 @@ spec:
         - /spec/conversion
         - /metadata/annotations
         - /spec/preserveUnknownFields
+        # Each entry under /spec/versions gains a default `priority: 0`
+        # from the kube-apiserver's CRD admission, so ignore the whole
+        # versions array — the operator owns it anyway.
+        - /spec/versions
   syncPolicy:
     automated:
       prune: true
