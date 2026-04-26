@@ -50,28 +50,34 @@ spec:
         # name).
         fullnameOverride: nexus-repository-manager
 
-        # No INSTALL4J_ADD_VM_PARAMS override: 3.91's Spring Boot
-        # PropertiesLauncher crashes with NoClassDefFoundError on
-        # SpringBootExceptionHandler if the chart-default JVM args
-        # (notably -Djava.util.prefs.userRoot=/nexus-data/javaprefs and
-        # the default direct-memory sizing) are dropped. The chart
-        # default heap is -Xms2703M -Xmx2703M; we size requests/limits
-        # to fit that with headroom.
+        # The chart's default INSTALL4J_ADD_VM_PARAMS includes
+        # -XX:+UseCGroupMemoryLimitForHeap, removed in Java 11+, which
+        # refuses to start on 3.91's Java 21 runtime ("Unrecognized VM
+        # option"). We override with a clean set that keeps the
+        # java.util.prefs userRoot path (the launcher warns without it)
+        # and right-sizes heap + direct memory for our 4 Gi limit.
         nexus:
+          env:
+            - name: INSTALL4J_ADD_VM_PARAMS
+              value: |-
+                -Xms1g -Xmx2g
+                -XX:MaxDirectMemorySize=1g
+                -Djava.util.prefs.userRoot=/nexus-data/javaprefs
           # Default port the chart exposes; HTTPRoute backendRef points
           # at the Service on this port.
           nexusPort: 8081
           # Land on the cpu pool with the rest of the platform addons.
           nodeSelector:
             workload: cpu
-          # 3 Gi request matches the chart-default heap (2.7 Gi) plus
-          # JVM overhead; 4 Gi limit gives headroom for direct memory
-          # and class metadata. nodeSelector and resources nest under
-          # nexus: in this chart, not at top level.
+          # 2 Gi heap + 1 Gi direct memory + JVM overhead fits within
+          # the 4 Gi limit; 2 Gi request matches typical steady-state
+          # without forcing the kubelet to evict on transient spikes.
+          # nodeSelector and resources nest under nexus: in this chart,
+          # not at top level.
           resources:
             requests:
               cpu: "1"
-              memory: 3Gi
+              memory: 2Gi
             limits:
               cpu: "2"
               memory: 4Gi
