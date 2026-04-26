@@ -1,13 +1,10 @@
 # Platform addon: Redis (standalone, dev-sized).
 #
-# No auth, no replication — single master with a small persistent volume.
-# The OCI block-volume driver enforces a 50 GB floor regardless of claim
-# size, so the request stays small for clarity rather than thrift.
-#
-# Pinned to chart 22.0.0: starting at 23.x Bitnami switched to `:latest`
-# image tags inside Chart.yaml annotations, which argocd-repo-server's
-# helm CLI rejects with "invalid_reference: invalid tag" during pull.
-# Bump once we move to the new bitnamicharts OCI registry.
+# Vanilla raw manifests — Bitnami charts depend on OCI sub-charts that
+# argocd 2.14's bundled helm CLI can't resolve (`invalid_reference:
+# invalid tag` when pulling), and a 60-line StatefulSet is honest work
+# for what dev needs anyway. Replace with a chart once we move ArgoCD
+# to a release with proper OCI helm support.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -18,23 +15,9 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: https://charts.bitnami.com/bitnami
-    chart: redis
-    targetRevision: 22.0.0
-    helm:
-      values: |
-        architecture: standalone
-        auth:
-          enabled: false
-        master:
-          nodeSelector:
-            workload: cpu
-          persistence:
-            size: 8Gi
-        metrics:
-          enabled: true
-          serviceMonitor:
-            enabled: true
+    repoURL: https://github.com/backbay-labs/platform.git
+    targetRevision: main
+    path: infra/gitops/manifests/redis
   destination:
     server: https://kubernetes.default.svc
     namespace: redis
