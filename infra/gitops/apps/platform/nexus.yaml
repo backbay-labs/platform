@@ -50,26 +50,28 @@ spec:
         # name).
         fullnameOverride: nexus-repository-manager
 
-        # JVM heap stays inside the container memory limit. -Xms / -Xmx
-        # match so the GC profile is predictable; -Dkaraf.startLocalConsole
-        # off keeps the OSGi REPL detached.
+        # No INSTALL4J_ADD_VM_PARAMS override: 3.91's Spring Boot
+        # PropertiesLauncher crashes with NoClassDefFoundError on
+        # SpringBootExceptionHandler if the chart-default JVM args
+        # (notably -Djava.util.prefs.userRoot=/nexus-data/javaprefs and
+        # the default direct-memory sizing) are dropped. The chart
+        # default heap is -Xms2703M -Xmx2703M; we size requests/limits
+        # to fit that with headroom.
         nexus:
-          env:
-            - name: INSTALL4J_ADD_VM_PARAMS
-              value: "-Xms1200m -Xmx2g -XX:MaxDirectMemorySize=1g -Dkaraf.startLocalConsole=false"
           # Default port the chart exposes; HTTPRoute backendRef points
           # at the Service on this port.
           nexusPort: 8081
           # Land on the cpu pool with the rest of the platform addons.
           nodeSelector:
             workload: cpu
-          # Resource budget: 2 Gi RAM / 1 CPU request, room to burst on
-          # initial chart-import / repacking work. nodeSelector and
-          # resources nest under nexus: in this chart, not at top level.
+          # 3 Gi request matches the chart-default heap (2.7 Gi) plus
+          # JVM overhead; 4 Gi limit gives headroom for direct memory
+          # and class metadata. nodeSelector and resources nest under
+          # nexus: in this chart, not at top level.
           resources:
             requests:
               cpu: "1"
-              memory: 2Gi
+              memory: 3Gi
             limits:
               cpu: "2"
               memory: 4Gi
