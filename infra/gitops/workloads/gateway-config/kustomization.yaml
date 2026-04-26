@@ -13,3 +13,4 @@ resources:
   - httproute-grafana.yaml
   - httproute-airflow.yaml
   - httproute-dagster.yaml
+  - httproute-nexus.yaml

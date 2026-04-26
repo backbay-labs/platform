@@ -1,0 +1,20 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# chio-registry: ExternalSecrets + idempotent Nexus bootstrap Job.
+#
+# Depends on:
+#   - apps/platform/nexus.yaml          (chart, wave 1)
+#   - apps/platform/external-secrets-store-oci.yaml (oci-vault store, wave 2)
+#
+# The Argo Application that pulls this in is apps/platform/chio-registry.yaml
+# (wave 2). README.md has the operator runbook + the env-var snippets for
+# Conan and vcpkg consumers.
+
+namespace: nexus
+
+resources:
+  - external-secret-nexus-admin.yaml
+  - external-secret-chio-publisher.yaml
+  - nexus-bootstrap-rbac.yaml
+  - nexus-bootstrap-job.yaml

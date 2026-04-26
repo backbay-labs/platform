@@ -27,8 +27,10 @@ resources:
   - ../../../../apps/platform/kafka.yaml
   - ../../../../apps/platform/kuberay-operator.yaml
   - ../../../../apps/platform/monitoring-oci.yaml
+  - ../../../../apps/platform/nexus.yaml
   - ../../../../apps/platform/redis.yaml
   # Wave 2 (utilities + dependent CRs)
+  - ../../../../apps/platform/chio-registry.yaml
   - ../../../../apps/platform/envoy-gateway.yaml
   - ../../../../apps/platform/external-secrets-store-oci.yaml
   - ../../../../apps/platform/kafka-cluster.yaml

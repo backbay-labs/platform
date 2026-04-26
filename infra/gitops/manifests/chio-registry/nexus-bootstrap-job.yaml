@@ -1,0 +1,282 @@
+# Idempotent Nexus bootstrap.
+#
+# Phases (each guarded by a GET-first check so the Job can re-run safely):
+#   1. Wait for Nexus REST to answer on http://nexus-repository-manager:8081.
+#   2. Resolve admin login: try the External Secret password; on 401 read
+#      the chart-generated /nexus-data/admin.password via kubectl exec
+#      and PUT change-password to install the secret value.
+#   3. Create blob store 'chio' (filesystem-backed) if missing.
+#   4. Create Conan-format hosted repository 'chio-conan' if missing.
+#   5. Create role 'chio-publisher-role' with privileges for chio-conan
+#      view + edit.
+#   6. Create or update user 'chio-publisher' with the publisher token
+#      from the External Secret as its password.
+#
+# Logs the final repository URL on success so the Job's stdout is the
+# only place a developer needs to look to wire conan up.
+#
+# Re-run on demand:
+#   kubectl -n nexus delete job nexus-bootstrap
+#   kubectl -n nexus apply -f manifests/chio-registry/nexus-bootstrap-job.yaml
+# Argo CD also re-applies it on every sync since it's a plain Job (not
+# a Helm hook).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: nexus-bootstrap
+  namespace: nexus
+  labels:
+    app.kubernetes.io/name: nexus-bootstrap
+    app.kubernetes.io/part-of: chio-registry
+  annotations:
+    # Re-run when either secret rotates.
+    configmap.reloader.stakater.com/reload: "nexus-bootstrap-script"
+    secret.reloader.stakater.com/reload: "nexus-admin,chio-publisher"
+spec:
+  backoffLimit: 6
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: nexus-bootstrap
+    spec:
+      serviceAccountName: nexus-bootstrap
+      restartPolicy: OnFailure
+      nodeSelector:
+        workload: cpu
+      containers:
+        - name: bootstrap
+          # bitnami's kubectl image bundles kubectl + curl + jq at a
+          # known SHA, which is enough for the whole script. Fully
+          # qualified for OL8 CRI-O short_name_mode=enforcing.
+          image: docker.io/bitnami/kubectl:1.31.2
+          command: ["bash", "/scripts/bootstrap.sh"]
+          env:
+            - name: NEXUS_NS
+              value: "nexus"
+            - name: NEXUS_URL
+              # Service name produced by the helm chart's templates.
+              value: "http://nexus-repository-manager:8081"
+            - name: REPO_NAME
+              value: "chio-conan"
+            - name: BLOBSTORE_NAME
+              value: "chio"
+            - name: ROLE_ID
+              value: "chio-publisher-role"
+            - name: PUBLISHER_USER
+              value: "chio-publisher"
+          envFrom:
+            - secretRef:
+                name: nexus-admin
+            - secretRef:
+                name: chio-publisher
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+      volumes:
+        - name: scripts
+          configMap:
+            name: nexus-bootstrap-script
+            defaultMode: 0o755
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nexus-bootstrap-script
+  namespace: nexus
+data:
+  bootstrap.sh: |
+    #!/usr/bin/env bash
+    set -euo pipefail
+
+    : "${NEXUS_URL:?}"
+    : "${REPO_NAME:?}"
+    : "${BLOBSTORE_NAME:?}"
+    : "${ROLE_ID:?}"
+    : "${PUBLISHER_USER:?}"
+    : "${admin_password:?nexus-admin Secret missing admin-password}"
+    : "${token:?chio-publisher Secret missing token}"
+
+    ADMIN_PASS="${admin_password}"
+    PUB_TOKEN="${token}"
+
+    log() { printf '[bootstrap] %s\n' "$*" >&2; }
+
+    # ------------------------------------------------------------------
+    # 1. Wait for Nexus REST to answer.
+    # ------------------------------------------------------------------
+    log "waiting for ${NEXUS_URL}/service/rest/v1/status"
+    for _ in $(seq 1 60); do
+      if curl -fsS -o /dev/null "${NEXUS_URL}/service/rest/v1/status"; then
+        break
+      fi
+      sleep 5
+    done
+    curl -fsS -o /dev/null "${NEXUS_URL}/service/rest/v1/status"
+    log "nexus REST is up"
+
+    api() {
+      # api METHOD PATH [body-file]
+      local method="$1" path="$2" body="${3-}"
+      local args=(-fsS -u "admin:${ADMIN_PASS}" -X "${method}"
+                  -H 'Content-Type: application/json'
+                  -H 'Accept: application/json')
+      if [[ -n "${body}" ]]; then
+        args+=(--data-binary "@${body}")
+      fi
+      curl "${args[@]}" "${NEXUS_URL}${path}"
+    }
+
+    api_status() {
+      # Print the HTTP status for METHOD PATH; never fails.
+      local method="$1" path="$2" body="${3-}"
+      local args=(-s -o /dev/null -w '%{http_code}'
+                  -u "admin:${ADMIN_PASS}" -X "${method}"
+                  -H 'Content-Type: application/json'
+                  -H 'Accept: application/json')
+      if [[ -n "${body}" ]]; then
+        args+=(--data-binary "@${body}")
+      fi
+      curl "${args[@]}" "${NEXUS_URL}${path}"
+    }
+
+    # ------------------------------------------------------------------
+    # 2. Resolve admin login. If the secret password is wrong, fall back
+    #    to the chart-generated initial password from the PVC.
+    # ------------------------------------------------------------------
+    code=$(api_status GET /service/rest/v1/status/writable)
+    if [[ "${code}" != "200" ]]; then
+      log "admin login with secret password failed (${code}); falling back to chart-initial password"
+      pod=$(kubectl -n "${NEXUS_NS}" get pod \
+        -l app.kubernetes.io/name=nexus-repository-manager \
+        -o jsonpath='{.items[0].metadata.name}')
+      INITIAL=$(kubectl -n "${NEXUS_NS}" exec "${pod}" -- cat /nexus-data/admin.password)
+      curl -fsSL -X PUT \
+        -u "admin:${INITIAL}" \
+        -H 'Content-Type: text/plain' \
+        --data-binary "${ADMIN_PASS}" \
+        "${NEXUS_URL}/service/rest/v1/security/users/admin/change-password"
+      log "admin password rotated to External Secret value"
+    else
+      log "admin login OK"
+    fi
+
+    # ------------------------------------------------------------------
+    # 3. Blob store 'chio'. /v1/blobstores returns a list, GET-by-name
+    #    is /v1/blobstores/file/<name>.
+    # ------------------------------------------------------------------
+    code=$(api_status GET "/service/rest/v1/blobstores/file/${BLOBSTORE_NAME}")
+    if [[ "${code}" == "404" ]]; then
+      log "creating blob store ${BLOBSTORE_NAME}"
+      tmp=$(mktemp)
+      cat >"${tmp}" <<JSON
+    {"path": "${BLOBSTORE_NAME}", "name": "${BLOBSTORE_NAME}"}
+    JSON
+      api POST /service/rest/v1/blobstores/file "${tmp}"
+      rm -f "${tmp}"
+    else
+      log "blob store ${BLOBSTORE_NAME} already exists (${code})"
+    fi
+
+    # ------------------------------------------------------------------
+    # 4. Conan-format hosted repository.
+    # ------------------------------------------------------------------
+    code=$(api_status GET "/service/rest/v1/repositories/${REPO_NAME}")
+    if [[ "${code}" == "404" ]]; then
+      log "creating Conan hosted repository ${REPO_NAME}"
+      tmp=$(mktemp)
+      cat >"${tmp}" <<JSON
+    {
+      "name": "${REPO_NAME}",
+      "online": true,
+      "storage": {
+        "blobStoreName": "${BLOBSTORE_NAME}",
+        "strictContentTypeValidation": true,
+        "writePolicy": "ALLOW"
+      },
+      "cleanup": null,
+      "component": {"proprietaryComponents": true}
+    }
+    JSON
+      api POST /service/rest/v1/repositories/conan/hosted "${tmp}"
+      rm -f "${tmp}"
+    else
+      log "repository ${REPO_NAME} already exists (${code})"
+    fi
+
+    # ------------------------------------------------------------------
+    # 5. Role with view + edit privileges for chio-conan.
+    # ------------------------------------------------------------------
+    code=$(api_status GET "/service/rest/v1/security/roles/${ROLE_ID}")
+    role_payload=$(mktemp)
+    cat >"${role_payload}" <<JSON
+    {
+      "id": "${ROLE_ID}",
+      "name": "Chio publisher",
+      "description": "Read + write on the chio-conan repo",
+      "privileges": [
+        "nx-repository-view-conan-${REPO_NAME}-read",
+        "nx-repository-view-conan-${REPO_NAME}-browse",
+        "nx-repository-view-conan-${REPO_NAME}-add",
+        "nx-repository-view-conan-${REPO_NAME}-edit"
+      ],
+      "roles": []
+    }
+    JSON
+    if [[ "${code}" == "404" ]]; then
+      log "creating role ${ROLE_ID}"
+      api POST /service/rest/v1/security/roles "${role_payload}"
+    else
+      log "role ${ROLE_ID} already exists; updating"
+      api PUT "/service/rest/v1/security/roles/${ROLE_ID}" "${role_payload}"
+    fi
+    rm -f "${role_payload}"
+
+    # ------------------------------------------------------------------
+    # 6. User chio-publisher.
+    # ------------------------------------------------------------------
+    code=$(api_status GET "/service/rest/v1/security/users?userId=${PUBLISHER_USER}")
+    user_payload=$(mktemp)
+    cat >"${user_payload}" <<JSON
+    {
+      "userId": "${PUBLISHER_USER}",
+      "firstName": "Chio",
+      "lastName": "Publisher",
+      "emailAddress": "chio-publisher@backbay.industries",
+      "password": "${PUB_TOKEN}",
+      "status": "active",
+      "roles": ["${ROLE_ID}"]
+    }
+    JSON
+    # Nexus returns 200 + array regardless of match; check whether the
+    # array contains the user by greppling the response.
+    body=$(curl -fsS -u "admin:${ADMIN_PASS}" \
+      "${NEXUS_URL}/service/rest/v1/security/users?userId=${PUBLISHER_USER}")
+    if echo "${body}" | grep -q "\"userId\":\"${PUBLISHER_USER}\""; then
+      log "user ${PUBLISHER_USER} exists; rotating password + roles"
+      api PUT "/service/rest/v1/security/users/${PUBLISHER_USER}" "${user_payload}"
+      curl -fsSL -X PUT \
+        -u "admin:${ADMIN_PASS}" \
+        -H 'Content-Type: text/plain' \
+        --data-binary "${PUB_TOKEN}" \
+        "${NEXUS_URL}/service/rest/v1/security/users/${PUBLISHER_USER}/change-password"
+    else
+      log "creating user ${PUBLISHER_USER}"
+      api POST /service/rest/v1/security/users "${user_payload}"
+    fi
+    rm -f "${user_payload}"
+
+    log "==================================================================="
+    log "bootstrap complete"
+    log "  Conan remote URL: ${NEXUS_URL}/repository/${REPO_NAME}/"
+    log "  External URL:     https://nexus.dev.backbay.io/repository/${REPO_NAME}/"
+    log "  Publisher user:   ${PUBLISHER_USER}"
+    log "==================================================================="
