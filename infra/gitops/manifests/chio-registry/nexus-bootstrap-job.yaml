@@ -29,6 +29,12 @@ metadata:
     app.kubernetes.io/name: nexus-bootstrap
     app.kubernetes.io/part-of: chio-registry
   annotations:
+    # Argo CD Sync hook: delete the prior Job before creating a fresh
+    # one on every sync. Without this, Job spec changes (image bumps,
+    # script edits) fail with "spec.template: field is immutable" and
+    # the App stays OutOfSync forever.
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
     # Re-run when either secret rotates.
     configmap.reloader.stakater.com/reload: "nexus-bootstrap-script"
     secret.reloader.stakater.com/reload: "nexus-admin,chio-publisher"
