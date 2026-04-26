@@ -38,6 +38,9 @@ spec:
                 protocol: TCP
   workerGroupSpecs:
     - groupName: cpu
+      # numOfHosts is defaulted to 1 by the operator. Setting it
+      # explicitly here so argocd doesn't flag the cluster as drifting.
+      numOfHosts: 1
       replicas: 1
       minReplicas: 0
       maxReplicas: 3
