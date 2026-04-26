@@ -1,6 +1,9 @@
-# Dev-sized Redis: single StatefulSet pod, no auth, persistent volume
-# claim sized small (OCI block-volume floor of 50Gi will apply at the
-# CSI layer regardless).
+# Dev-sized Redis: single Deployment pod, no auth, ephemeral storage.
+#
+# OKE's PodSecurity admission injects a random UID (~59000) onto pods,
+# which fights the alpine redis user (UID 999) over PVC ownership. For a
+# dev cache we don't need durability anyway — flip the StatefulSet to a
+# Deployment with emptyDir.
 apiVersion: v1
 kind: Service
 metadata:
@@ -18,15 +21,16 @@ spec:
     app.kubernetes.io/name: redis
 ---
 apiVersion: apps/v1
-kind: StatefulSet
+kind: Deployment
 metadata:
   name: redis
   namespace: redis
   labels:
     app.kubernetes.io/name: redis
 spec:
-  serviceName: redis
   replicas: 1
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app.kubernetes.io/name: redis
@@ -37,19 +41,16 @@ spec:
     spec:
       nodeSelector:
         workload: cpu
-      # Redis container runs as UID 999 (the alpine image's redis user);
-      # chown the PVC mount to that group so AOF writes succeed.
-      securityContext:
-        fsGroup: 999
-        fsGroupChangePolicy: OnRootMismatch
       containers:
         - name: redis
           # Fully qualified for CRI-O short_name_mode=enforcing on OL8 nodes.
           image: docker.io/library/redis:8.0-alpine
           args:
             - redis-server
+            - --save
+            - ""
             - --appendonly
-            - "yes"
+            - "no"
             - --dir
             - /data
           ports:
@@ -86,14 +87,9 @@ spec:
               memory: 32Mi
             limits:
               memory: 64Mi
-  volumeClaimTemplates:
-    - metadata:
-        name: data
-      spec:
-        accessModes: ["ReadWriteOnce"]
-        resources:
-          requests:
-            storage: 8Gi
+      volumes:
+        - name: data
+          emptyDir: {}
 ---
 # Headless service for the exporter so kube-prometheus-stack picks it up.
 apiVersion: v1
