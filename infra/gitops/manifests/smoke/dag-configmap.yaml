@@ -15,7 +15,12 @@ data:
     """Smoke pipeline: Airflow -> Kafka -> Redis.
 
     Triggered manually with `airflow dags trigger smoke_pipeline`.
-    Acceptance: `redis-cli get smoke:count` returns "10" within 60s.
+    Acceptance: `redis-cli get smoke:count` returns a non-zero count
+    within ~60s of the trigger. The consumer reads from offset=earliest
+    with no consumer group, so smoke:count is the cumulative number of
+    messages on the topic during its retention window (1h), not just
+    this run -- inspect smoke:last_run_total for this run's contribution
+    once we wire per-run group_ids.
     """
     from datetime import datetime
 
@@ -60,7 +65,7 @@ data:
             arguments=[PRODUCER_SCRIPT],
             in_cluster=True,
             get_logs=True,
-            on_finish_action="keep_pod",
+            on_finish_action="delete_pod",
             service_account_name="airflow-worker",
         )
 
@@ -83,7 +88,7 @@ data:
             volume_mounts=[scripts_mount],
             in_cluster=True,
             get_logs=True,
-            on_finish_action="keep_pod",
+            on_finish_action="delete_pod",
             service_account_name="airflow-worker",
         )
 
