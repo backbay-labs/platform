@@ -1,0 +1,27 @@
+# Platform addon: dev RayCluster.
+#
+# Sync-wave 2 so the kuberay-operator from kuberay-operator.yaml is
+# already reconciling RayCluster CRs by the time this lands.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: ray-cluster
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/backbay-labs/platform.git
+    targetRevision: main
+    path: infra/gitops/manifests/ray
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: ray
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

@@ -21,6 +21,7 @@ resources:
   - ../../../../apps/platform/cluster-autoscaler-oci.yaml
   - ../../../../apps/platform/external-dns-oci.yaml
   - ../../../../apps/platform/airflow.yaml
+  - ../../../../apps/platform/dagster.yaml
   - ../../../../apps/platform/external-secrets-oci.yaml
   - ../../../../apps/platform/flink-operator.yaml
   - ../../../../apps/platform/kafka.yaml
@@ -32,6 +33,7 @@ resources:
   - ../../../../apps/platform/external-secrets-store-oci.yaml
   - ../../../../apps/platform/kafka-cluster.yaml
   - ../../../../apps/platform/keda.yaml
+  - ../../../../apps/platform/ray-cluster.yaml
   - ../../../../apps/platform/reloader.yaml
   - ../../../../apps/platform/velero-oci.yaml
   # Wave 3 (gateway + cert-manager config + per-host routes)

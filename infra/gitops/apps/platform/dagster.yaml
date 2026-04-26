@@ -1,0 +1,61 @@
+# Platform addon: Dagster (dev-sized).
+#
+# Bundled Postgres for run/event storage. The chart ships a minimal
+# example user-code deployment; replace it with real code-locations once
+# we have a DAG repository.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: dagster
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  project: default
+  source:
+    repoURL: https://dagster-io.github.io/helm
+    chart: dagster
+    targetRevision: 1.13.2
+    helm:
+      values: |
+        global:
+          # Schedule every dagster pod on the cpu worker pool.
+          serviceAccountName: dagster
+        dagsterWebserver:
+          nodeSelector:
+            workload: cpu
+        dagsterDaemon:
+          nodeSelector:
+            workload: cpu
+        postgresql:
+          enabled: true
+          primary:
+            nodeSelector:
+              workload: cpu
+        # Default user-code deployment runs the chart's bundled example
+        # repository — gives the webserver something to render until we
+        # ship real code.
+        dagster-user-deployments:
+          enabled: true
+          deployments:
+            - name: example-user-code
+              image:
+                repository: docker.io/dagster/user-code-example
+                tag: 1.13.2
+                pullPolicy: IfNotPresent
+              dagsterApiGrpcArgs:
+                - "--python-file"
+                - "/example_project/example_repo/repo.py"
+              port: 3030
+              nodeSelector:
+                workload: cpu
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: dagster
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
