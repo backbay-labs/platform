@@ -1,0 +1,94 @@
+# Platform addon: Sonatype Nexus 3 OSS as the private Conan registry for the
+# Chio C++ SDK family (chio-cpp, chio-cpp-kernel, chio-guard-cpp, chio-drogon).
+#
+# OSS includes Conan format support since 3.42; we pin to a 3.74-line chart.
+# Bundled embedded H2 store; PVC holds repository data + the generated
+# admin.password file at /nexus-data/admin.password (Job in
+# manifests/chio-registry/ bootstraps the admin and creates the chio-conan
+# hosted repo + chio-publisher role/user via REST).
+#
+# Hostname: nexus.dev.backbay.io (matches grafana / airflow / dagster
+# convention). HTTPS terminated at the platform-gateway listener
+# defined in workloads/gateway-config/gateway.yaml.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: nexus
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+    # The chart writes back persistence-driven defaults (PVC accessModes,
+    # securityContext fsGroup) that the apiserver normalises and
+    # ArgoCD's legacy diff flags as drift. ServerSideDiff sidesteps the
+    # noise the same way airflow / dagster handle it.
+    argocd.argoproj.io/compare-options: ServerSideDiff=true
+spec:
+  project: default
+  source:
+    repoURL: https://sonatype.github.io/helm3-charts/
+    chart: nexus-repository-manager
+    targetRevision: 76.0.0
+    helm:
+      values: |
+        # OL8 nodes run CRI-O with short_name_mode=enforcing; fully
+        # qualify the chart's default image (sonatype/nexus3 on docker hub).
+        image:
+          repository: docker.io/sonatype/nexus3
+          tag: 3.74.0
+
+        nodeSelector:
+          workload: cpu
+
+        # Resource budget: 2 Gi RAM / 1 CPU request, room to burst on
+        # initial chart-import / repacking work.
+        resources:
+          requests:
+            cpu: "1"
+            memory: 2Gi
+          limits:
+            cpu: "2"
+            memory: 4Gi
+
+        # JVM heap stays inside the container memory limit. -Xms / -Xmx
+        # match so the GC profile is predictable; -Dkaraf.startLocalConsole
+        # off keeps the OSGi REPL detached.
+        nexus:
+          env:
+            - name: INSTALL4J_ADD_VM_PARAMS
+              value: "-Xms1200m -Xmx2g -XX:MaxDirectMemorySize=1g -Dkaraf.startLocalConsole=false"
+          # Default port the chart exposes; HTTPRoute backendRef points
+          # at the Service on this port.
+          nexusPort: 8081
+          # Keep docker / pypi / npm / etc default repos untouched on
+          # first start; the bootstrap Job adds the chio-conan repo via REST.
+
+        # Disable the default ingress; we route via Envoy Gateway HTTPRoute.
+        ingress:
+          enabled: false
+
+        service:
+          type: ClusterIP
+
+        # 20 GiB is the brief; OCI block volumes (oci-bv default StorageClass)
+        # round to the nearest 50 GiB internally so the actual provisioned
+        # size will be 50 GiB. Adequate for the four C++ SDKs plus a year of
+        # release tags before any housekeeping is needed.
+        persistence:
+          enabled: true
+          accessMode: ReadWriteOnce
+          storageSize: 20Gi
+
+        # Mount the chio-publisher token secret so the bootstrap Job can read
+        # it via shared volume (alternative: bootstrap Job mounts both secrets
+        # itself; we do that to keep the chart values minimal).
+        # secretMounts handled in the bootstrap Job, not here.
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: nexus
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

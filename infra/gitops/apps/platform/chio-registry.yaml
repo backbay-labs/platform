@@ -1,0 +1,36 @@
+# Platform addon: chio-registry secrets + Nexus bootstrap.
+#
+# Wraps three things that depend on the Nexus chart (apps/platform/nexus.yaml,
+# wave 1) and the OCI Vault ClusterSecretStore (apps/platform/external-secrets-store-oci.yaml,
+# wave 2):
+#   1. ExternalSecret 'nexus-admin'      -- pulls admin password from OCI Vault
+#   2. ExternalSecret 'chio-publisher'   -- pulls publisher token from OCI Vault
+#   3. Job 'nexus-bootstrap'             -- idempotent REST bootstrap of
+#      the admin password, the chio-conan hosted repo, and the
+#      chio-publisher role + user
+#
+# Lives at wave 2 alongside external-secrets-store-oci so the
+# ClusterSecretStore is up before the ExternalSecrets resolve.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: chio-registry
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/backbay-labs/platform.git
+    targetRevision: main
+    path: infra/gitops/manifests/chio-registry
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: nexus
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

@@ -62,3 +62,15 @@ spec:
       allowedRoutes:
         namespaces:
           from: All
+    - name: https-nexus
+      protocol: HTTPS
+      port: 443
+      hostname: nexus.dev.backbay.io
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - kind: Secret
+            name: nexus-tls
+      allowedRoutes:
+        namespaces:
+          from: All
