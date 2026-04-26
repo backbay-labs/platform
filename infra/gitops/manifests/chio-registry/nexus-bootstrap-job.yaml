@@ -74,11 +74,18 @@ spec:
               value: "chio-publisher-role"
             - name: PUBLISHER_USER
               value: "chio-publisher"
-          envFrom:
-            - secretRef:
-                name: nexus-admin
-            - secretRef:
-                name: chio-publisher
+            # envFrom would skip admin-password because Kubernetes
+            # rejects env var names with hyphens; map explicitly.
+            - name: admin_password
+              valueFrom:
+                secretKeyRef:
+                  name: nexus-admin
+                  key: admin-password
+            - name: token
+              valueFrom:
+                secretKeyRef:
+                  name: chio-publisher
+                  key: token
           volumeMounts:
             - name: scripts
               mountPath: /scripts
