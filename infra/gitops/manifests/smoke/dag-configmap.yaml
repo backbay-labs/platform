@@ -47,6 +47,7 @@ data:
         start_date=datetime(2026, 1, 1),
         schedule=None,
         catchup=False,
+        is_paused_upon_creation=False,
         tags=["smoke", "platform"],
         description="End-to-end Airflow -> Kafka -> Redis check.",
     ) as dag:
@@ -59,7 +60,7 @@ data:
             arguments=[PRODUCER_SCRIPT],
             in_cluster=True,
             get_logs=True,
-            on_finish_action="delete_pod",
+            on_finish_action="keep_pod",
             service_account_name="airflow-worker",
         )
 
@@ -70,15 +71,19 @@ data:
             name="smoke-consumer",
             cmds=["sh", "-c"],
             arguments=[
+                "set -eux; "
+                "echo 'consumer pod starting'; "
                 "pip install --quiet --root-user-action=ignore "
-                "kafka-python==2.0.2 redis==5.0.4 && "
-                "python /scripts/consumer.py"
+                "kafka-python==2.0.2 redis==5.0.4; "
+                "echo 'deps installed'; "
+                "python /scripts/consumer.py 2>&1; "
+                "echo 'consumer.py exit '$?"
             ],
             volumes=[scripts_volume],
             volume_mounts=[scripts_mount],
             in_cluster=True,
             get_logs=True,
-            on_finish_action="delete_pod",
+            on_finish_action="keep_pod",
             service_account_name="airflow-worker",
         )
 

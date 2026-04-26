@@ -74,10 +74,14 @@ spec:
             - name: smoke-dag
               configMap:
                 name: smoke-dag
+                # Only expose the DAG file (consumer.py is for the
+                # operator-spawned pod, not airflow itself).
+                items:
+                  - key: smoke_pipeline.py
+                    path: smoke_pipeline.py
           extraVolumeMounts:
             - name: smoke-dag
-              mountPath: /opt/airflow/dags/smoke_pipeline.py
-              subPath: smoke_pipeline.py
+              mountPath: /opt/airflow/dags/smoke
               readOnly: true
 
         triggerer:
@@ -95,10 +99,14 @@ spec:
             - name: smoke-dag
               configMap:
                 name: smoke-dag
+                # Only expose the DAG file (consumer.py is for the
+                # operator-spawned pod, not airflow itself).
+                items:
+                  - key: smoke_pipeline.py
+                    path: smoke_pipeline.py
           extraVolumeMounts:
             - name: smoke-dag
-              mountPath: /opt/airflow/dags/smoke_pipeline.py
-              subPath: smoke_pipeline.py
+              mountPath: /opt/airflow/dags/smoke
               readOnly: true
 
         # apiServer renders the UI for Airflow 3.x (replaces webserver).
@@ -109,10 +117,14 @@ spec:
             - name: smoke-dag
               configMap:
                 name: smoke-dag
+                # Only expose the DAG file (consumer.py is for the
+                # operator-spawned pod, not airflow itself).
+                items:
+                  - key: smoke_pipeline.py
+                    path: smoke_pipeline.py
           extraVolumeMounts:
             - name: smoke-dag
-              mountPath: /opt/airflow/dags/smoke_pipeline.py
-              subPath: smoke_pipeline.py
+              mountPath: /opt/airflow/dags/smoke
               readOnly: true
 
         # KubernetesExecutor uses the workers section to template the
@@ -124,10 +136,14 @@ spec:
             - name: smoke-dag
               configMap:
                 name: smoke-dag
+                # Only expose the DAG file (consumer.py is for the
+                # operator-spawned pod, not airflow itself).
+                items:
+                  - key: smoke_pipeline.py
+                    path: smoke_pipeline.py
           extraVolumeMounts:
             - name: smoke-dag
-              mountPath: /opt/airflow/dags/smoke_pipeline.py
-              subPath: smoke_pipeline.py
+              mountPath: /opt/airflow/dags/smoke
               readOnly: true
 
         # No git-sync; DAGs are mounted via the per-component
