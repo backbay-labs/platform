@@ -1,0 +1,62 @@
+# Dev-sized Kafka cluster: single combined broker+controller node, KRaft
+# mode (no ZooKeeper), ephemeral JBOD storage, internal PLAINTEXT
+# listener only.
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaNodePool
+metadata:
+  name: dev
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: kafka
+spec:
+  replicas: 1
+  roles:
+    - controller
+    - broker
+  storage:
+    type: jbod
+    volumes:
+      - id: 0
+        type: ephemeral
+        kraftMetadata: shared
+  template:
+    pod:
+      metadata:
+        labels:
+          workload-component: kafka
+      tolerations: []
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: Kafka
+metadata:
+  name: kafka
+  namespace: kafka
+  annotations:
+    strimzi.io/node-pools: enabled
+    strimzi.io/kraft: enabled
+spec:
+  kafka:
+    version: 4.1.0
+    metadataVersion: 4.1-IV1
+    listeners:
+      - name: plain
+        port: 9092
+        type: internal
+        tls: false
+    config:
+      offsets.topic.replication.factor: 1
+      transaction.state.log.replication.factor: 1
+      transaction.state.log.min.isr: 1
+      default.replication.factor: 1
+      min.insync.replicas: 1
+    template:
+      pod:
+        metadata:
+          labels:
+            workload-component: kafka
+        # Strimzi 0.51 will refuse a nodeSelector here unless
+        # KafkaNodePool sets it via template.pod; we keep brokers on the
+        # cpu pool through the selector applied at the operator level.
+  entityOperator:
+    topicOperator: {}
+    userOperator: {}
