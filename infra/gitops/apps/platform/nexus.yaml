@@ -27,27 +27,24 @@ spec:
   source:
     repoURL: https://sonatype.github.io/helm3-charts/
     chart: nexus-repository-manager
-    targetRevision: 76.0.0
+    # Latest stable chart in the sonatype/helm3-charts repo as of
+    # 2026-04-26. Maps to Nexus 3.64.0 (well past the 3.42 floor where
+    # the Conan format plugin became built-in).
+    targetRevision: 64.2.0
     helm:
       values: |
         # OL8 nodes run CRI-O with short_name_mode=enforcing; fully
         # qualify the chart's default image (sonatype/nexus3 on docker hub).
+        # Tag inherits the chart's appVersion (3.64.0) when not pinned.
         image:
           repository: docker.io/sonatype/nexus3
-          tag: 3.74.0
+          pullPolicy: IfNotPresent
 
-        nodeSelector:
-          workload: cpu
-
-        # Resource budget: 2 Gi RAM / 1 CPU request, room to burst on
-        # initial chart-import / repacking work.
-        resources:
-          requests:
-            cpu: "1"
-            memory: 2Gi
-          limits:
-            cpu: "2"
-            memory: 4Gi
+        # Stable Service name so the HTTPRoute and bootstrap Job's
+        # NEXUS_URL stay readable. Without this the chart would name
+        # things `nexus-nexus-repository-manager` (release name + chart
+        # name).
+        fullnameOverride: nexus-repository-manager
 
         # JVM heap stays inside the container memory limit. -Xms / -Xmx
         # match so the GC profile is predictable; -Dkaraf.startLocalConsole
@@ -59,8 +56,19 @@ spec:
           # Default port the chart exposes; HTTPRoute backendRef points
           # at the Service on this port.
           nexusPort: 8081
-          # Keep docker / pypi / npm / etc default repos untouched on
-          # first start; the bootstrap Job adds the chio-conan repo via REST.
+          # Land on the cpu pool with the rest of the platform addons.
+          nodeSelector:
+            workload: cpu
+          # Resource budget: 2 Gi RAM / 1 CPU request, room to burst on
+          # initial chart-import / repacking work. nodeSelector and
+          # resources nest under nexus: in this chart, not at top level.
+          resources:
+            requests:
+              cpu: "1"
+              memory: 2Gi
+            limits:
+              cpu: "2"
+              memory: 4Gi
 
         # Disable the default ingress; we route via Envoy Gateway HTTPRoute.
         ingress:
@@ -77,11 +85,6 @@ spec:
           enabled: true
           accessMode: ReadWriteOnce
           storageSize: 20Gi
-
-        # Mount the chio-publisher token secret so the bootstrap Job can read
-        # it via shared volume (alternative: bootstrap Job mounts both secrets
-        # itself; we do that to keep the chart values minimal).
-        # secretMounts handled in the bootstrap Job, not here.
   destination:
     server: https://kubernetes.default.svc
     namespace: nexus

@@ -46,10 +46,11 @@ spec:
         workload: cpu
       containers:
         - name: bootstrap
-          # bitnami's kubectl image bundles kubectl + curl + jq at a
-          # known SHA, which is enough for the whole script. Fully
-          # qualified for OL8 CRI-O short_name_mode=enforcing.
-          image: docker.io/bitnami/kubectl:1.31.2
+          # alpine/k8s bundles kubectl + curl + jq + bash at a single
+          # tag; bitnami/kubectl recently dropped semver tags so it's no
+          # longer reliable for pinning. Fully qualified for OL8 CRI-O
+          # short_name_mode=enforcing.
+          image: docker.io/alpine/k8s:1.34.7
           command: ["bash", "/scripts/bootstrap.sh"]
           env:
             - name: NEXUS_NS
