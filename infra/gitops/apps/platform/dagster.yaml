@@ -32,23 +32,11 @@ spec:
           primary:
             nodeSelector:
               workload: cpu
-        # Default user-code deployment runs the chart's bundled example
-        # repository — gives the webserver something to render until we
-        # ship real code.
+        # No user-code deployment yet — the chart's example image path
+        # (/example_project/example_repo/repo.py) doesn't load cleanly on
+        # 1.13.2. Add real code-locations here once we have them.
         dagster-user-deployments:
-          enabled: true
-          deployments:
-            - name: example-user-code
-              image:
-                repository: docker.io/dagster/user-code-example
-                tag: 1.13.2
-                pullPolicy: IfNotPresent
-              dagsterApiGrpcArgs:
-                - "--python-file"
-                - "/example_project/example_repo/repo.py"
-              port: 3030
-              nodeSelector:
-                workload: cpu
+          enabled: false
   destination:
     server: https://kubernetes.default.svc
     namespace: dagster
