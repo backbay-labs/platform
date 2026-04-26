@@ -1,0 +1,31 @@
+# Platform addon: smoke pipeline.
+#
+# Provisions the KafkaTopic and DAG ConfigMap consumed by the airflow
+# smoke_pipeline DAG. The DAG itself is mounted into airflow components
+# via extraVolumeMounts in apps/platform/airflow.yaml.
+#
+# Sync-wave 3 so it runs after kafka-cluster (wave 2) and after airflow
+# is healthy enough to mount the ConfigMap.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: smoke
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/backbay-labs/platform.git
+    targetRevision: main
+    path: infra/gitops/manifests/smoke
+  destination:
+    server: https://kubernetes.default.svc
+    # Per-resource namespace is encoded in each manifest (KafkaTopic in
+    # kafka, ConfigMap in airflow), so we leave this empty.
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true

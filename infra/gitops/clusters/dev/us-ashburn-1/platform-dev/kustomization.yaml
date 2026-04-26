@@ -36,6 +36,7 @@ resources:
   - ../../../../apps/platform/ray-cluster.yaml
   - ../../../../apps/platform/reloader.yaml
   - ../../../../apps/platform/velero-oci.yaml
-  # Wave 3 (gateway + cert-manager config + per-host routes)
+  # Wave 3 (gateway + cert-manager config + per-host routes + smoke pipeline)
   - ../../../../apps/workloads/cert-manager-config.yaml
   - ../../../../apps/workloads/gateway-config.yaml
+  - ../../../../apps/platform/smoke.yaml

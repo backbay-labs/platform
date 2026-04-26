@@ -62,9 +62,23 @@ spec:
           nodeSelector:
             workload: cpu
 
+        # The smoke-dag ConfigMap (provisioned by apps/platform/smoke.yaml)
+        # is mounted as a single file via subPath so the chart's empty
+        # /opt/airflow/dags directory stays writable for future DAGs.
+        # Repeated per component because the chart doesn't expose a
+        # chart-wide extraVolumes hook.
         scheduler:
           nodeSelector:
             workload: cpu
+          extraVolumes:
+            - name: smoke-dag
+              configMap:
+                name: smoke-dag
+          extraVolumeMounts:
+            - name: smoke-dag
+              mountPath: /opt/airflow/dags/smoke_pipeline.py
+              subPath: smoke_pipeline.py
+              readOnly: true
 
         triggerer:
           nodeSelector:
@@ -77,10 +91,47 @@ spec:
         dagProcessor:
           nodeSelector:
             workload: cpu
+          extraVolumes:
+            - name: smoke-dag
+              configMap:
+                name: smoke-dag
+          extraVolumeMounts:
+            - name: smoke-dag
+              mountPath: /opt/airflow/dags/smoke_pipeline.py
+              subPath: smoke_pipeline.py
+              readOnly: true
 
-        # No git-sync; mount empty DAGs volume so the chart's stock
-        # examples make it in. Replace with gitSync once we have a
-        # DAG repository.
+        # apiServer renders the UI for Airflow 3.x (replaces webserver).
+        apiServer:
+          nodeSelector:
+            workload: cpu
+          extraVolumes:
+            - name: smoke-dag
+              configMap:
+                name: smoke-dag
+          extraVolumeMounts:
+            - name: smoke-dag
+              mountPath: /opt/airflow/dags/smoke_pipeline.py
+              subPath: smoke_pipeline.py
+              readOnly: true
+
+        # KubernetesExecutor uses the workers section to template the
+        # pod_template_file. With DAG serialization workers don't strictly
+        # need source DAGs, but mounting keeps imports working if the
+        # task references the DAG module.
+        workers:
+          extraVolumes:
+            - name: smoke-dag
+              configMap:
+                name: smoke-dag
+          extraVolumeMounts:
+            - name: smoke-dag
+              mountPath: /opt/airflow/dags/smoke_pipeline.py
+              subPath: smoke_pipeline.py
+              readOnly: true
+
+        # No git-sync; DAGs are mounted via the per-component
+        # extraVolumes above. Switch to gitSync once we have a DAG repo.
         dags:
           gitSync:
             enabled: false

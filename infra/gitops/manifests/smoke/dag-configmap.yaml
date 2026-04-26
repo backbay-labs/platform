@@ -1,0 +1,132 @@
+# DAG + helper script for the platform smoke pipeline.
+#
+#   smoke_pipeline.py is mounted into every airflow component (scheduler,
+#   dag-processor, api-server, workers) at /opt/airflow/dags/.
+#
+#   consumer.py is mounted into the consumer pod spawned by
+#   KubernetesPodOperator and runs there.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: smoke-dag
+  namespace: airflow
+data:
+  smoke_pipeline.py: |
+    """Smoke pipeline: Airflow -> Kafka -> Redis.
+
+    Triggered manually with `airflow dags trigger smoke_pipeline`.
+    Acceptance: `redis-cli get smoke:count` returns "10" within 60s.
+    """
+    from datetime import datetime
+
+    from airflow import DAG
+    from airflow.providers.cncf.kubernetes.operators.pod import (
+        KubernetesPodOperator,
+    )
+    from kubernetes.client import V1ConfigMapVolumeSource, V1Volume, V1VolumeMount
+
+    KAFKA_BOOTSTRAP = "kafka-kafka-bootstrap.kafka.svc:9092"
+    REDIS_HOST = "redis.redis.svc"
+    TOPIC = "smoke-input"
+
+    PRODUCER_SCRIPT = (
+        'set -eu; '
+        'for i in $(seq 1 10); do '
+        '  echo "{\\"key\\":\\"k$((i % 3))\\",\\"id\\":$i}"; '
+        f'done | kcat -P -b {KAFKA_BOOTSTRAP} -t {TOPIC}'
+    )
+
+    scripts_volume = V1Volume(
+        name="scripts",
+        config_map=V1ConfigMapVolumeSource(name="smoke-dag", default_mode=0o755),
+    )
+    scripts_mount = V1VolumeMount(name="scripts", mount_path="/scripts", read_only=True)
+
+    with DAG(
+        dag_id="smoke_pipeline",
+        start_date=datetime(2026, 1, 1),
+        schedule=None,
+        catchup=False,
+        tags=["smoke", "platform"],
+        description="End-to-end Airflow -> Kafka -> Redis check.",
+    ) as dag:
+        produce = KubernetesPodOperator(
+            task_id="produce_to_kafka",
+            namespace="airflow",
+            image="docker.io/edenhill/kcat:1.7.1",
+            name="smoke-producer",
+            cmds=["sh", "-c"],
+            arguments=[PRODUCER_SCRIPT],
+            in_cluster=True,
+            get_logs=True,
+            on_finish_action="delete_pod",
+            service_account_name="airflow-worker",
+        )
+
+        consume = KubernetesPodOperator(
+            task_id="consume_to_redis",
+            namespace="airflow",
+            image="docker.io/python:3.12-slim",
+            name="smoke-consumer",
+            cmds=["sh", "-c"],
+            arguments=[
+                "pip install --quiet --root-user-action=ignore "
+                "kafka-python==2.0.2 redis==5.0.4 && "
+                "python /scripts/consumer.py"
+            ],
+            volumes=[scripts_volume],
+            volume_mounts=[scripts_mount],
+            in_cluster=True,
+            get_logs=True,
+            on_finish_action="delete_pod",
+            service_account_name="airflow-worker",
+        )
+
+        produce >> consume
+  consumer.py: |
+    """Consume smoke-input from Kafka and record counts in Redis.
+
+    Resets keys at start so re-runs produce deterministic counts.
+    """
+    import json
+    import os
+    import sys
+
+    import redis
+    from kafka import KafkaConsumer
+
+    BOOTSTRAP = os.environ.get(
+        "KAFKA_BOOTSTRAP", "kafka-kafka-bootstrap.kafka.svc:9092"
+    )
+    REDIS_HOST = os.environ.get("REDIS_HOST", "redis.redis.svc")
+    TOPIC = os.environ.get("KAFKA_TOPIC", "smoke-input")
+
+    r = redis.Redis(host=REDIS_HOST, port=6379, decode_responses=True)
+    for key in r.scan_iter("smoke:*"):
+        r.delete(key)
+
+    consumer = KafkaConsumer(
+        TOPIC,
+        bootstrap_servers=BOOTSTRAP,
+        auto_offset_reset="earliest",
+        enable_auto_commit=False,
+        group_id=None,
+        consumer_timeout_ms=15000,
+    )
+
+    total = 0
+    by_key: dict[str, int] = {}
+    for msg in consumer:
+        payload = json.loads(msg.value)
+        key = payload["key"]
+        by_key[key] = by_key.get(key, 0) + 1
+        total += 1
+
+    r.set("smoke:count", total)
+    for key, count in by_key.items():
+        r.set(f"smoke:count:{key}", count)
+    r.set("smoke:last_run_total", total)
+
+    print(f"consumed {total} messages, by_key={by_key}", file=sys.stderr)
+    if total == 0:
+        sys.exit(1)
