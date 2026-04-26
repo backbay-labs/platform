@@ -29,16 +29,21 @@ spec:
           nodeSelector:
             workload: cpu
           # Chart 1.13.2 requires either dagster-user-deployments to be
-          # enabled OR a workspace stub on the webserver, otherwise its
+          # enabled OR a non-empty workspace.servers list, otherwise its
           # configmap-workspace.yaml template raises:
           #   "dagster-user-deployments subchart cannot be enabled if
           #    workspace.yaml is not created"
-          # which surfaces in argocd as "Unknown / ComparisonError".
-          # Empty servers list is the documented escape hatch — webserver
-          # comes up with no code locations until we add real ones.
+          # AND the webserver crashloops on "No arguments given..." if
+          # we render an empty workspace.yaml. Use a placeholder gRPC
+          # server entry so a workspace.yaml is generated; the webserver
+          # logs the unreachable location but stays up. Replace this
+          # with a real code-location host once user-deployments lands.
           workspace:
             enabled: true
-            servers: []
+            servers:
+              - host: dagster-placeholder-code
+                port: 4000
+                name: placeholder
             externalConfigmap: ~
         dagsterDaemon:
           nodeSelector:
@@ -48,18 +53,18 @@ spec:
           primary:
             nodeSelector:
               workload: cpu
-        # No user-code deployment yet — the chart's example image path
-        # (/example_project/example_repo/repo.py) doesn't load cleanly on
-        # 1.13.2. Add real code-locations here once we have them.
-        #
-        # enableSubchart: false is required alongside enabled: false to
-        # avoid the confusingly-worded chart fail:
-        #   "dagster-user-deployments subchart cannot be enabled if
-        #    workspace.yaml is not created"
-        # The real condition is `not enabled AND enableSubchart`.
+        # Confusingly, the chart's configmap-workspace.yaml is gated on
+        # `dagster-user-deployments.enabled` — disabling it leaves the
+        # webserver with no workspace.yaml and a CrashLoopBackOff. Set
+        # enabled: true so the workspace configmap renders (using the
+        # placeholder server in dagsterWebserver.workspace.servers) and
+        # enableSubchart: false so no actual user-code Deployment is
+        # created. deployments: [] keeps the codepath happy without
+        # adding anything we'd have to maintain.
         dagster-user-deployments:
-          enabled: false
+          enabled: true
           enableSubchart: false
+          deployments: []
   destination:
     server: https://kubernetes.default.svc
     namespace: dagster
