@@ -17,12 +17,13 @@ resources:
   # Wave 0 (foundations)
   - ../../../../apps/platform/cert-manager.yaml
   - ../../../../apps/platform/metrics-server.yaml
-  # Wave 1 (autoscaling + observability + secrets + dns)
+  # Wave 1 (autoscaling + observability + secrets + dns + data plane)
   - ../../../../apps/platform/cluster-autoscaler-oci.yaml
   - ../../../../apps/platform/external-dns-oci.yaml
   - ../../../../apps/platform/external-secrets-oci.yaml
   - ../../../../apps/platform/kuberay-operator.yaml
   - ../../../../apps/platform/monitoring-oci.yaml
+  - ../../../../apps/platform/redis.yaml
   # Wave 2 (utilities + dependent CRs)
   - ../../../../apps/platform/envoy-gateway.yaml
   - ../../../../apps/platform/external-secrets-store-oci.yaml
