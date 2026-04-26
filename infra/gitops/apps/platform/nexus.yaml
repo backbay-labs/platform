@@ -35,9 +35,13 @@ spec:
       values: |
         # OL8 nodes run CRI-O with short_name_mode=enforcing; fully
         # qualify the chart's default image (sonatype/nexus3 on docker hub).
-        # Tag inherits the chart's appVersion (3.64.0) when not pinned.
+        # Pin tag to 3.91.1: hosted Conan v2 was added to Nexus
+        # Repository Community Edition (the free tier that replaced
+        # "OSS" in 3.71+) starting in 3.76.0. The chart's bundled tag
+        # (3.64.0) predates that and only ships proxy-format Conan.
         image:
           repository: docker.io/sonatype/nexus3
+          tag: "3.91.1"
           pullPolicy: IfNotPresent
 
         # Stable Service name so the HTTPRoute and bootstrap Job's
