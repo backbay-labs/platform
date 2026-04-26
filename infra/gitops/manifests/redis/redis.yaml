@@ -37,6 +37,11 @@ spec:
     spec:
       nodeSelector:
         workload: cpu
+      # Redis container runs as UID 999 (the alpine image's redis user);
+      # chown the PVC mount to that group so AOF writes succeed.
+      securityContext:
+        fsGroup: 999
+        fsGroupChangePolicy: OnRootMismatch
       containers:
         - name: redis
           # Fully qualified for CRI-O short_name_mode=enforcing on OL8 nodes.
