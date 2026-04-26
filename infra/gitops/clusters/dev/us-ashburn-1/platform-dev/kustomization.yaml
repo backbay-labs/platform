@@ -20,6 +20,7 @@ resources:
   # Wave 1 (autoscaling + observability + secrets + dns + data plane)
   - ../../../../apps/platform/cluster-autoscaler-oci.yaml
   - ../../../../apps/platform/external-dns-oci.yaml
+  - ../../../../apps/platform/airflow.yaml
   - ../../../../apps/platform/external-secrets-oci.yaml
   - ../../../../apps/platform/flink-operator.yaml
   - ../../../../apps/platform/kafka.yaml

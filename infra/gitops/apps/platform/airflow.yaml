@@ -1,0 +1,86 @@
+# Platform addon: Apache Airflow (dev-sized, KubernetesExecutor).
+#
+# Bundled Postgres for the metadata DB; no Redis (KubernetesExecutor
+# spawns each task as a pod and doesn't need a Celery broker). Webserver
+# is ClusterIP; expose via the platform gateway when there's a hostname.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: airflow
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  project: default
+  source:
+    repoURL: https://airflow.apache.org
+    chart: airflow
+    targetRevision: 1.21.0
+    helm:
+      values: |
+        # OL8 nodes run CRI-O with short_name_mode=enforcing — fully
+        # qualify the chart's default airflow image.
+        defaultAirflowRepository: docker.io/apache/airflow
+
+        executor: KubernetesExecutor
+
+        # Disable Celery-related components.
+        redis:
+          enabled: false
+        flower:
+          enabled: false
+        workers:
+          enabled: false
+
+        # Dev metadata DB.
+        postgresql:
+          enabled: true
+          primary:
+            nodeSelector:
+              workload: cpu
+
+        # Default admin user (dev only — override before exposing).
+        webserver:
+          defaultUser:
+            enabled: true
+            username: admin
+            password: admin
+            firstName: Admin
+            lastName: User
+            email: admin@backbay.industries
+            role: Admin
+          nodeSelector:
+            workload: cpu
+
+        scheduler:
+          nodeSelector:
+            workload: cpu
+
+        triggerer:
+          nodeSelector:
+            workload: cpu
+
+        statsd:
+          nodeSelector:
+            workload: cpu
+
+        dagProcessor:
+          nodeSelector:
+            workload: cpu
+
+        # No git-sync; mount empty DAGs volume so the chart's stock
+        # examples make it in. Replace with gitSync once we have a
+        # DAG repository.
+        dags:
+          gitSync:
+            enabled: false
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: airflow
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
