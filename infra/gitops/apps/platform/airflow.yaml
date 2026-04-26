@@ -10,6 +10,13 @@ metadata:
   namespace: argocd
   annotations:
     argocd.argoproj.io/sync-wave: "1"
+    # The chart renders explicit defaults (hostNetwork: false,
+    # resources.limits: {}, podManagementPolicy: OrderedReady, etc.)
+    # that the kube-apiserver normalises away on write, leaving
+    # airflow-postgresql + airflow-triggerer permanently OutOfSync via
+    # the legacy diff. ServerSideDiff uses an apiserver dry-run apply
+    # to compute drift, which collapses the noise.
+    argocd.argoproj.io/compare-options: ServerSideDiff=true
 spec:
   project: default
   source:
