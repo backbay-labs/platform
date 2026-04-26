@@ -24,12 +24,11 @@ spec:
 
         executor: KubernetesExecutor
 
-        # Disable Celery-related components.
+        # Disable Celery-related components. With KubernetesExecutor the
+        # chart skips workers automatically; redis + flower stay off.
         redis:
           enabled: false
         flower:
-          enabled: false
-        workers:
           enabled: false
 
         # Dev metadata DB.

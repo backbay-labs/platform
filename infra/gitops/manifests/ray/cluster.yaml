@@ -29,10 +29,13 @@ spec:
             ports:
               - name: gcs
                 containerPort: 6379
+                protocol: TCP
               - name: dashboard
                 containerPort: 8265
+                protocol: TCP
               - name: client
                 containerPort: 10001
+                protocol: TCP
   workerGroupSpecs:
     - groupName: cpu
       replicas: 1

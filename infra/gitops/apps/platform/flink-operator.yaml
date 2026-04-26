@@ -33,6 +33,17 @@ spec:
   destination:
     server: https://kubernetes.default.svc
     namespace: flink
+  # The chart ships the CRDs but the operator subsequently rewrites their
+  # status subresource fields (latestReconciliation timestamp, etc.) so
+  # ArgoCD reports a permanent diff. Ignore those fields rather than
+  # fighting with the operator.
+  ignoreDifferences:
+    - group: apiextensions.k8s.io
+      kind: CustomResourceDefinition
+      jsonPointers:
+        - /spec/conversion
+        - /metadata/annotations
+        - /spec/preserveUnknownFields
   syncPolicy:
     automated:
       prune: true
