@@ -73,6 +73,23 @@ spec:
             limits:
               cpu: "2"
               memory: 4Gi
+          # 3.91's Spring Boot launcher takes 90-120s to come up on a
+          # 1-CPU pod, well past the chart's 3.64-tuned probe defaults
+          # (30s + 6*30s = 210s liveness, but readiness blocks ingress
+          # until the same threshold). Bump to 5 min ceiling so the
+          # pod isn't killed mid-startup.
+          livenessProbe:
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            failureThreshold: 10
+            timeoutSeconds: 10
+            path: /
+          readinessProbe:
+            initialDelaySeconds: 60
+            periodSeconds: 15
+            failureThreshold: 20
+            timeoutSeconds: 10
+            path: /
 
         # Disable the default ingress; we route via Envoy Gateway HTTPRoute.
         ingress:
