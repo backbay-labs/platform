@@ -3,6 +3,11 @@
 # No auth, no replication — single master with a small persistent volume.
 # The OCI block-volume driver enforces a 50 GB floor regardless of claim
 # size, so the request stays small for clarity rather than thrift.
+#
+# Pinned to chart 22.0.0: starting at 23.x Bitnami switched to `:latest`
+# image tags inside Chart.yaml annotations, which argocd-repo-server's
+# helm CLI rejects with "invalid_reference: invalid tag" during pull.
+# Bump once we move to the new bitnamicharts OCI registry.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -15,7 +20,7 @@ spec:
   source:
     repoURL: https://charts.bitnami.com/bitnami
     chart: redis
-    targetRevision: 25.4.1
+    targetRevision: 22.0.0
     helm:
       values: |
         architecture: standalone
