@@ -71,13 +71,13 @@ data:
             name="smoke-consumer",
             cmds=["sh", "-c"],
             arguments=[
-                "set -eux; "
-                "echo 'consumer pod starting'; "
+                "set -eu; "
+                # kafka-python is unmaintained and broken on Python 3.12
+                # (kafka.vendor.six.moves missing). kafka-python-ng is a
+                # drop-in fork with the fix.
                 "pip install --quiet --root-user-action=ignore "
-                "kafka-python==2.0.2 redis==5.0.4; "
-                "echo 'deps installed'; "
-                "python /scripts/consumer.py 2>&1; "
-                "echo 'consumer.py exit '$?"
+                "kafka-python-ng==2.2.3 redis==5.0.4; "
+                "python /scripts/consumer.py"
             ],
             volumes=[scripts_volume],
             volume_mounts=[scripts_mount],
