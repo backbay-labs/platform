@@ -10,6 +10,10 @@ metadata:
   namespace: argocd
   annotations:
     argocd.argoproj.io/sync-wave: "1"
+    # Same SSA default-injection problem as airflow: the bundled
+    # postgres StatefulSet renders explicit defaults the apiserver
+    # strips. ServerSideDiff sidesteps it.
+    argocd.argoproj.io/compare-options: ServerSideDiff=true
 spec:
   project: default
   source:
