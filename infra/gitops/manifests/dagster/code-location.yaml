@@ -1,0 +1,152 @@
+# Dagster code-location server.
+#
+# A long-running gRPC server that the dagster webserver loads asset
+# definitions from. This one ships a single @asset (kafka_smoke_count)
+# that proves the dagster -> kafka -> redis path works end-to-end.
+#
+# The python module is mounted from a ConfigMap so we can iterate on
+# the code without rebuilding an image. pip install at startup adds
+# ~30s to pod startup but keeps the manifest self-contained.
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dagster-code-platform
+  namespace: dagster
+data:
+  repo.py: |
+    """Platform smoke code-location.
+
+    One asset that counts messages on the smoke-input kafka topic and
+    records the count in redis under `dagster:smoke_count`. Materialise
+    it from the dagster UI to verify the data plane.
+    """
+    import os
+
+    import redis
+    from dagster import AssetExecutionContext, Definitions, asset
+    from kafka import KafkaConsumer
+
+    KAFKA_BOOTSTRAP = os.environ.get(
+        "KAFKA_BOOTSTRAP", "kafka-kafka-bootstrap.kafka.svc:9092"
+    )
+    REDIS_HOST = os.environ.get("REDIS_HOST", "redis.redis.svc")
+    TOPIC = os.environ.get("KAFKA_TOPIC", "smoke-input")
+
+
+    @asset(group_name="smoke", compute_kind="python")
+    def kafka_smoke_count(context: AssetExecutionContext) -> int:
+        """Count all messages currently on smoke-input, write to redis."""
+        consumer = KafkaConsumer(
+            TOPIC,
+            bootstrap_servers=KAFKA_BOOTSTRAP,
+            auto_offset_reset="earliest",
+            enable_auto_commit=False,
+            group_id=None,
+            consumer_timeout_ms=8000,
+        )
+        count = sum(1 for _ in consumer)
+
+        r = redis.Redis(host=REDIS_HOST, port=6379, decode_responses=True)
+        r.set("dagster:smoke_count", count)
+
+        context.log.info(
+            f"counted {count} messages on {TOPIC}, "
+            f"wrote dagster:smoke_count={count}"
+        )
+        return count
+
+
+    defs = Definitions(assets=[kafka_smoke_count])
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: dagster-code-platform
+  namespace: dagster
+  labels:
+    app: dagster-code-platform
+spec:
+  type: ClusterIP
+  selector:
+    app: dagster-code-platform
+  ports:
+    - name: grpc
+      port: 4000
+      targetPort: grpc
+      protocol: TCP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dagster-code-platform
+  namespace: dagster
+  labels:
+    app: dagster-code-platform
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: dagster-code-platform
+  template:
+    metadata:
+      labels:
+        app: dagster-code-platform
+      annotations:
+        # Roll the pod when the code ConfigMap changes.
+        configmap.reloader.stakater.com/reload: "dagster-code-platform"
+    spec:
+      nodeSelector:
+        workload: cpu
+      containers:
+        - name: code-server
+          # python:3.11-slim because dagster pins to <3.12 in 1.x.
+          # CRI-O short_name_mode=enforcing requires fully qualified.
+          image: docker.io/library/python:3.11-slim
+          imagePullPolicy: IfNotPresent
+          command: ["bash", "-c"]
+          args:
+            - |
+              set -eu
+              pip install --quiet --root-user-action=ignore \
+                dagster==1.13.2 \
+                kafka-python-ng==2.2.3 \
+                redis==5.0.4
+              exec dagster api grpc \
+                -h 0.0.0.0 \
+                -p 4000 \
+                -f /code/repo.py
+          env:
+            - name: PYTHONUNBUFFERED
+              value: "1"
+            - name: DAGSTER_CURRENT_IMAGE
+              value: docker.io/library/python:3.11-slim
+          ports:
+            - name: grpc
+              containerPort: 4000
+              protocol: TCP
+          # Long startupProbe to cover pip install on first boot.
+          startupProbe:
+            tcpSocket:
+              port: grpc
+            failureThreshold: 30
+            periodSeconds: 5
+          readinessProbe:
+            tcpSocket:
+              port: grpc
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          volumeMounts:
+            - name: code
+              mountPath: /code
+              readOnly: true
+      volumes:
+        - name: code
+          configMap:
+            name: dagster-code-platform

@@ -1,0 +1,10 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# First real Dagster code-location: a single asset that consumes from
+# the smoke-input kafka topic and writes a count to redis. Replaces
+# the "dagster-placeholder-code" stub the chart is currently pointing
+# at via dagsterWebserver.workspace.servers.
+namespace: dagster
+resources:
+  - code-location.yaml

@@ -41,9 +41,11 @@ spec:
           workspace:
             enabled: true
             servers:
-              - host: dagster-placeholder-code
+              # Real code-location served by the Deployment in
+              # apps/platform/dagster-code.yaml -> manifests/dagster/.
+              - host: dagster-code-platform
                 port: 4000
-                name: placeholder
+                name: platform
             externalConfigmap: ~
         dagsterDaemon:
           nodeSelector:
