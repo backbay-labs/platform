@@ -21,6 +21,7 @@ resources:
   - ../../../../apps/platform/cluster-autoscaler-oci.yaml
   - ../../../../apps/platform/external-dns-oci.yaml
   - ../../../../apps/platform/external-secrets-oci.yaml
+  - ../../../../apps/platform/flink-operator.yaml
   - ../../../../apps/platform/kafka.yaml
   - ../../../../apps/platform/kuberay-operator.yaml
   - ../../../../apps/platform/monitoring-oci.yaml

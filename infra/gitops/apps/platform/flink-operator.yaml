@@ -1,0 +1,42 @@
+# Platform addon: Apache Flink Kubernetes Operator.
+#
+# Installs the FlinkDeployment / FlinkSessionJob CRDs and the operator
+# that reconciles them. No FlinkDeployment is created by default — drop
+# one into infra/gitops/manifests/flink/ when there's a job to run.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: flink-operator
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  project: default
+  source:
+    repoURL: https://downloads.apache.org/flink/flink-kubernetes-operator-1.13.0/
+    chart: flink-kubernetes-operator
+    targetRevision: 1.13.0
+    helm:
+      values: |
+        operatorPod:
+          nodeSelector:
+            workload: cpu
+        webhook:
+          nodeSelector:
+            workload: cpu
+        defaultConfiguration:
+          create: true
+          append: true
+          flink-conf.yaml: |
+            kubernetes.operator.metrics.reporter.prom.factory.class: org.apache.flink.metrics.prometheus.PrometheusReporterFactory
+            kubernetes.operator.metrics.reporter.prom.port: 9249-9250
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: flink
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
