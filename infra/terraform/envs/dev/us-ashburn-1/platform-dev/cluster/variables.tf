@@ -129,19 +129,19 @@ variable "node_shape" {
 variable "node_ocpus" {
   type        = number
   description = "OCPUs per worker node."
-  default     = 1
+  default     = 2
 }
 
 variable "node_memory_in_gbs" {
   type        = number
   description = "Memory per worker node in GB."
-  default     = 6
+  default     = 16
 }
 
 variable "node_pool_size" {
   type        = number
   description = "Number of worker nodes in the default node pool."
-  default     = 2
+  default     = 4
 }
 
 variable "node_image_id" {

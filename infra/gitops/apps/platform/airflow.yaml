@@ -24,6 +24,17 @@ spec:
 
         executor: KubernetesExecutor
 
+        # The chart packages the DB migration as a Helm hook by default;
+        # ArgoCD skips Helm hooks unless instructed otherwise, so we'd
+        # never run migrations. Flip these off so the migration jobs are
+        # plain resources that ArgoCD applies on every sync.
+        migrateDatabaseJob:
+          useHelmHooks: false
+          applyCustomEnv: false
+        createUserJob:
+          useHelmHooks: false
+          applyCustomEnv: false
+
         # Disable Celery-related components. With KubernetesExecutor the
         # chart skips workers automatically; redis + flower stay off.
         redis:
