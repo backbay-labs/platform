@@ -11,3 +11,5 @@ resources:
   - gatewayclass.yaml
   - gateway.yaml
   - httproute-grafana.yaml
+  - httproute-airflow.yaml
+  - httproute-dagster.yaml

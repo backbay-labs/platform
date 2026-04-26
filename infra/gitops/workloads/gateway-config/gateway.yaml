@@ -38,3 +38,27 @@ spec:
       allowedRoutes:
         namespaces:
           from: All
+    - name: https-airflow
+      protocol: HTTPS
+      port: 443
+      hostname: airflow.dev.backbay.io
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - kind: Secret
+            name: airflow-tls
+      allowedRoutes:
+        namespaces:
+          from: All
+    - name: https-dagster
+      protocol: HTTPS
+      port: 443
+      hostname: dagster.dev.backbay.io
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - kind: Secret
+            name: dagster-tls
+      allowedRoutes:
+        namespaces:
+          from: All

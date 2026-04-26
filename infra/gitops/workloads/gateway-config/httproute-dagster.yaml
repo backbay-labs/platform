@@ -1,0 +1,21 @@
+# HTTPRoute: dagster.dev.backbay.io -> dagster-dagster-webserver (port 80).
+# external-dns provisions the matching A record from the hostname.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: dagster
+  namespace: dagster
+spec:
+  parentRefs:
+    - name: platform-gateway
+      namespace: gateway
+  hostnames:
+    - dagster.dev.backbay.io
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      backendRefs:
+        - name: dagster-dagster-webserver
+          port: 80
